@@ -12716,7 +12716,7 @@
     const printRack=save.rescue.laundry?.prints;
     const linen=linenHint(nearby);
     if(atFreightDispatch())contextHint("F","Take a Bay Ice freight run · "+cash(BayCanalTraffic.job.pay));
-    else if(active?.haul&&car&&car===active.haul.truck&&active.haul.handling.berth>=0)contextHint("","Hoist working · "+Math.ceil(active.haul.handling.dwell)+" s");
+    else if(active?.haul&&car&&car===active.haul.truck&&active.haul.handling.berth>=0)contextHint("E","Step out and stop the hoist");
     else if(active?.haul&&!transfer&&nearby&&(active.haul.truck?nearby===active.haul.truck:BayCanalTraffic.pickup(nearby)))contextHint("E","Take the wheel · "+(nearby.plate||formatVehicle(nearby)));
     else if(linen)contextHint(...linen);
     else if(canInterviewCoach())contextHint("N","Interview Marta through the open doors");
