@@ -83160,7 +83160,8 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function receivingBusy(i,driver){
     const bay=BayCanalTraffic.bays[i];
-    return cars.some(v=>v!==driver&&Math.abs(v.x-bay.x)<2.5&&Math.abs(v.z-bay.z)<5.4);
+    return cars.some(v=>v!==driver&&(v.path&&v.freightRun?.berth===i||
+      Math.abs(v.x-bay.x)<2.25&&Math.abs(v.z-bay.z)<2.45));
   }
   function freightDriver(){return car&&car!==works.trailer.hitched?car:null;}
   function startCanalHaul(){
