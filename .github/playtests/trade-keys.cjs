@@ -27,22 +27,25 @@ module.exports=async function tradeKeys({js,send,waitFor,tap,snap,mode}){
   await snap("trade-keys");
   await js(`{
     const r=site.route;
-    // The first race exercises the normal traffic queue. Give the timed loan a
-    // repeatable clear start by staging nearby circulating cars farther along
-    // their own routes before arming the clock. Keep parked vehicles in place.
-    for(const other of traffic){
-      if(other===ride||other.finiteRoute||!other.path?.length||Math.hypot(other.x-r.x,other.z-r.z)>104)continue;
-      const at=other.path.findIndex(p=>Math.hypot(p.x-r.x,p.z-r.z)>110);
-      if(at<0)continue;
-      const p=other.path[at],corner=(at+1)%other.path.length,next=other.path[corner];
-      Object.assign(other,{x:p.x,z:p.z,yaw:Math.atan2(next.x-p.x,next.z-p.z),corner,wait:18,leftWait:null,lanes:null});
-      BayDriving.settle(other);
+    // The first race exercises live traffic. For the saved ghost comparison,
+    // stage circulating cars at the green light, after the variable wait on red.
+    function stageCourse(){
+      for(const other of traffic){
+        if(other===ride||other.finiteRoute||!other.path?.length||Math.hypot(other.x-r.x,other.z-r.z)>104)continue;
+        const at=other.path.findIndex(p=>Math.hypot(p.x-r.x,p.z-r.z)>110&&
+          !traffic.some(v=>v!==other&&Math.hypot(p.x-v.x,p.z-v.z)<6));
+        if(at<0)continue;
+        const p=other.path[at],corner=(at+1)%other.path.length,next=other.path[corner];
+        Object.assign(other,{x:p.x,z:p.z,yaw:Math.atan2(next.x-p.x,next.z-p.z),corner,wait:18,leftWait:null,lanes:null});
+        BayDriving.settle(other);
+      }
     }
     Object.assign(ride,BayOnGreen.roadPoint(r,4.8,BayOnGreen.line));BayDriving.settle(ride);
-    const steer=(${oceanDriver.toString()}),memory={raceSpeed:17},held=new Set();
+    const steer=(${oceanDriver.toString()}),memory={raceSpeed:17,laneX:146.6},held=new Set();
     const advance=BayOnGreen.Club.prototype.stepTrade;
     BayOnGreen.Club.prototype.stepTrade=function(...args){
       const event=advance.apply(this,args),a=this.trade;
+      if(event==='go')stageCourse();
       const driving=a.phase==='running'&&(!event||event==='go');
       const next=driving?steer(a.s.v,'race',0,traffic,memory):[];
       for(const code of held)if(!next.includes(code)){dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true}));held.delete(code);}

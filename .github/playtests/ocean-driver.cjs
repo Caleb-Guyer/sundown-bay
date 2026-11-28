@@ -30,7 +30,7 @@ module.exports = function oceanDriver(car, leg, endZ, traffic = [], memory = {})
     }
     // Keep one line through the junction. Only move across once a stationary queue
     // actually closes this lane, and hold the new line until past its first car.
-    let lane = car.z < -8 ? 148.8 : 143.9;
+    let lane = car.z < -8 ? 148.8 : memory.laneX ?? 143.9;
     if (memory.bypass && car.z >= memory.bypass.until) memory.bypass = null;
     if (memory.bypass) lane = memory.bypass.x;
     speed = car.z < -5 ? pace : clearSpeed(lane);
