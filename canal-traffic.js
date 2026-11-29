@@ -49,14 +49,17 @@
         const a=path[i-1],b=path[i],dx=b.x-a.x,dz=b.z-a.z;
         const t=Math.max(0,Math.min(1,((driver.x-a.x)*dx+(driver.z-a.z)*dz)/(dx*dx+dz*dz)));
         const gap=Math.hypot(driver.x-a.x-dx*t,driver.z-a.z-dz*t);
-        if(gap<closest){closest=gap;next=i;}
+        if(gap<closest){closest=gap;next=path===entry&&i===1&&t===0&&gap>1?0:i;}
       }
-      let points,turn,maneuver;
+      let points,turn,maneuver,gateIndex=-1;
       if(closest>6.5){
         // A missed driveway or a detour through town rejoins at the yard entrance.
         const leg=roadTo?.(entry[0]);if(!leg)return null;
         points=leg.points.concat(entry.slice(1));maneuver=leg.maneuver;
-        turn=leg.meters>20?leg.turn:"Enter the "+yard.name+" driveway";
+        turn=leg.turn;
+        if(leg.meters<=20&&!Number.isFinite(maneuver?.exit)&&maneuver?.kind!=="back"){
+          gateIndex=leg.points.length-1;turn="Enter the "+yard.name+" driveway";
+        }
       }else{
         points=[driver,...path.slice(next)];
         if(next>=path.length-2)turn=park;
@@ -64,8 +67,26 @@
         else if(!this.stop&&path!==entry&&next<=3)turn="Leave Bay Ice through the north gate";
         else if(!this.stop&&path!==entry&&next<path.length-entry.length)turn="Head south on Canal Road to Sol Freight";
         else turn="Take the "+(this.stop?"Bay Ice":"Sol Freight")+" driveway";
+        // On the southbound return the turn begins in the opposite lane.
+        const gate=path.length-entry.length-(path!==entry&&!this.stop?1:0);
+        if(next<=gate&&(path===entry||next>3))gateIndex=1+gate-next;
       }
-      let meters=0;for(let i=1;i<points.length;i++)meters+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
+      let meters=0;
+      for(let i=1;i<points.length;i++){
+        meters+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
+        if(i===gateIndex&&meters<=45){
+          const gate=points[i],out=points[i+1];
+          let prev=i-1;
+          while(prev>=0&&Math.hypot(gate.x-points[prev].x,gate.z-points[prev].z)<1)prev--;
+          const heading=prev<0?driver.yaw:Math.atan2(gate.x-points[prev].x,gate.z-points[prev].z);
+          const exit=Math.atan2(out.x-gate.x,out.z-gate.z),bend=Math.sin(exit-heading);
+          if(Math.abs(bend)>.35){
+            const kind=bend>0?"right":"left",range=Math.round(meters),street=this.stop?"Bay Ice":"Sol Freight";
+            turn=(bend>0?"Right":"Left")+" into "+street+" in "+range+" m";
+            maneuver={kind,range,point:gate,exit,street,text:turn};
+          }
+        }
+      }
       return {points,meters,turn,maneuver};
     }
     dockCall(driver,busy){
