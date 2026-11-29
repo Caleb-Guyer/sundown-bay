@@ -75419,12 +75419,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     return {done,title:chapters[Math.min(done,5)],note:notes[done]};
   }
   const leads=[
-    {id:"canal-haul",name:"Canal Road freight",type:"Freight",detail:"Two crates to Bay Ice",art:"truck",pay:BayCanalTraffic.job.pay},
-    {id:"collection",name:"Last Collection",type:"Story job",detail:"Meet Romy at the laundry",art:"payroll"},
-    {id:"race",name:"Coastline Circuit",type:"Street race",detail:"Meet Luz at the timing stand",art:"race"},
-    {id:"dash",name:"Low Tide Dash",type:"Time trial",detail:"Run the lifeguards’ course",art:"beach"},
-    {id:"one-good-take",name:"One Good Take",type:"Stunt shoot",detail:"Find Romy at the car meet",art:"film"},
-    {id:"ferry",name:"Last Ferry Out",type:"Waterfront",detail:"Meet Inez at the Marlin",art:"ferry"}
+    {id:"canal-haul",name:"Canal Road freight",detail:"Sol Freight needs two crates moved to Bay Ice.",pay:BayCanalTraffic.job.pay},
+    {id:"collection",name:"Last Collection",detail:"Romy is waiting by the Marlin laundry door."},
+    {id:"race",name:"Coastline Circuit",detail:"Find Luz at the club timing stand."},
+    {id:"dash",name:"Low Tide Dash",detail:"The footrace starts on the boardwalk."},
+    {id:"one-good-take",name:"One Good Take",detail:"Romy needs a second driver at the meet."},
+    {id:"ferry",name:"Last Ferry Out",detail:"Pick up Inez at the Marlin Motel."}
   ];
   function recommend(p,pins,pickup,paidCollection){
     const nearby=[];
@@ -75447,74 +75447,110 @@ window.buildBayCity = function buildBayCity(g,water) {
   function button(label,cls,fn){
     const node=el("button",cls,label);node.type="button";node.addEventListener("click",fn);return node;
   }
-  function art(kind){
-    const canvas=el("canvas","journal-stamp");canvas.width=144;canvas.height=106;canvas.setAttribute("aria-hidden","true");
-    const g=canvas.getContext?.("2d");if(!g)return canvas;
-    const ink="#233f42",paper="#fff0ca",sun="#f8bb6b",blue="#82b8b1";
-    const rect=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
-    const poly=(c,...pts)=>{g.fillStyle=c;g.beginPath();g.moveTo(...pts[0]);for(const p of pts.slice(1))g.lineTo(...p);g.closePath();g.fill();};
-    const disk=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();};
-    const line=(x,y,u,v,w,c)=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke();};
-    rect(0,0,144,106,kind==="beach"||kind==="race"?sun:kind==="film"||kind==="payroll"?"#d89778":blue);
-    if(kind==="truck"){
-      rect(0,83,144,23,"#5a8b82");rect(98,1,7,77,ink);rect(48,15,65,5,ink);line(100,3,50,16,2,ink);
-      line(62,17,62,41,2,ink);rect(49,40,26,15,"#ad733e");rect(54,40,3,15,paper);rect(69,40,3,15,paper);
-      poly(ink,[19,64],[29,63],[36,49],[57,49],[59,63],[96,63],[96,77],[18,77]);
-      poly(blue,[32,62],[38,52],[51,52],[51,62]);rect(60,60,36,4,ink);for(const x of [34,82]){disk(x,77,8,ink);disk(x,77,3,blue);}
-    }else if(kind==="film"){
-      g.translate(72,56);g.rotate(-.13);rect(-45,-11,89,42,ink);g.rotate(-.26);rect(-40,-26,89,12,ink);
-      for(let x=-35;x<40;x+=22)poly(paper,[x,-25],[x+10,-25],[x+2,-15],[x-8,-15]);
-      g.rotate(.26);line(-29,6,28,6,2,paper);line(-29,15,6,15,2,paper);
-    }else if(kind==="payroll"){
-      g.translate(70,55);g.rotate(-.14);rect(-44,-29,85,55,ink);rect(-42,-27,81,51,paper);
-      line(-41,-25,0,3,2,"#9e7960");line(0,3,37,-25,2,"#9e7960");rect(-41,13,24,3,"#9e7960");
-      g.rotate(.21);rect(13,1,35,21,"#ac533d");line(18,7,43,7,2,paper);line(18,13,35,13,2,paper);
-    }else if(kind==="race"){
-      line(42,91,57,13,5,ink);g.translate(55,18);g.rotate(.18);
-      for(let j=0;j<4;j++)for(let i=0;i<6;i++)poly((i+j)%2?ink:paper,[i*10,j*8+Math.sin(i)*3],[(i+1)*10,j*8+Math.sin(i+1)*3],[(i+1)*10,(j+1)*8+Math.sin(i+1)*3],[i*10,(j+1)*8+Math.sin(i)*3]);
-    }else if(kind==="beach"){
-      disk(100,33,18,paper);rect(0,74,144,32,blue);
-      for(const x of [50,81])line(x,60,x-6,90,4,ink);
-      rect(41,38,53,26,ink);rect(47,43,18,10,blue);rect(70,43,16,10,blue);
-      poly(ink,[31,40],[43,30],[92,30],[103,40]);line(84,63,99,88,3,ink);
-      for(let i=0;i<3;i++)line(82+i*3,68+i*5,90+i*3,68+i*5,2,ink);
-    }else{
-      disk(111,30,15,paper);rect(0,73,144,33,"#487c79");poly(ink,[17,59],[129,59],[111,74],[37,74]);
-      rect(38,42,76,16,paper);rect(44,37,53,5,"#ad6149");for(let x=43;x<105;x+=12)rect(x,46,8,6,ink);
-      line(93,38,93,24,2,ink);line(16,83,58,83,2,blue);line(69,89,122,89,2,blue);
+  // The printed sheet is north-up. Its two lettered callouts correspond to the notes beside it.
+  function drawSheet(canvas,data){
+    const c=canvas.getContext?.("2d");if(!c)return;
+    const ink="#1a343d",paper="#f5d781",sea="#547b89",red="#942e28";
+    const X=x=>x+248,Y=z=>222-z;
+    const line=(points,color,width)=>{
+      c.beginPath();c.moveTo(...points[0]);for(const point of points.slice(1))c.lineTo(...point);
+      c.strokeStyle=color;c.lineWidth=width;c.stroke();
+    };
+    const dot=(x,y,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,2*Math.PI);c.fill();};
+    const label=(words,x,y,align="left")=>{
+      c.font="bold 16px 'Courier New',monospace";c.textAlign=align;c.lineWidth=4;c.strokeStyle=paper;
+      c.strokeText(words,x,y);c.fillStyle=ink;c.fillText(words,x,y);
+    };
+    c.save();c.scale(canvas.width/600,canvas.height/444);
+    c.fillStyle=paper;c.fillRect(0,0,600,444);
+    // A deliberately simplified shoreline. The piers, roads, lots and ferry use their world coordinates.
+    const coast=[[459,0],[463,45],[459,111],[462,176],[458,230],[462,305],[458,359],[461,444]];
+    c.beginPath();c.moveTo(...coast[0]);for(const pt of coast.slice(1))c.lineTo(...pt);
+    c.lineTo(600,444);c.lineTo(600,0);c.closePath();c.fillStyle=sea;c.fill();
+    c.save();c.clip();
+    for(let y=-600;y<1030;y+=9)line([[455,y],[605,y-85]],"#74939a",1.3);
+    c.restore();line(coast,ink,2.7);
+    c.fillStyle="#c1ab73";
+    for(const s of data.solids){
+      if(s.streetProp||s.w<4||s.d<4)continue;
+      c.fillRect(X(s.x-s.w/2),Y(s.z+s.d/2),s.w,s.d);
     }
-    return canvas;
+    const edge=BayCityEdge;
+    function road(points){line(points,ink,6.5);line(points,paper,3.4);}
+    for(let i=0;i<edge.south.length;i++){
+      const south=edge.south[i],north=edge.north[i],west=edge.west[i];
+      road([[X(south.x),Y(south.z)],[X(north.x),Y(north.z)]]);
+      road([[X(west.x),Y(west.z)],[X(144),Y(west.z)]]);
+    }
+    road(edge.points.map(p=>[X(p.x),Y(p.z)]));
+    const docks=BayMarina.docks.slice(0,2);
+    for(const d of docks){
+      const x=X(d.x),y=Y(d.z);
+      line([[X(d.footX),y],[x,y]],ink,6);
+      c.fillStyle=ink;c.fillRect(x-3,y-9,6,18);
+    }
+    const crossing=[];
+    for(let i=0;i<=24;i++){const p=BayFirstCrossing.track(i/24);crossing.push([X(p.x),Y(p.z)]);}
+    c.setLineDash([5,5]);line(crossing,paper,3);c.setLineDash([]);
+    label("NORTH FLOAT",X(211),Y(docks[1].z)-10,"right");
+    label("MARLIN PIER",X(211),Y(docks[0].z)+22,"right");
+    label("PORT SOL",X(-174),Y(-51));label("OLD PALMS",X(-167),Y(102));
+    label("N",22,27,"center");
+    line([[22,36],[22,55]],ink,2);line([[17,45],[22,35],[27,45]],ink,2);
+    const jobMark=(p,letter)=>{
+      const x=X(p.x),y=Y(p.z),dx=x>520?-17:17,dy=y<32?20:-20;
+      line([[x,y],[x+dx,y+dy]],red,2.5);dot(x,y,3.3,red);dot(x+dx,y+dy,14,paper);
+      c.strokeStyle=red;c.lineWidth=2.5;c.beginPath();c.ellipse(x+dx,y+dy,14,13,-.16,0,2*Math.PI);c.stroke();
+      c.font="bold 20px 'Courier New',monospace";c.textAlign="center";c.fillStyle=red;c.fillText(letter,x+dx,y+dy+6);
+    };
+    data.leads.forEach((lead,i)=>jobMark(lead.pin,String.fromCharCode(65+i)));
+    if(onSheet(data.position)){
+      const x=X(data.position.x),y=Y(data.position.z);
+      dot(x,y,8,paper);dot(x,y,5.6,red);
+    }
+    c.restore();
   }
+  function onSheet(p){return p.x>=-248&&p.x<=352&&p.z>=-222&&p.z<=222;}
   function paint(body,data,actions){
     const page=el("div","journal-page"),s=data.story;
-    const head=el("div","journal-meta");head.append(el("span","","Sundown Bay"),el("span","",data.area+"  /  "+data.time));page.append(head);
-    const feature=el("section","journal-feature"),copy=el("div","journal-copy");
-    copy.append(el("span","journal-label","Public Record  /  Story"),el("h3","",s.title),el("p","",s.note));
-    const steps=el("div","journal-steps");steps.setAttribute("aria-hidden","true");
-    for(let i=0;i<chapters.length;i++)steps.append(el("i",i<s.done?"filed":i===s.done?"current":""));
-    copy.append(steps,el("small","journal-count",s.done+" of "+chapters.length+" chapters complete"));
-    if(data.storyAction)copy.append(button(data.storyAction,"journal-primary",actions.story));
-    const frame=el("figure","journal-photo"),photo=el("canvas","");photo.width=480;photo.height=270;photo.setAttribute("aria-hidden","true");
-    const ctx=photo.getContext?.("2d");if(ctx)BayExposureArt.drawPhoto(ctx,480,270);
-    frame.append(photo,el("figcaption","","Lot 14, Port Sol"),el("span","journal-credit","M. Vega"));
-    feature.append(copy,frame);page.append(feature);
+    const spread=el("div","journal-fold"),cover=button(null,"journal-cover",actions.map);
+    cover.setAttribute("aria-label","Open the city map");
+    const mast=el("span","journal-mast");
+    const city=el("strong","journal-city");city.append(el("span","","Sundown"),el("span","","Bay"));
+    mast.append(city,el("span","journal-map-title","Ferry & street map"));
+    const chart=el("canvas","journal-chart");chart.width=840;chart.height=622;chart.setAttribute("aria-hidden","true");drawSheet(chart,data);
+    const key=el("span","journal-map-key",(onSheet(data.position)?"You are here":"Off map")+" · "+data.area);
+    cover.append(mast,chart,key,el("span","journal-map-open","Open map →"));
+    const notes=el("div","journal-notes"),chapter=el("section","journal-chapter");
+    const top=el("div","journal-chapter-line"),punch=el("span","journal-punch");punch.setAttribute("aria-hidden","true");
+    for(let i=0;i<chapters.length;i++)punch.append(el("i",i<s.done?"used":""));
+    top.append(el("span","journal-label","Public Record"),punch);
+    chapter.append(top,el("h3","",s.title),el("p","",s.note));
+    if(data.storyAction)chapter.append(button(data.storyAction,"journal-primary",actions.story));
+    chapter.append(el("small","journal-count",s.done+" of "+chapters.length+" chapters complete"));
+    notes.append(chapter);
     if(data.activity){
       const current=el("section","journal-current");
-      const text=el("div","");text.append(el("span","journal-label","In progress"),el("h3","",data.activity.name),el("p","",data.activity.target));
-      current.append(text,button("Resume","journal-resume",actions.resume));page.append(current);
+      current.append(el("span","journal-label","On the job"),el("h3","",data.activity.name),el("p","",data.activity.target),
+        button("Back to the job →","journal-resume",actions.resume));notes.append(current);
     }else if(data.leads.length){
-      const section=el("section","journal-leads");section.append(el("h3","","Recommended jobs"));
+      const section=el("section","journal-leads"),heading=el("h4","","Work nearby");
+      heading.append(el("small","","Select to mark"));section.append(heading);
       const cards=el("div","journal-cards");
-      for(const row of data.leads){
-        const card=button(null,"journal-card",()=>actions.pin(row.pin)),details=el("span","journal-card-copy");
-        details.append(el("small","journal-label",row.type+(row.pay?"  /  $"+row.pay:"")),el("strong","",row.name),el("span","",row.detail),el("em","","Mark on map  ·  "+row.metres+" m"));
-        card.append(art(row.art),details);cards.append(card);
-      }
-      section.append(cards);page.append(section);
+      data.leads.forEach((row,i)=>{
+        const card=button(null,"journal-card",()=>actions.pin(row.pin)),letter=el("span","journal-letter",String.fromCharCode(65+i));
+        letter.setAttribute("aria-hidden","true");
+        const details=el("span","journal-card-copy");details.append(el("strong","",row.name),el("span","",row.detail));
+        const distance=el("span","journal-distance",(row.pay?"$"+row.pay+" · ":"")+row.metres+" m");
+        card.setAttribute("aria-label","Mark "+row.name+" on the map, "+row.metres+" metres away"+(row.pay?", $"+row.pay:"")+". "+row.detail);
+        card.title="Mark "+row.name+" on the map";card.append(letter,details,distance);cards.append(card);
+      });
+      section.append(cards);notes.append(section);
     }
+    spread.append(cover,notes);page.append(spread);
     const nav=el("nav","journal-nav");nav.setAttribute("aria-label","Journal navigation");
-    const directory=button(data.activity?"Jobs & activity details":"Job directory","",actions.directory);directory.setAttribute("data-journal","directory");
-    nav.append(directory,button("City map","",actions.map),button("Controls & settings","",actions.settings));page.append(nav);body.append(page);
+    const directory=button(data.activity?"Job details":"All jobs","",actions.directory);directory.setAttribute("data-journal","directory");
+    nav.append(directory,button("Controls & settings","",actions.settings),el("time","",data.time));page.append(nav);body.append(page);
   }
   function directory(body){
     const rows=Array.from(body.children).filter(x=>x.tagName==="BUTTON");
@@ -89140,10 +89176,11 @@ window.buildBayCity = function buildBayCity(g,water) {
   let pickingRidePin=false;
   function showJournal(body){
     const p=pos(),book=campaign.book,story=BayCityJournal.story(book);
-    const engaged=active?.job.name||(watchCrew.towing?"Lifeguard rescue":cabs.booking?"Bay Cab":windowRide?.brief.title||
+    const working=active?.job.name||(watchCrew.towing?"Lifeguard rescue":cabs.booking?"Bay Cab":windowRide?.brief.title||
       (transit.engaged?"Route 6":luz.rider?"First Crossing":pickup?pickup.site.name:broadcastDesk.mix?"Boardwalk broadcast":
-      airLine.aboard||airLine.reserved?"Pelican Air":green.trade||green.run?.accepted?"On Green":heat?"Wanted in "+district(p):""));
-    const target=active||engaged?currentTarget():null;
+      airLine.aboard||airLine.reserved?"Pelican Air":green.trade||green.run?.accepted?"On Green":""));
+    const engaged=working||(heat?"Wanted in "+district(p):"");
+    const target=working?currentTarget():null;
     const activity=engaged?{name:engaged,target:active?.story?active.story.objective(car):target?.name||
       (heat?"Lose the patrol to pick up another job.":"Return to the city to continue.")}:null;
     const storyTarget=chapterTarget();
@@ -89151,7 +89188,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const storyAction=engaged?null:story.done===6?"Visit the landing":story.done===0?"Play the opening":"Mark story location";
     const leads=engaged?[]:BayCityJournal.recommend(p,availableJobPins().filter(pin=>pin.id!=="collection"||!romyOutside()),
       BayCanalTraffic.pickup(car),!!save.collection.last);
-    BayCityJournal.paint(body,{area:district(p),time:BayHours.time(hours.minute),story,storyAction,activity,leads},{
+    BayCityJournal.paint(body,{position:p,solids,area:district(p),time:BayHours.time(hours.minute),story,storyAction,activity,leads},{
       story:()=>{if(story.done===0){closePanel();enterFilm("opening",true);}else clockPin(storyTarget);},
       resume:closePanel,pin:clockPin,directory:()=>openPanel("jobs"),map:()=>openPanel("map"),settings:()=>openPanel("pause")
     });

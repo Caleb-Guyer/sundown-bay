@@ -13605,10 +13605,11 @@
   let pickingRidePin=false;
   function showJournal(body){
     const p=pos(),book=campaign.book,story=BayCityJournal.story(book);
-    const engaged=active?.job.name||(watchCrew.towing?"Lifeguard rescue":cabs.booking?"Bay Cab":windowRide?.brief.title||
+    const working=active?.job.name||(watchCrew.towing?"Lifeguard rescue":cabs.booking?"Bay Cab":windowRide?.brief.title||
       (transit.engaged?"Route 6":luz.rider?"First Crossing":pickup?pickup.site.name:broadcastDesk.mix?"Boardwalk broadcast":
-      airLine.aboard||airLine.reserved?"Pelican Air":green.trade||green.run?.accepted?"On Green":heat?"Wanted in "+district(p):""));
-    const target=active||engaged?currentTarget():null;
+      airLine.aboard||airLine.reserved?"Pelican Air":green.trade||green.run?.accepted?"On Green":""));
+    const engaged=working||(heat?"Wanted in "+district(p):"");
+    const target=working?currentTarget():null;
     const activity=engaged?{name:engaged,target:active?.story?active.story.objective(car):target?.name||
       (heat?"Lose the patrol to pick up another job.":"Return to the city to continue.")}:null;
     const storyTarget=chapterTarget();
@@ -13616,7 +13617,7 @@
     const storyAction=engaged?null:story.done===6?"Visit the landing":story.done===0?"Play the opening":"Mark story location";
     const leads=engaged?[]:BayCityJournal.recommend(p,availableJobPins().filter(pin=>pin.id!=="collection"||!romyOutside()),
       BayCanalTraffic.pickup(car),!!save.collection.last);
-    BayCityJournal.paint(body,{area:district(p),time:BayHours.time(hours.minute),story,storyAction,activity,leads},{
+    BayCityJournal.paint(body,{position:p,solids,area:district(p),time:BayHours.time(hours.minute),story,storyAction,activity,leads},{
       story:()=>{if(story.done===0){closePanel();enterFilm("opening",true);}else clockPin(storyTarget);},
       resume:closePanel,pin:clockPin,directory:()=>openPanel("jobs"),map:()=>openPanel("map"),settings:()=>openPanel("pause")
     });
