@@ -8,7 +8,11 @@ module.exports=async({js,send,tap,waitFor,snap})=>{
     const qa=haulQA,move=BayRescue.Service.prototype.step;
     const drawRadar=window.drawBayMap;
     window.drawBayMap=function(ctx,state){
-      if(state.mode==="radar")qa.radar=state;
+      if(state.mode==="radar"){
+        qa.radar=state;
+        const turn=state.route?.maneuver;
+        if(state.target===BayCanalTraffic.bays[1]&&turn?.kind==="right"&&turn.point===qa.run?.entries[1][0]&&turn.range>0&&Number.isFinite(turn.exit))qa.sawIceTurn=true;
+      }
       return drawRadar(ctx,state);
     };
     qa.purple=(c=document.querySelector('#mini'))=>{
@@ -71,6 +75,7 @@ module.exports=async({js,send,tap,waitFor,snap})=>{
       }
     }
     await waitFor("qa.paid&&!qa.spare.canalTicket&&qa.wallet()===qa.start+125",18000);
+    assert(await js("qa.sawIceTurn"),"the radar marked the right turn into Bay Ice before the receiving hoist");
     await waitFor("!qa.radar.target&&!qa.radar.route&&qa.purple()===0");
     await waitFor("document.querySelector('#toast').textContent.includes('Delivery signed')");
     await waitFor("document.querySelector('#context').textContent.includes('Ask Nell for the next load')");
