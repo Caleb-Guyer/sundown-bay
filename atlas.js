@@ -1155,6 +1155,12 @@
       if(opt.wireTV)BayCurbDeskArt.mapScreen(ctx,px,py,s,BayCurbWire.desk,opt.wireTV);
     }
     if(street&&visible(px(BayNeedle.site.x),py(BayNeedle.site.z),15*s))BayNeedleArt.map(ctx,px,py,s,opt.arcadeSong);
+    if(street&&opt.inkPosted){
+      const desk=BayTwoInks.press;
+      if(visible(px(desk.x),py(desk.z),3*s))BayTwoInks.map(ctx,px(desk.x),py(desk.z),s,true,false);
+      for(const wall of Object.values(BayTwoInks.walls))if(visible(px(wall.x),py(wall.z),3*s))
+        BayTwoInks.map(ctx,px(wall.x),py(wall.z),s,false,opt.inkPosted[wall.inkId]);
+    }
     if(street&&opt.outsideCopies)for(const site of BayOutsideCopy.sites){
       const x=px(site.x),y=py(site.z);
       if(visible(x,y,3*s))BayOutsideCopy.map(ctx,x,y,s,site,opt.outsideCopies[site.route]);

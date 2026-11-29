@@ -78,5 +78,6 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
   await require("./canal-life.cjs")({js,send,waitFor,snap});
   await require("./freight-run.cjs")({js,send,tap,waitFor,snap});
   await require("./radar-waypoint.cjs")({js,send,tap,waitFor,snap});
+  await require("./two-inks.cjs")({js,send,key,tap,waitFor,snap,mode});
   assert.deepEqual(errors,[]);
 };
