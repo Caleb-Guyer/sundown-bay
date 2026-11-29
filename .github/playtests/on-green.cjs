@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const oceanDriver=require("./ocean-driver.cjs");
 module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
@@ -113,7 +114,7 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
       assert(await js("club.challenge({...site.route.grid,speed:0})===site"));
       console.log("PASS",mode,"Lena drove the full return circuit in live city traffic and parked at the starting light for a rematch.");
     }
-    await tap("KeyJ");await js("[...document.querySelectorAll('#panel button')].find(b=>b.textContent.includes('On Green · Timing slips')).click()");
+    await openDirectory(js,tap);await js("[...document.querySelectorAll('#panel button')].find(b=>b.textContent.includes('On Green · Timing slips')).click()");
     await waitFor("document.querySelector('.green-slip .slip-time')?.textContent.includes(' s')");await snap("slip");
     const paper=await js("document.querySelector('.green-slip').innerText");assert(paper.includes(card.slip.plate)&&paper.includes("Lena Ríos"));
     if(manual){
@@ -125,7 +126,7 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
       await waitFor("document.querySelector('#chapterTitle').textContent==='Room on the Fridge'");
       await waitFor("document.querySelector('#chapterLine').textContent.includes('Dad did this stretch')",35000);
       assert((await js("document.querySelector('#chapterLine').textContent")).includes(card.autograph.plate));
-      await snap("fridge");await tap("Enter");await tap("KeyJ");
+      await snap("fridge");await tap("Enter");await openDirectory(js,tap);
       await js("[...document.querySelectorAll('#panel button')].find(b=>b.textContent.includes('On Green · Timing slips')).click()");
     }
     if(brakeLaunch)assert(paper.includes("0–30 MPH")&&paper.includes(card.slip.toThirty.toFixed(2)));

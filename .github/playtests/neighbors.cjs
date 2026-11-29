@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 
 const nextStep=require("./sidewalk.cjs");
@@ -64,12 +65,12 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
     await hello("marisol");await tap("Digit2");await check("bib","2");
     await hello("meli");await tap("Digit2");await check("bib","3");
     await waitFor("photoOnTV&&streetScreen",25000);await snapshot("reply");
-    await tap("KeyJ");const card="[...document.querySelectorAll('#panel button')].find(b=>b.textContent.includes('Word of mouth'))";
+    await openDirectory(js,tap);const card="[...document.querySelectorAll('#panel button')].find(b=>b.textContent.includes('Word of mouth'))";
     await waitFor(card);await js(card+".click()");await waitFor("document.querySelector('#panelBody').innerText.includes('forty-one')");
     const print="document.querySelector('.wire-archive canvas')",pixels="Array.from("+print+".getContext('2d').getImageData(0,0,576,384).data)";
     assert(await js("new Set("+pixels+".filter((_,i)=>i%4===0)).size>35"));
     const original=await js(print+".toDataURL()");await snapshot("contacts");assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);
-    await send("Page.reload");await check("bib","3");await check("meli.visited","1");await js("document.querySelector('#play').click()");await tap("KeyJ");
+    await send("Page.reload");await check("bib","3");await check("meli.visited","1");await js("document.querySelector('#play').click()");await openDirectory(js,tap);
     await waitFor(card);await js(card+".click()");await waitFor("document.querySelector('#panelBody').innerText.includes('forty-one')");
     assert.equal(await js(print+".toDataURL()"),original);
     assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);

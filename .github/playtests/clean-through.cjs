@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 module.exports=async({js,send,waitFor,tap,key,mode,errors})=>{
   async function shot(name){
@@ -45,7 +46,7 @@ module.exports=async({js,send,waitFor,tap,key,mode,errors})=>{
   await key("keyDown","ShiftLeft");await tap("KeyC");await key("keyUp","ShiftLeft");
   assert(await js("p.lens.vehicle===null"));
   await js("window.passPage=true");await send("Page.reload");await waitFor("!window.passPage&&document.readyState==='complete'&&typeof BayCleanThrough==='object'");
-  await js("document.querySelector('#play').click()");await waitFor("!document.querySelector('#hud').hidden");await tap("KeyJ");
+  await js("document.querySelector('#play').click()");await waitFor("!document.querySelector('#hud').hidden");await openDirectory(js,tap);
   const row="Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('Clean Through'))";
   await waitFor("!!("+row+")");await js(row+".click()");await waitFor("!!document.querySelector('input[aria-label=\"Clean Through film position\"]')");
   const slider="document.querySelector('input[aria-label=\"Clean Through film position\"]')";
@@ -91,7 +92,7 @@ module.exports=async({js,send,waitFor,tap,key,mode,errors})=>{
   await js("window.plateReload=true;true");await send("Page.reload");
   await waitFor("!window.plateReload&&document.readyState==='complete'&&typeof BayCleanThrough==='object'");
   await js("document.querySelector('#play').click();true");await waitFor("!document.querySelector('#hud').hidden");
-  await tap("KeyJ");await waitFor("!!("+rowWith("On the Curb")+")");await js(rowWith("On the Curb")+".click();true");
+  await openDirectory(js,tap);await waitFor("!!("+rowWith("On the Curb")+")");await js(rowWith("On the Curb")+".click();true");
   await js(rowWith("Late Plate")+".click();true");
   await waitFor(proof+"?.getContext('2d').getImageData(20,20,1,1).data[3]===255");
   assert.equal(await js(record+".packet"),null);

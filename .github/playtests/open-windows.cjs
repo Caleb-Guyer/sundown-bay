@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path");
 
@@ -38,7 +39,7 @@ module.exports=async({js,send,waitFor,tap,mode,errors})=>{
     assert(await js("!document.querySelector('#speech').hidden&&document.querySelector('#speech span').textContent.includes('94.7')"));return result;
   }
   async function phone(){
-    await tap("KeyJ");await waitFor("Array.from(document.querySelectorAll('#panelBody button')).some(b=>b.innerText.includes('Open Windows'))");
+    await openDirectory(js,tap);await waitFor("Array.from(document.querySelectorAll('#panelBody button')).some(b=>b.innerText.includes('Open Windows'))");
     await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('Open Windows')).click()");
     await waitFor("!!document.querySelector('.window-record')");
   }

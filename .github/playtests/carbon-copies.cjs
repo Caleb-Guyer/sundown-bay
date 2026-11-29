@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 module.exports=async({js,send,waitFor,key,tap,errors,mode})=>{
   const state="JSON.parse(localStorage.getItem('sundownBay.v1')||'{}')";
@@ -49,12 +50,12 @@ module.exports=async({js,send,waitFor,key,tap,errors,mode})=>{
     }
     const saved=await js(state),rub=saved.copies;assert.equal(saved.wallet,155);
     for(const side of ["left","right"]){assert.equal(rub[side].model,"Marlin GT");assert(rub[side].seconds>2&&rub[side].seconds<5);}
-    await hold([]);await tap("KeyJ");await waitFor(button("Carbon Copies"));await js(button("Carbon Copies")+".click()");
+    await hold([]);await openDirectory(js,tap);await waitFor(button("Carbon Copies"));await js(button("Carbon Copies")+".click()");
     await waitFor("document.querySelector('.carbon-print')?.width===600");
     const current=await js("document.querySelector('.carbon-print').getAttribute('aria-label')");
     const other=current.startsWith("right")?"left":"right";
     await js(button("Read the "+other+" copy")+".click()");const ink=await js("document.querySelector('.carbon-print').toDataURL()");
-    await snap("print");await load();await tap("KeyJ");await waitFor(button("Carbon Copies"));await js(button("Carbon Copies")+".click()");
+    await snap("print");await load();await openDirectory(js,tap);await waitFor(button("Carbon Copies"));await js(button("Carbon Copies")+".click()");
     if(other==="right")await js(button("Read the right copy")+".click()");
     assert.equal(await js("document.querySelector('.carbon-print').toDataURL()"),ink);
     assert.deepEqual(errors,[]);console.log("PASS",mode,"read the rail order on foot, entered the Marlin GT and filed both real tire rubbings for $155. Left",rub.left.seconds,"s, right",rub.right.seconds,"s. Smoke rendered and the two prints persisted after reload. Audio starts 0, cursor locks 0.");

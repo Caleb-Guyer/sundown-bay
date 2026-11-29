@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 module.exports=async({js,send,waitFor,tap,key,errors,mode})=>{
   const row=name=>"[...document.querySelectorAll('#panelBody button')].find(b=>b.querySelector('strong')?.textContent==="+JSON.stringify(name)+")";
@@ -46,7 +47,7 @@ module.exports=async({js,send,waitFor,tap,key,errors,mode})=>{
     const observed=await js("({phases:[...proof.phases],run:proof.run,frames:proof.painted})");
     for(const p of ["wind","flight","soak","bite","fight","landed"])assert(observed.phases.includes(p),p);
     assert(observed.run&&observed.frames>5);await tap("KeyE");await waitFor("!proof.map.angling");
-    await load();await tap("KeyJ");await waitFor(row("Red Cork Club"));await js(row("Red Cork Club")+".click()");
+    await load();await openDirectory(js,tap);await waitFor(row("Red Cork Club"));await js(row("Red Cork Club")+".click()");
     await waitFor("document.querySelector('.cork-tag')?.getAttribute('aria-label').includes('"+record.best[species]+" centimetres')");
     assert.deepEqual(await js(saved+".catchBook"),record);await snap("tag");assert.deepEqual(errors,[]);
     console.log("PASS",mode,s,"borrowed Cal’s rod at the pier, aimed, cast over water, struck the bite, gave line on the run and landed the fish. Award and illustrated length tag survived reload.",record,observed,"Audio starts 0, cursor locks 0.");

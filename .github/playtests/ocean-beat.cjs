@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 module.exports=async({js,send,waitFor,key,tap,errors,mode})=>{
   const read="JSON.parse(localStorage.getItem('sundownBay.v1')||'{}')";
@@ -29,7 +30,7 @@ module.exports=async({js,send,waitFor,key,tap,errors,mode})=>{
     await waitFor("document.querySelector('.ocean-copy')");const slip=await js(read+".oceanBeat.slip");
     assert.equal(slip.kind,"check");assert.equal(slip.number,1);assert.equal(slip.fine,0);assert.equal(slip.car,"Marlin GT");assert(slip.plate);
     const art=await js("document.querySelector('.ocean-copy').toDataURL()");await snap("copy");
-    await load();await tap("KeyJ");await js("[...document.querySelectorAll('#panelBody button')].find(b=>b.querySelector('strong')?.textContent==='Ocean Unit 12').click()");
+    await load();await openDirectory(js,tap);await js("[...document.querySelectorAll('#panelBody button')].find(b=>b.querySelector('strong')?.textContent==='Ocean Unit 12').click()");
     await waitFor("document.querySelector('.ocean-copy')");assert.equal(art,await js("document.querySelector('.ocean-copy').toDataURL()"));
     assert.deepEqual(errors,[]);console.log("PASS",mode,"parked the Marlin GT, called Solís by horn, held the brake, met her at the window and read the same signed copy after reloading. Zero audio starts and cursor locks.");
   }catch(e){console.log("Scene",await js("JSON.stringify({p:[obs?.map?.player?.x,obs?.map?.player?.z],v:[obs?.map?.streetCar?.x,obs?.map?.streetCar?.z],phase:obs?.map?.oceanBeat?.phase,context:document.querySelector('#context').innerText,toast:document.querySelector('#toast').innerText})"));await snap("failure");throw e;}

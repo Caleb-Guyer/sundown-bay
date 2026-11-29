@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const delay=ms=>new Promise(ok=>setTimeout(ok,ms));
 module.exports=async({js,send,waitFor,key,tap,errors,mode,local})=>{
@@ -27,7 +28,7 @@ module.exports=async({js,send,waitFor,key,tap,errors,mode,local})=>{
     await controls(["KeyS"]);await waitFor("Math.abs(v.speed)<2",10000);await controls([]);
     const captured=await js("news.book.clips[0]");assert.equal(captured.type,"pass");assert(captured.called);assert.equal(await js("news.book.edits.pass.id"),captured.id);
     assert(await js("news.book.clips[0].frames.every(f=>pass.some(p=>Math.hypot(p[0]-f[1][0],p[1]-f[1][2])<.06))"));
-    await tap("KeyJ");await button("On the Curb · Bay Wire");await waitFor("!!document.querySelector('.curb-film')");
+    await openDirectory(js,tap);await button("On the Curb · Bay Wire");await waitFor("!!document.querySelector('.curb-film')");
     await js("document.querySelector('.curb-transport button').click()");
     async function seek(f){
       return js("(()=>{const b=document.querySelector('.curb-transport input');b.value=Number(b.max)*"+f+";b.dispatchEvent(new Event('input'));const c=document.querySelector('.curb-film');return c.toDataURL('image/jpeg',.6);})()");

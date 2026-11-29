@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const nextStep=require("./sidewalk.cjs");
 
@@ -54,7 +55,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await js(row("Fold a copy for later")+".click()");await waitFor("JSON.parse(localStorage.getItem(BayPavement.archiveKey))?.length===1");
     assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);
     await send("Page.reload");await waitFor("document.readyState==='complete'&&typeof BayPavement==='object'");
-    await js("document.querySelector('#play').click()");await tap("KeyJ");await waitFor(row("Folded copies"));await js(row("Folded copies")+".click()");
+    await js("document.querySelector('#play').click()");await openDirectory(js,tap);await waitFor(row("Folded copies"));await js(row("Folded copies")+".click()");
     assert.equal(await js(page+".toDataURL()"),paper);assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);
     // A returning driver's parked coupe on North Boardwalk. Drive from the saved
     // spot using the same controls, observing the worker and the five loose oranges.

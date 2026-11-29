@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const nextStep=require("./sidewalk.cjs");
 module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
@@ -66,7 +67,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await walk(sleeve+".day",.68);await expose("night");assert.equal(await js(sleeve+".day.image==="+sleeve+".night.image"),false);
     await walk(desk,.7);await callSheet();await click("Thread both exposures");await waitFor("document.querySelector('.luna-proof img:last-child')?.naturalWidth");
     assert.equal(await js(bank+".wallet"),140);await snap("sleeve");await load();
-    await tap("KeyJ");await click("House Lights");await waitFor("document.querySelector('.luna-proof img:last-child')?.naturalWidth");await tap("Escape");
+    await openDirectory(js,tap);await click("House Lights");await waitFor("document.querySelector('.luna-proof img:last-child')?.naturalWidth");await tap("Escape");
     await walk("BayCab.cinema",1.05);await tap("KeyF");await waitFor("proof.room");
     await walk("BayCineRoom.points.program",.89,true);await tap("KeyF");await click("Cue House Lights");
     await walk("({x:0,z:-4.2})",.45,true);await walk("({x:0,z:-2.3})",.36,true);await tap("KeyF");

@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
   const route=mode==="street"?"print":"live",credit=mode==="street"?"crew":"signed";
@@ -705,7 +706,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     const pocket="JSON.parse(localStorage.getItem(BayPavement.archiveKey)).at(-1)";
     assert.deepEqual(await js(pocket+".pierPhoto"),selected);
     await send("Page.reload");await ready();await js("document.querySelector('#play').click()");
-    await tap("KeyJ");await waitFor("document.querySelector('#panelBody').innerText.includes('Folded copies')");
+    await openDirectory(js,tap);await waitFor("document.querySelector('#panelBody').innerText.includes('Folded copies')");
     await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('Folded copies')).click()");
     await waitFor("document.querySelector('.bay-front-page')?.getAttribute('aria-label')?.includes('Photograph by Mara Vega')");
     console.log("PASS news box, Mara "+selected.frame+" street edition, folded and reopened after reload");
@@ -714,7 +715,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await tap("KeyF");await waitFor("document.querySelector('#chapterTitle').textContent==='The First Copy'");await snap("luis");
     await waitFor("!document.querySelector('#chapterInsert').hidden&&document.querySelector('#chapterLine').textContent.includes('ink')");
     await snap("inscription");await tap("Enter");await waitFor("document.querySelector('#chapterFilm').hidden");
-    await send("Page.reload");await ready();await js("document.querySelector('#play').click()");await tap("KeyJ");
+    await send("Page.reload");await ready();await js("document.querySelector('#play').click()");await openDirectory(js,tap);
     const button=term=>"Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes("+JSON.stringify(term)+"))";
     await waitFor("!!"+button("Folded copies"));await js(button("Folded copies")+".click()");await js(button("Luis’s note")+".click()");
     assert((await js("document.querySelector('.bay-front-page').getAttribute('aria-label')")).includes(aboard?"orange":"left-handed"));

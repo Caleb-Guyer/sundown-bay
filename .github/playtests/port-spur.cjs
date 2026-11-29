@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 module.exports=async({js,send,waitFor,tap,key,errors,mode})=>{
   const row=name=>"[...document.querySelectorAll('#panelBody button')].find(b=>b.querySelector('strong')?.textContent==="+JSON.stringify(name)+")";
@@ -70,7 +71,7 @@ module.exports=async({js,send,waitFor,tap,key,errors,mode})=>{
     assert.equal(observed.gates.length,2);assert.equal(observed.reopened.length,2);assert(observed.handled&&observed.frames>15);
     assert.equal(receipt.destination,place==="west"?"market":"shed");assert(receipt.last>=80);assert.equal(await js(saved+".wallet"),balance+65+Math.round(receipt.last*.5));
     await tap("KeyE");await waitFor("!proof.rail.aboard&&!proof.rail.transfer");
-    await load();await tap("KeyJ");await waitFor(row("Port Sol Belt"));await js(row("Port Sol Belt")+".click()");
+    await load();await openDirectory(js,tap);await waitFor(row("Port Sol Belt"));await js(row("Port Sol Belt")+".click()");
     await waitFor("document.querySelector('#panelBody').innerText.includes('1 signed delivery')");await snap("receipt");
     assert.deepEqual(await js(saved+".freight"),receipt);assert.deepEqual(errors,[]);
     console.log("PASS",mode,"signed at the crew board, boarded Nine, drove and braked through both protected street crossings, aligned the wagon, operated the ice transfer and stepped down. Pay and score survived reload.",{receipt,observed,carClearedTrack:mode==="street"},"Audio starts 0, cursor locks 0.");

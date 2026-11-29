@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
   const delay=ms=>new Promise(r=>setTimeout(r,ms)),held=new Set();
@@ -65,7 +66,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await hook();await walk("BayLeftLuggage.counter",.65);await tap("KeyF");await waitFor("!document.querySelector('#panel').hidden&&document.querySelector('#panelTitle').innerText==='Left luggage'");
     await snap("claim");await tap("Digit1");await waitFor(at("hand"));await walk(tail);
     await tap("KeyK");await waitFor("bell.amount>.96");await tap("Digit2");await waitFor(at("boot")+"&&bell.items[1]==='band'&&bootDrawn&&bagDrawn&&framed",30000);
-    await snap("boot");await tap("KeyK");await tap("KeyJ");
+    await snap("boot");await tap("KeyK");await openDirectory(js,tap);
     await js("[...document.querySelectorAll('#panel button')].find(b=>b.textContent.includes('Marlin claim stubs')).click()");
     assert((await js("document.querySelector('#panel').innerText")).includes("Trunk slot 2"));
     await js("[...document.querySelectorAll('#panel button')].find(b=>b.textContent.includes('Mark guest')).click()");

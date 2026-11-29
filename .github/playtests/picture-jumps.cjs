@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const nextStep=require("./sidewalk.cjs");
 module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
@@ -58,11 +59,11 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await hold(["KeyS"]);await waitFor("Math.abs(proof.v.speed)<1",25000);await hold([]);
     const r=await js("proof.result");assert.equal(r.miss,"");assert(r.eligible&&r.trace.length>7&&r.peak>r.site.rise);
     assert.equal(await js(state+".wallet"),80);
-    await tap("KeyJ");await waitFor(notebook);await js(notebook+".click()");await waitFor("document.querySelector('.jump-scrub input')");
+    await openDirectory(js,tap);await waitFor(notebook);await js(notebook+".click()");await waitFor("document.querySelector('.jump-scrub input')");
     async function scrub(){
       return js("(()=>{const el=document.querySelector('.jump-scrub input');el.value=50;el.dispatchEvent(new Event('input'));return document.querySelector('.picture-profile').toDataURL();})()");
     }
-    const midpoint=await scrub();await snap("jump-notebook");await reload();await tap("KeyJ");await waitFor(notebook);await js(notebook+".click()");
+    const midpoint=await scrub();await snap("jump-notebook");await reload();await openDirectory(js,tap);await waitFor(notebook);await js(notebook+".click()");
     if(course)await js("[...document.querySelectorAll('#panelBody button')].find(b=>b.querySelector('strong')?.textContent==="+site+".name).click()");
     assert.equal(await scrub(),midpoint);
     for(const i of [0,1,2].filter(n=>n!==course)){

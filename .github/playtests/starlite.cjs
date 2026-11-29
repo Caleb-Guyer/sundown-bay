@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const nextStep=require("./sidewalk.cjs");
 module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
@@ -56,9 +57,9 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await waitFor("nav.theatre.run.cue==='motor'",45000);await tap("Space");await waitFor("nav.theatre.run.motor>.9",25000);
     await snap("changeover");await waitFor("nav.theatre.run.cue==='change'",45000);await tap("KeyF");await waitFor("nav.theatre.run.done");
     assert(await js("nav.theatre.run.switched"));assert.equal(await js(saved+".wallet"),wallet+65);
-    await tap("KeyE");await tap("KeyJ");await waitFor(row("Starlite ticket stubs"));await js(row("Starlite ticket stubs")+".click()");
+    await tap("KeyE");await openDirectory(js,tap);await waitFor(row("Starlite ticket stubs"));await js(row("Starlite ticket stubs")+".click()");
     await waitFor("document.querySelector('.starlite-ticket')?.width>300");await snap("admit");const ticket=await js("document.querySelector('.starlite-ticket').toDataURL()");
-    await reload();await tap("KeyJ");await waitFor(row("Starlite ticket stubs"));await js(row("Starlite ticket stubs")+".click()");
+    await reload();await openDirectory(js,tap);await waitFor(row("Starlite ticket stubs"));await js(row("Starlite ticket stubs")+".click()");
     assert.equal(await js("document.querySelector('.starlite-ticket').toDataURL()"),ticket);
     assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);
     console.log("PASS",mode,"street entry, moving fabric top, driver seat, approach to bay two, moving 16 mm film, two-projector changeover, $65 fee and ticket surviving reload. Audio starts 0, cursor locks 0.");

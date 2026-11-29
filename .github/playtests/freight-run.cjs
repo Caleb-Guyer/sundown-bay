@@ -31,10 +31,14 @@ module.exports=async({js,send,tap,waitFor,snap})=>{
   await waitFor("qa.spare&&qa.hero");
   await js("Object.assign(qa.hero,BayDriving.world(qa.spare,-1.55,0));qa.start=qa.wallet()");
   await waitFor("document.querySelector('#context').textContent.includes('freight run')");
+  await require("./city-journal.cjs")({tap,js,send,snap,waitFor});
   await tap("KeyF");
   await waitFor("qa.run&&document.querySelector('#objectiveText').textContent.includes('Stepside')");
   await tap("KeyE");
   await waitFor("qa.driver===qa.spare");
+  await js("document.querySelector('#jobKey').click()");await waitFor("document.querySelector('.journal-current h3')?.textContent==='Canal Road freight'");
+  assert.equal(await js("document.querySelectorAll('.journal-card').length"),0);
+  await snap("journal-active");await tap("KeyJ");await waitFor("document.querySelector('#panel').hidden");
   await js(`qa.timer=setInterval(()=>qa.write(qa.driver&&!qa.paid?qa.keys(qa.driver,qa.run,qa.traffic):[]),35)`);
   try{
     for(const [i,label] of ["pickup","receiving"].entries()){

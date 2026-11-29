@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 module.exports=async({js,waitFor:wait,tap,key,send,mode,errors})=>{
   async function waitFor(condition,timeout){
@@ -57,7 +58,7 @@ module.exports=async({js,waitFor:wait,tap,key,send,mode,errors})=>{
   const clip=await js(book+".air");assert(clip.frames.every(f=>f[1][0]>0));
   assert(clip.flight.length===clip.frames.length&&clip.flight.some(p=>p[2]!==clip.flight[0][2]));
   await send("Page.reload");await waitFor("document.readyState==='complete'&&typeof BayCurbWire==='object'&&!window.airQA");
-  await js("document.querySelector('#play').click()");await tap("KeyJ");
+  await js("document.querySelector('#play').click()");await openDirectory(js,tap);
   const btn=label=>"[...document.querySelectorAll('#panelBody button')].find(b=>b.textContent.includes("+JSON.stringify(label)+"))";
   await waitFor(btn("On the Curb"));await js(btn("On the Curb")+".click()");
   if(!await js("document.querySelector('canvas.curb-film')?.getAttribute('aria-label').includes('Last Seen')"))await js(btn("Last Seen · Air One")+".click()");

@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const nextStep=require("./sidewalk.cjs"),pilot=require("./road-driver.cjs");
 module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
@@ -105,10 +106,10 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
       assert.equal(await js(record+".wallet"),145);assert.equal(await js("nav.co.phase"),"standby");
       await tap("KeyE");await waitFor("!nav.map.player.driving",30000);
     }
-    await tap("KeyJ");await waitFor(row("Engine 7 daybook"));await js(row("Engine 7 daybook")+".click()");
+    await openDirectory(js,tap);await waitFor(row("Engine 7 daybook"));await js(row("Engine 7 daybook")+".click()");
     await waitFor("document.querySelector('.company-return')?.width>400");await snap("daybook");
     const docket=await js("document.querySelector('.company-return').toDataURL()");await reload();
-    await tap("KeyJ");await waitFor(row("Engine 7 daybook"));await js(row("Engine 7 daybook")+".click()");
+    await openDirectory(js,tap);await waitFor(row("Engine 7 daybook"));await js(row("Engine 7 daybook")+".click()");
     assert.equal(await js("document.querySelector('.company-return').toDataURL()"),docket);
     assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);
     if(home){assert.equal(await js(record+".wallet"),145);console.log("PASS",mode,"drove Seven from the Marlin to the station, parked facing west, earned $40 and recovered the signed daybook after reload. Audio starts 0, cursor locks 0.");}

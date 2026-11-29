@@ -1,3 +1,4 @@
+const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 module.exports=async({js,send,waitFor,tap,errors,mode})=>{
   const relay=mode==="street",crew="sundownBay.secondUnit.v1";
@@ -58,7 +59,7 @@ module.exports=async({js,send,waitFor,tap,errors,mode})=>{
     assert.equal(sig.track,card.song);assert(sig.credit.includes("Otis Reed"));
     await send("Page.reload");await waitFor("document.readyState==='complete'&&typeof BayRingTwice==='object'");
     await js("document.querySelector('#play').click()");await waitFor("!document.querySelector('#hud').hidden");
-    await tap("KeyJ");await waitFor("Array.from(document.querySelectorAll('#panelBody button')).some(b=>b.innerText.includes('Ring Twice'))");
+    await openDirectory(js,tap);await waitFor("Array.from(document.querySelectorAll('#panelBody button')).some(b=>b.innerText.includes('Ring Twice'))");
     await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('Ring Twice')).click()");
     await waitFor("document.querySelector('#panelBody').innerText.includes('Otis Reed')");await snap("slip");
     assert((await js("document.querySelector('#panelBody').innerText")).includes(relay?"Relay":"Solo"));
