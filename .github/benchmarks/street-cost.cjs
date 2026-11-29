@@ -50,7 +50,14 @@ module.exports=async({js,send,waitFor})=>{
       return {stage,frames:gaps.length,mean:Math.round(gaps.reduce((s,v)=>s+v,0)/gaps.length),p95:Math.round(gaps[Math.ceil(gaps.length*.95)-1]),top,
         scale:this.v.scale,w:this.v.canvas.width,h:this.v.canvas.height};
     };true`);
-  await waitFor("cost.v.scale<=.65",35000);
+  await waitFor("cost.v.scale<=.46&&cost.v.streetBatch",35000);
+  await js(`const b=cost.v.streetBatch,append=b.append,idx=b.writeIndices;
+    cost.shapes={};
+    b.append=function(item){cost.part=item[0];return append.apply(this,arguments);};
+    b.writeIndices=function(indices,start,at,count){
+      const name=cost.part?.split(/[#/]/)[0];if(name&&cost.enabled)cost.shapes[name]=(cost.shapes[name]||0)+count/3;
+      return idx.apply(this,arguments);
+    };true`);
   await send("Profiler.enable");await send("Profiler.start");
   for(const stage of ["full","no GPU","full"]){
     const {result,exceptionDetails}=await send("Runtime.evaluate",{expression:"cost.measure("+JSON.stringify(stage)+",4000)",awaitPromise:true,returnByValue:true});
@@ -61,4 +68,5 @@ module.exports=async({js,send,waitFor})=>{
   profile.samples.forEach((id,i)=>time.set(id,(time.get(id)||0)+profile.timeDeltas[i]));
   const costs=[...time].sort((a,b)=>b[1]-a[1]).slice(0,25).map(([id,t])=>[nodes.get(id).callFrame.functionName,nodes.get(id).callFrame.lineNumber+1,Math.round(t/1000)]);
   console.log("PERF CPU milliseconds",JSON.stringify(costs));
+  console.log("PERF submitted meshes",JSON.stringify(Object.entries(await js("cost.shapes")).sort((a,b)=>b[1]-a[1]).slice(0,42)));
 };
