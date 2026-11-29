@@ -145,7 +145,7 @@
   function service(v,dt,r=v.freightRun){
     if(r.berth<0)return false;
     const before=r.dwell;r.dwell=Math.max(0,before-dt);
-    if(before>3.5&&r.dwell<=3.5)r.loaded=r.berth===0;
+    if(before>3.5&&r.dwell<=3.5)r.loaded=r.loadHere||r.berth===0;
     if(r.dwell===0){r.berth=-1;return false;}
     v.brakes=1;v.speed=v.vx=v.vz=0;return true;
   }
@@ -195,7 +195,7 @@
     const r=v.canalTicket||v.freightRun;if(!r||(!v.path&&!v.canalTicket)||r.berth<0)return null;
     const y=yards[r.berth],bed=BayDriving.world(v,0,-1.48),t=cycleTime-r.dwell;
     const smooth=(a,b)=>{const u=Math.min(1,Math.max(0,(t-a)/(b-a)));return u*u*(3-2*u);};
-    const loading=r.berth===0;
+    const loading=r.loadHere||r.berth===0;
     const reach=loading?smooth(1.6,4.15)-smooth(6,7.9):smooth(0,1.3)-smooth(2.9,4.3);
     const hoisted=loading?smooth(.8,1.6)-smooth(4.15,5):smooth(2.1,2.9)-smooth(4.3,5);
     const moving=t>=(loading?.8:2.1)&&t<5;
@@ -208,24 +208,31 @@
   }
   function world(list,model,v,ground,body){
     const k=lift(v);
-    model("canal-crates",cargo);
+    const r=v.canalTicket||v.freightRun,glass=r.bottles!==undefined;
+    if(!glass)model("canal-crates",cargo);
     if(k){
       model("canal-hoist",g=>{g.box(0,0,0,.54,.32,.47,"#d3a85c");g.box(0,-.17,0,.30,.11,.31,"#5c6960");});
       model("canal-rope",g=>g.box(0,-.16,0,.044,.32,.044,"#555e54"));
       model("canal-hook",g=>g.box(0,.058,0,.17,.15,.19,"#737a6d"));
       list.push(["canal-hoist",k.x,3.26,k.z],["canal-hook",k.x,k.hook,k.z]);
       for(let h=3.1;h>k.hook;h-=.32)list.push(["canal-rope",k.x,Math.max(h,k.hook+.32),k.z]);
-      if(k.moving)list.push(["canal-crates",k.x,k.base,k.z]);
-      if(k.atDock)list.push(["canal-crates",k.dockX,.91,k.dockZ]);
+      if(k.moving||k.atDock){
+        const x=k.moving?k.x:k.dockX,z=k.moving?k.z:k.dockZ,y=k.moving?k.base:.91;
+        if(glass)BayBlueBottles.world(list,model,r.bottles,{x,z},y,0);
+        else list.push(["canal-crates",x,y,z]);
+      }
     }
-    if(k?k.bedVisible:(v.canalTicket||v.freightRun).loaded){
-      const bed=BayDriving.world(v,0,-1.48);list.push(["canal-crates",bed.x,ground+.94,bed.z,v.yaw,body.pitch,body.lean]);
+    if(k?k.bedVisible:r.loaded){
+      const bed=BayDriving.world(v,glass?r.sway*.17:0,-1.48+(glass?r.pitch*.09:0));
+      if(glass)BayBlueBottles.world(list,model,r.bottles,bed,ground+.94,v.yaw,body.pitch+r.pitch*.11,body.lean+r.sway*.18);
+      else list.push(["canal-crates",bed.x,ground+.94,bed.z,v.yaw,body.pitch,body.lean]);
     }
   }
   function mapCargo(c,v,x,y,s){
     if(!v.canalTicket&&!v.freightRun)return;
-    const k=lift(v);
+    const k=lift(v),r=v.canalTicket||v.freightRun,glass=r.bottles!==undefined;
     function stack(cx,cy,yaw){
+      if(glass){BayBlueBottles.map(c,cx,cy,s,r.bottles,yaw);return;}
       c.save();c.translate(cx,cy);c.rotate(yaw);c.scale(s,s);
       for(const z of [-.33,.33]){
       c.fillStyle="#c3a475";c.fillRect(-.66,z-.31,1.32,.62);
@@ -235,7 +242,7 @@
     }
     if(k?.moving)stack(x+(k.x-v.x)*s,y-(k.z-v.z)*s,0);
     if(k?.atDock)stack(x+(k.dockX-v.x)*s,y-(k.dockZ-v.z)*s,0);
-    if(k?k.bedVisible:(v.canalTicket||v.freightRun).loaded){const bed=BayDriving.world(v,0,-1.48);stack(x+(bed.x-v.x)*s,y-(bed.z-v.z)*s,v.yaw);}
+    if(k?k.bedVisible:r.loaded){const bed=BayDriving.world(v,glass?r.sway*.17:0,-1.48+(glass?r.pitch*.09:0));stack(x+(bed.x-v.x)*s,y-(bed.z-v.z)*s,v.yaw);}
   }
-  window.BayCanalTraffic={yards,bays,crew,dispatch,job,Delivery,pickup,linedUp,cycleTime,start,apron,service,approach,mesh,map,lift,world,mapCargo};
+  window.BayCanalTraffic={yards,bays,crew,dispatch,job,Delivery,pickup,linedUp,entryLane,exitLane,cycleTime,start,apron,service,approach,mesh,map,lift,world,mapCargo};
 })();

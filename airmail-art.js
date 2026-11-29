@@ -700,5 +700,5 @@
     const power=67-v.throttle*38;
     c.fillStyle="#755e43";c.fillRect(208,power-1,14,5);c.fillStyle="#e4a270";c.fillRect(208,power-2,14,3);c.restore();
   }
-  window.BayAirmailArt=Object.freeze({install,cockpit,eye,readings,colors,layout,bag,carry,carryPose,dress,deskPose,deskProps,localMap,carryMap,bagMap,instruments});
+  window.BayAirmailArt=Object.freeze({install,cockpit,eye,readings,colors,layout,bag,carry,carryPose,solvePalm,dress,deskPose,deskProps,localMap,carryMap,bagMap,instruments});
 })();

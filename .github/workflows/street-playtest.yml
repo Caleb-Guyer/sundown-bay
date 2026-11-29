@@ -28,6 +28,7 @@ jobs:
         with:
           persist-credentials: false
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --two-inks --frames
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --blue-bottles --frames
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1161,6 +1161,10 @@
       for(const wall of Object.values(BayTwoInks.walls))if(visible(px(wall.x),py(wall.z),3*s))
         BayTwoInks.map(ctx,px(wall.x),py(wall.z),s,false,opt.inkPosted[wall.inkId]);
     }
+    if(street&&opt.bottleSlip){
+      const p=BayBlueBottles.shelf;
+      if(visible(px(p.x),py(p.z),2*s))BayBlueBottles.map(ctx,px(p.x),py(p.z),s,opt.bottleSlip.last,p.yaw);
+    }
     if(street&&opt.outsideCopies)for(const site of BayOutsideCopy.sites){
       const x=px(site.x),y=py(site.z);
       if(visible(x,y,3*s))BayOutsideCopy.map(ctx,x,y,s,site,opt.outsideCopies[site.route]);
@@ -1455,6 +1459,7 @@
           if(opt.luggage?.hand)BayLeftLuggageArt.carryMap(ctx,px,py,s,player,opt.luggage.hand);
           if(opt.airCarried)BayAirmailArt.carryMap(ctx,opt,px,py,s,opt.airCarried,streetTime,BayAirPost.tagFor(opt.airLine.saved.bag));
           if(opt.deckHand)BaySkateArt.carryMap(ctx,opt,px,py,s,opt.deckHand,streetTime,opt.skate.saved.deck);
+          if(opt.bottleHand){const p=BayDriving.world(player,0,.36);BayBlueBottles.map(ctx,px(p.x),py(p.z),s,opt.bottleHand.bottles,player.yaw);}
           if(opt.boardwalk?.run?.phase==="deliver"){const hand=BayDriving.world(player,.28,.08);rect(ctx,px(hand.x)-.12*s,py(hand.z)-.08*s,.24*s,.16*s,"#bd5347");}
           if(opt.field?.phase==="listen")BayCutWildlife.mapMic(ctx,x,y,s,opt.field.yaw,streetTime,!!opt.field.slice);
         }
