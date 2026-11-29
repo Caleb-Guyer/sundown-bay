@@ -8,7 +8,7 @@
   const pt=(x,z)=>({x,z});
   const dispatch={id:"canal-haul",x:-182.75,z:-123,name:"Sol Freight · Canal Road deliveries"};
   const job={id:dispatch.id,name:"Canal Road freight",by:"Sol Freight",pay:125};
-  const bays=yards.map((yard,i)=>({x:yard.berth,z:yard.z,name:i?"Bay Ice receiving":"Sol Freight loading bay"}));
+  const bays=yards.map((yard,i)=>({x:yard.berth,z:yard.z,yard:i,name:i?"Bay Ice receiving":"Sol Freight loading bay"}));
   const cycleTime=8.5;
   function pickup(v){return v?.kind==="stepside"&&!v.freightRun?.loaded;}
   function linedUp(v,i){
@@ -18,27 +18,43 @@
   class Delivery{
     constructor(){
       this.truck=null;this.stop=0;this.handling={loaded:false,berth:-1,dwell:0};
-      const route=freightRoute();
-      this.drive=route.slice(route.findIndex(p=>p.yard===0),route.findIndex(p=>p.yard===1)+1);
+      this.entries=yards.map(entryLane);
+      this.drive=[bays[0],...exitLane(yards[0]),west(-72),...this.entries[1]];
     }
     target(driver,spare){
       if(this.truck&&driver!==this.truck)return {x:this.truck.x,z:this.truck.z,name:"Your freight truck"};
       if(!this.truck&&!pickup(driver))return {x:spare.x,z:spare.z,name:"Sol Freight Stepside"};
       return bays[this.stop];
     }
-    guide(driver){
-      if(this.stop!==1||driver!==this.truck)return null;
+    guide(driver,roadTo){
+      if(!driver||(this.truck?driver!==this.truck:!pickup(driver)))return null;
+      const bay=bays[this.stop],yard=yards[this.stop],entry=this.entries[this.stop];
+      const path=this.stop?this.drive:entry;
+      const park="Park northbound under the "+(this.stop?"Bay Ice":"Sol Freight")+" hoist";
+      // The dispatch truck already faces the hoist in the striped lane.
+      if(Math.abs(driver.x-bay.x)<2&&driver.z>=yard.entry-2&&driver.z<=bay.z+2)
+        return {points:[driver,bay],meters:Math.hypot(driver.x-bay.x,driver.z-bay.z),turn:park};
       let next=1,closest=Infinity;
-      for(let i=1;i<this.drive.length;i++){
-        const a=this.drive[i-1],b=this.drive[i],dx=b.x-a.x,dz=b.z-a.z;
+      for(let i=1;i<path.length;i++){
+        const a=path[i-1],b=path[i],dx=b.x-a.x,dz=b.z-a.z;
         const t=Math.max(0,Math.min(1,((driver.x-a.x)*dx+(driver.z-a.z)*dz)/(dx*dx+dz*dz)));
         const gap=Math.hypot(driver.x-a.x-dx*t,driver.z-a.z-dz*t);
         if(gap<closest){closest=gap;next=i;}
       }
-      if(closest>16)return null;
-      const points=[driver,...this.drive.slice(next)];
+      let points,turn,maneuver;
+      if(closest>6.5){
+        // A missed driveway or a detour through town rejoins at the yard entrance.
+        const leg=roadTo?.(entry[0]);if(!leg)return null;
+        points=leg.points.concat(entry.slice(1));maneuver=leg.maneuver;
+        turn=leg.meters>20?leg.turn:"Enter the "+yard.name+" driveway";
+      }else{
+        points=[driver,...path.slice(next)];
+        if(next>=path.length-2)turn=park;
+        else if(this.stop&&next<=3)turn="Leave Sol Freight and head north on Canal Road";
+        else turn="Take the "+(this.stop?"Bay Ice":"Sol Freight")+" driveway";
+      }
       let meters=0;for(let i=1;i<points.length;i++)meters+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
-      return {points,meters,turn:next<=3?"Leave the yard and head north on Canal Road":next<=5?"Take the next Bay Ice driveway on the right":"Park northbound under the hoist"};
+      return {points,meters,turn,maneuver};
     }
     step(dt,driver,occupied){
       const r=this.handling,ready=driver&&(this.truck?driver===this.truck:pickup(driver))&&
@@ -73,11 +89,16 @@
       pt(138,-141.35),pt(144,-143),pt(x,-148));
     return direction===1?points:points.reverse();
   }
+  function entryLane(y,i){
+    return [west(y.entry),pt(y.berth-5,y.entry+5),pt(y.berth,y.z-9),bays[i]];
+  }
+  function exitLane(y){
+    return [pt(y.berth,y.z+6),pt(y.berth-3,y.z+10),west(y.exit)];
+  }
   function freightRoute(){
     const path=[west(-138)];
     for(const [i,y] of yards.entries()){
-      path.push(west(y.entry),pt(y.berth-5,y.entry+5),pt(y.berth,y.z-9),
-        {...pt(y.berth,y.z),yard:i},pt(y.berth,y.z+6),pt(y.berth-3,y.z+10),west(y.exit));
+      path.push(...entryLane(y,i),...exitLane(y));
       if(i===0)path.push(west(-72));
     }
     path.push(west(-9),pt(-194,-4.8),pt(-190,-2.65),pt(-153,-2.65),pt(-148,-4),pt(-146.65,-8),

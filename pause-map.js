@@ -61,7 +61,9 @@
     if(position.z>198||position.x>265){cx=position.x;cz=position.z;}
     const legend=el("aside","atlas-legend");
     legend.setAttribute("aria-label","Map legend");
-    for(const [type,words] of [["player","Player"],["story",data.activity?"Objective":"Story"],["job","Job"],["place","Place"],["waypoint","Waypoint"]]){
+    const keys=[["player","Player"],["place","Place"],["waypoint",data.jobGPS?"Job GPS":"Waypoint"]];
+    if(!data.activity)keys.splice(1,0,["story","Story"],["job","Job"]);
+    for(const [type,words] of keys){
       const l=el("span","atlas-key "+type);l.append(el("i",""),el("span","",words));legend.append(l);
     }
     const north=el("span","atlas-north","▲ N");
@@ -127,7 +129,7 @@
         ctx.beginPath();route.forEach((p,i)=>i?ctx.lineTo(X(p.x),Y(p.z)):ctx.moveTo(X(p.x),Y(p.z)));
         ctx.lineJoin="round";ctx.strokeStyle=BayStreetNames.waypointInk.edge;ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle=colors.waypoint;ctx.lineWidth=3;ctx.stroke();
       }
-      for(const mark of data.marks)icon(mark.pin,mark.type);
+      for(const mark of data.marks)if(mark.pin!==data.pin)icon(mark.pin,mark.type);
       if(data.pin)icon(data.pin,"waypoint");icon(position,"player");
       const metres=scale>2?25:scale<.7?100:50;
       scaleBar.style.width=Math.round(metres*scale)+"px";scaleBar.textContent=metres+" m";

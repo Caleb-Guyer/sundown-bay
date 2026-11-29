@@ -1012,13 +1012,13 @@
         if(caller&&visible(px(caller.x),py(caller.z))){disc(ctx,px(caller.x),py(caller.z),3.3*ui,"#713f33");disc(ctx,px(caller.x),py(caller.z),2.1*ui,"#ffb680");}
       }
     }
-    const waypointInk=opt.route?.waypoint?BayStreetNames.waypointInk:null;
+    const waypointInk=BayStreetNames.waypointInk;
     if(opt.route&&!street){
       const pts=opt.route.points;ctx.save();ctx.lineJoin="round";ctx.lineCap="round";
       ctx.beginPath();ctx.moveTo(px(pts[0].x),py(pts[0].z));
       for(let i=1;i<pts.length;i++)ctx.lineTo(px(pts[i].x),py(pts[i].z));
-      ctx.strokeStyle=waypointInk?.edge||"#34574f";ctx.lineWidth=(waypointInk?6:4.4)*ui;ctx.stroke();
-      ctx.strokeStyle=waypointInk?.line||"#a1f2cd";ctx.lineWidth=(waypointInk?3.6:2.1)*ui;ctx.stroke();ctx.restore();
+      ctx.strokeStyle=waypointInk.edge;ctx.lineWidth=6*ui;ctx.stroke();
+      ctx.strokeStyle=waypointInk.line;ctx.lineWidth=3.6*ui;ctx.stroke();ctx.restore();
     }
     if(!street&&opt.searchPoint){
       const x=px(opt.searchPoint.x),y=py(opt.searchPoint.z),r=12*s;
@@ -1351,7 +1351,7 @@
       const turn=opt.route.maneuver,x=px(turn.point.x),y=py(turn.point.z);
       if(visible(x,y)){
         ctx.save();ctx.translate(x,y);ctx.rotate(turn.exit);ctx.scale(ui,ui);
-        disc(ctx,0,0,5.5,waypointInk?.edge||"#234d47");disc(ctx,0,0,4.5,waypointInk?.line||"#a1f2cd");
+        disc(ctx,0,0,5.5,waypointInk.edge);disc(ctx,0,0,4.5,waypointInk.line);
         path(ctx,[[0,-3.5],[3,1.1],[.9,.4],[.9,2.8],[-.9,2.8],[-.9,.4],[-3,1.1]],"#20473e");ctx.restore();
       }
     }
@@ -1359,7 +1359,7 @@
       const x=px(opt.target.x),y=py(opt.target.z);
       const pt=edgePoint(screenX(x,y),screenY(x,y),w,h,radar,(radar?11:15)*ui);
       ctx.save();ctx.setTransform(1,0,0,1,0,0);
-      targetIcon(ctx,pt[0],pt[1],(street?6.2:radar?6.5:7.15)*ui,t,street,waypointInk?.line);
+      targetIcon(ctx,pt[0],pt[1],(street?6.2:radar?6.5:7.15)*ui,t,street,opt.route?waypointInk.line:undefined);
       ctx.restore();
     }
     if(street&&opt.crew){
