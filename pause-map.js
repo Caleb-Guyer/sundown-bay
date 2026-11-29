@@ -135,6 +135,11 @@
       scaleBar.style.width=Math.round(metres*scale)+"px";scaleBar.textContent=metres+" m";
     }
     function draw(){if(!queued&&!disposed)queued=requestAnimationFrame(()=>{queued=0;render();});}
+    function syncCamera(){
+      if(queued||w!==canvas.clientWidth||h!==canvas.clientHeight){
+        if(queued)cancelAnimationFrame(queued);queued=0;render();
+      }
+    }
     function closestPin(wx,wz){
       let nearest=null,radius=12/scale;
       for(const {pin} of data.marks){const d=Math.hypot(wx-pin.x,wz-pin.z);if(d<=radius){nearest=pin;radius=d;}}
@@ -148,7 +153,7 @@
       if(actions.mark(pin)){data.pin=pin;message();draw();}
     }
     canvas.addEventListener("pointerdown",e=>{
-      if(e.button!==0||drag)return;hover.hidden=true;canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
+      if(e.button!==0||drag)return;syncCamera();hover.hidden=true;canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
       drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx,cz,moved:false};
     });
     canvas.addEventListener("pointermove",e=>{
@@ -164,13 +169,13 @@
     });
     canvas.addEventListener("pointerup",e=>{
       if(!drag||e.pointerId!==drag.id)return;
-      if(!drag.moved){const r=canvas.getBoundingClientRect();mark(e.clientX-r.left,e.clientY-r.top);}drag=null;
+      if(!drag.moved){syncCamera();const r=canvas.getBoundingClientRect();mark(e.clientX-r.left,e.clientY-r.top);}drag=null;
     });
     canvas.addEventListener("lostpointercapture",()=>{drag=null;});
     canvas.addEventListener("pointerleave",()=>{hover.hidden=true;});
     canvas.addEventListener("wheel",e=>{e.preventDefault();const r=canvas.getBoundingClientRect();changeZoom(e.deltaY<0?1.17:1/1.17,e.clientX-r.left,e.clientY-r.top);},{passive:false});
     canvas.addEventListener("keydown",e=>{
-      const delta=46/scale;
+      syncCamera();const delta=46/scale;
       switch(e.key){
         case "ArrowLeft":cx-=delta;break;case "ArrowRight":cx+=delta;break;
         case "ArrowUp":cz+=delta;break;case "ArrowDown":cz-=delta;break;

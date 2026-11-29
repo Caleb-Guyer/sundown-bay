@@ -18,10 +18,10 @@ module.exports=async({tap,js,send,snap,waitFor})=>{
   await waitFor("!document.querySelector('.atlas-location button').hidden");
   await js("document.querySelector('.atlas-location button').click()");await waitFor("document.querySelector('.atlas-location button').hidden");
   await js("document.querySelector('.atlas-tools button').click()");await js("document.querySelector('.atlas-tools button:last-child').click()");
-  const [x,y]=await js("(()=>{const r=document.querySelector('.pause-canvas').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()");
+  const [x,y]=await js("(()=>{const r=document.querySelector('.pause-canvas').getBoundingClientRect(),s=Math.min(r.width/555,r.height/425)*1.45,p=BayCanalTraffic.dispatch;return [r.left+r.width/2+(p.x-qa.hero.x)*s,r.top+r.height/2-(p.z-qa.hero.z)*s]})()");
   const mouse=(type,dx,dy,buttons)=>send("Input.dispatchMouseEvent",{type,x:x+dx,y:y+dy,button:type==="mouseMoved"?"none":"left",buttons,clickCount:type==="mouseMoved"?0:1});
   await mouse("mousePressed",0,0,1);await mouse("mouseReleased",0,0,0);
-  await waitFor("document.querySelector('.atlas-location span').textContent.includes('Canal Road freight')");
+  assert.match(await js("document.querySelector('.atlas-location span').textContent"),/Canal Road freight/,"Clicking the Sol Freight marker selects that job");
   await js("window.beforePan=document.querySelector('.pause-canvas').toDataURL()");
   await mouse("mousePressed",0,0,1);await mouse("mouseMoved",60,25,1);await mouse("mouseReleased",60,25,0);
   await waitFor("document.querySelector('.pause-canvas').toDataURL()!==beforePan");
