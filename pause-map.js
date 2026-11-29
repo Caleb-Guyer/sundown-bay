@@ -1,0 +1,167 @@
+/* North-up pause map. World coordinates stay in metres, input and labels in CSS pixels. */
+(() => {
+  "use strict";
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  const colors={player:"#74e6db",job:"#ffd87d",story:"#fa93b3",place:"#cbd5db",waypoint:"#ca9bff"};
+  const districts=[
+    [-111,104,"OLD PALMS"],[-121,-97,"PORT SOL"],[-43,-164,"EL MERCADO"],
+    [27,32,"NEON MILE"],[107,165,"BOARDWALK"],[169,57,"SOL BEACH"],
+    [160,284,"PELICAN CUT"],[335,56,"BREAKWATER BAY"],[347,-49,"GULL KEY"]
+  ];
+  function streets(c,data){
+    const path=(points)=>{c.beginPath();points.forEach(([x,z],i)=>i?c.lineTo(x,z):c.moveTo(x,z));};
+    const stroke=(points,color,width)=>{path(points);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
+    const coast=[];
+    for(let z=-850;z<=850;z+=5)coast.push([z>=180?BayCut.coast(z):213+1.65*Math.sin(z*.82/26)+.8*Math.cos(z*1.91/26),z]);
+    path([[-2000,-850],...coast,[-2000,850]]);c.closePath();c.fillStyle="#242b2f";c.fill();
+    stroke(coast,"#434e50",3.2);
+    const edge=BayCityEdge,loop=edge.points.map(p=>[p.x,p.z]);
+    stroke(edge.points.filter(p=>p.at>47&&p.at<edge.length-26).map(p=>[p.x+18*p.nx,p.z+18*p.nz]),"#141d23",9);
+    for(const b of data.solids){
+      if(b.streetProp||b.w<2.5||b.d<2.5)continue;
+      c.fillStyle=b.w>10?"#505557":"#424a4d";
+      c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);
+    }
+    const roads=[loop];
+    for(let i=0;i<edge.south.length;i++){
+      const s=edge.south[i],n=edge.north[i],w=edge.west[i];
+      roads.push([[s.x,s.z],[n.x,n.z]],[[w.x,w.z],[144,w.z]]);
+    }
+    for(const r of BayCut.routes)roads.push(r.points.map(p=>[p.x,p.z]));
+    c.lineJoin="round";c.lineCap="round";
+    for(const r of roads)stroke(r,"#181e23",8);
+    for(const r of roads)stroke(r,"#a6aaa9",4.8);
+    stroke([[159.5,-180],[159.5,182]],"#7a7972",2);
+    const key=BayGullKey.sites[1];c.beginPath();c.ellipse(key.x,key.z,10.6,7.6,.14,0,Math.PI*2);c.fillStyle="#646c66";c.fill();
+    for(const d of BayMarina.docks){
+      stroke([[d.footX,d.z],[d.x,d.z]],"#a0a5a0",2.4);
+      c.fillStyle="#85918f";c.fillRect(d.x-d.headW/2,d.z-d.headD/2,d.headW,d.headD);
+    }
+    const crossing=[];
+    for(let i=0;i<=32;i++){const p=BayFirstCrossing.track(i/32);crossing.push([p.x,p.z]);}
+    c.setLineDash([3,4]);stroke(crossing,"#567574",1.3);c.setLineDash([]);
+  }
+  function show(body,data,actions){
+    function el(tag,cls,words){const n=document.createElement(tag);n.className=cls;if(words!=null)n.textContent=words;return n;}
+    const wrap=el("div","pause-atlas"),canvas=el("canvas","pause-canvas");canvas.tabIndex=0;
+    canvas.setAttribute("aria-label","City map. Pan with arrow keys, zoom with plus or minus, and mark the center with Enter.");
+    const tools=el("div","atlas-tools");
+    function control(parent,label,words,fn){
+      const b=el("button","",words);b.type="button";b.title=label;b.setAttribute("aria-label",label);b.addEventListener("click",fn);parent.append(b);return b;
+    }
+    const position=data.position;
+    let cx=45,cz=6,zoom=1,scale=1,w=1,h=1,queued=0,drag=null,disposed=false;
+    if(position.z>198||position.x>265){cx=position.x;cz=position.z;}
+    const legend=el("aside","atlas-legend");
+    legend.setAttribute("aria-label","Map legend");
+    for(const [type,words] of [["player","Player"],["story",data.activity?"Objective":"Story"],["job","Job"],["place","Place"],["waypoint","Waypoint"]]){
+      const l=el("span","atlas-key "+type);l.append(el("i",""),el("span","",words));legend.append(l);
+    }
+    const north=el("span","atlas-north","▲ N");
+    const info=el("div","atlas-location"),area=el("strong","",data.area),status=el("span","");status.setAttribute("role","status");
+    info.append(area,status);
+    const clear=control(info,"Clear waypoint","Clear waypoint",()=>{if(actions.mark(null)){data.pin=null;message();draw();}});
+    const foot=el("div","atlas-foot"),scaleBar=el("span","atlas-scale"),hint=el("span","atlas-hint","Drag to pan   ·   Click to mark");
+    foot.append(scaleBar,hint);
+    let routeTo,route=[];
+    function message(words){
+      status.textContent=words||(data.activity?data.activity.target:data.pin?"Waypoint · "+data.pin.name:"Your location");
+      clear.hidden=!data.pin||!!data.activity;
+      hint.textContent=data.activity?"Drag to pan":"Drag to pan   ·   Click to mark";
+    }
+    function changeZoom(factor,x=w/2,y=h/2){
+      const old=zoom;zoom=clamp(zoom*factor,.52,4.6);
+      cx+=(x-w/2)/scale*(1-old/zoom);cz-=(y-h/2)/scale*(1-old/zoom);draw();
+    }
+    control(tools,"Zoom in","+",()=>changeZoom(1.32));control(tools,"Zoom out","−",()=>changeZoom(1/1.32));
+    control(tools,"Center on player","◎",()=>{cx=position.x;cz=position.z;zoom=1.45;draw();});
+    wrap.append(canvas,north,legend,tools,info,foot);body.append(wrap);message();
+    const ctx=canvas.getContext?.("2d");
+    if(!ctx)return null;
+    function render(){
+      if(disposed)return;
+      w=canvas.clientWidth;h=canvas.clientHeight;if(!w||!h)return;
+      const ratio=Math.min(window.devicePixelRatio||1,1.5,1800/w,1200/h);
+      const bw=Math.round(w*ratio),bh=Math.round(h*ratio);
+      if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh;}
+      ctx.setTransform(bw/w,0,0,bh/h,0,0);
+      ctx.fillStyle="#121b21";ctx.fillRect(0,0,w,h);
+      scale=Math.min(w/555,h/425)*zoom;
+      cx=clamp(cx,-245,435);cz=clamp(cz,-232,365);
+      const X=x=>w/2+(x-cx)*scale,Y=z=>h/2-(z-cz)*scale;
+      ctx.save();ctx.translate(X(0),Y(0));ctx.scale(scale,-scale);streets(ctx,data);ctx.restore();
+      ctx.strokeStyle="#879ba712";ctx.lineWidth=1;ctx.beginPath();
+      const step=72*scale;
+      for(let x=(X(0)%step+step)%step;x<w;x+=step){ctx.moveTo(x,0);ctx.lineTo(x,h);}
+      for(let y=(Y(0)%step+step)%step;y<h;y+=step){ctx.moveTo(0,y);ctx.lineTo(w,y);}
+      ctx.stroke();ctx.textAlign="center";ctx.textBaseline="middle";
+      ctx.font="bold "+clamp(w/95,10,14)+"px Arial, sans-serif";
+      for(const [x,z,name] of districts){
+        if(zoom<.72&&["SOL BEACH","BOARDWALK","GULL KEY"].includes(name))continue;
+        const ax=X(x),ay=Y(z);ctx.strokeStyle="#172026";ctx.lineWidth=3;ctx.strokeText(name,ax,ay);ctx.fillStyle="#b5bebc";ctx.fillText(name,ax,ay);
+      }
+      function icon(p,type){
+        const x=X(p.x),y=Y(p.z);ctx.save();ctx.translate(x,y);ctx.fillStyle=colors[type];ctx.strokeStyle="#0c1015";ctx.lineWidth=2;ctx.beginPath();
+        if(type==="player"){ctx.rotate(position.yaw||0);ctx.moveTo(0,-10);ctx.lineTo(8,8);ctx.lineTo(0,4);ctx.lineTo(-8,8);}
+        else if(type==="waypoint"||type==="story"){const r=type==="waypoint"?10:7;ctx.moveTo(0,-r);ctx.lineTo(r,0);ctx.lineTo(0,r);ctx.lineTo(-r,0);}
+        else if(type==="job"){ctx.roundRect(-7,-6,14,12,2);}
+        else ctx.arc(0,0,4,0,Math.PI*2);
+        ctx.closePath();ctx.fill();ctx.stroke();
+        if(type==="job"){ctx.fillStyle="#392f20";ctx.fillRect(-4,-1,8,1.5);}
+        if(type==="waypoint"){ctx.fillStyle="#292239";ctx.fillRect(-2,-2,4,4);}
+        ctx.restore();
+      }
+      if(routeTo!==data.pin){
+        routeTo=data.pin;route=[];
+        if(routeTo&&BayCityEdge.closest(position).d<34&&BayCityEdge.closest(routeTo).d<34)
+          route=[position,...BayCityEdge.route(position,routeTo),routeTo];
+      }
+      if(route.length){
+        ctx.beginPath();route.forEach((p,i)=>i?ctx.lineTo(X(p.x),Y(p.z)):ctx.moveTo(X(p.x),Y(p.z)));
+        ctx.lineJoin="round";ctx.strokeStyle="#53376c";ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle=colors.waypoint;ctx.lineWidth=3;ctx.stroke();
+      }
+      for(const mark of data.marks)icon(mark.pin,mark.type);
+      if(data.pin)icon(data.pin,"waypoint");icon(position,"player");
+      const metres=scale>2?25:scale<.7?100:50;
+      scaleBar.style.width=Math.round(metres*scale)+"px";scaleBar.textContent=metres+" m";
+    }
+    function draw(){if(!queued&&!disposed)queued=requestAnimationFrame(()=>{queued=0;render();});}
+    function mark(x,y){
+      if(data.activity)return;
+      const wx=cx+(x-w/2)/scale,wz=cz-(y-h/2)/scale;
+      let nearest=null,radius=12/scale;
+      for(const {pin} of data.marks){const d=Math.hypot(wx-pin.x,wz-pin.z);if(d<=radius){nearest=pin;radius=d;}}
+      const pin=nearest||actions.resolve(wx,wz);
+      if(!pin){message("Choose a point inside the playable city or bay.");return;}
+      if(actions.mark(pin)){data.pin=pin;message();draw();}
+    }
+    canvas.addEventListener("pointerdown",e=>{
+      if(e.button!==0||drag)return;canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx,cz,moved:false};
+    });
+    canvas.addEventListener("pointermove",e=>{
+      if(!drag||e.pointerId!==drag.id)return;
+      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if(!drag.moved&&Math.hypot(dx,dy)<4)return;
+      drag.moved=true;cx=drag.cx-dx/scale;cz=drag.cz+dy/scale;draw();
+    });
+    canvas.addEventListener("pointerup",e=>{
+      if(!drag||e.pointerId!==drag.id)return;
+      if(!drag.moved){const r=canvas.getBoundingClientRect();mark(e.clientX-r.left,e.clientY-r.top);}drag=null;
+    });
+    canvas.addEventListener("lostpointercapture",()=>{drag=null;});
+    canvas.addEventListener("wheel",e=>{e.preventDefault();const r=canvas.getBoundingClientRect();changeZoom(e.deltaY<0?1.17:1/1.17,e.clientX-r.left,e.clientY-r.top);},{passive:false});
+    canvas.addEventListener("keydown",e=>{
+      const delta=46/scale;
+      switch(e.key){
+        case "ArrowLeft":cx-=delta;break;case "ArrowRight":cx+=delta;break;
+        case "ArrowUp":cz+=delta;break;case "ArrowDown":cz-=delta;break;
+        case "+":case "=":changeZoom(1.32);break;case "-":changeZoom(1/1.32);break;
+        case "Enter":mark(w/2,h/2);break;default:return;
+      }e.preventDefault();e.stopPropagation();draw();
+    });
+    const observer=new ResizeObserver(draw);observer.observe(canvas);render();
+    return ()=>{disposed=true;observer.disconnect();if(queued)cancelAnimationFrame(queued);};
+  }
+  window.BayPauseMap={show};
+})();

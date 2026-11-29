@@ -46,110 +46,86 @@
   function button(label,cls,fn){
     const node=el("button",cls,label);node.type="button";node.addEventListener("click",fn);return node;
   }
-  // The printed sheet is north-up. Its two lettered callouts correspond to the notes beside it.
-  function drawSheet(canvas,data){
-    const c=canvas.getContext?.("2d");if(!c)return;
-    const ink="#1a343d",paper="#f5d781",sea="#547b89",red="#942e28";
-    const X=x=>x+248,Y=z=>222-z;
-    const line=(points,color,width)=>{
-      c.beginPath();c.moveTo(...points[0]);for(const point of points.slice(1))c.lineTo(...point);
-      c.strokeStyle=color;c.lineWidth=width;c.stroke();
-    };
-    const dot=(x,y,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,2*Math.PI);c.fill();};
-    const label=(words,x,y,align="left")=>{
-      c.font="bold 16px 'Courier New',monospace";c.textAlign=align;c.lineWidth=4;c.strokeStyle=paper;
-      c.strokeText(words,x,y);c.fillStyle=ink;c.fillText(words,x,y);
-    };
-    c.save();c.scale(canvas.width/600,canvas.height/444);
-    c.fillStyle=paper;c.fillRect(0,0,600,444);
-    // A deliberately simplified shoreline. The piers, roads, lots and ferry use their world coordinates.
-    const coast=[[459,0],[463,45],[459,111],[462,176],[458,230],[462,305],[458,359],[461,444]];
-    c.beginPath();c.moveTo(...coast[0]);for(const pt of coast.slice(1))c.lineTo(...pt);
-    c.lineTo(600,444);c.lineTo(600,0);c.closePath();c.fillStyle=sea;c.fill();
-    c.save();c.clip();
-    for(let y=-600;y<1030;y+=9)line([[455,y],[605,y-85]],"#74939a",1.3);
-    c.restore();line(coast,ink,2.7);
-    c.fillStyle="#c1ab73";
-    for(const s of data.solids){
-      if(s.streetProp||s.w<4||s.d<4)continue;
-      c.fillRect(X(s.x-s.w/2),Y(s.z+s.d/2),s.w,s.d);
+  function paint(body,data,actions,initial="map"){
+    const shell=el("div","pause-shell"),bar=el("div","pause-bar"),tabs=el("div","pause-tabs"),view=el("section","pause-view");
+    tabs.setAttribute("role","tablist");tabs.setAttribute("aria-label","Pause menu");
+    view.id="pause-view";view.setAttribute("role","tabpanel");
+    const stats=el("div","pause-stats");stats.append(el("span","",data.area+" · "+data.time),el("strong","",data.balance));
+    bar.append(tabs,stats);shell.append(bar,view);body.append(shell);
+    let releaseMap=null;
+    const ids=["map","story","jobs","settings"],buttons=[];
+    function select(id,focus=false){
+      releaseMap?.();releaseMap=null;
+      shell.setAttribute("data-tab",id);view.setAttribute("aria-labelledby","pause-tab-"+id);
+      buttons.forEach((b,i)=>{const selected=ids[i]===id;b.setAttribute("aria-selected",String(selected));b.tabIndex=selected?0:-1;});
+      view.replaceChildren();view.scrollTop=0;
+      if(id==="map")releaseMap=BayPauseMap.show(view,data,actions);
+      if(id==="story")storyPage();
+      if(id==="jobs")jobsPage();
+      if(id==="settings")settingsPage();
+      if(focus)buttons[ids.indexOf(id)].focus({preventScroll:true});
     }
-    const edge=BayCityEdge;
-    function road(points){line(points,ink,6.5);line(points,paper,3.4);}
-    for(let i=0;i<edge.south.length;i++){
-      const south=edge.south[i],north=edge.north[i],west=edge.west[i];
-      road([[X(south.x),Y(south.z)],[X(north.x),Y(north.z)]]);
-      road([[X(west.x),Y(west.z)],[X(144),Y(west.z)]]);
-    }
-    road(edge.points.map(p=>[X(p.x),Y(p.z)]));
-    const docks=BayMarina.docks.slice(0,2);
-    for(const d of docks){
-      const x=X(d.x),y=Y(d.z);
-      line([[X(d.footX),y],[x,y]],ink,6);
-      c.fillStyle=ink;c.fillRect(x-3,y-9,6,18);
-    }
-    const crossing=[];
-    for(let i=0;i<=24;i++){const p=BayFirstCrossing.track(i/24);crossing.push([X(p.x),Y(p.z)]);}
-    c.setLineDash([5,5]);line(crossing,paper,3);c.setLineDash([]);
-    label("NORTH FLOAT",X(211),Y(docks[1].z)-10,"right");
-    label("MARLIN PIER",X(211),Y(docks[0].z)+22,"right");
-    label("PORT SOL",X(-174),Y(-51));label("OLD PALMS",X(-167),Y(102));
-    label("N",22,27,"center");
-    line([[22,36],[22,55]],ink,2);line([[17,45],[22,35],[27,45]],ink,2);
-    const jobMark=(p,letter)=>{
-      const x=X(p.x),y=Y(p.z),dx=x>520?-17:17,dy=y<32?20:-20;
-      line([[x,y],[x+dx,y+dy]],red,2.5);dot(x,y,3.3,red);dot(x+dx,y+dy,14,paper);
-      c.strokeStyle=red;c.lineWidth=2.5;c.beginPath();c.ellipse(x+dx,y+dy,14,13,-.16,0,2*Math.PI);c.stroke();
-      c.font="bold 20px 'Courier New',monospace";c.textAlign="center";c.fillStyle=red;c.fillText(letter,x+dx,y+dy+6);
-    };
-    data.leads.forEach((lead,i)=>jobMark(lead.pin,String.fromCharCode(65+i)));
-    if(onSheet(data.position)){
-      const x=X(data.position.x),y=Y(data.position.z);
-      dot(x,y,8,paper);dot(x,y,5.6,red);
-    }
-    c.restore();
-  }
-  function onSheet(p){return p.x>=-248&&p.x<=352&&p.z>=-222&&p.z<=222;}
-  function paint(body,data,actions){
-    const page=el("div","journal-page"),s=data.story;
-    const spread=el("div","journal-fold"),cover=button(null,"journal-cover",actions.map);
-    cover.setAttribute("aria-label","Open the city map");
-    const mast=el("span","journal-mast");
-    const city=el("strong","journal-city");city.append(el("span","","Sundown"),el("span","","Bay"));
-    mast.append(city,el("span","journal-map-title","Ferry & street map"));
-    const chart=el("canvas","journal-chart");chart.width=840;chart.height=622;chart.setAttribute("aria-hidden","true");drawSheet(chart,data);
-    const key=el("span","journal-map-key",(onSheet(data.position)?"You are here":"Off map")+" · "+data.area);
-    cover.append(mast,chart,key,el("span","journal-map-open","Open map →"));
-    const notes=el("div","journal-notes"),chapter=el("section","journal-chapter");
-    const top=el("div","journal-chapter-line"),punch=el("span","journal-punch");punch.setAttribute("aria-hidden","true");
-    for(let i=0;i<chapters.length;i++)punch.append(el("i",i<s.done?"used":""));
-    top.append(el("span","journal-label","Public Record"),punch);
-    chapter.append(top,el("h3","",s.title),el("p","",s.note));
-    if(data.storyAction)chapter.append(button(data.storyAction,"journal-primary",actions.story));
-    chapter.append(el("small","journal-count",s.done+" of "+chapters.length+" chapters complete"));
-    notes.append(chapter);
-    if(data.activity){
-      const current=el("section","journal-current");
-      current.append(el("span","journal-label","On the job"),el("h3","",data.activity.name),el("p","",data.activity.target),
-        button("Back to the job →","journal-resume",actions.resume));notes.append(current);
-    }else if(data.leads.length){
-      const section=el("section","journal-leads"),heading=el("h4","","Work nearby");
-      heading.append(el("small","","Select to mark"));section.append(heading);
-      const cards=el("div","journal-cards");
-      data.leads.forEach((row,i)=>{
-        const card=button(null,"journal-card",()=>actions.pin(row.pin)),letter=el("span","journal-letter",String.fromCharCode(65+i));
-        letter.setAttribute("aria-hidden","true");
-        const details=el("span","journal-card-copy");details.append(el("strong","",row.name),el("span","",row.detail));
-        const distance=el("span","journal-distance",(row.pay?"$"+row.pay+" · ":"")+row.metres+" m");
-        card.setAttribute("aria-label","Mark "+row.name+" on the map, "+row.metres+" metres away"+(row.pay?", $"+row.pay:"")+". "+row.detail);
-        card.title="Mark "+row.name+" on the map";card.append(letter,details,distance);cards.append(card);
+    for(const [i,id] of ids.entries()){
+      const b=button(id[0].toUpperCase()+id.slice(1),"pause-tab",()=>select(id,true));
+      b.id="pause-tab-"+id;b.setAttribute("role","tab");b.setAttribute("aria-controls",view.id);
+      b.addEventListener("keydown",e=>{
+        let to=i;
+        if(e.key==="ArrowRight")to=(i+1)%ids.length;else if(e.key==="ArrowLeft")to=(i+ids.length-1)%ids.length;
+        else if(e.key==="Home")to=0;else if(e.key==="End")to=ids.length-1;else return;
+        e.preventDefault();e.stopPropagation();select(ids[to],true);
       });
-      section.append(cards);notes.append(section);
+      buttons.push(b);tabs.append(b);
     }
-    spread.append(cover,notes);page.append(spread);
-    const nav=el("nav","journal-nav");nav.setAttribute("aria-label","Journal navigation");
-    const directory=button(data.activity?"Job details":"All jobs","",actions.directory);directory.setAttribute("data-journal","directory");
-    nav.append(directory,button("Controls & settings","",actions.settings),el("time","",data.time));page.append(nav);body.append(page);
+    function heading(kicker,title){
+      const h=el("header","pause-section-head");h.append(el("small","",kicker),el("h3","",title));return h;
+    }
+    function storyPage(){
+      const s=data.story,article=el("article","pause-story"),hero=el("div","pause-story-hero"),copy=el("div","pause-story-copy");
+      copy.append(heading("Public Record",s.title),el("p","",s.note));
+      if(data.storyAction)copy.append(button(data.storyAction,"pause-action",actions.story));
+      const photo=el("canvas","story-still");photo.width=576;photo.height=324;photo.setAttribute("role","img");photo.setAttribute("aria-label","Mara’s photograph of Lot 14 in Port Sol");
+      const g=photo.getContext?.("2d");if(g)BayExposureArt.drawPhoto(g,photo.width,photo.height);
+      hero.append(copy,photo);article.append(hero);
+      const list=el("ol","pause-chapters");list.setAttribute("aria-label","Campaign progress");
+      for(const [i,name] of chapters.entries()){
+        const state=i<s.done?"Complete":i===s.done?"Current":"Upcoming",row=el("li","chapter-"+state.toLowerCase());
+        row.append(el("span","chapter-number",String(i+1).padStart(2,"0")),el("strong","",name),el("small","",state));list.append(row);
+      }
+      article.append(el("h4","chapter-count",s.done+" of "+chapters.length+" chapters complete"),list);view.append(article);
+    }
+    function jobsPage(){
+      view.append(heading("Jobs",data.activity?"In progress":"Nearby work"));
+      if(data.activity){
+        const current=el("article","pause-current");current.append(el("h3","",data.activity.name),el("p","",data.activity.target),
+          button("Resume job","pause-action",actions.resume));view.append(current);
+      }else{
+        const list=el("div","pause-leads");
+        for(const lead of data.leads){
+          const b=button(null,"pause-lead",()=>actions.pin(lead.pin));
+          b.append(el("strong","",lead.name),el("span","",lead.detail),el("small","",(lead.pay?"$"+lead.pay+" · ":"")+lead.metres+" m   /   Mark location"));list.append(b);
+        }
+        view.append(list);
+      }
+      const browse=button(data.activity?"Job details & directory":"Browse all jobs","pause-subaction",directoryPage);
+      browse.setAttribute("data-journal","directory");view.append(browse);
+    }
+    function directoryPage(){
+      view.replaceChildren();view.scrollTop=0;
+      const back=button("← Back to jobs","pause-subaction",()=>select("jobs",true));
+      const list=el("div","pause-directory");view.append(back,list);actions.directory(list);
+      back.focus({preventScroll:true});
+    }
+    function settingsPage(){
+      view.append(heading("Settings","Game settings"));
+      const list=el("div","pause-options");view.append(list);
+      const refresh=()=>{
+        const focusIndex=Array.from(list.children).indexOf(document.activeElement);
+        list.replaceChildren();actions.settings(list,refresh);if(focusIndex>=0)list.children[focusIndex]?.focus({preventScroll:true});
+      };
+      actions.settings(list,refresh);
+      const controls=el("details","pause-bindings");controls.append(el("summary","","Keyboard & mouse"));actions.controls(controls);view.append(controls);
+    }
+    select(initial);return ()=>{releaseMap?.();releaseMap=null;};
   }
   function directory(body){
     const rows=Array.from(body.children).filter(x=>x.tagName==="BUTTON");

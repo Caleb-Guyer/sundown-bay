@@ -36,8 +36,9 @@ module.exports=async({js,send,tap,waitFor,snap})=>{
   await waitFor("qa.run&&document.querySelector('#objectiveText').textContent.includes('Stepside')");
   await tap("KeyE");
   await waitFor("qa.driver===qa.spare");
-  await js("document.querySelector('#jobKey').click()");await waitFor("document.querySelector('.journal-current h3')?.textContent==='Canal Road freight'");
-  assert.equal(await js("document.querySelectorAll('.journal-card').length"),0);
+  await js("document.querySelector('#jobKey').click()");await waitFor("document.querySelector('.atlas-location span')?.textContent.includes('Sol Freight')");
+  await js("document.querySelector('#pause-tab-jobs').click()");await waitFor("document.querySelector('.pause-current h3')?.textContent==='Canal Road freight'");
+  assert.equal(await js("document.querySelectorAll('.pause-lead').length"),0);
   await snap("journal-active");await tap("KeyJ");await waitFor("document.querySelector('#panel').hidden");
   await js(`qa.timer=setInterval(()=>qa.write(qa.driver&&!qa.paid?qa.keys(qa.driver,qa.run,qa.traffic):[]),35)`);
   try{

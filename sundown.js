@@ -75398,6 +75398,176 @@ window.buildBayCity = function buildBayCity(g,water) {
 })();
 
 ;
+/* pause-map.js */
+/* North-up pause map. World coordinates stay in metres, input and labels in CSS pixels. */
+(() => {
+  "use strict";
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  const colors={player:"#74e6db",job:"#ffd87d",story:"#fa93b3",place:"#cbd5db",waypoint:"#ca9bff"};
+  const districts=[
+    [-111,104,"OLD PALMS"],[-121,-97,"PORT SOL"],[-43,-164,"EL MERCADO"],
+    [27,32,"NEON MILE"],[107,165,"BOARDWALK"],[169,57,"SOL BEACH"],
+    [160,284,"PELICAN CUT"],[335,56,"BREAKWATER BAY"],[347,-49,"GULL KEY"]
+  ];
+  function streets(c,data){
+    const path=(points)=>{c.beginPath();points.forEach(([x,z],i)=>i?c.lineTo(x,z):c.moveTo(x,z));};
+    const stroke=(points,color,width)=>{path(points);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
+    const coast=[];
+    for(let z=-850;z<=850;z+=5)coast.push([z>=180?BayCut.coast(z):213+1.65*Math.sin(z*.82/26)+.8*Math.cos(z*1.91/26),z]);
+    path([[-2000,-850],...coast,[-2000,850]]);c.closePath();c.fillStyle="#242b2f";c.fill();
+    stroke(coast,"#434e50",3.2);
+    const edge=BayCityEdge,loop=edge.points.map(p=>[p.x,p.z]);
+    stroke(edge.points.filter(p=>p.at>47&&p.at<edge.length-26).map(p=>[p.x+18*p.nx,p.z+18*p.nz]),"#141d23",9);
+    for(const b of data.solids){
+      if(b.streetProp||b.w<2.5||b.d<2.5)continue;
+      c.fillStyle=b.w>10?"#505557":"#424a4d";
+      c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);
+    }
+    const roads=[loop];
+    for(let i=0;i<edge.south.length;i++){
+      const s=edge.south[i],n=edge.north[i],w=edge.west[i];
+      roads.push([[s.x,s.z],[n.x,n.z]],[[w.x,w.z],[144,w.z]]);
+    }
+    for(const r of BayCut.routes)roads.push(r.points.map(p=>[p.x,p.z]));
+    c.lineJoin="round";c.lineCap="round";
+    for(const r of roads)stroke(r,"#181e23",8);
+    for(const r of roads)stroke(r,"#a6aaa9",4.8);
+    stroke([[159.5,-180],[159.5,182]],"#7a7972",2);
+    const key=BayGullKey.sites[1];c.beginPath();c.ellipse(key.x,key.z,10.6,7.6,.14,0,Math.PI*2);c.fillStyle="#646c66";c.fill();
+    for(const d of BayMarina.docks){
+      stroke([[d.footX,d.z],[d.x,d.z]],"#a0a5a0",2.4);
+      c.fillStyle="#85918f";c.fillRect(d.x-d.headW/2,d.z-d.headD/2,d.headW,d.headD);
+    }
+    const crossing=[];
+    for(let i=0;i<=32;i++){const p=BayFirstCrossing.track(i/32);crossing.push([p.x,p.z]);}
+    c.setLineDash([3,4]);stroke(crossing,"#567574",1.3);c.setLineDash([]);
+  }
+  function show(body,data,actions){
+    function el(tag,cls,words){const n=document.createElement(tag);n.className=cls;if(words!=null)n.textContent=words;return n;}
+    const wrap=el("div","pause-atlas"),canvas=el("canvas","pause-canvas");canvas.tabIndex=0;
+    canvas.setAttribute("aria-label","City map. Pan with arrow keys, zoom with plus or minus, and mark the center with Enter.");
+    const tools=el("div","atlas-tools");
+    function control(parent,label,words,fn){
+      const b=el("button","",words);b.type="button";b.title=label;b.setAttribute("aria-label",label);b.addEventListener("click",fn);parent.append(b);return b;
+    }
+    const position=data.position;
+    let cx=45,cz=6,zoom=1,scale=1,w=1,h=1,queued=0,drag=null,disposed=false;
+    if(position.z>198||position.x>265){cx=position.x;cz=position.z;}
+    const legend=el("aside","atlas-legend");
+    legend.setAttribute("aria-label","Map legend");
+    for(const [type,words] of [["player","Player"],["story",data.activity?"Objective":"Story"],["job","Job"],["place","Place"],["waypoint","Waypoint"]]){
+      const l=el("span","atlas-key "+type);l.append(el("i",""),el("span","",words));legend.append(l);
+    }
+    const north=el("span","atlas-north","▲ N");
+    const info=el("div","atlas-location"),area=el("strong","",data.area),status=el("span","");status.setAttribute("role","status");
+    info.append(area,status);
+    const clear=control(info,"Clear waypoint","Clear waypoint",()=>{if(actions.mark(null)){data.pin=null;message();draw();}});
+    const foot=el("div","atlas-foot"),scaleBar=el("span","atlas-scale"),hint=el("span","atlas-hint","Drag to pan   ·   Click to mark");
+    foot.append(scaleBar,hint);
+    let routeTo,route=[];
+    function message(words){
+      status.textContent=words||(data.activity?data.activity.target:data.pin?"Waypoint · "+data.pin.name:"Your location");
+      clear.hidden=!data.pin||!!data.activity;
+      hint.textContent=data.activity?"Drag to pan":"Drag to pan   ·   Click to mark";
+    }
+    function changeZoom(factor,x=w/2,y=h/2){
+      const old=zoom;zoom=clamp(zoom*factor,.52,4.6);
+      cx+=(x-w/2)/scale*(1-old/zoom);cz-=(y-h/2)/scale*(1-old/zoom);draw();
+    }
+    control(tools,"Zoom in","+",()=>changeZoom(1.32));control(tools,"Zoom out","−",()=>changeZoom(1/1.32));
+    control(tools,"Center on player","◎",()=>{cx=position.x;cz=position.z;zoom=1.45;draw();});
+    wrap.append(canvas,north,legend,tools,info,foot);body.append(wrap);message();
+    const ctx=canvas.getContext?.("2d");
+    if(!ctx)return null;
+    function render(){
+      if(disposed)return;
+      w=canvas.clientWidth;h=canvas.clientHeight;if(!w||!h)return;
+      const ratio=Math.min(window.devicePixelRatio||1,1.5,1800/w,1200/h);
+      const bw=Math.round(w*ratio),bh=Math.round(h*ratio);
+      if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh;}
+      ctx.setTransform(bw/w,0,0,bh/h,0,0);
+      ctx.fillStyle="#121b21";ctx.fillRect(0,0,w,h);
+      scale=Math.min(w/555,h/425)*zoom;
+      cx=clamp(cx,-245,435);cz=clamp(cz,-232,365);
+      const X=x=>w/2+(x-cx)*scale,Y=z=>h/2-(z-cz)*scale;
+      ctx.save();ctx.translate(X(0),Y(0));ctx.scale(scale,-scale);streets(ctx,data);ctx.restore();
+      ctx.strokeStyle="#879ba712";ctx.lineWidth=1;ctx.beginPath();
+      const step=72*scale;
+      for(let x=(X(0)%step+step)%step;x<w;x+=step){ctx.moveTo(x,0);ctx.lineTo(x,h);}
+      for(let y=(Y(0)%step+step)%step;y<h;y+=step){ctx.moveTo(0,y);ctx.lineTo(w,y);}
+      ctx.stroke();ctx.textAlign="center";ctx.textBaseline="middle";
+      ctx.font="bold "+clamp(w/95,10,14)+"px Arial, sans-serif";
+      for(const [x,z,name] of districts){
+        if(zoom<.72&&["SOL BEACH","BOARDWALK","GULL KEY"].includes(name))continue;
+        const ax=X(x),ay=Y(z);ctx.strokeStyle="#172026";ctx.lineWidth=3;ctx.strokeText(name,ax,ay);ctx.fillStyle="#b5bebc";ctx.fillText(name,ax,ay);
+      }
+      function icon(p,type){
+        const x=X(p.x),y=Y(p.z);ctx.save();ctx.translate(x,y);ctx.fillStyle=colors[type];ctx.strokeStyle="#0c1015";ctx.lineWidth=2;ctx.beginPath();
+        if(type==="player"){ctx.rotate(position.yaw||0);ctx.moveTo(0,-10);ctx.lineTo(8,8);ctx.lineTo(0,4);ctx.lineTo(-8,8);}
+        else if(type==="waypoint"||type==="story"){const r=type==="waypoint"?10:7;ctx.moveTo(0,-r);ctx.lineTo(r,0);ctx.lineTo(0,r);ctx.lineTo(-r,0);}
+        else if(type==="job"){ctx.roundRect(-7,-6,14,12,2);}
+        else ctx.arc(0,0,4,0,Math.PI*2);
+        ctx.closePath();ctx.fill();ctx.stroke();
+        if(type==="job"){ctx.fillStyle="#392f20";ctx.fillRect(-4,-1,8,1.5);}
+        if(type==="waypoint"){ctx.fillStyle="#292239";ctx.fillRect(-2,-2,4,4);}
+        ctx.restore();
+      }
+      if(routeTo!==data.pin){
+        routeTo=data.pin;route=[];
+        if(routeTo&&BayCityEdge.closest(position).d<34&&BayCityEdge.closest(routeTo).d<34)
+          route=[position,...BayCityEdge.route(position,routeTo),routeTo];
+      }
+      if(route.length){
+        ctx.beginPath();route.forEach((p,i)=>i?ctx.lineTo(X(p.x),Y(p.z)):ctx.moveTo(X(p.x),Y(p.z)));
+        ctx.lineJoin="round";ctx.strokeStyle="#53376c";ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle=colors.waypoint;ctx.lineWidth=3;ctx.stroke();
+      }
+      for(const mark of data.marks)icon(mark.pin,mark.type);
+      if(data.pin)icon(data.pin,"waypoint");icon(position,"player");
+      const metres=scale>2?25:scale<.7?100:50;
+      scaleBar.style.width=Math.round(metres*scale)+"px";scaleBar.textContent=metres+" m";
+    }
+    function draw(){if(!queued&&!disposed)queued=requestAnimationFrame(()=>{queued=0;render();});}
+    function mark(x,y){
+      if(data.activity)return;
+      const wx=cx+(x-w/2)/scale,wz=cz-(y-h/2)/scale;
+      let nearest=null,radius=12/scale;
+      for(const {pin} of data.marks){const d=Math.hypot(wx-pin.x,wz-pin.z);if(d<=radius){nearest=pin;radius=d;}}
+      const pin=nearest||actions.resolve(wx,wz);
+      if(!pin){message("Choose a point inside the playable city or bay.");return;}
+      if(actions.mark(pin)){data.pin=pin;message();draw();}
+    }
+    canvas.addEventListener("pointerdown",e=>{
+      if(e.button!==0||drag)return;canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx,cz,moved:false};
+    });
+    canvas.addEventListener("pointermove",e=>{
+      if(!drag||e.pointerId!==drag.id)return;
+      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if(!drag.moved&&Math.hypot(dx,dy)<4)return;
+      drag.moved=true;cx=drag.cx-dx/scale;cz=drag.cz+dy/scale;draw();
+    });
+    canvas.addEventListener("pointerup",e=>{
+      if(!drag||e.pointerId!==drag.id)return;
+      if(!drag.moved){const r=canvas.getBoundingClientRect();mark(e.clientX-r.left,e.clientY-r.top);}drag=null;
+    });
+    canvas.addEventListener("lostpointercapture",()=>{drag=null;});
+    canvas.addEventListener("wheel",e=>{e.preventDefault();const r=canvas.getBoundingClientRect();changeZoom(e.deltaY<0?1.17:1/1.17,e.clientX-r.left,e.clientY-r.top);},{passive:false});
+    canvas.addEventListener("keydown",e=>{
+      const delta=46/scale;
+      switch(e.key){
+        case "ArrowLeft":cx-=delta;break;case "ArrowRight":cx+=delta;break;
+        case "ArrowUp":cz+=delta;break;case "ArrowDown":cz-=delta;break;
+        case "+":case "=":changeZoom(1.32);break;case "-":changeZoom(1/1.32);break;
+        case "Enter":mark(w/2,h/2);break;default:return;
+      }e.preventDefault();e.stopPropagation();draw();
+    });
+    const observer=new ResizeObserver(draw);observer.observe(canvas);render();
+    return ()=>{disposed=true;observer.disconnect();if(queued)cancelAnimationFrame(queued);};
+  }
+  window.BayPauseMap={show};
+})();
+
+;
 /* city-journal.js */
 /* The journal is printed once when the player pauses. */
 (() => {
@@ -75447,110 +75617,86 @@ window.buildBayCity = function buildBayCity(g,water) {
   function button(label,cls,fn){
     const node=el("button",cls,label);node.type="button";node.addEventListener("click",fn);return node;
   }
-  // The printed sheet is north-up. Its two lettered callouts correspond to the notes beside it.
-  function drawSheet(canvas,data){
-    const c=canvas.getContext?.("2d");if(!c)return;
-    const ink="#1a343d",paper="#f5d781",sea="#547b89",red="#942e28";
-    const X=x=>x+248,Y=z=>222-z;
-    const line=(points,color,width)=>{
-      c.beginPath();c.moveTo(...points[0]);for(const point of points.slice(1))c.lineTo(...point);
-      c.strokeStyle=color;c.lineWidth=width;c.stroke();
-    };
-    const dot=(x,y,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,2*Math.PI);c.fill();};
-    const label=(words,x,y,align="left")=>{
-      c.font="bold 16px 'Courier New',monospace";c.textAlign=align;c.lineWidth=4;c.strokeStyle=paper;
-      c.strokeText(words,x,y);c.fillStyle=ink;c.fillText(words,x,y);
-    };
-    c.save();c.scale(canvas.width/600,canvas.height/444);
-    c.fillStyle=paper;c.fillRect(0,0,600,444);
-    // A deliberately simplified shoreline. The piers, roads, lots and ferry use their world coordinates.
-    const coast=[[459,0],[463,45],[459,111],[462,176],[458,230],[462,305],[458,359],[461,444]];
-    c.beginPath();c.moveTo(...coast[0]);for(const pt of coast.slice(1))c.lineTo(...pt);
-    c.lineTo(600,444);c.lineTo(600,0);c.closePath();c.fillStyle=sea;c.fill();
-    c.save();c.clip();
-    for(let y=-600;y<1030;y+=9)line([[455,y],[605,y-85]],"#74939a",1.3);
-    c.restore();line(coast,ink,2.7);
-    c.fillStyle="#c1ab73";
-    for(const s of data.solids){
-      if(s.streetProp||s.w<4||s.d<4)continue;
-      c.fillRect(X(s.x-s.w/2),Y(s.z+s.d/2),s.w,s.d);
+  function paint(body,data,actions,initial="map"){
+    const shell=el("div","pause-shell"),bar=el("div","pause-bar"),tabs=el("div","pause-tabs"),view=el("section","pause-view");
+    tabs.setAttribute("role","tablist");tabs.setAttribute("aria-label","Pause menu");
+    view.id="pause-view";view.setAttribute("role","tabpanel");
+    const stats=el("div","pause-stats");stats.append(el("span","",data.area+" · "+data.time),el("strong","",data.balance));
+    bar.append(tabs,stats);shell.append(bar,view);body.append(shell);
+    let releaseMap=null;
+    const ids=["map","story","jobs","settings"],buttons=[];
+    function select(id,focus=false){
+      releaseMap?.();releaseMap=null;
+      shell.setAttribute("data-tab",id);view.setAttribute("aria-labelledby","pause-tab-"+id);
+      buttons.forEach((b,i)=>{const selected=ids[i]===id;b.setAttribute("aria-selected",String(selected));b.tabIndex=selected?0:-1;});
+      view.replaceChildren();view.scrollTop=0;
+      if(id==="map")releaseMap=BayPauseMap.show(view,data,actions);
+      if(id==="story")storyPage();
+      if(id==="jobs")jobsPage();
+      if(id==="settings")settingsPage();
+      if(focus)buttons[ids.indexOf(id)].focus({preventScroll:true});
     }
-    const edge=BayCityEdge;
-    function road(points){line(points,ink,6.5);line(points,paper,3.4);}
-    for(let i=0;i<edge.south.length;i++){
-      const south=edge.south[i],north=edge.north[i],west=edge.west[i];
-      road([[X(south.x),Y(south.z)],[X(north.x),Y(north.z)]]);
-      road([[X(west.x),Y(west.z)],[X(144),Y(west.z)]]);
-    }
-    road(edge.points.map(p=>[X(p.x),Y(p.z)]));
-    const docks=BayMarina.docks.slice(0,2);
-    for(const d of docks){
-      const x=X(d.x),y=Y(d.z);
-      line([[X(d.footX),y],[x,y]],ink,6);
-      c.fillStyle=ink;c.fillRect(x-3,y-9,6,18);
-    }
-    const crossing=[];
-    for(let i=0;i<=24;i++){const p=BayFirstCrossing.track(i/24);crossing.push([X(p.x),Y(p.z)]);}
-    c.setLineDash([5,5]);line(crossing,paper,3);c.setLineDash([]);
-    label("NORTH FLOAT",X(211),Y(docks[1].z)-10,"right");
-    label("MARLIN PIER",X(211),Y(docks[0].z)+22,"right");
-    label("PORT SOL",X(-174),Y(-51));label("OLD PALMS",X(-167),Y(102));
-    label("N",22,27,"center");
-    line([[22,36],[22,55]],ink,2);line([[17,45],[22,35],[27,45]],ink,2);
-    const jobMark=(p,letter)=>{
-      const x=X(p.x),y=Y(p.z),dx=x>520?-17:17,dy=y<32?20:-20;
-      line([[x,y],[x+dx,y+dy]],red,2.5);dot(x,y,3.3,red);dot(x+dx,y+dy,14,paper);
-      c.strokeStyle=red;c.lineWidth=2.5;c.beginPath();c.ellipse(x+dx,y+dy,14,13,-.16,0,2*Math.PI);c.stroke();
-      c.font="bold 20px 'Courier New',monospace";c.textAlign="center";c.fillStyle=red;c.fillText(letter,x+dx,y+dy+6);
-    };
-    data.leads.forEach((lead,i)=>jobMark(lead.pin,String.fromCharCode(65+i)));
-    if(onSheet(data.position)){
-      const x=X(data.position.x),y=Y(data.position.z);
-      dot(x,y,8,paper);dot(x,y,5.6,red);
-    }
-    c.restore();
-  }
-  function onSheet(p){return p.x>=-248&&p.x<=352&&p.z>=-222&&p.z<=222;}
-  function paint(body,data,actions){
-    const page=el("div","journal-page"),s=data.story;
-    const spread=el("div","journal-fold"),cover=button(null,"journal-cover",actions.map);
-    cover.setAttribute("aria-label","Open the city map");
-    const mast=el("span","journal-mast");
-    const city=el("strong","journal-city");city.append(el("span","","Sundown"),el("span","","Bay"));
-    mast.append(city,el("span","journal-map-title","Ferry & street map"));
-    const chart=el("canvas","journal-chart");chart.width=840;chart.height=622;chart.setAttribute("aria-hidden","true");drawSheet(chart,data);
-    const key=el("span","journal-map-key",(onSheet(data.position)?"You are here":"Off map")+" · "+data.area);
-    cover.append(mast,chart,key,el("span","journal-map-open","Open map →"));
-    const notes=el("div","journal-notes"),chapter=el("section","journal-chapter");
-    const top=el("div","journal-chapter-line"),punch=el("span","journal-punch");punch.setAttribute("aria-hidden","true");
-    for(let i=0;i<chapters.length;i++)punch.append(el("i",i<s.done?"used":""));
-    top.append(el("span","journal-label","Public Record"),punch);
-    chapter.append(top,el("h3","",s.title),el("p","",s.note));
-    if(data.storyAction)chapter.append(button(data.storyAction,"journal-primary",actions.story));
-    chapter.append(el("small","journal-count",s.done+" of "+chapters.length+" chapters complete"));
-    notes.append(chapter);
-    if(data.activity){
-      const current=el("section","journal-current");
-      current.append(el("span","journal-label","On the job"),el("h3","",data.activity.name),el("p","",data.activity.target),
-        button("Back to the job →","journal-resume",actions.resume));notes.append(current);
-    }else if(data.leads.length){
-      const section=el("section","journal-leads"),heading=el("h4","","Work nearby");
-      heading.append(el("small","","Select to mark"));section.append(heading);
-      const cards=el("div","journal-cards");
-      data.leads.forEach((row,i)=>{
-        const card=button(null,"journal-card",()=>actions.pin(row.pin)),letter=el("span","journal-letter",String.fromCharCode(65+i));
-        letter.setAttribute("aria-hidden","true");
-        const details=el("span","journal-card-copy");details.append(el("strong","",row.name),el("span","",row.detail));
-        const distance=el("span","journal-distance",(row.pay?"$"+row.pay+" · ":"")+row.metres+" m");
-        card.setAttribute("aria-label","Mark "+row.name+" on the map, "+row.metres+" metres away"+(row.pay?", $"+row.pay:"")+". "+row.detail);
-        card.title="Mark "+row.name+" on the map";card.append(letter,details,distance);cards.append(card);
+    for(const [i,id] of ids.entries()){
+      const b=button(id[0].toUpperCase()+id.slice(1),"pause-tab",()=>select(id,true));
+      b.id="pause-tab-"+id;b.setAttribute("role","tab");b.setAttribute("aria-controls",view.id);
+      b.addEventListener("keydown",e=>{
+        let to=i;
+        if(e.key==="ArrowRight")to=(i+1)%ids.length;else if(e.key==="ArrowLeft")to=(i+ids.length-1)%ids.length;
+        else if(e.key==="Home")to=0;else if(e.key==="End")to=ids.length-1;else return;
+        e.preventDefault();e.stopPropagation();select(ids[to],true);
       });
-      section.append(cards);notes.append(section);
+      buttons.push(b);tabs.append(b);
     }
-    spread.append(cover,notes);page.append(spread);
-    const nav=el("nav","journal-nav");nav.setAttribute("aria-label","Journal navigation");
-    const directory=button(data.activity?"Job details":"All jobs","",actions.directory);directory.setAttribute("data-journal","directory");
-    nav.append(directory,button("Controls & settings","",actions.settings),el("time","",data.time));page.append(nav);body.append(page);
+    function heading(kicker,title){
+      const h=el("header","pause-section-head");h.append(el("small","",kicker),el("h3","",title));return h;
+    }
+    function storyPage(){
+      const s=data.story,article=el("article","pause-story"),hero=el("div","pause-story-hero"),copy=el("div","pause-story-copy");
+      copy.append(heading("Public Record",s.title),el("p","",s.note));
+      if(data.storyAction)copy.append(button(data.storyAction,"pause-action",actions.story));
+      const photo=el("canvas","story-still");photo.width=576;photo.height=324;photo.setAttribute("role","img");photo.setAttribute("aria-label","Mara’s photograph of Lot 14 in Port Sol");
+      const g=photo.getContext?.("2d");if(g)BayExposureArt.drawPhoto(g,photo.width,photo.height);
+      hero.append(copy,photo);article.append(hero);
+      const list=el("ol","pause-chapters");list.setAttribute("aria-label","Campaign progress");
+      for(const [i,name] of chapters.entries()){
+        const state=i<s.done?"Complete":i===s.done?"Current":"Upcoming",row=el("li","chapter-"+state.toLowerCase());
+        row.append(el("span","chapter-number",String(i+1).padStart(2,"0")),el("strong","",name),el("small","",state));list.append(row);
+      }
+      article.append(el("h4","chapter-count",s.done+" of "+chapters.length+" chapters complete"),list);view.append(article);
+    }
+    function jobsPage(){
+      view.append(heading("Jobs",data.activity?"In progress":"Nearby work"));
+      if(data.activity){
+        const current=el("article","pause-current");current.append(el("h3","",data.activity.name),el("p","",data.activity.target),
+          button("Resume job","pause-action",actions.resume));view.append(current);
+      }else{
+        const list=el("div","pause-leads");
+        for(const lead of data.leads){
+          const b=button(null,"pause-lead",()=>actions.pin(lead.pin));
+          b.append(el("strong","",lead.name),el("span","",lead.detail),el("small","",(lead.pay?"$"+lead.pay+" · ":"")+lead.metres+" m   /   Mark location"));list.append(b);
+        }
+        view.append(list);
+      }
+      const browse=button(data.activity?"Job details & directory":"Browse all jobs","pause-subaction",directoryPage);
+      browse.setAttribute("data-journal","directory");view.append(browse);
+    }
+    function directoryPage(){
+      view.replaceChildren();view.scrollTop=0;
+      const back=button("← Back to jobs","pause-subaction",()=>select("jobs",true));
+      const list=el("div","pause-directory");view.append(back,list);actions.directory(list);
+      back.focus({preventScroll:true});
+    }
+    function settingsPage(){
+      view.append(heading("Settings","Game settings"));
+      const list=el("div","pause-options");view.append(list);
+      const refresh=()=>{
+        const focusIndex=Array.from(list.children).indexOf(document.activeElement);
+        list.replaceChildren();actions.settings(list,refresh);if(focusIndex>=0)list.children[focusIndex]?.focus({preventScroll:true});
+      };
+      actions.settings(list,refresh);
+      const controls=el("details","pause-bindings");controls.append(el("summary","","Keyboard & mouse"));actions.controls(controls);view.append(controls);
+    }
+    select(initial);return ()=>{releaseMap?.();releaseMap=null;};
   }
   function directory(body){
     const rows=Array.from(body.children).filter(x=>x.tagName==="BUTTON");
@@ -88656,6 +88802,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(!$("speech").hidden&&elapsed>speechTill)$("speech").hidden=true;
   }
   function closePanel(){
+    disposePauseMenu?.();disposePauseMenu=null;
     keyLamp=null;
     if(seatSearch)closeSeat();
     frameCheck.suspend();
@@ -88834,7 +88981,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       body.append(makeButton(c.dish,detail,cash(c.base)+" + tip",()=>takeOrder(c),"jobcard"));
     }
   }
-  function radioButton(){return makeButton("Radio & city sounds","Music, engines, surf and street sounds.",radio?"On":"Off",()=>{radioToggle();openPanel("pause",true);});}
+  function radioButton(refresh){return makeButton("Radio & city sounds","Music, engines, surf and street sounds.",radio?"On":"Off",()=>{radioToggle();refresh();});}
   function ferryTicket(body,route){
     const c=document.createElement("canvas");c.className="ferry-ticket";c.width=760;c.height=190;
     c.setAttribute("role","img");c.setAttribute("aria-label","Paloma boarding ticket for "+route.name);
@@ -89173,8 +89320,113 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(printAvailable())body.append(airLedgerButton());
   }
   function airLedgerButton(){return makeButton("Pelican Air · Signed mail","Delivery slips, recorded routes and water landings.","Open ledger",()=>openPanel("air-book"));}
-  let pickingRidePin=false;
-  function showJournal(body){
+  function drawJobDirectory(b,refresh){
+    if(save.green.rev)b.append(makeButton("On Green · Timing slips","Times, launches and results from the drivers you’ve met.","Read slips",()=>openPanel("green-slips")));
+    if(save.luggage.rev)b.append(makeButton("Marlin claim stubs","Guest names, signed receipts and the cars holding their cases.","Open",()=>openPanel("claim-stubs")));
+    if(watchCrew.towing){
+      b.append(makeButton("Sol Beach patrol","Bring "+watchCrew.call.slip.name+" into shallow water.","Keep swimming",closePanel),
+        makeButton("Hand off the float","Tali will swim out and bring them in.","Let go",()=>{watchCrew.release();closePanel();}));
+    }else if(active){
+      const line=document.createElement("p"),target=currentTarget();
+      line.textContent=active.take?"One Good Take is shooting behind Cine Luna. Press G on set to switch drivers.":active.job.by+" has you on "+active.job.name+"."+(target?" Your next stop is "+target.name+".":"");b.append(line);
+      b.append(makeButton("Back to the city","Keep the current job active.","Resume",closePanel),makeButton("Drop this job",active.take?"Leave the closed set at Cine Luna.":"Stay where you are and choose another contact.","Cancel job",()=>{dropJob();refresh();}));
+    }else if(cycles.riding||skate.rider||boardwalk.player){
+      for(const j of jobs){const site=jobSites.find(s=>s.id===j.id)||shorePins[0];b.append(makeButton(j.name,j.by+"  ·  "+site.name,"Set waypoint",()=>clockPin(site)));}
+    }else for(const j of jobs)b.append(makeButton(j.name,j.by+"  ·  "+j.desc,j.id==="ferry"?"$450–900":j.id==="exposure"?"$300–425":j.id==="regatta"?"Race desk":cash(j.pay)+(["fare","dash"].includes(j.id)?"+":""),()=>j.id==="collection"?clockPin(jobContacts.find(c=>c.id==="collection")):j.id==="race"?(save.clubCup.known?cupBook():clockPin(jobContacts.find(c=>c.id==="race"))):startJob(j.id),j.id==="exposure"||j.id==="ferry"?"jobcard story-job":"jobcard"));
+    if(!active&&!watchCrew.towing){
+      b.append(makeButton("Sol Freight · Bay Ice","Deliver two crates from Canal Road for "+cash(BayCanalTraffic.job.pay)+". A yard pickup is available.","Set waypoint",()=>clockPin(BayCanalTraffic.dispatch)));
+      b.append(makeButton("Pelican Air · Marlin Air Dock","Milo sorts the island mail on the sand east of the Marlin Motel.","Set waypoint",()=>clockPin(airPins[0])));
+      b.append(makeButton("Sol Sound Shell","Ben’s set list beside the North Boardwalk stage.","Set waypoint",()=>clockPin(band.site.board)));
+      b.append(makeButton("Palma Hand Wash","Elia’s wash bays on Ocean Drive, south of the Marlin.","Set waypoint",()=>clockPin(washPin)));
+      b.append(makeButton("Salt Creek Drawbridge","Inez keeps the bridge on Pelican Causeway. Look for the keeper’s house on the south bank.","Set waypoint",()=>clockPin(bridgeSite)));
+      b.append(makeButton("Marlin Neon Service","Vera’s workbench sits at the foot of the motel stairs on Ocean Drive.","Set waypoint",()=>clockPin(neonPin)));
+      for(const [i,pin] of skatePins.entries())b.append(makeButton(pin.name,skate.crew[i].filmer.name+" keeps a board beside the filming bench.","Set waypoint",()=>clockPin(pin)));
+      const localStop=BayTransit.stops.reduce((a,b)=>dist(pos(),a)<dist(pos(),b)?a:b);
+      b.append(makeButton("Route 6 · Ocean Loop","Marta Leal’s bus serves four neighborhoods. Nearest stop · "+localStop.short,"Set waypoint",()=>clockPin(localStop)));
+      if(save.band.met)b.append(makeButton("June Mora",band.june.state==="shell"?"At the Sound Shell.":"Find June on her route.","Set waypoint",()=>clockPin({x:band.june.x,z:band.june.z,kind:"june",id:"june",name:"June Mora"})));
+    }
+    if(car)for(const [id,master] of Object.entries(save.band.best))b.append(makeButton(BaySessions.byId(id).name,"Your Sound Shell recording  ·  "+master.score+"%","Play in car",()=>cueTape(id)));
+    if(Object.keys(motos.prints).length||Object.keys(save.moto.wheel).length)b.append(makeButton("Coast Camera prints","Your Second Seat photographs and One Wheel records.","Open prints",()=>openPanel("moto-prints")));
+    if(skateReel)b.append(skateReelButton());if(printAvailable())b.append(airLedgerButton());
+    if(save.campana.met&&!active)b.prepend(makeButton("La Campana · Nina Rojas",campana.phase==="route"?"On the way to "+BayCampana.stops[campana.next].name:"At "+campana.station.name,"Track truck",()=>clockPin({...campana.counter,kind:"campana-track",name:"La Campana"})));
+    if(save.threads.met)b.append(makeButton("Cora Vidal · Low Tide Exchange","Fitting mirror and window commissions on Ocean Drive.","Mark stall",()=>clockPin(threads.counter)));
+    if(neighbors.people.some(p=>neighbors.known(unit.lead,p,"met")))b.prepend(makeButton("Word of mouth","People you’ve met, their favorite places and messages you’ve carried.","Contacts",()=>openPanel("neighbors")));
+    if(save.engineSeven.log.length)b.prepend(makeButton("Engine 7 daybook",save.engineSeven.log.at(-1).title,"Read slip",()=>{sevenPage=save.engineSeven.log.length-1;openPanel("engine-book");}));
+    if(save.pictureJumps.known)b.prepend(makeButton("Romy’s location notebook",Object.keys(save.pictureJumps.best).length+" of 3 locations signed","Read notebook",()=>openJumpBook(jumpPage)));
+    if(save.clubCup.known)b.prepend(makeButton("Sol Motor Club",save.clubCup.last?cupPlace(save.clubCup.last.place)+" · "+save.clubCup.last.car:"Coastline Circuit","Race sheet",cupBook));
+    if(save.catchBook.known)b.prepend(makeButton("Red Cork Club",save.catchBook.total+" tagged and released","Tag book",()=>{corkPage=corkNear()||null;openPanel("red-cork",true);}));
+    if(save.freight.known)b.prepend(makeButton("Port Sol Belt",save.freight.runs+(save.freight.runs===1?" signed delivery":" signed deliveries"),"Waybills",()=>{spurDesk=stationNear()||null;openPanel("port-belt",true);}));
+    if(save.releaseCopy)b.prepend(makeButton("Bay Patrol",save.releaseCopy.street,"Release copy",()=>openPanel("patrol-copy")));
+    if(save.oceanBeat.known)b.prepend(makeButton("Ocean Unit 12",save.oceanBeat.slip?.plate||"Officer Lina Solís","Driver copy",()=>openPanel("ocean-copy")));
+    if(save.copies.known)b.prepend(makeButton("Carbon Copies","Romy’s shop file · "+carbon.sides.filter(s=>save.copies[s]).length+" of 2 directions","Read copies",()=>readCopies(copySide)));
+    if(passReel.best)b.prepend(passButton());
+    if(save.starlite.tickets.length)b.prepend(makeButton("Starlite ticket stubs",save.starlite.tickets.at(-1).title,"Look",()=>{ticketIndex=save.starlite.tickets.length-1;openPanel("starlite-tickets");}));
+    if(pavement.archive.length)b.prepend(makeButton("Folded copies","Bay Wire papers you picked up on the street.","Read",()=>{paperIndex=pavement.archive.length-1;openPanel("pocket-papers");}));
+    if(houseLights.s.opened)b.prepend(makeButton("House Lights","Frankie's two-exposure call sheet and the cinema print.","Open sleeve",()=>openPanel("house-lights")));
+    if(unit.met)b.prepend(makeButton("Second Unit · "+BaySecondUnit.names[unit.other],"Call for a Window Seat shoot, find your partner or browse your prints.","Call sheet",()=>openPanel("unit-sheet")));
+    if(curbWire.book.met||curbWire.book.clips.length||pictureDesk.issue)b.prepend(wireButton());
+    if(save.edition)b.append(makeButton("Bay Wire",BayExposure.routes[save.edition].headline,"Read edition",()=>openPanel("edition")));
+    if(save.meet.cover)b.append(makeButton("Bay Wire · Night edition","Your photograph from Cine Luna.","Read cover",()=>openPanel("meet-cover")));
+    if(!active&&!watchCrew.towing)b.append(makeButton("Rosario León","Night counter at El Mercado. Serving from 6 PM to 2 AM.","Set waypoint",()=>clockPin(BayMercadoArt.counter)),
+      makeButton("Kit Bell · Sol FM","Find the field producer at the fish camp, north of Ocean Drive.","Set waypoint",()=>clockPin(BayCut.station)),
+      makeButton("Tali Moreno","The striped lifeguard tower across from the Marlin. The lost-and-found board faces the bay.","Set waypoint",()=>clockPin(BaySurfPatrol.tower)),
+      makeButton("Tess Vidal · Marlin valet","The key stand on the motel side of Ocean Drive.","Set waypoint",()=>clockPin(BayValetPlaces.desk)),
+      makeButton("Della Moss · Portside Recovery","Find Della at the workbench beside the green wrecker.","Set waypoint",()=>clockPin(dispatchPin)),
+      makeButton("Javi Reyes · Boardwalk bicycles","Find a beach cruiser. Javi rides between the Marlin and the Coast Wheel.","Locate bike",()=>clockPin(cycles.nearest(pos()))),
+      makeButton("Mags Duran · Coast Wheel","Her ticket window is beside the North Boardwalk ramp.","Set waypoint",()=>clockPin(ticketWindow)));
+    if(!active&&!watchCrew.towing)for(const pin of courtPins)b.append(makeButton(pin.name,pin.id==="sol"?"Dee keeps score by the beach.":"Ask Inés who has next behind El Mercado.","Set waypoint",()=>clockPin(pin)));
+    if(Object.keys(save.fieldReels).length)b.append(makeButton("Field tape library","Best takes you’ve filed with Sol FM.","Listen",()=>openPanel("field-archive")));
+    if(works.saved.seen)b.append(makeButton("Alda’s tide book","Landing tickets, catch totals and the location of the rig.","Read",()=>openPanel("pot-book")));
+    if(save.brisas.seen)b.append(makeButton("Las Brisas switch book","Your cards, boulevard rolls and the plum Solena.","Read",()=>openPanel("brisas-book")));
+    if(save.airwaves.met)b.append(makeButton("Sol FM request book","Your Boardwalk mixes and the studio van.","Read",()=>openPanel("radio-sleeves")));
+    const songs=BayOpenWindows.cards();
+    const lines=Object.keys(rankPhones.book.cards).length;
+    if(lines||rankPhones.run)b.prepend(makeButton("Ring Twice",lines+" of 8 lines connected · Cab rank dedications","Call slips",()=>openPanel("ring-twice")));
+    if(songs.length)b.append(makeButton("Open Windows",songs.length+" of 6 records heard from passing cars.","Song requests",()=>openPanel("window-songs")));
+    if(save.palm.seen)b.append(makeButton("Palm Diner house card","Your results, unfinished rack and the regulars’ numbers.","Read",()=>openPanel("palm-card")));
+    if(save.gull.met||save.gull.titles.length)b.append(makeButton("Gull Street Motors","Your titles, signed road sheets and parked cars.","Key ring",()=>openPanel("motor-titles")));
+    const personalPin=carPin();
+    if(!active&&!watchCrew.towing&&personalPin)b.append(makeButton(personalPin.name,"Last parked in "+district(personalPin)+".","Locate car",()=>clockPin(personalPin)));
+    if(!active&&!watchCrew.towing)b.append(makeButton("Portside After Dark","Find Romy’s stunt shoot and the night races at Portside Tire.","Set waypoint",()=>{waypoint={...meetPin};closePanel();note("Jules","Teal coupe for a ride. Walk up to Romy’s red 27 for the shoot.",3);}));
+    const stats=document.createElement("div");stats.className="statline";stats.textContent="Jobs done "+save.paid+"  /  Best circuit "+(save.best?watch(save.best):"—")+(save.dash?"  /  Best dash "+raceWatch(save.dash.splits.at(-1)):"");b.append(stats);
+    BayCityJournal.directory(b);
+  }
+  function drawControls(b){
+    const keysList=document.createElement("div");keysList.className="controls";const allControls=[["WASD / ↑↓←→","Move, drive or swim"],["Mouse","Look around"],["E","Enter, exit or climb aboard"],["Shift","Sprint or swim faster"],["S / ↓","Brake, then reverse"],["Space","Jump, handbrake or hold to dive"],["H / F","Horn / interact"],["J / M","Pause menu / street atlas"],["Q / C","Keyboard look"],["V / X","Look back / recenter"],["Shift + C","Roadside camera while driving"],["+ / −","Camera distance"]];
+    allControls.push(["Click / Esc","Capture mouse for continuous turning / release"],["1 / 2 / 0","Sidearm / scattergun / holster"],["Click / Space","Fire along your view while armed"]);
+    allControls.push(["Y / P","Switch characters / Frankie’s camera"],["U / G","Umbrella stand or fold / share and walk alongside"],["L","Hold beside a storm drain to clear it"],["Z / I","Driving view / wipers"],["[ / ]","Previous / next radio station"],["R","Toggle all sound"]);
+    allControls.push([", / .","Left / right turn signal"]);
+    allControls.push(["Shift + , / .","Check the left or right lane from the driver's seat"]);
+    allControls.push(["L","Flash headlights · let a waiting driver turn"]);
+    allControls.push(["Shift + Z","Five-speed / automatic for this car"],["' / ;","Manual upshift / downshift"]);
+    allControls.push(["Shift + L","Switch between dipped and high beams"]);
+    allControls.push(["Signal + H","Ask a boulevard driver for room to merge"]);
+    allControls.push(["Space","Vault a hood or pull up at a low ledge"],["F · W/S · E","Grip a ladder, climb, let go"]);
+    for(const [key,text] of allControls){const span=document.createElement("span"),k=document.createElement("kbd");k.textContent=key;span.append(k,document.createTextNode(text));keysList.append(span);}b.append(keysList);
+  }
+  function drawSettings(b,refresh){
+    const gfx=makeButton("Camera view",!view.gl||view.lost?"Lightweight overhead rendering is active.":"Third-person street view or the overhead map.",isTop()?"Overhead":"Street",()=>{manualTop=!manualTop;if(manualTop)motos.cockpit=false;saveCamera();refresh();});gfx.disabled=!view.gl||view.lost;
+    const assist=makeButton("Driving camera",cameraRig.assist?"Eases toward the road after you look around.":"Holds your mouse direction. Press X to face the road.",cameraRig.assist?"Follow":"Free look",()=>{cameraRig.assist=!cameraRig.assist;saveCamera();refresh();});
+    const sensitivity=makeButton("Mouse sensitivity","Adjust horizontal and vertical look speed.",cameraRig.sensitivity<1?"Low":cameraRig.sensitivity>1?"High":"Normal",()=>{cameraRig.sensitivity=cameraRig.sensitivity===1?1.38:(cameraRig.sensitivity>1 ? .72 : 1);saveCamera();refresh();});
+    b.append(gfx,assist,sensitivity);
+    if(lookSurface().requestPointerLock&&!palm.match)b.append(makeButton("Capture mouse","Click the game to turn continuously. Esc releases the mouse.","Capture & resume",()=>{
+      closePanel();captureMouse(lookSurface());
+    }));
+    b.append(radioButton(refresh));
+    const id=frameCheckId(),running=frameCheck.run;
+    const detail=running?running.id+" · "+Math.ceil((60000-running.ms)/1000)+" seconds left. Resume to continue.":
+      frameCheck.records[id]?frameCheck.describe(frameCheck.records[id]):
+      "Measures a minute on this device. Walk on the street or drive a car to record a result.";
+    const measure=makeButton("One-minute frame check",detail,running?"Cancel":id||"Unavailable",()=>{
+      if(frameCheck.run){frameCheck.run=null;refresh();return;}
+      if(!id)return;frameCheck.start(id,BayFrameCheck.device(isTop()?null:view.gl,navigator.userAgent));closePanel();note(id+" · Frame check","One minute. Your result will be in Pause.",3);
+    });measure.disabled=!running&&!id;b.append(measure);
+    for(const [name,r] of Object.entries(frameCheck.records))if(name!==id){
+      const row=document.createElement("p");row.className="statline";row.textContent=name+" · "+frameCheck.describe(r);b.append(row);
+    }
+  }
+  let pickingRidePin=false,disposePauseMenu=null;
+  function showJournal(body,tab="map"){
     const p=pos(),book=campaign.book,story=BayCityJournal.story(book);
     const working=active?.job.name||(watchCrew.towing?"Lifeguard rescue":cabs.booking?"Bay Cab":windowRide?.brief.title||
       (transit.engaged?"Route 6":luz.rider?"First Crossing":pickup?pickup.site.name:broadcastDesk.mix?"Boardwalk broadcast":
@@ -89188,10 +89440,24 @@ window.buildBayCity = function buildBayCity(g,water) {
     const storyAction=engaged?null:story.done===6?"Visit the landing":story.done===0?"Play the opening":"Mark story location";
     const leads=engaged?[]:BayCityJournal.recommend(p,availableJobPins().filter(pin=>pin.id!=="collection"||!romyOutside()),
       BayCanalTraffic.pickup(car),!!save.collection.last);
-    BayCityJournal.paint(body,{position:p,solids,area:district(p),time:BayHours.time(hours.minute),story,storyAction,activity,leads},{
+    const marks=[];
+    const add=(pin,type)=>{if(pin&&Number.isFinite(pin.x)&&Number.isFinite(pin.z))marks.push({pin,type});};
+    for(const site of [garage,BayCab.cinema,...airPins,...shorePins,carPin()])add(site,"place");
+    for(const lead of leads)add({...lead.pin,name:lead.name},"job");
+    add(working?target:!engaged&&story.done>0?storyTarget:null,"story");
+    const pin=waypoint?{...waypoint}:null;
+    disposePauseMenu=BayCityJournal.paint(body,{position:p,solids,marks,pin,area:district(p),time:BayHours.time(hours.minute),
+      balance:cash(save.wallet),story,storyAction,activity,leads},{
       story:()=>{if(story.done===0){closePanel();enterFilm("opening",true);}else clockPin(storyTarget);},
-      resume:closePanel,pin:clockPin,directory:()=>openPanel("jobs"),map:()=>openPanel("map"),settings:()=>openPanel("pause")
-    });
+      resume:closePanel,pin:clockPin,settings:drawSettings,controls:drawControls,
+      directory:list=>drawJobDirectory(list,()=>{disposePauseMenu?.();body.replaceChildren();showJournal(body,"jobs");}),
+      resolve:(x,z)=>{
+        if(BayGullKey.landFloor(x,z)!=null||bay.landing(x,z)||bay.navigable(x,z)||valid(x,z,.36))return {x,z,name:district({x,z})};
+        if(BayCut.area({x,z})){const n=BayCut.nearest(x,z);if(n.d<=16)return {x:n.x,z:n.z,name:n.route.name};}
+        const n=BayCityEdge.closest({x,z});return n.d<=22?{x:n.x,z:n.z,name:district(n)}:null;
+      },
+      mark:place=>{if(engaged)return false;waypoint=place?{...place}:null;lastMap=lastHud=-10;return true;}
+    },tab);
   }
   function openPanel(next,redraw=false){
     if((next==="key-lamp"||next==="key-clinic")&&!atPrintRail("clinic"))return;
@@ -89250,11 +89516,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     onAir=null;paintPreview=null;$("shade").className=shop?"paint-shade":next==="journal"?"journal-shade":"";
     if(seatSearch&&next!=="under-seat")closeSeat();
     keyLamp=null;releaseMouse();panel=next;keys.clear();resetPointer();sound.pause(true);$("hud").hidden=true;$("shade").hidden=false;$("panel").hidden=false;$("panel").setAttribute("data-screen",shop?"garage":next);
+    disposePauseMenu?.();disposePauseMenu=null;
     const b=$("panelBody");b.replaceChildren();$("panel").scrollTop=0;$("closePanel").focus({preventScroll:true});
     let title="",kicker="";
     if(skate.rider){skate.rider.charging=false;skate.rider.charge=0;}
     skateProof=null;
-    if(next==="journal"){title="City Journal";kicker="Paused";showJournal(b);}
+    if(next==="journal"){title="Sundown Bay";kicker="Paused";showJournal(b);}
     else if(next==="half-moon"&&halfMoon.stage===5){
       title="Marta’s transfer";kicker="Ocean Loop / Lost property";BayHalfMoon.ticket(b,halfMoon);
       b.append(makeButton("Ada’s silent print","Bring the punch to Ada’s projection booth at the Starlite on Gantry Street.","Mark Starlite",()=>clockPin(starliteBooth)));
@@ -89716,76 +89983,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(!cabs.playerHeld)b.append(makeButton("Cancel the cab","Release Cab 17 for other fares.","Cancel ride",()=>{cabs.cancelBooking();closePanel();lastHud=lastMap=-10;}));
       else if(booking.stage==="ride"&&!booking.early)b.append(makeButton("Next curb, please","Mina will find a place to stop.","Pull over",()=>{if(cabs.askOut())speak("Mina Ortiz","Coming right up.");closePanel();}));
     }else if(next==="jobs"){
-      title="Job directory";kicker="City Journal  /  Sundown Bay";
-      if(save.green.rev)b.append(makeButton("On Green · Timing slips","Times, launches and results from the drivers you’ve met.","Read slips",()=>openPanel("green-slips")));
-      if(save.luggage.rev)b.append(makeButton("Marlin claim stubs","Guest names, signed receipts and the cars holding their cases.","Open",()=>openPanel("claim-stubs")));
-      if(watchCrew.towing){
-        b.append(makeButton("Sol Beach patrol","Bring "+watchCrew.call.slip.name+" into shallow water.","Keep swimming",closePanel),
-          makeButton("Hand off the float","Tali will swim out and bring them in.","Let go",()=>{watchCrew.release();closePanel();}));
-      }else if(active){
-        const line=document.createElement("p"),target=currentTarget();
-        line.textContent=active.take?"One Good Take is shooting behind Cine Luna. Press G on set to switch drivers.":active.job.by+" has you on "+active.job.name+"."+(target?" Your next stop is "+target.name+".":"");b.append(line);
-        b.append(makeButton("Back to the city","Keep the current job active.","Resume",closePanel),makeButton("Drop this job",active.take?"Leave the closed set at Cine Luna.":"Stay where you are and choose another contact.","Cancel job",()=>{dropJob();openPanel("jobs",true);}));
-      }else if(cycles.riding||skate.rider||boardwalk.player){
-        for(const j of jobs){const site=jobSites.find(s=>s.id===j.id)||shorePins[0];b.append(makeButton(j.name,j.by+"  ·  "+site.name,"Set waypoint",()=>clockPin(site)));}
-      }else for(const j of jobs)b.append(makeButton(j.name,j.by+"  ·  "+j.desc,j.id==="ferry"?"$450–900":j.id==="exposure"?"$300–425":j.id==="regatta"?"Race desk":cash(j.pay)+(["fare","dash"].includes(j.id)?"+":""),()=>j.id==="collection"?clockPin(jobContacts.find(c=>c.id==="collection")):j.id==="race"?(save.clubCup.known?cupBook():clockPin(jobContacts.find(c=>c.id==="race"))):startJob(j.id),j.id==="exposure"||j.id==="ferry"?"jobcard story-job":"jobcard"));
-      if(!active&&!watchCrew.towing){
-        b.append(makeButton("Sol Freight · Bay Ice","Deliver two crates from Canal Road for "+cash(BayCanalTraffic.job.pay)+". A yard pickup is available.","Set waypoint",()=>clockPin(BayCanalTraffic.dispatch)));
-        b.append(makeButton("Pelican Air · Marlin Air Dock","Milo sorts the island mail on the sand east of the Marlin Motel.","Set waypoint",()=>clockPin(airPins[0])));
-        b.append(makeButton("Sol Sound Shell","Ben’s set list beside the North Boardwalk stage.","Set waypoint",()=>clockPin(band.site.board)));
-        b.append(makeButton("Palma Hand Wash","Elia’s wash bays on Ocean Drive, south of the Marlin.","Set waypoint",()=>clockPin(washPin)));
-        b.append(makeButton("Salt Creek Drawbridge","Inez keeps the bridge on Pelican Causeway. Look for the keeper’s house on the south bank.","Set waypoint",()=>clockPin(bridgeSite)));
-        b.append(makeButton("Marlin Neon Service","Vera’s workbench sits at the foot of the motel stairs on Ocean Drive.","Set waypoint",()=>clockPin(neonPin)));
-        for(const [i,pin] of skatePins.entries())b.append(makeButton(pin.name,skate.crew[i].filmer.name+" keeps a board beside the filming bench.","Set waypoint",()=>clockPin(pin)));
-        const localStop=BayTransit.stops.reduce((a,b)=>dist(pos(),a)<dist(pos(),b)?a:b);
-        b.append(makeButton("Route 6 · Ocean Loop","Marta Leal’s bus serves four neighborhoods. Nearest stop · "+localStop.short,"Set waypoint",()=>clockPin(localStop)));
-        if(save.band.met)b.append(makeButton("June Mora",band.june.state==="shell"?"At the Sound Shell.":"Find June on her route.","Set waypoint",()=>clockPin({x:band.june.x,z:band.june.z,kind:"june",id:"june",name:"June Mora"})));
-      }
-      if(car)for(const [id,master] of Object.entries(save.band.best))b.append(makeButton(BaySessions.byId(id).name,"Your Sound Shell recording  ·  "+master.score+"%","Play in car",()=>cueTape(id)));
-      if(Object.keys(motos.prints).length||Object.keys(save.moto.wheel).length)b.append(makeButton("Coast Camera prints","Your Second Seat photographs and One Wheel records.","Open prints",()=>openPanel("moto-prints")));
-      if(skateReel)b.append(skateReelButton());if(printAvailable())b.append(airLedgerButton());
-      if(save.campana.met&&!active)b.prepend(makeButton("La Campana · Nina Rojas",campana.phase==="route"?"On the way to "+BayCampana.stops[campana.next].name:"At "+campana.station.name,"Track truck",()=>clockPin({...campana.counter,kind:"campana-track",name:"La Campana"})));
-      if(save.threads.met)b.append(makeButton("Cora Vidal · Low Tide Exchange","Fitting mirror and window commissions on Ocean Drive.","Mark stall",()=>clockPin(threads.counter)));
-      if(neighbors.people.some(p=>neighbors.known(unit.lead,p,"met")))b.prepend(makeButton("Word of mouth","People you’ve met, their favorite places and messages you’ve carried.","Contacts",()=>openPanel("neighbors")));
-      if(save.engineSeven.log.length)b.prepend(makeButton("Engine 7 daybook",save.engineSeven.log.at(-1).title,"Read slip",()=>{sevenPage=save.engineSeven.log.length-1;openPanel("engine-book");}));
-      if(save.pictureJumps.known)b.prepend(makeButton("Romy’s location notebook",Object.keys(save.pictureJumps.best).length+" of 3 locations signed","Read notebook",()=>openJumpBook(jumpPage)));
-      if(save.clubCup.known)b.prepend(makeButton("Sol Motor Club",save.clubCup.last?cupPlace(save.clubCup.last.place)+" · "+save.clubCup.last.car:"Coastline Circuit","Race sheet",cupBook));
-      if(save.catchBook.known)b.prepend(makeButton("Red Cork Club",save.catchBook.total+" tagged and released","Tag book",()=>{corkPage=corkNear()||null;openPanel("red-cork",true);}));
-      if(save.freight.known)b.prepend(makeButton("Port Sol Belt",save.freight.runs+(save.freight.runs===1?" signed delivery":" signed deliveries"),"Waybills",()=>{spurDesk=stationNear()||null;openPanel("port-belt",true);}));
-      if(save.releaseCopy)b.prepend(makeButton("Bay Patrol",save.releaseCopy.street,"Release copy",()=>openPanel("patrol-copy")));
-      if(save.oceanBeat.known)b.prepend(makeButton("Ocean Unit 12",save.oceanBeat.slip?.plate||"Officer Lina Solís","Driver copy",()=>openPanel("ocean-copy")));
-      if(save.copies.known)b.prepend(makeButton("Carbon Copies","Romy’s shop file · "+carbon.sides.filter(s=>save.copies[s]).length+" of 2 directions","Read copies",()=>readCopies(copySide)));
-      if(passReel.best)b.prepend(passButton());
-      if(save.starlite.tickets.length)b.prepend(makeButton("Starlite ticket stubs",save.starlite.tickets.at(-1).title,"Look",()=>{ticketIndex=save.starlite.tickets.length-1;openPanel("starlite-tickets");}));
-      if(pavement.archive.length)b.prepend(makeButton("Folded copies","Bay Wire papers you picked up on the street.","Read",()=>{paperIndex=pavement.archive.length-1;openPanel("pocket-papers");}));
-      if(houseLights.s.opened)b.prepend(makeButton("House Lights","Frankie's two-exposure call sheet and the cinema print.","Open sleeve",()=>openPanel("house-lights")));
-      if(unit.met)b.prepend(makeButton("Second Unit · "+BaySecondUnit.names[unit.other],"Call for a Window Seat shoot, find your partner or browse your prints.","Call sheet",()=>openPanel("unit-sheet")));
-      if(curbWire.book.met||curbWire.book.clips.length||pictureDesk.issue)b.prepend(wireButton());
-      if(save.edition)b.append(makeButton("Bay Wire",BayExposure.routes[save.edition].headline,"Read edition",()=>openPanel("edition")));
-      if(save.meet.cover)b.append(makeButton("Bay Wire · Night edition","Your photograph from Cine Luna.","Read cover",()=>openPanel("meet-cover")));
-      if(!active&&!watchCrew.towing)b.append(makeButton("Rosario León","Night counter at El Mercado. Serving from 6 PM to 2 AM.","Set waypoint",()=>clockPin(BayMercadoArt.counter)),
-        makeButton("Kit Bell · Sol FM","Find the field producer at the fish camp, north of Ocean Drive.","Set waypoint",()=>clockPin(BayCut.station)),
-        makeButton("Tali Moreno","The striped lifeguard tower across from the Marlin. The lost-and-found board faces the bay.","Set waypoint",()=>clockPin(BaySurfPatrol.tower)),
-        makeButton("Tess Vidal · Marlin valet","The key stand on the motel side of Ocean Drive.","Set waypoint",()=>clockPin(BayValetPlaces.desk)),
-        makeButton("Della Moss · Portside Recovery","Find Della at the workbench beside the green wrecker.","Set waypoint",()=>clockPin(dispatchPin)),
-        makeButton("Javi Reyes · Boardwalk bicycles","Find a beach cruiser. Javi rides between the Marlin and the Coast Wheel.","Locate bike",()=>clockPin(cycles.nearest(pos()))),
-        makeButton("Mags Duran · Coast Wheel","Her ticket window is beside the North Boardwalk ramp.","Set waypoint",()=>clockPin(ticketWindow)));
-      if(!active&&!watchCrew.towing)for(const pin of courtPins)b.append(makeButton(pin.name,pin.id==="sol"?"Dee keeps score by the beach.":"Ask Inés who has next behind El Mercado.","Set waypoint",()=>clockPin(pin)));
-      if(Object.keys(save.fieldReels).length)b.append(makeButton("Field tape library","Best takes you’ve filed with Sol FM.","Listen",()=>openPanel("field-archive")));
-      if(works.saved.seen)b.append(makeButton("Alda’s tide book","Landing tickets, catch totals and the location of the rig.","Read",()=>openPanel("pot-book")));
-      if(save.brisas.seen)b.append(makeButton("Las Brisas switch book","Your cards, boulevard rolls and the plum Solena.","Read",()=>openPanel("brisas-book")));
-      if(save.airwaves.met)b.append(makeButton("Sol FM request book","Your Boardwalk mixes and the studio van.","Read",()=>openPanel("radio-sleeves")));
-      const songs=BayOpenWindows.cards();
-      const lines=Object.keys(rankPhones.book.cards).length;
-      if(lines||rankPhones.run)b.prepend(makeButton("Ring Twice",lines+" of 8 lines connected · Cab rank dedications","Call slips",()=>openPanel("ring-twice")));
-      if(songs.length)b.append(makeButton("Open Windows",songs.length+" of 6 records heard from passing cars.","Song requests",()=>openPanel("window-songs")));
-      if(save.palm.seen)b.append(makeButton("Palm Diner house card","Your results, unfinished rack and the regulars’ numbers.","Read",()=>openPanel("palm-card")));
-      if(save.gull.met||save.gull.titles.length)b.append(makeButton("Gull Street Motors","Your titles, signed road sheets and parked cars.","Key ring",()=>openPanel("motor-titles")));
-      const personalPin=carPin();
-      if(!active&&!watchCrew.towing&&personalPin)b.append(makeButton(personalPin.name,"Last parked in "+district(personalPin)+".","Locate car",()=>clockPin(personalPin)));
-      if(!active&&!watchCrew.towing)b.append(makeButton("Portside After Dark","Find Romy’s stunt shoot and the night races at Portside Tire.","Set waypoint",()=>{waypoint={...meetPin};closePanel();note("Jules","Teal coupe for a ride. Walk up to Romy’s red 27 for the shoot.",3);}));
-      const stats=document.createElement("div");stats.className="statline";stats.textContent="Jobs done "+save.paid+"  /  Best circuit "+(save.best?watch(save.best):"—")+(save.dash?"  /  Best dash "+raceWatch(save.dash.splits.at(-1)):"");b.append(stats);
-      BayCityJournal.directory(b);
+      title="Job directory";kicker="Sundown Bay";
+      drawJobDirectory(b,()=>openPanel("jobs",true));
     }else if(next==="map"){
       title=chartMode==="bay"?"Offshore chart":chartMode==="cut"?"Pelican Cut":"City map";kicker="Palm Coast  /  Street atlas";
       const tabs=document.createElement("nav");tabs.className="atlas-views";tabs.setAttribute("aria-label","Map area");
@@ -89856,42 +90055,14 @@ window.buildBayCity = function buildBayCity(g,water) {
         const route=BayLandingOrder.charter(campaign.book);
         if(route)b.append(makeButton("The Public Slip",BayLandingOrder.terms[route].term,"Replay ruling",()=>enterFilm(route==="clinic"?"landingClinic":"landingShift",true)));
       }
-      const keysList=document.createElement("div");keysList.className="controls";const allControls=[["WASD / ↑↓←→","Move, drive or swim"],["Mouse","Look around"],["E","Enter, exit or climb aboard"],["Shift","Sprint or swim faster"],["S / ↓","Brake, then reverse"],["Space","Jump, handbrake or hold to dive"],["H / F","Horn / interact"],["J / M","City Journal / map"],["Q / C","Keyboard look"],["V / X","Look back / recenter"],["Shift + C","Roadside camera while driving"],["+ / −","Camera distance"]];
-      allControls.push(["Click / Esc","Capture mouse for continuous turning / release"],["1 / 2 / 0","Sidearm / scattergun / holster"],["Click / Space","Fire along your view while armed"]);
-      allControls.push(["Y / P","Switch characters / Frankie’s camera"],["U / G","Umbrella stand or fold / share and walk alongside"],["L","Hold beside a storm drain to clear it"],["Z / I","Driving view / wipers"],["[ / ]","Previous / next radio station"],["R","Toggle all sound"]);
-      allControls.push([", / .","Left / right turn signal"]);
-      allControls.push(["Shift + , / .","Check the left or right lane from the driver's seat"]);
-      allControls.push(["L","Flash headlights · let a waiting driver turn"]);
-      allControls.push(["Shift + Z","Five-speed / automatic for this car"],["' / ;","Manual upshift / downshift"]);
-      allControls.push(["Shift + L","Switch between dipped and high beams"]);
-      allControls.push(["Signal + H","Ask a boulevard driver for room to merge"]);
-      allControls.push(["Space","Vault a hood or pull up at a low ledge"],["F · W/S · E","Grip a ladder, climb, let go"]);
-      for(const [key,text] of allControls){const span=document.createElement("span"),k=document.createElement("kbd");k.textContent=key;span.append(k,document.createTextNode(text));keysList.append(span);}b.append(keysList);
+      drawControls(b);
       b.append(makeButton("Back to the city","Resume free roam or your current job.","Resume",closePanel));
       if(halfMoon.stage===5)moonBoard(b,BayTransit.stops[0]);
       if(campaign.book.trips)b.append(makeButton("Room Tone",campaign.book.cut?"Sol FM master · "+BayRoomTone.lines[campaign.book.cut.who][0]+". Tune 88.3 in a car, or return to cut another edition.":"Mara has her field reel under the lid of the Sol FM case.","Locate van",()=>{closePanel();clockPin({...BayRoomTone.site});}));
-      const gfx=makeButton("Camera view",!view.gl||view.lost?"Lightweight overhead rendering is active.":"Third-person street view or the overhead map.",isTop()?"Overhead":"Street",()=>{manualTop=!manualTop;if(manualTop)motos.cockpit=false;saveCamera();openPanel("pause",true);});gfx.disabled=!view.gl||view.lost;
-      const assist=makeButton("Driving camera",cameraRig.assist?"Eases toward the road after you look around.":"Holds your mouse direction. Press X to face the road.",cameraRig.assist?"Follow":"Free look",()=>{cameraRig.assist=!cameraRig.assist;saveCamera();openPanel("pause",true);});
-      const sensitivity=makeButton("Mouse sensitivity","Adjust horizontal and vertical look speed.",cameraRig.sensitivity<1?"Low":cameraRig.sensitivity>1?"High":"Normal",()=>{cameraRig.sensitivity=cameraRig.sensitivity===1?1.38:(cameraRig.sensitivity>1 ? .72 : 1);saveCamera();openPanel("pause",true);});
-      b.append(gfx,assist,sensitivity);
-      if(lookSurface().requestPointerLock&&!palm.match)b.append(makeButton("Capture mouse","Click the game to turn continuously. Esc releases the mouse.","Capture & resume",()=>{
-        closePanel();captureMouse(lookSurface());
-      }));
-      b.append(radioButton());
-      const id=frameCheckId(),running=frameCheck.run;
-      const detail=running?running.id+" · "+Math.ceil((60000-running.ms)/1000)+" seconds left. Resume to continue.":
-        frameCheck.records[id]?frameCheck.describe(frameCheck.records[id]):
-        "Measures a minute on this device. Walk on the street or drive a car to record a result.";
-      const measure=makeButton("One-minute frame check",detail,running?"Cancel":id||"Unavailable",()=>{
-        if(frameCheck.run){frameCheck.run=null;openPanel("pause",true);return;}
-        if(!id)return;frameCheck.start(id,BayFrameCheck.device(isTop()?null:view.gl,navigator.userAgent));closePanel();note(id+" · Frame check","One minute. Your result will be in Pause.",3);
-      });measure.disabled=!running&&!id;b.append(measure);
-      for(const [name,r] of Object.entries(frameCheck.records))if(name!==id){
-        const row=document.createElement("p");row.className="statline";row.textContent=name+" · "+frameCheck.describe(r);b.append(row);
-      }
+      drawSettings(b,()=>openPanel("pause",true));
     }
     if(next==="jobs"){
-      const back=document.createElement("button");back.className="journal-back";back.textContent="← City Journal";
+      const back=document.createElement("button");back.className="journal-back";back.textContent="← Pause menu";
       back.onclick=()=>openPanel("journal");b.prepend(back);
     }
     $("panelTitle").textContent=title;$("panelKicker").textContent=kicker;
