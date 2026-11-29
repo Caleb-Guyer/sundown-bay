@@ -252,6 +252,9 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
 .pause-shell[data-tab="map"] .pause-view {padding:0;overflow:hidden}
 .pause-atlas {position:relative;isolation:isolate;width:100%;height:100%;background:#121b21}
 .pause-canvas {display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.atlas-hover {position:absolute;max-width:71%;padding:4px 8px;pointer-events:none;background:#0c1117;color:#fff;font-weight:700;font-size:.77rem}
+.atlas-reticle {display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;width:12px;height:12px;border-radius:50%;border:1px solid #f5f5f5;box-shadow:0 0 0 1px #141920}
+.pause-canvas:focus-visible + .atlas-reticle {display:block}
 .atlas-tools {position:absolute;bottom:38px;right:3vw;display:flex;gap:2px}
 .atlas-tools button,.atlas-location button {color:#edf2f1;background:#1a2026;border:1px solid #6c757b;font:700 1.18rem/1 system-ui;padding:6px 10px;min-width:36px}
 .atlas-tools button:hover,.atlas-location button:hover {background:#444b52}
@@ -1157,6 +1160,6 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   "city-journal.js",
   "game.js"
 ]</script>
-  <script src="sundown.js?v=2210f886bf3a17b7"></script>
+  <script src="sundown.js?v=48a81de6fcb2e1ac"></script>
 </body>
 </html>

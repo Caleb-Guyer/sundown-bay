@@ -18,6 +18,16 @@ module.exports=async({tap,js,send,snap,waitFor})=>{
   await waitFor("!document.querySelector('.atlas-location button').hidden");
   await js("document.querySelector('.atlas-location button').click()");await waitFor("document.querySelector('.atlas-location button').hidden");
   await js("document.querySelector('.atlas-tools button').click()");await js("document.querySelector('.atlas-tools button:last-child').click()");
+  const [x,y]=await js("(()=>{const r=document.querySelector('.pause-canvas').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()");
+  const mouse=(type,dx,dy,buttons)=>send("Input.dispatchMouseEvent",{type,x:x+dx,y:y+dy,button:type==="mouseMoved"?"none":"left",buttons,clickCount:type==="mouseMoved"?0:1});
+  await mouse("mousePressed",0,0,1);await mouse("mouseReleased",0,0,0);
+  await waitFor("document.querySelector('.atlas-location span').textContent.includes('Canal Road freight')");
+  await js("window.beforePan=document.querySelector('.pause-canvas').toDataURL()");
+  await mouse("mousePressed",0,0,1);await mouse("mouseMoved",60,25,1);await mouse("mouseReleased",60,25,0);
+  await waitFor("document.querySelector('.pause-canvas').toDataURL()!==beforePan");
+  assert(await js("document.querySelector('.atlas-location span').textContent.includes('Canal Road freight')"));
+  await js("document.querySelector('.atlas-location button').click();document.querySelector('#pause-tab-map').focus()");
+  await tap("ArrowRight");await waitFor("document.querySelector('.pause-shell').dataset.tab==='story'");
   await tab("story");assert.equal(await js("document.querySelectorAll('.pause-chapters li').length"),6);
   assert(await js("document.querySelector('.chapter-current')?.textContent.includes('Last Exposure')"));await snap("journal-story");
   await tab("settings");const assist="Array.from(document.querySelectorAll('.pause-options button')).find(b=>b.textContent.includes('Driving camera'))";

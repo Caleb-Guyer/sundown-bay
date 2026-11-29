@@ -1,4 +1,4 @@
-/* The journal is printed once when the player pauses. */
+/* Pause navigation, campaign progress and nearby job recommendations. */
 (() => {
   "use strict";
   const chapters=["Six Sharp","Last Exposure","The Six O’Clock Boat","First Crossing","Room Tone","The Public Slip"];
@@ -77,7 +77,7 @@
       buttons.push(b);tabs.append(b);
     }
     function heading(kicker,title){
-      const h=el("header","pause-section-head");h.append(el("small","",kicker),el("h3","",title));return h;
+      const h=el("header","pause-section-head");if(kicker)h.append(el("small","",kicker));h.append(el("h3","",title));return h;
     }
     function storyPage(){
       const s=data.story,article=el("article","pause-story"),hero=el("div","pause-story-hero"),copy=el("div","pause-story-copy");
@@ -94,7 +94,7 @@
       article.append(el("h4","chapter-count",s.done+" of "+chapters.length+" chapters complete"),list);view.append(article);
     }
     function jobsPage(){
-      view.append(heading("Jobs",data.activity?"In progress":"Nearby work"));
+      view.append(heading("",data.activity?"Current job":"Nearby jobs"));
       if(data.activity){
         const current=el("article","pause-current");current.append(el("h3","",data.activity.name),el("p","",data.activity.target),
           button("Resume job","pause-action",actions.resume));view.append(current);
@@ -116,7 +116,7 @@
       back.focus({preventScroll:true});
     }
     function settingsPage(){
-      view.append(heading("Settings","Game settings"));
+      view.append(heading("","Settings"));
       const list=el("div","pause-options");view.append(list);
       const refresh=()=>{
         const focusIndex=Array.from(list.children).indexOf(document.activeElement);

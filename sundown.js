@@ -75433,6 +75433,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     for(const r of roads)stroke(r,"#181e23",8);
     for(const r of roads)stroke(r,"#a6aaa9",4.8);
     stroke([[159.5,-180],[159.5,182]],"#7a7972",2);
+    const rail=[];
+    for(let x=BayPortSpur.west.x-9;x<=BayPortSpur.east.x+4;x+=2)rail.push([x,BayPortSpur.track(x)]);
+    stroke(rail,"#151b21",2.8);c.setLineDash([1.8,2.8]);stroke(rail,"#798487",1.4);c.setLineDash([]);
+    for(const yard of BayCanalTraffic.yards){
+      const a=BayCityEdge.closest({x:yard.berth,z:yard.entry},true),b=BayCityEdge.closest({x:yard.berth,z:yard.exit},true);
+      stroke([[a.x,a.z],[yard.berth,yard.entry+5],[yard.berth,yard.exit-5],[b.x,b.z]],"#777d7f",2.3);
+    }
     const key=BayGullKey.sites[1];c.beginPath();c.ellipse(key.x,key.z,10.6,7.6,.14,0,Math.PI*2);c.fillStyle="#646c66";c.fill();
     for(const d of BayMarina.docks){
       stroke([[d.footX,d.z],[d.x,d.z]],"#a0a5a0",2.4);
@@ -75476,7 +75483,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     control(tools,"Zoom in","+",()=>changeZoom(1.32));control(tools,"Zoom out","−",()=>changeZoom(1/1.32));
     control(tools,"Center on player","◎",()=>{cx=position.x;cz=position.z;zoom=1.45;draw();});
-    wrap.append(canvas,north,legend,tools,info,foot);body.append(wrap);message();
+    const cursor=el("span","atlas-reticle"),hover=el("span","atlas-hover");cursor.setAttribute("aria-hidden","true");
+    hover.hidden=true;wrap.append(canvas,cursor,hover,north,legend,tools,info,foot);body.append(wrap);message();
     const ctx=canvas.getContext?.("2d");
     if(!ctx)return null;
     function render(){
@@ -75496,6 +75504,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       for(let x=(X(0)%step+step)%step;x<w;x+=step){ctx.moveTo(x,0);ctx.lineTo(x,h);}
       for(let y=(Y(0)%step+step)%step;y<h;y+=step){ctx.moveTo(0,y);ctx.lineTo(w,y);}
       ctx.stroke();ctx.textAlign="center";ctx.textBaseline="middle";
+      if(scale>=1.1)BayStreetNames.atlas(ctx,X,Y,scale);
       ctx.font="bold "+clamp(w/95,10,14)+"px Arial, sans-serif";
       for(const [x,z,name] of districts){
         if(zoom<.72&&["SOL BEACH","BOARDWALK","GULL KEY"].includes(name))continue;
@@ -75527,21 +75536,29 @@ window.buildBayCity = function buildBayCity(g,water) {
       scaleBar.style.width=Math.round(metres*scale)+"px";scaleBar.textContent=metres+" m";
     }
     function draw(){if(!queued&&!disposed)queued=requestAnimationFrame(()=>{queued=0;render();});}
+    function closestPin(wx,wz){
+      let nearest=null,radius=12/scale;
+      for(const {pin} of data.marks){const d=Math.hypot(wx-pin.x,wz-pin.z);if(d<=radius){nearest=pin;radius=d;}}
+      return nearest;
+    }
     function mark(x,y){
       if(data.activity)return;
       const wx=cx+(x-w/2)/scale,wz=cz-(y-h/2)/scale;
-      let nearest=null,radius=12/scale;
-      for(const {pin} of data.marks){const d=Math.hypot(wx-pin.x,wz-pin.z);if(d<=radius){nearest=pin;radius=d;}}
-      const pin=nearest||actions.resolve(wx,wz);
+      const pin=closestPin(wx,wz)||actions.resolve(wx,wz);
       if(!pin){message("Choose a point inside the playable city or bay.");return;}
       if(actions.mark(pin)){data.pin=pin;message();draw();}
     }
     canvas.addEventListener("pointerdown",e=>{
-      if(e.button!==0||drag)return;canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
+      if(e.button!==0||drag)return;hover.hidden=true;canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
       drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx,cz,moved:false};
     });
     canvas.addEventListener("pointermove",e=>{
-      if(!drag||e.pointerId!==drag.id)return;
+      if(!drag){
+        const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+        const pin=closestPin(cx+(x-w/2)/scale,cz-(y-h/2)/scale);
+        hover.hidden=!pin;if(pin){hover.textContent=pin.name;hover.style.left=clamp(x+12,4,w-hover.offsetWidth-4)+"px";hover.style.top=Math.max(4,y-29)+"px";}return;
+      }
+      if(e.pointerId!==drag.id)return;
       const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
       if(!drag.moved&&Math.hypot(dx,dy)<4)return;
       drag.moved=true;cx=drag.cx-dx/scale;cz=drag.cz+dy/scale;draw();
@@ -75551,6 +75568,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(!drag.moved){const r=canvas.getBoundingClientRect();mark(e.clientX-r.left,e.clientY-r.top);}drag=null;
     });
     canvas.addEventListener("lostpointercapture",()=>{drag=null;});
+    canvas.addEventListener("pointerleave",()=>{hover.hidden=true;});
     canvas.addEventListener("wheel",e=>{e.preventDefault();const r=canvas.getBoundingClientRect();changeZoom(e.deltaY<0?1.17:1/1.17,e.clientX-r.left,e.clientY-r.top);},{passive:false});
     canvas.addEventListener("keydown",e=>{
       const delta=46/scale;
@@ -75569,7 +75587,7 @@ window.buildBayCity = function buildBayCity(g,water) {
 
 ;
 /* city-journal.js */
-/* The journal is printed once when the player pauses. */
+/* Pause navigation, campaign progress and nearby job recommendations. */
 (() => {
   "use strict";
   const chapters=["Six Sharp","Last Exposure","The Six O’Clock Boat","First Crossing","Room Tone","The Public Slip"];
@@ -75648,7 +75666,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       buttons.push(b);tabs.append(b);
     }
     function heading(kicker,title){
-      const h=el("header","pause-section-head");h.append(el("small","",kicker),el("h3","",title));return h;
+      const h=el("header","pause-section-head");if(kicker)h.append(el("small","",kicker));h.append(el("h3","",title));return h;
     }
     function storyPage(){
       const s=data.story,article=el("article","pause-story"),hero=el("div","pause-story-hero"),copy=el("div","pause-story-copy");
@@ -75665,7 +75683,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       article.append(el("h4","chapter-count",s.done+" of "+chapters.length+" chapters complete"),list);view.append(article);
     }
     function jobsPage(){
-      view.append(heading("Jobs",data.activity?"In progress":"Nearby work"));
+      view.append(heading("",data.activity?"Current job":"Nearby jobs"));
       if(data.activity){
         const current=el("article","pause-current");current.append(el("h3","",data.activity.name),el("p","",data.activity.target),
           button("Resume job","pause-action",actions.resume));view.append(current);
@@ -75687,7 +75705,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       back.focus({preventScroll:true});
     }
     function settingsPage(){
-      view.append(heading("Settings","Game settings"));
+      view.append(heading("","Settings"));
       const list=el("div","pause-options");view.append(list);
       const refresh=()=>{
         const focusIndex=Array.from(list.children).indexOf(document.activeElement);
@@ -90188,7 +90206,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(panel==="bell-desk"&&!ev.repeat&&/^Digit[1-3]$/.test(ev.code)){ev.preventDefault();takeClaim(luggage.tags[Number(ev.code.slice(-1))-1]);return;}
       if(panel==="take-result"&&ev.code==="KeyT"&&!ev.repeat){ev.preventDefault();startTake();return;}
       if((ev.code==="Escape"||ev.code==="KeyM"||ev.code==="KeyJ")&&!ev.repeat){ev.preventDefault();if(ev.code==="Escape"){closePanel();}else openPanel(ev.code==="KeyM"?"map":"journal");return;}
-      if(ev.code==="Tab"){const controls=[...$("panel").querySelectorAll("button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex='0']")].filter(el=>el.getClientRects().length);if(!controls.length)return;
+      if(ev.code==="Tab"){const controls=[...$("panel").querySelectorAll("button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,[tabindex='0']")].filter(el=>el.getAttribute("tabindex")!=="-1"&&el.getClientRects().length);if(!controls.length)return;
         if((ev.shiftKey&&document.activeElement===controls[0])||(!ev.shiftKey&&document.activeElement===controls.at(-1))){ev.preventDefault();controls[ev.shiftKey?controls.length-1:0].focus();}}
       return;
     }
