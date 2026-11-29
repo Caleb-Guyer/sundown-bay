@@ -24,6 +24,19 @@ module.exports=async({js,send,tap,waitFor,snap})=>{
   await tap("KeyJ");await waitFor("!document.querySelector('.atlas-location button')?.hidden && !!document.querySelector('.atlas-location button')");
   await js("document.querySelector('.atlas-location button').click()");await tap("KeyJ");
   await waitFor("!qa.radar.route&&qa.purple()===0");
+  await js("BayDriving.settle(qa.spare);Object.assign(qa.spare,{x:BayCanalTraffic.bays[1].x,z:BayCanalTraffic.bays[1].z,yaw:0})");
+  await waitFor("document.querySelector('#context').textContent.includes('Ask Nell for the next load')");
+  await tap("KeyF");
+  await waitFor("qa.guidesTo(0)&&qa.radar.route.points[1].z>qa.spare.z&&qa.radar.route.points.some(p=>p.z>=-21)&&qa.purple()>24");
+  const paid=await js("qa.wallet()");
+  await tap("KeyJ");await waitFor("document.querySelector('.atlas-location span')?.textContent==='Sol Freight loading bay'");
+  await waitFor("qa.purple(document.querySelector('.pause-canvas'))>24");await snap("canal-player-next-load");await tap("KeyJ");
+  await js("qa.write(['KeyW'])");
+  try{
+    await waitFor("qa.spare.z>BayCanalTraffic.bays[1].z+3&&qa.guidesTo(0)",12000);
+  }finally{await js("qa.write([])");}
+  assert.equal(await js("qa.wallet()"),paid);
   assert.equal(await js("audioStarts+cursorRequests"),0);
   console.log("PASS clicked a J-map waypoint, saw the purple driving route, drove past Marquee Street, saw the corrected route to the same pin and cleared the radar from J.");
+  console.log("PASS Nell remembered the delivery and issued the next load at Bay Ice. Drove out on the new Sol Freight route after seeing it on both maps.");
 };

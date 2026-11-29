@@ -9,6 +9,10 @@
   const dispatch={id:"canal-haul",x:-182.75,z:-123,name:"Sol Freight · Canal Road deliveries"};
   const job={id:dispatch.id,name:"Canal Road freight",by:"Sol Freight",pay:125};
   const bays=yards.map((yard,i)=>({x:yard.berth,z:yard.z,yard:i,name:i?"Bay Ice receiving":"Sol Freight loading bay"}));
+  const crew=[
+    {name:"Len Duarte",x:-180.6,z:-107,style:2,yaw:-2.43},
+    {name:"Nell Corso",x:-182.1,z:-35,style:4,yaw:-2.43}
+  ];
   const cycleTime=8.5;
   function pickup(v){return v?.kind==="stepside"&&!v.freightRun?.loaded;}
   function linedUp(v,i){
@@ -16,20 +20,26 @@
     return Math.abs(v.x-b.x)<1.35&&Math.abs(v.z-b.z)<2&&Math.cos(v.yaw)>.91;
   }
   class Delivery{
-    constructor(){
+    constructor(fromIce=false,spare=null){
       this.truck=null;this.stop=0;this.handling={loaded:false,berth:-1,dwell:0};
+      this.spare=spare;
       this.entries=yards.map(entryLane);
       this.drive=[bays[0],...exitLane(yards[0]),west(-72),...this.entries[1]];
+      this.toSol=fromIce?[bays[1],...exitLane(yards[1]),west(-18,1),west(-23,2.65),
+        west(-39,2.65),west(-72,2.65),west(-108,2.65),west(yards[0].entry,2.65),...this.entries[0]]:this.entries[0];
     }
     target(driver,spare){
       if(this.truck&&driver!==this.truck)return {x:this.truck.x,z:this.truck.z,name:"Your freight truck"};
-      if(!this.truck&&!pickup(driver))return {x:spare.x,z:spare.z,name:"Sol Freight Stepside"};
+      if(!this.truck&&!pickup(driver)){
+        const v=this.spare&&!this.spare.path&&pickup(this.spare)?this.spare:spare;
+        return {x:v.x,z:v.z,name:v===spare?"Sol Freight Stepside":"Your yard pickup"};
+      }
       return bays[this.stop];
     }
     guide(driver,roadTo){
       if(!driver||(this.truck?driver!==this.truck:!pickup(driver)))return null;
       const bay=bays[this.stop],yard=yards[this.stop],entry=this.entries[this.stop];
-      const path=this.stop?this.drive:entry;
+      const path=this.stop?this.drive:this.toSol;
       const park="Park northbound under the "+(this.stop?"Bay Ice":"Sol Freight")+" hoist";
       // The dispatch truck already faces the hoist in the striped lane.
       if(Math.abs(driver.x-bay.x)<2&&driver.z>=yard.entry-2&&driver.z<=bay.z+2)
@@ -51,10 +61,21 @@
         points=[driver,...path.slice(next)];
         if(next>=path.length-2)turn=park;
         else if(this.stop&&next<=3)turn="Leave Sol Freight and head north on Canal Road";
+        else if(!this.stop&&path!==entry&&next<=3)turn="Leave Bay Ice through the north gate";
+        else if(!this.stop&&path!==entry&&next<path.length-entry.length)turn="Head south on Canal Road to Sol Freight";
         else turn="Take the "+(this.stop?"Bay Ice":"Sol Freight")+" driveway";
       }
       let meters=0;for(let i=1;i<points.length;i++)meters+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
       return {points,meters,turn,maneuver};
+    }
+    dockCall(driver,busy){
+      const bay=bays[this.stop],ahead=bay.z-driver.z,across=bay.x-driver.x;
+      if(busy)return "Hold here. There’s a truck under the hook.";
+      if(Math.cos(driver.yaw)<=.91)return "Point the cab north, along the stripes.";
+      if(Math.abs(across)>=1.35)return across>0?"Ease right into the striped lane.":"Ease left into the striped lane.";
+      if(ahead<=-2)return "Back up "+Math.ceil(-ahead)+" m to the stripe.";
+      if(ahead>=2)return "Straight ahead "+Math.ceil(ahead)+" m.";
+      return "Right there. Bring it to a stop.";
     }
     step(dt,driver,occupied){
       const r=this.handling,ready=driver&&(this.truck?driver===this.truck:pickup(driver))&&
@@ -216,5 +237,5 @@
     if(k?.atDock)stack(x+(k.dockX-v.x)*s,y-(k.dockZ-v.z)*s,0);
     if(k?k.bedVisible:(v.canalTicket||v.freightRun).loaded){const bed=BayDriving.world(v,0,-1.48);stack(x+(bed.x-v.x)*s,y-(bed.z-v.z)*s,v.yaw);}
   }
-  window.BayCanalTraffic={yards,bays,dispatch,job,Delivery,pickup,linedUp,cycleTime,start,apron,service,approach,mesh,map,lift,world,mapCargo};
+  window.BayCanalTraffic={yards,bays,crew,dispatch,job,Delivery,pickup,linedUp,cycleTime,start,apron,service,approach,mesh,map,lift,world,mapCargo};
 })();

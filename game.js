@@ -179,7 +179,7 @@
     result.luggage=luggage.read(null);result.green=BayOnGreen.read(null);result.threads=threads.read(null,result.courts);
     result.clubCup=BayCoastCup.read(null);result.catchBook=BayRedCork.read(null);
     result.collection={last:"",luna:0,port:0,best:0,print:0,envelopes:null,call:null,slips:[]};
-    result.freight=BayPortSpur.saved(null);
+    result.freight=BayPortSpur.saved(null);result.bayIceRegular=false;
     result.oceanBeat=BayOceanBeat.read(null);result.releaseCopy=null;result.meterCopy=null;
     result.pictureJumps=jumps.read(null);result.copies=carbon.read(null);
     try{const raw=JSON.parse(localStorage.getItem("sundownBay.v1")||"null");if(!raw||typeof raw!=="object")return result;
@@ -198,7 +198,7 @@
       result.countyRelay=BayCountyRelay.read(raw.countyRelay);
       result.sand=BaySoftSand.read(raw.sand);
       result.clubCup=BayCoastCup.read(raw.clubCup);result.catchBook=BayRedCork.read(raw.catchBook);
-      result.freight=BayPortSpur.saved(raw.freight);
+      result.freight=BayPortSpur.saved(raw.freight);result.bayIceRegular=raw.bayIceRegular===true;
       result.meterCopy=BayCab.readMeter(raw.meterCopy);
       result.oceanBeat=BayOceanBeat.read(raw.oceanBeat);result.releaseCopy=BayOceanBeat.readRelease(raw.releaseCopy);
       result.pictureJumps=jumps.read(raw.pictureJumps);result.copies=carbon.read(raw.copies);
@@ -400,6 +400,7 @@
     lastHud=lastMap=-10;
   }
   function syncProgress(latest){
+    if(latest?.bayIceRegular===true)save.bayIceRegular=true;
     const receipt=latest?.collection,counts=save.collection;
     BayUnderSeat.merge(counts.slips??=[],receipt?.slips);
     if((receipt?.last==="port"||receipt?.last==="luna")&&Number.isSafeInteger(receipt.port)&&Number.isSafeInteger(receipt.luna)&&
@@ -7755,7 +7756,10 @@
   function atFreightDispatch(){
     if(!play||active||transfer||deckStep||campaign.scene||campaign.table||cabs.booking||green.run?.accepted||
       (!car&&!onStreetFeet())||car&&Math.abs(car.speed)>2)return false;
-    const p=pos();return Math.abs(p.x-BayCanalTraffic.dispatch.x)<11&&p.z>=-134&&p.z<=-104;
+    const p=pos(),[len,nell]=BayCanalTraffic.crew;
+    if(Math.abs(p.x-BayCanalTraffic.dispatch.x)<11&&p.z>=-134&&p.z<=-104)return len;
+    if(save.bayIceRegular&&dist(p,nell)<(car?6.8:3.3))return nell;
+    return null;
   }
   function receivingBusy(i,driver){
     const bay=BayCanalTraffic.bays[i];
@@ -7763,17 +7767,21 @@
       Math.abs(v.x-bay.x)<2.25&&Math.abs(v.z-bay.z)<2.45));
   }
   function freightDriver(){return car&&car!==works.trailer.hitched?car:null;}
-  function startCanalHaul(){
-    active={job:BayCanalTraffic.job,haul:new BayCanalTraffic.Delivery()};waypoint=null;dashResult=null;lastHud=lastMap=-10;
-    note("Sol Freight","Bay Ice is taking two crates. The yard Stepside is yours if you need it.",4);
+  function startCanalHaul(desk){
+    const [len,nell]=BayCanalTraffic.crew,fromIce=desk===nell;
+    const spare=fromIce?cars.find(v=>!v.path&&BayCanalTraffic.pickup(v)&&dist(v,nell)<12):null;
+    active={job:BayCanalTraffic.job,haul:new BayCanalTraffic.Delivery(fromIce,spare)};waypoint=null;dashResult=null;lastHud=lastMap=-10;
+    speak(fromIce?nell.name:len.name,fromIce?"Len’s got two more for me. Take the north gate out.":save.bayIceRegular?
+      "Same run as last time. Nell’s expecting you.":"Two crates for Bay Ice. You can take our Stepside.");
   }
   function advanceHaul(dt){
     const event=active.haul.step(dt,transfer?null:freightDriver(),receivingBusy);
     if(event==="loaded"){
       lastHud=lastMap=-10;sound.cue("job");note("Load secured","Two crates for Bay Ice. Take Canal Road north.",4);
     }else if(event==="delivered"){
-      const pay=active.job.pay;active=null;save.wallet+=pay;save.paid++;persist();lastHud=lastMap=-10;
+      const pay=active.job.pay;active=null;save.wallet+=pay;save.paid++;save.bayIceRegular=true;persist();lastHud=lastMap=-10;
       sound.cue("paid");note("Bay Ice · Delivery signed","Two crates received  ·  +"+cash(pay),5);
+      speak(BayCanalTraffic.crew[1].name,"I’ve signed for both. Pull up by me if you want another load.");
     }
   }
   function atLaundry(){
@@ -10859,6 +10867,10 @@
     const p=field?active.story.mara:transfer||deckStep||cabs.playerHeld?hero:pos();
     if(exchangingKey())Object.assign(keyMapActor,{x:hero.x,y:hero.y,z:hero.z,yaw:hero.yaw,kit:worn()});
     const peds=[];let walkerIndex=0;
+    if(play&&modeName==="street")for(const worker of BayCanalTraffic.crew){
+      if(Math.abs(worker.x-cx)>72||Math.abs(worker.z-cz)>72)continue;
+      peds.push({...worker,role:"dockhand",shirt:personColors[worker.style][1],skin:personColors[worker.style][0],gesture:dist(p,worker)<14?1:0});
+    }
     if(active?.job.id==="collection"&&!active.vehicle&&modeName==="street"){const j=jobContacts.find(c=>c.id==="collection");peds.push({...j,skin:personColors[1][0],shirt:personColors[1][1]});}
     if(play&&modeName==="street")for(const v of BayPavementShow.venues){
       if(!shows.prints[v.route]||Math.abs(v.x-cx)>60||Math.abs(v.z-cz)>60)continue;
@@ -11885,6 +11897,8 @@
       if(v.greenId&&see(v,62))BayOnGreenArt.car(visible,model,body,ground,v.greenGesture||0);
       if(v.soil&&see(v,50))BayRoadGlass.world(visible,view,body,ground,t,dist(cam,v));
     }
+    if(play)for(const worker of BayCanalTraffic.crew)if(see(worker,72))
+      visible.push([personSkin(worker.style,"dockhand",0,dist(pos(),worker)<14?1:0),worker.x,footLevel(worker.x,worker.z),worker.z,worker.yaw]);
     if(play)for(const contact of jobContacts){
       if(contact.id==="race")continue;
       if(contact.style===undefined||contact.id==="collection"&&(minutePassenger()||romyOutside()||campaign.scene?.id==="walkHomeDoor")||active?.job.id===contact.id||meet.rival&&contact.id==="getaway"||!see(contact,72))continue;
@@ -12466,7 +12480,7 @@
           needsTruck?(haul.truck?"Return to your freight truck":"Take the yard Stepside or bring an empty pickup")+" · "+meters+" m":
           (haul.stop?"Deliver two crates to Bay Ice":"Pull into Sol Freight")+" · "+meters+" m";
         $("roadTurn").textContent=handling.berth>=0?"Parking brake set · Wait for the hoist to clear":needsTruck?"E at the driver’s door":
-          near?(receivingBusy(haul.stop,car)?"Bay occupied · Let the other truck pull out":"Stop between the stripes facing north"):guide?.turn||"Look for the striped loading bay on Canal Road";
+          near?BayCanalTraffic.crew[haul.stop].name.split(" ")[0]+" · "+haul.dockCall(driver,receivingBusy(haul.stop,car)):guide?.turn||"Look for the striped loading bay on Canal Road";
       }
       if(story?.coachTape&&story.phase==="port"&&!story.field&&car&&car===story.ride)$("roadTurn").textContent=heat?"Lose the patrol to resume the interview":story.coachTape.hint(car);
       if(story?.pressAvailable()&&!story.field&&car===story.ride){
@@ -12727,7 +12741,8 @@
     const moonClue=!active&&!heat&&swim&&!swim.exit&&halfMoon.stage>=1&&halfMoon.stage<=3&&dist(hero,halfMoon.site())<19;
     const printRack=save.rescue.laundry?.prints;
     const linen=linenHint(nearby);
-    if(atFreightDispatch())contextHint("F","Take a Bay Ice freight run · "+cash(BayCanalTraffic.job.pay));
+    const freightDesk=atFreightDispatch();
+    if(freightDesk)contextHint("F",(freightDesk===BayCanalTraffic.crew[1]?"Ask Nell for the next load":"Take a Bay Ice freight run")+" · "+cash(BayCanalTraffic.job.pay));
     else if(active?.haul&&car&&car===active.haul.truck&&active.haul.handling.berth>=0)contextHint("E","Step out and stop the hoist");
     else if(active?.haul&&!transfer&&nearby&&(active.haul.truck?nearby===active.haul.truck:BayCanalTraffic.pickup(nearby)))contextHint("E","Take the wheel · "+(nearby.plate||formatVehicle(nearby)));
     else if(linen)contextHint(...linen);
@@ -14494,7 +14509,9 @@
       ev.preventDefault();if(!ev.repeat)starliteKey(ev.code);return;
     }
     if(apronInput(ev)){ev.preventDefault();return;}
-    if(ev.code==="KeyF"&&!ev.repeat&&atFreightDispatch()){ev.preventDefault();startCanalHaul();return;}
+    if(ev.code==="KeyF"&&!ev.repeat){
+      const desk=atFreightDispatch();if(desk){ev.preventDefault();startCanalHaul(desk);return;}
+    }
     if(ev.code==="KeyF"&&!ev.repeat&&swim&&!active&&!heat){
       const found=halfMoon.lift(hero,swim);
       if(found){

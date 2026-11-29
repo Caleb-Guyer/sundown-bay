@@ -73,6 +73,8 @@ module.exports=async({js,send,tap,waitFor,snap})=>{
     await waitFor("qa.paid&&!qa.spare.canalTicket&&qa.wallet()===qa.start+125",18000);
     await waitFor("!qa.radar.target&&!qa.radar.route&&qa.purple()===0");
     await waitFor("document.querySelector('#toast').textContent.includes('Delivery signed')");
+    await waitFor("document.querySelector('#context').textContent.includes('Ask Nell for the next load')");
+    assert(await js("JSON.parse(localStorage.getItem('sundownBay.v1')).bayIceRegular===true"));
     await snap("canal-player-paid");
   }catch(err){
     await snap("canal-player-stopped");
