@@ -9,7 +9,8 @@ module.exports=async({js,send,key,tap,waitFor,snap,mode})=>{
       await js("window.inkOldPage=true");await send("Page.reload");
       await waitFor("!window.inkOldPage&&document.readyState==='complete'&&!!window.BayTwoInks");
     }
-    await js(`window.iq={};const step=BayRescue.Service.prototype.step,radar=window.drawBayMap;
+    await js(`window.iq={};const step=BayRescue.Service.prototype.step,radar=window.drawBayMap,center=BayCamera.prototype.recenter;
+      BayCamera.prototype.recenter=function(...a){iq.camera=this;return center.apply(this,a)};
       BayRescue.Service.prototype.step=function(dt,env){iq.hero=env.hero;return step.call(this,dt,env)};
       window.drawBayMap=function(c,s){if(s.mode==='radar')iq.radar=s;return radar(c,s)};
       iq.place=s=>Object.assign(iq.hero,{x:s.x-1.22,z:s.z});
@@ -45,8 +46,13 @@ module.exports=async({js,send,key,tap,waitFor,snap,mode})=>{
   await tap("KeyF");await waitFor(line+".includes("+JSON.stringify(aboard?"Eighteen":"Seventeen")+")");
   assert.deepEqual(await js("BayTwoInks.read().posted[iq.wall.inkId]"),carried);
   assert.equal(await js("BayTwoInks.read().carried"),null);await snap("ink-posted");await tap("Escape");
-  await boot();await waitFor("iq.hero");await js("iq.place(iq.wall)");await waitFor(context+".includes('Look at your crew print')");
-  await snap("ink-pier");await tap("KeyF");await waitFor(line+".includes("+JSON.stringify(aboard?"Eighteen":"Seventeen")+")");await tap("Escape");
+  await boot();await waitFor("iq.hero");
+  await js("Object.assign(iq.hero,{x:iq.wall.x-5.6,z:iq.wall.z+.8,yaw:Math.PI/2})");
+  await tap("KeyX");await waitFor("iq.camera&&Math.sin(iq.camera.yaw)>.99");
+  await snap("ink-pier");
+  await key("keyDown","KeyW");
+  try{await waitFor(context+".includes('Look at your crew print')");}finally{await key("keyUp","KeyW");}
+  await tap("KeyF");await waitFor(line+".includes("+JSON.stringify(aboard?"Eighteen":"Seventeen")+")");await tap("Escape");
   assert.equal(await js("audioStarts+cursorRequests"),0);
   console.log("PASS Two Inks from Dalia’s "+historical.luis+" departure through two real ink pulls, pier directions, the saved rolled print, the installed edition and its reader after reload.");
 };

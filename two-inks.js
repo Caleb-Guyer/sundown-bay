@@ -8,7 +8,7 @@
     north:{x:197.2,z:95.6,yaw:-Math.PI/2,name:"North Float",reader:"Abel Costa",style:5}
   };
   for(const [id,w] of Object.entries(walls)){
-    w.inkId=id;w.curb={x:146.7,z:id==="south"?-119:92,name:w.name+" · Ocean Drive"};
+    w.inkId=id;w.curb={x:146.7,z:id==="south"?-119:85,name:w.name+" · Ocean Drive"};
   }
   const job={id:"two-inks",name:"Two Inks",by:"Nell Corso"};
   const pier=p=>p.luis==="aboard"?"north":"south";
@@ -90,8 +90,15 @@
     poly(c,navy,[[106,202],[117,179],[275,179],[298,204],[282,202],[269,187],[126,187],[118,203]]);
     for(let x=132;x<273;x+=19)c.fillRect(x,182,4,26);
     c.fillRect(169,169,4,12);c.fillRect(165,167,19,3);
+    poly(c,navy,[[244,201],[246,191],[251,191],[253,201],[257,206],[240,206]]);
+    c.beginPath();c.arc(248,188,3.5,0,7);c.fill();
+    c.fillRect(69,198,2,12);c.fillRect(92,199,2,11);c.fillRect(69,198,36,2);
+    word(c,"LUZ",100,224,"bold 8px monospace",cream);
+    c.fillStyle=cream;for(const x of [274,284,294]){c.beginPath();c.arc(x,219,1.5,0,7);c.fill();}
     for(let i=0;i<5;i++)poly(c,navy,[[37+i*11,239+i*4],[284-i*9,231+i*5],[364-i*16,233+i*5],[246,236+i*5]]);
-    c.fillRect(340,210,104,5);for(const x of [350,383,426])c.fillRect(x,215,4,22);
+    c.fillStyle=navy;c.fillRect(340,210,104,5);for(const x of [350,383,426])c.fillRect(x,215,4,22);
+    c.fillRect(391,203,8,7);c.fillRect(389,202,12,2);
+    c.beginPath();c.moveTo(318,206);c.quadraticCurveTo(351,222,393,205);c.lineWidth=1.4;c.strokeStyle=navy;c.stroke();
     word(c,p.second===null?"DEPARTURE BOOK":"LOG  "+BaySixSharp.time(p.second),35,284,"bold 16px monospace",navy);
     word(c,"BAY ICE  /  N. CORSO",270,284,"bold 13px monospace",navy);
   }
@@ -102,10 +109,11 @@
     word(c,p.luis==="unknown"?"FERRY":"ABOARD",383,122,"bold 10px monospace",cream);c.textAlign="left";
     poly(c,coral,[[106,178],[268,174],[277,180],[103,185]]);
     poly(c,coral,[[76,213],[304,211],[298,215],[87,219]]);
-    const x=p.luis==="ashore"?358:147,y=p.luis==="ashore"?210:208;
+    const x=p.luis==="ashore"?358:290,y=p.luis==="ashore"?210:208;
     if(p.luis!=="unknown"){
-      c.fillRect(x,y-11,5,11);c.fillRect(x+1,y-16,4,4);
-      c.fillRect(x-5,y-5,5,4);c.fillRect(x+6,y-5,5,4);
+      poly(c,coral,[[x-2,y-12],[x+3,y-12],[x+5,y-6],[x+3,y-5],[x+4,y],[x+1,y],[x,y-5],[x-1,y],[x-4,y],[x-2,y-6],[x-5,y-6]]);
+      c.beginPath();c.arc(x+.5,y-15,2.75,0,7);c.fill();
+      for(const side of [-1,1]){c.fillRect(x+side*6-2,y-4,5,3.5);c.strokeStyle=coral;c.lineWidth=1;c.strokeRect(x+side*6-1,y-6,2.8,2.5);}
     }
     c.fillRect(36,261,407,2);c.restore();
   }
@@ -143,6 +151,7 @@
     else{
       const layer=r.pass===0?blue:red;
       c.save();c.globalAlpha=.17;layer(c,r.copy);c.restore();
+      if(r.pass===1&&r.amount===0){c.save();c.translate(r.copy.x,r.copy.y);marks(c,coral);c.restore();}
       c.save();c.beginPath();c.rect(0,0,480,r.amount*318);c.clip();layer(c,r.copy);c.restore();
       c.fillStyle="#8c6647";c.fillRect(-10,r.amount*318-10,499,11);
       c.fillStyle="#424644";c.fillRect(-9,r.amount*318,497,5);
