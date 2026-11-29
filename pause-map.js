@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-  const colors={player:"#74e6db",job:"#ffd87d",story:"#fa93b3",place:"#cbd5db",waypoint:"#ca9bff"};
+  const colors={player:"#74e6db",job:"#ffd87d",story:"#fa93b3",place:"#cbd5db",waypoint:BayStreetNames.waypointInk.line};
   const districts=[
     [-111,104,"OLD PALMS"],[-121,-97,"PORT SOL"],[-43,-164,"EL MERCADO"],
     [27,32,"NEON MILE"],[107,165,"BOARDWALK"],[169,57,"SOL BEACH"],
@@ -121,13 +121,11 @@
         ctx.restore();
       }
       if(routeTo!==data.pin){
-        routeTo=data.pin;route=[];
-        if(routeTo&&BayCityEdge.closest(position).d<34&&BayCityEdge.closest(routeTo).d<34)
-          route=[position,...BayCityEdge.route(position,routeTo),routeTo];
+        routeTo=data.pin;route=routeTo?actions.route(routeTo):[];
       }
       if(route.length){
         ctx.beginPath();route.forEach((p,i)=>i?ctx.lineTo(X(p.x),Y(p.z)):ctx.moveTo(X(p.x),Y(p.z)));
-        ctx.lineJoin="round";ctx.strokeStyle="#53376c";ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle=colors.waypoint;ctx.lineWidth=3;ctx.stroke();
+        ctx.lineJoin="round";ctx.strokeStyle=BayStreetNames.waypointInk.edge;ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle=colors.waypoint;ctx.lineWidth=3;ctx.stroke();
       }
       for(const mark of data.marks)icon(mark.pin,mark.type);
       if(data.pin)icon(data.pin,"waypoint");icon(position,"player");

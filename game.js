@@ -7928,37 +7928,42 @@
       if(meet.role!=="driver")return null;
       return {points:[car,...meet.route.gates.slice(meet.gate)],meters:dist(car,target),turn:meet.gate===meet.route.gates.length-1?"Finish northbound under the marquee":"Checkpoint "+(meet.gate+1)+" of "+meet.route.gates.length};
     }
-    if(!car||!target||dist(car,target)<13||active?.dash||active?.ferry?.phase==="pier")return null;
-    const closed=bridge.phase!=="road"&&(BayCut.area(car)||BayCut.area(target));
-    if(lastGuide&&lastGuide.car===car&&lastGuide.closed===closed&&lastGuide.tx===target.x&&lastGuide.tz===target.z&&
-      dist(car,lastGuide)<.65&&Math.abs(angle(lastGuide.yaw,car.yaw))<.22)return lastGuide;
-    const city=!BayCut.area(car)&&!BayCut.area(target);
-    const projection=city&&cityLeg?.car===car&&cityLeg.tx===target.x&&cityLeg.tz===target.z&&
-      Math.cos(car.yaw-cityLeg.yaw)>.65&&BayStreetNames.alongLeg(car,cityLeg.road);
+    if(!car||!target||active?.dash||active?.ferry?.phase==="pier")return null;
+    const personal=!active&&target===waypoint;
+    if(!personal&&dist(car,target)<13)return null;
+    return streetDirections(car,target,personal);
+  }
+  function streetDirections(driver,target,personal){
+    const county=BayCut.area(driver)||BayCut.area(target),closed=county&&bridge.phase!=="road";
+    if(lastGuide?.car===driver&&lastGuide.waypoint===personal&&lastGuide.closed===closed&&lastGuide.tx===target.x&&lastGuide.tz===target.z&&
+      dist(driver,lastGuide)<.65&&Math.abs(angle(lastGuide.yaw,driver.yaw))<.22)return lastGuide;
+    const projection=!county&&cityLeg?.car===driver&&cityLeg.waypoint===personal&&cityLeg.tx===target.x&&cityLeg.tz===target.z&&
+      Math.cos(driver.yaw-cityLeg.yaw)>.65&&BayStreetNames.alongLeg(driver,cityLeg.road);
     let road;
     if(projection)road=[projection,...cityLeg.road.slice(1)];
     else{
-      const start=chase.road(car),end=chase.road(target);
+      const start=chase.road(driver),end=chase.road(target);
+      if(personal&&(dist(driver,start)>=34||dist(target,end)>=34))return null;
       road=[];
-      for(const point of [start,...chase.route({...start,yaw:car.yaw},end)]){
+      for(const point of [start,...chase.route({...start,yaw:driver.yaw},end)]){
         const a=road.at(-2),b=road.at(-1);
         if(b&&dist(b,point)<.1)continue;
         if(a&&((a.x===b.x&&b.x===point.x)||(a.z===b.z&&b.z===point.z))&&
           (b.x-a.x)*(point.x-b.x)+(b.z-a.z)*(point.z-b.z)>0)road.pop();
         road.push(point);
       }
-      cityLeg=city?{car,tx:target.x,tz:target.z,yaw:car.yaw,road}:null;
+      cityLeg=county?null:{car:driver,tx:target.x,tz:target.z,yaw:driver.yaw,road,waypoint:personal};
     }
-    const points=[{x:car.x,z:car.z},...road,target];let meters=0;
+    const points=[{x:driver.x,z:driver.z},...road,target];let meters=0;
     for(let i=1;i<points.length;i++)meters+=dist(points[i-1],points[i]);
-    const maneuver=!BayCut.area(car)?BayStreetNames.maneuver(car,road,target):null;
+    const maneuver=!BayCut.area(driver)?BayStreetNames.maneuver(driver,road,target):null;
     let turn=maneuver?.text||"";
-    if(BayCut.area(car)&&road.length>1){
-      const at=BayCut.nearest(car.x,car.z),next=road.find(p=>BayCut.nearest(p.x,p.z).route.id!==at.route.id&&dist(p,car)>6);
+    if(BayCut.area(driver)&&road.length>1){
+      const at=BayCut.nearest(driver.x,driver.z),next=road.find(p=>BayCut.nearest(p.x,p.z).route.id!==at.route.id&&dist(p,driver)>6);
       turn=next?"Follow "+at.route.name+" toward "+BayCut.nearest(next.x,next.z).route.name:"Follow "+at.route.name;
     }
     if(closed&&road.some(p=>p.x<135&&p.z>235))turn="Salt Creek bridge opening · Follow Shell Levee";
-    return lastGuide={car,x:car.x,z:car.z,yaw:car.yaw,tx:target.x,tz:target.z,closed,points,meters,turn,maneuver};
+    return lastGuide={car:driver,x:driver.x,z:driver.z,yaw:driver.yaw,tx:target.x,tz:target.z,waypoint:personal,closed,points,meters,turn,maneuver};
   }
   function dropJob(){
     active?.haul?.release();
@@ -13739,6 +13744,7 @@
         if(BayCut.area({x,z})){const n=BayCut.nearest(x,z);if(n.d<=16)return {x:n.x,z:n.z,name:n.route.name};}
         const n=BayCityEdge.closest({x,z});return n.d<=22?{x:n.x,z:n.z,name:district(n)}:null;
       },
+      route:pin=>streetDirections(p,pin,true)?.points||[],
       mark:place=>{if(engaged)return false;waypoint=place?{...place}:null;lastMap=lastHud=-10;return true;}
     },tab);
   }

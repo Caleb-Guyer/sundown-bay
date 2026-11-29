@@ -68,5 +68,6 @@
     print("Canal Road",-195,107,true);
     ctx.restore();
   }
-  window.BayStreetNames={through,segment,atlas,maneuver,alongLeg};
+  const waypointInk={line:"#ca9bff",edge:"#53376c"};
+  window.BayStreetNames={through,segment,atlas,maneuver,alongLeg,waypointInk};
 })();
