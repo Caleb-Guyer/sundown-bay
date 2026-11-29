@@ -1,0 +1,16 @@
+name: Street frame cost
+on:
+  push:
+    branches: [perf/street-frame-cost]
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: lscpu
+      - run: python3 .github/benchmarks/chromebook-runner.py street profile

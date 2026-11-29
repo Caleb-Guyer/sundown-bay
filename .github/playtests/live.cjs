@@ -16,6 +16,7 @@ const pickupShot=process.argv.includes("--pickup-shot");
 const twoInks=process.argv.includes("--two-inks");
 const blueBottles=process.argv.includes("--blue-bottles");
 const pierCheck=process.argv.includes("--pier-check");
+const streetCost=process.argv.includes("--street-cost");
 const play = require(pickupShot ? "./pickup-shot.cjs" : junction ? "./junction.cjs" : engineSeven ? "./engine-seven.cjs" : starlite ? "./starlite.cjs" : pavement ? "./pavement.cjs" : partnerDrive ? "./partner-drive.cjs" : neighbors ? "./neighbors.cjs" : threads ? "./threads.cjs" : green ? "./on-green.cjs" : luggage ? "./luggage.cjs" : corner ? "./corner.cjs" : "./curb-wire-public.cjs");
 
 const mode = process.argv[2];
@@ -62,12 +63,12 @@ async function run() {
   const root=path.resolve(__dirname,"../..",(pierCheck||compare)&&process.argv.includes("--baseline")?"baseline-release":".");
   const html = fs.readFileSync(path.join(root,"index.html"), "utf8");
   const asset = html.match(/<script src="(sundown\.js\?v=[a-f0-9]+)"/)[1];
-  const server = !pierCheck&&!compare&&await liveRelease(html,45000) ? null : await serveCheckout(html,root);
+  const server = !pierCheck&&!compare&&!streetCost&&await liveRelease(html,45000) ? null : await serveCheckout(html,root);
   const site = server ? "http://127.0.0.1:" + server.address().port + "/" : publicSite;
   console.log("Playtesting " + (server ? "runner checkout" : "GitHub Pages") + " · " + asset);
   const profile = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, "bay-wire-"));
   const chrome = spawn("google-chrome", [
-    "--headless", "--mute-audio", pierCheck?"--window-size=1366,768":"--window-size=1024,640", "--no-first-run",
+    "--headless", "--mute-audio", pierCheck||streetCost?"--window-size=1366,768":"--window-size=1024,640", "--no-first-run",
     "--disable-sync", "--disable-extensions", "--disable-background-networking",
     "--remote-debugging-pipe", "--user-data-dir=" + profile,
     ...(mode === "street" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--disable-webgl"]),
@@ -131,7 +132,7 @@ async function run() {
       || await send("Target.createTarget", { url: "about:blank" }, "", 75000);
     session = (await send("Target.attachToTarget", { targetId: page.targetId, flatten: true }, "", 75000)).sessionId;
     await send("Page.enable"); await send("Runtime.enable");
-    if(pierCheck){
+    if(pierCheck||streetCost){
       await send("Emulation.setHardwareConcurrencyOverride",{hardwareConcurrency:2});
       await send("Page.addScriptToEvaluateOnNewDocument",{source:"Object.defineProperty(navigator,'deviceMemory',{get:()=>4})"});
     }
@@ -158,6 +159,10 @@ async function run() {
     assert.deepEqual(await js("performance.getEntriesByType('resource').map(e=>e.name).filter(n=>new URL(n).pathname.endsWith('.js'))"), [site + asset]);
     if(pierCheck){
       await require("../benchmarks/pier-frames.cjs")({js,send,waitFor,key,tap,mode,asset});
+      assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
+    }
+    if(streetCost){
+      await require("../benchmarks/street-cost.cjs")({js,send,waitFor});
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
     }
     if (mode === "overhead") await send("Emulation.setCPUThrottlingRate", { rate: 4 });
