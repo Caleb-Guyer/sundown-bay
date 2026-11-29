@@ -6513,6 +6513,7 @@
   const curb={x:139.05,z:30.15,name:"Palm Diner · Ocean Drive curb"};
   const counter={x:118.7,z:23.64,name:"Palm Diner · lunch counter"};
   const shelf={x:118.7,z:22.39,y:1.18,yaw:Math.PI};
+  const receiver={x:118.75,z:20.81};
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
   function read(raw){
@@ -6531,6 +6532,7 @@
     }
     tail(){return {...BayDriving.world(this.truck,0,-2.85),name:"Stepside tailgate"};}
     parked(){return this.truck&&gap(this.truck,curb)<9&&Math.abs(this.truck.speed)<.8;}
+    atTail(hero){return this.parked()&&gap(hero,this.tail())<=2.35;}
     target(driver){
       if(this.phase==="carry")return counter;
       if(this.truck?driver!==this.truck:!BayCanalTraffic.pickup(driver)){
@@ -6570,8 +6572,13 @@
       }
     }
     collect(hero){
-      if(this.phase!=="drive"||!this.parked()||gap(hero,this.tail())>2.35)return false;
+      if(this.phase!=="drive"||!this.atTail(hero))return false;
       this.release();this.phase="carry";return true;
+    }
+    stow(hero){
+      if(this.phase!=="carry"||!this.atTail(hero))return false;
+      this.truck.canalTicket=this.rack;this.phase="drive";this.previous=this.truck.speed;
+      this.rack.sway=this.rack.pitch=this.stress=0;return true;
     }
     release(){if(this.truck?.canalTicket===this.rack)delete this.truck.canalTicket;this.rack.berth=-1;}
     receipt(book){
@@ -6618,7 +6625,7 @@
     }
     c.restore();
   }
-  window.BayBlueBottles={job,curb,counter,shelf,Run,read,world,map,carry};
+  window.BayBlueBottles={job,curb,counter,shelf,receiver,Run,read,world,map,carry};
 })();
 
 ;
@@ -60028,7 +60035,13 @@ window.buildBayCity = function buildBayCity(g,water) {
       const s=this.site,l=this.luz;this.houseAge+=dt;
       if(!this.match&&!this.visit?.a?.ride&&!l.ride&&l.state!=="match"){
         if(l.state==="street")this.use(l,"house");
-        if(l.state==="house"&&gap(env.pos(),s.table)<70){
+        if(l.state==="house"&&env.receiving?.()){
+          this.use(l,"receiving");this.hustle=null;l.posture=null;l.pathData=null;l.action="walk";this.houseAge=0;
+        }
+        if(l.state==="receiving"){
+          if(!env.receiving?.()){this.use(l,"house");l.pathData=null;this.houseAge=0;}
+          else if(move(l,BayBlueBottles.receiver,dt,env,2.05)){face(l,0,dt);l.action="watch";}
+        }else if(l.state==="house"&&gap(env.pos(),s.table)<70){
           const g=this.idleRack;
           if(g.phase==="roll")g.step(dt,(k,v)=>env.sound(k,v,s.table));
           if(this.hustle){
@@ -79840,7 +79853,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   const palmJob={id:"palm-pool",name:"The Palm house table",by:"Luz"};
   const palmMeshes=new Map(),palmHits={};let palmModels=false,palmContactId="luz";
   const palmPoint=(x,z)=>({x,z});
-  const tableWalks=[...palmSite.nav,...[-1,1].flatMap(x=>[-1,1].map(z=>palmPoint(palmSite.table.x+x*1.32,palmSite.table.z+z*1.96)))];
+  const tableWalks=[...palmSite.nav,palmPoint(123.9,24.8),palmPoint(123.9,20.6),...[-1,1].flatMap(x=>[-1,1].map(z=>palmPoint(palmSite.table.x+x*1.32,palmSite.table.z+z*1.96)))];
   function palmWalk(a,b,v){
     const insideA=BayPalmDiner.contains(a.x,a.z),insideB=BayPalmDiner.contains(b.x,b.z);
     const walkLocal=(p,q)=>{
@@ -79859,6 +79872,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function palmFree(){return play&&!heat&&!watchCrew.towing&&!cabs.booking&&!transit.engaged&&(!active||active.palm);}
   const palmEnv={hero,pos,ground:footLevel,driver:()=>car,transfer:()=>transfer,walk:palmWalk,stand:gullStand,door:doorPlan,
+    receiving:()=>palm.bottleTill>elapsed||active?.bottles&&active.bottles.phase!=="load"&&dist(pos(),palmSite.table)<65,
     clearFoot:p=>valid(p.x,p.z,.29),wet:()=>hours.rain>.18,rideOK:v=>v&&!v.serviceCar&&!v.meetCar&&!v.guestId&&!v.washGuest&&!v.recoveryOwner&&v!==wrecker&&(!v.stockId||!!gull.record(v)),
     waitTraffic(a,q,v){
       if(BayPalmDiner.contains(a.x,a.z))return false;
@@ -83972,7 +83986,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   function bottleAction(){
     if(!play||panel||campaign.scene||campaign.table||!onStreetFeet()||transfer)return "";
     const run=active?.bottles;
-    if(run?.phase==="drive"&&run.parked()&&dist(hero,run.tail())<2.35)return "lift";
+    if(run?.phase==="drive"&&run.atTail(hero))return "lift";
     if(Math.abs(hero.x-BayBlueBottles.counter.x)>1.7||dist(hero,BayBlueBottles.counter)>1.75)return "";
     if(run?.phase==="carry")return "deliver";
     return !active&&!heat&&save.bottles.orders?"receipt":"";
@@ -83989,9 +84003,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     syncProgress(readSave());
     const n=run.rack.bottles,pay=90+15*n;
-    save.bottles=run.receipt(save.bottles);active=null;save.wallet+=pay;save.paid++;persist();lastHud=lastMap=-10;
+    save.bottles=run.receipt(save.bottles);palm.bottleTill=elapsed+9;active=null;save.wallet+=pay;save.paid++;persist();lastHud=lastMap=-10;
     note("Palm Diner · Deposit signed",n+"/6 whole · +"+cash(pay)+(n===6?" · "+run.seconds.toFixed(1)+" s":""),6);
-    speak("Luz",n===6?"All six. My dad used to make a lime rickey with one of those. He'd let me work the lever.":n?"Leave the whole ones on the counter. I owe Nell a call about the others.":"Even an empty rack goes back. I’ll settle the glass with Nell.");
+    if(dist(palm.luz,BayBlueBottles.receiver)<3)speak("Luz",n===6?"All six. My dad used to make a lime rickey with one of those. He'd let me work the lever.":n?"Leave the whole ones on the counter. I owe Nell a call about the others.":"Even an empty rack goes back. I’ll settle the glass with Nell.");
   }
   function startCanalHaul(desk){
     const [len,nell]=BayCanalTraffic.crew,fromIce=desk===nell;
@@ -84132,7 +84146,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(!BayPalmDiner.contains(p.x,p.z))points.push(palmSite.outside,palmSite.inside);
         if(p.x>122)points.push({x:122,z:29});
         points.push(target);
-        return {points,meters:points.slice(1).reduce((d,q,i)=>d+dist(points[i],q),0),turn:"Carry the rack to the Palm lunch counter"};
+        return {points,meters:points.slice(1).reduce((d,q,i)=>d+dist(points[i],q),0),turn:BayPalmDiner.contains(p.x,p.z)?"Past the stools on your left":"Through the sliding doors on Ocean Drive"};
       }
       if(target===BayBlueBottles.curb&&p.z>=-48&&p.z<run.exitDriver.z&&p.x>run.exitDriver.x+1&&BayCanalTraffic.apron(p.x,p.z)){
         const lane=[p,...run.exit.filter(q=>q.z>p.z)],leg=streetDirections(run.exitDriver,target,false);
@@ -89036,6 +89050,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     const ink=inkAction();
     const bottles=(active?.bottles||save.bottles.orders)&&bottleAction();
     if(bottles)contextHint("F",({lift:"Lift the siphon rack",deliver:"Set the siphons on the lunch counter",receipt:"Read Luz’s bottle deposit slip"})[bottles]);
+    else if(active?.bottles?.phase==="carry"){
+      if(active.bottles.atTail(hero))contextHint("E","Put the rack back on the truck");else contextHint("","");
+    }
     else if(ink)contextHint("F",({press:"Nell’s screen press · Two Inks",route:"Mark the pier for your rolled print",hang:"Paste up your crew print",read:"Look at your crew print"})[ink]);
     else if(freightDesk)contextHint("F",freightDesk===BayCanalTraffic.crew[1]?"Ask Nell for the next load · $125"+(heat?"":"    H · Six Blue Bottles"):"Take a Bay Ice freight run · "+cash(BayCanalTraffic.job.pay));
     else if(active?.haul&&car&&car===active.haul.truck&&active.haul.handling.berth>=0)contextHint("E","Step out and stop the hoist");
@@ -90808,7 +90825,11 @@ window.buildBayCity = function buildBayCity(g,water) {
       ev.preventDefault();startBottles();return;
     }
     if(ev.code==="KeyE"&&active?.bottles?.phase==="carry"){
-      ev.preventDefault();if(!ev.repeat)note("Six Blue Bottles","Set the rack on the Palm lunch counter first.",3);return;
+      ev.preventDefault();if(!ev.repeat){
+        const r=active.bottles;
+        if(r.stow(hero)){active.stops[0]=r.target(null);lastMap=lastHud=-10;note("Ocean Drive","Rack back on the truck.",2);}
+        else note("Six Blue Bottles","Set the rack on the Palm lunch counter first.",3);
+      }return;
     }
     if(ev.code==="KeyF"&&!ev.repeat){
       const bottles=(active?.bottles||save.bottles.orders)&&bottleAction();

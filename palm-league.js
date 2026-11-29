@@ -254,7 +254,13 @@
       const s=this.site,l=this.luz;this.houseAge+=dt;
       if(!this.match&&!this.visit?.a?.ride&&!l.ride&&l.state!=="match"){
         if(l.state==="street")this.use(l,"house");
-        if(l.state==="house"&&gap(env.pos(),s.table)<70){
+        if(l.state==="house"&&env.receiving?.()){
+          this.use(l,"receiving");this.hustle=null;l.posture=null;l.pathData=null;l.action="walk";this.houseAge=0;
+        }
+        if(l.state==="receiving"){
+          if(!env.receiving?.()){this.use(l,"house");l.pathData=null;this.houseAge=0;}
+          else if(move(l,BayBlueBottles.receiver,dt,env,2.05)){face(l,0,dt);l.action="watch";}
+        }else if(l.state==="house"&&gap(env.pos(),s.table)<70){
           const g=this.idleRack;
           if(g.phase==="roll")g.step(dt,(k,v)=>env.sound(k,v,s.table));
           if(this.hustle){

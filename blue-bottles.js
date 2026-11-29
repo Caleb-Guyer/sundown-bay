@@ -6,6 +6,7 @@
   const curb={x:139.05,z:30.15,name:"Palm Diner · Ocean Drive curb"};
   const counter={x:118.7,z:23.64,name:"Palm Diner · lunch counter"};
   const shelf={x:118.7,z:22.39,y:1.18,yaw:Math.PI};
+  const receiver={x:118.75,z:20.81};
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
   function read(raw){
@@ -24,6 +25,7 @@
     }
     tail(){return {...BayDriving.world(this.truck,0,-2.85),name:"Stepside tailgate"};}
     parked(){return this.truck&&gap(this.truck,curb)<9&&Math.abs(this.truck.speed)<.8;}
+    atTail(hero){return this.parked()&&gap(hero,this.tail())<=2.35;}
     target(driver){
       if(this.phase==="carry")return counter;
       if(this.truck?driver!==this.truck:!BayCanalTraffic.pickup(driver)){
@@ -63,8 +65,13 @@
       }
     }
     collect(hero){
-      if(this.phase!=="drive"||!this.parked()||gap(hero,this.tail())>2.35)return false;
+      if(this.phase!=="drive"||!this.atTail(hero))return false;
       this.release();this.phase="carry";return true;
+    }
+    stow(hero){
+      if(this.phase!=="carry"||!this.atTail(hero))return false;
+      this.truck.canalTicket=this.rack;this.phase="drive";this.previous=this.truck.speed;
+      this.rack.sway=this.rack.pitch=this.stress=0;return true;
     }
     release(){if(this.truck?.canalTicket===this.rack)delete this.truck.canalTicket;this.rack.berth=-1;}
     receipt(book){
@@ -111,5 +118,5 @@
     }
     c.restore();
   }
-  window.BayBlueBottles={job,curb,counter,shelf,Run,read,world,map,carry};
+  window.BayBlueBottles={job,curb,counter,shelf,receiver,Run,read,world,map,carry};
 })();
