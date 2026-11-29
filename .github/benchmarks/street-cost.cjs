@@ -51,6 +51,39 @@ module.exports=async({js,send,waitFor})=>{
         scale:this.v.scale,w:this.v.canvas.width,h:this.v.canvas.height};
     };true`);
   await waitFor("cost.v.scale<=.46&&cost.v.streetBatch",35000);
+  await js(`const solid=BayView.prototype.drawOpaque,pixels=(${require("../playtests/street-pixels.cjs").toString()});
+    cost.v.drawOpaque=function(items){
+      const panels=items.filter(([name])=>this.models.get(name)?.surface);
+      if(panels.length){
+        delete this.drawOpaque;
+        const owners=new Map(),gl=this.gl;
+        for(const [name] of panels){
+          if(owners.has(name))continue;
+          const current=this.models.get(name),data=this.cpu.get(name),buf=gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+          owners.set(name,[{buf,dynamic:true,count:data.length/6,vertexCount:data.length/6},current]);
+        }
+        const results=[];
+        const render=keep=>()=>{
+          for(const [name,pair] of owners)this.models.set(name,pair[Number(keep)]);
+          this.bound=null;this.draw('city');
+          let triangles=0,vertices=0,drawn=0;
+          for(const [name,x,y,z,yaw,pitch,roll,,car] of panels){
+            const m=this.models.get(name);
+            if(this.inFrame(m.bounds,x,y,z,yaw,pitch,roll,car?.damage?1.4:0)){triangles+=m.count/3;vertices+=m.vertexCount;drawn++;}
+          }
+          results.push({drawn,triangles,vertices});this.drawStreetList(panels);
+        };
+        try{
+          cost.proof={image:pixels(this,panels,render(true),render(false),true),results};
+        }finally{for(const [name,[raw,current]] of owners){this.models.set(name,current);gl.deleteBuffer(raw.buf);}this.bound=null;}
+      }
+      return solid.apply(this,arguments);
+    };true`);
+  await waitFor("cost.proof");
+  const proof=await js("cost.proof");
+  console.log("PERF same street panels",JSON.stringify(proof));
+  if(proof.image.changed||proof.image.silhouette||proof.results[1].vertices>=proof.results[0].vertices)throw Error("Street panel comparison failed");
   await js(`const b=cost.v.streetBatch,append=b.append,idx=b.writeIndices;
     cost.shapes={};
     b.append=function(item){cost.part=item[0];return append.apply(this,arguments);};
