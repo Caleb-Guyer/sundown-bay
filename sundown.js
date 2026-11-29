@@ -75832,7 +75832,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     return {carried:validate(data?.carried),posted};
   }
-  function write(book){try{localStorage.setItem(key,JSON.stringify(book));}catch{/* Keep the session's edition. */}}
+  function write(book,wall){
+    const pasted=wall&&book.posted[wall.inkId];
+    Object.assign(book.posted,read().posted);
+    if(pasted)book.posted[wall.inkId]=pasted;
+    try{localStorage.setItem(key,JSON.stringify(book));}catch{/* Keep the session's edition. */}
+  }
   class Pull{
     constructor(morning){
       this.kind="twoInks";this.pass=0;this.amount=0;this.lift=false;
@@ -75909,13 +75914,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     c.fillRect(36,261,407,2);c.restore();
   }
-  const stock=document.createElement("canvas");stock.width=480;stock.height=318;
-  let paperReady=false;
+  let stock=null;
   function paper(){
-    if(!paperReady){
+    if(!stock){
+      stock=document.createElement("canvas");stock.width=480;stock.height=318;
       const c=stock.getContext("2d");c.fillStyle=cream;c.fillRect(0,0,480,318);
       for(let i=0;i<850;i++){c.fillStyle=i%2?"#e6d3a7":"#f4e4c1";c.fillRect(i*139%479,(i*67+(i%11)*17)%317,1+i%3,1);}
-      paperReady=true;
     }return stock;
   }
   function printed(c,p){c.drawImage(paper(),0,0);blue(c,p);red(c,p);}
@@ -77481,7 +77485,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(action==="read"){enterFilm("pier-print");return;}
     if(action==="route"){carryInkPrint();note("Two Inks","Your rolled print goes to "+active.inkWall.name+".",4);return;}
     const wall=inkWallAtFeet();inkBook.posted[wall.inkId]=inkBook.carried;inkBook.carried=null;
-    BayTwoInks.write(inkBook);if(active?.inkWall)active=null;lastHud=lastMap=-10;
+    BayTwoInks.write(inkBook,wall);if(active?.inkWall)active=null;lastHud=lastMap=-10;
     enterFilm("pier-print");
   }
   function doChapter(act){

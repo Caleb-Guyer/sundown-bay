@@ -4,9 +4,11 @@ module.exports=async({js,send,key,tap,waitFor,snap,mode})=>{
   const aboard=mode==="street",id=aboard?"north":"south";
   const context="document.querySelector('#context').textContent";
   const line="document.querySelector('#chapterLine').textContent";
-  async function boot(){
-    await js("window.inkOldPage=true");await send("Page.reload");
-    await waitFor("!window.inkOldPage&&document.readyState==='complete'&&!!window.BayTwoInks");
+  async function boot(reload=true){
+    if(reload){
+      await js("window.inkOldPage=true");await send("Page.reload");
+      await waitFor("!window.inkOldPage&&document.readyState==='complete'&&!!window.BayTwoInks");
+    }
     await js(`window.iq={};const step=BayRescue.Service.prototype.step,radar=window.drawBayMap;
       BayRescue.Service.prototype.step=function(dt,env){iq.hero=env.hero;return step.call(this,dt,env)};
       window.drawBayMap=function(c,s){if(s.mode==='radar')iq.radar=s;return radar(c,s)};
@@ -18,8 +20,7 @@ module.exports=async({js,send,key,tap,waitFor,snap,mode})=>{
     finally{await key("keyUp","Space");}
   }
   // Work the original gate, including its historical choice, in this isolated profile.
-  await js("localStorage.setItem('sundownBay.publicRecord.v1',JSON.stringify({stage:'arrival'}))");
-  await boot();await waitFor(line+".includes('H rings Luz out now')",30000);
+  await boot(false);await waitFor(line+".includes('H rings Luz out now')",30000);
   if(aboard){
     await key("keyDown","Space");try{await waitFor(line+".includes('Luis is aboard. Release')",25000);}
     finally{await key("keyUp","Space");}
@@ -28,7 +29,11 @@ module.exports=async({js,send,key,tap,waitFor,snap,mode})=>{
   await tap("KeyH");await waitFor("JSON.parse(localStorage.getItem('sundownBay.publicRecord.v1')).morning");
   const historical=await js("JSON.parse(localStorage.getItem('sundownBay.publicRecord.v1')).morning");
   assert.equal(historical.luis,aboard?"aboard":"ashore");await tap("Enter");await waitFor("iq.hero");
-  await js("iq.place(BayTwoInks.press)");await waitFor(context+".includes('Two Inks')");await tap("KeyF");
+  await js("iq.place(BayTwoInks.press)");
+  try{await waitFor(context+".includes('Two Inks')");}catch(err){
+    await snap("ink-stopped");throw Error(err.message+" "+await js("JSON.stringify({feet:[iq.hero.x,iq.hero.z],car:iq.radar?.streetCar?.plate,ctx:document.querySelector('#context').innerText,mode:document.querySelector('#mode').innerText,objective:document.querySelector('#objectiveText').innerText,scene:!document.querySelector('#chapterFilm').hidden})"));
+  }
+  await tap("KeyF");
   await waitFor(line+".includes('blue ink')");await pull("coral crosses");
   if(aboard){for(let i=0;i<4;i++)await tap("ArrowLeft");for(let i=0;i<3;i++)await tap("ArrowDown");}
   await snap("ink-register");await pull(aboard?"Clean register":"Double edge");await snap("ink-pulled");

@@ -13,6 +13,7 @@ const pavement = process.argv.includes("--pavement");
 const starlite = process.argv.includes("--starlite");
 const engineSeven = process.argv.includes("--engine-seven");
 const pickupShot=process.argv.includes("--pickup-shot");
+const twoInks=process.argv.includes("--two-inks");
 const pierCheck=process.argv.includes("--pier-check");
 const play = require(pickupShot ? "./pickup-shot.cjs" : junction ? "./junction.cjs" : engineSeven ? "./engine-seven.cjs" : starlite ? "./starlite.cjs" : pavement ? "./pavement.cjs" : partnerDrive ? "./partner-drive.cjs" : neighbors ? "./neighbors.cjs" : threads ? "./threads.cjs" : green ? "./on-green.cjs" : luggage ? "./luggage.cjs" : corner ? "./corner.cjs" : "./curb-wire-public.cjs");
 
@@ -136,7 +137,7 @@ async function run() {
     await send("Page.addScriptToEvaluateOnNewDocument", { source: `
       window.audioStarts = window.cursorRequests = 0;
       localStorage.setItem("sundownBay.audio", "off");
-      if(${!pierCheck&&!process.argv.includes("--public-record")}&&!localStorage.getItem("sundownBay.publicRecord.v1"))localStorage.setItem("sundownBay.publicRecord.v1",JSON.stringify({intro:true,stage:"meet",morning:${halfMoon||pickupShot?JSON.stringify({luis:mode==="street"?"aboard":"ashore",second:21604}):"null"}}));
+      if(${!twoInks&&!pierCheck&&!process.argv.includes("--public-record")}&&!localStorage.getItem("sundownBay.publicRecord.v1"))localStorage.setItem("sundownBay.publicRecord.v1",JSON.stringify({intro:true,stage:"meet",morning:${halfMoon||pickupShot?JSON.stringify({luis:mode==="street"?"aboard":"ashore",second:21604}):"null"}}));
       if(${beatWake}&&!localStorage.getItem("sundownBay.wakeClock.v1"))localStorage.setItem("sundownBay.publicRecord.v1",JSON.stringify({intro:true,stage:"filed",pass:true,trips:1,berth:0}));
       for (const name of ["requestPointerLock", "webkitRequestPointerLock", "mozRequestPointerLock"]) {
         const native=Element.prototype[name];
@@ -160,6 +161,15 @@ async function run() {
     }
     if (mode === "overhead") await send("Emulation.setCPUThrottlingRate", { rate: 4 });
     assert.equal(await js("document.querySelectorAll('#intro button').length"), 1);
+    if(twoInks){
+      const snap=async label=>{
+        if(!process.argv.includes("--frames"))return;
+        const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:90}),dir=path.join(__dirname,"curb-wire-proof");
+        fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,mode+"-"+label+".jpg"),Buffer.from(data,"base64"));
+      };
+      await require("./two-inks.cjs")({js,send,key,tap,waitFor,snap,mode});
+      assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);return;
+    }
     await js("document.querySelector('#play').click()");
     await waitFor("!document.querySelector('#hud').hidden");
     assert.equal(await js("document.querySelector('#world').hidden"), mode === "overhead");

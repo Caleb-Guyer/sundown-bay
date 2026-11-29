@@ -15,6 +15,26 @@ permissions:
   contents: read
 
 jobs:
+  ink:
+    name: Print the ferry crossing in ${{ matrix.view }} view
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [street, overhead]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --two-inks --frames
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: two-inks-${{ matrix.view }}
+          path: .github/playtests/curb-wire-proof/*.jpg
+          retention-days: 3
+          if-no-files-found: ignore
   pickup-shot:
     name: Cut a stunt reel in ${{ matrix.view }} view
     runs-on: ubuntu-latest

@@ -1505,7 +1505,7 @@
     if(action==="read"){enterFilm("pier-print");return;}
     if(action==="route"){carryInkPrint();note("Two Inks","Your rolled print goes to "+active.inkWall.name+".",4);return;}
     const wall=inkWallAtFeet();inkBook.posted[wall.inkId]=inkBook.carried;inkBook.carried=null;
-    BayTwoInks.write(inkBook);if(active?.inkWall)active=null;lastHud=lastMap=-10;
+    BayTwoInks.write(inkBook,wall);if(active?.inkWall)active=null;lastHud=lastMap=-10;
     enterFilm("pier-print");
   }
   function doChapter(act){
