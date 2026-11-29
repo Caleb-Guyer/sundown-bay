@@ -51,9 +51,14 @@ module.exports=async({js,send,waitFor})=>{
         scale:this.v.scale,w:this.v.canvas.width,h:this.v.canvas.height};
     };true`);
   await waitFor("cost.v.scale<=.65",35000);
-  for(const stage of ["full","no GPU","no city","no batch","no individual","no water","no sky","full"]){
+  await send("Profiler.enable");await send("Profiler.start");
+  for(const stage of ["full","no GPU","full"]){
     const {result,exceptionDetails}=await send("Runtime.evaluate",{expression:"cost.measure("+JSON.stringify(stage)+",4000)",awaitPromise:true,returnByValue:true});
     if(exceptionDetails)throw Error(exceptionDetails.text);
     console.log("PERF street cost",JSON.stringify(result.value));
   }
+  const {profile}=await send("Profiler.stop"),nodes=new Map(profile.nodes.map(n=>[n.id,n])),time=new Map();
+  profile.samples.forEach((id,i)=>time.set(id,(time.get(id)||0)+profile.timeDeltas[i]));
+  const costs=[...time].sort((a,b)=>b[1]-a[1]).slice(0,25).map(([id,t])=>[nodes.get(id).callFrame.functionName,nodes.get(id).callFrame.lineNumber+1,Math.round(t/1000)]);
+  console.log("PERF CPU milliseconds",JSON.stringify(costs));
 };
