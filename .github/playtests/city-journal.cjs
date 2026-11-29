@@ -5,12 +5,17 @@ module.exports=async({tap,js,send,snap,waitFor})=>{
   assert.equal(await js("document.querySelectorAll('.journal-card').length"),2);
   assert(await js("document.querySelector('.journal-card').textContent.includes('Canal Road freight')"));
   assert(await js("document.querySelector('.journal-count').textContent.includes('of 6 chapters complete')"));
-  const fit=()=>js(`(()=>{const p=document.querySelector('#panel'),r=p.getBoundingClientRect();
-    return p.scrollWidth<=p.clientWidth+1&&p.scrollHeight<=p.clientHeight+1&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1})();`);
-  assert(await fit(),"The full journal fits the playtest viewport");await snap("journal");
+  async function checkLayout(label){
+    await snap(label);
+    const box=await js(`(()=>{const p=document.querySelector('#panel'),r=p.getBoundingClientRect();
+      return {width:innerWidth,height:innerHeight,visible:[p.clientWidth,p.clientHeight],content:[p.scrollWidth,p.scrollHeight],
+        left:r.left,right:r.right,top:r.top,bottom:r.bottom,sections:[...p.querySelectorAll('.panel-head,.journal-page>*')].map(n=>[n.className,n.offsetHeight])}})()`);
+    assert(box.content.every((size,i)=>size<=box.visible[i]+1)&&box.left>=0&&box.right<=box.width+1&&box.top>=0&&box.bottom<=box.height+1,label+" "+JSON.stringify(box));
+  }
+  await checkLayout("journal");
   try{
-    await send("Emulation.setDeviceMetricsOverride",{width:1366,height:681,deviceScaleFactor:1,mobile:false});assert(await fit(),"Chromebook layout");
-    await send("Emulation.setDeviceMetricsOverride",{width:390,height:740,deviceScaleFactor:1,mobile:false});assert(await fit(),"Narrow layout");
+    await send("Emulation.setDeviceMetricsOverride",{width:1366,height:681,deviceScaleFactor:1,mobile:false});await checkLayout("journal-chromebook");
+    await send("Emulation.setDeviceMetricsOverride",{width:390,height:740,deviceScaleFactor:1,mobile:false});await checkLayout("journal-narrow");
   }finally{await send("Emulation.clearDeviceMetricsOverride");}
   const before=await js("qa.traffic.filter(v=>v.path).map(v=>[v.x,v.z])");
   await new Promise(resolve=>setTimeout(resolve,350));assert.deepEqual(await js("qa.traffic.filter(v=>v.path).map(v=>[v.x,v.z])"),before);

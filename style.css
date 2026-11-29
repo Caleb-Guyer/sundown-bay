@@ -255,6 +255,18 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
 .journal-nav {display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:13px;border-top:1px solid #adae93;padding:5px 0 0}
 .journal-nav button,.journal-back {border:none;background:transparent;color:#33534b;font-weight:750;font-size:.83rem;padding:6px 0}
 .journal-nav button:hover,.journal-back:hover {color:#8c462c;text-decoration:underline}
+@media (min-width:601px) and (max-height:620px) {
+  .panel[data-screen="journal"] {padding:10px 17px 8px}
+  .panel[data-screen="journal"] .panel-head {padding-bottom:5px}
+  .journal-meta {padding:5px 1px}
+  .journal-feature {padding:13px 19px;gap:15px}
+  .journal-photo {width:min(100%,250px);justify-self:end}
+  .journal-copy h3 {font-size:1.95rem;margin:4px 0}
+  .journal-steps,.journal-primary {margin-top:8px}
+  .journal-leads h3 {margin:8px 0 5px}
+  .journal-card-copy {padding:7px 9px}
+  .journal-nav {margin-top:8px;padding-top:3px}
+}
 .panel[data-screen="jobs"] {width:min(636px,94vw)}
 .directory-search {display:flex;position:sticky;top:-1px;z-index:1;align-items:center;gap:12px;background:#f2e6c8;padding:5px 0 9px}
 .directory-search input {width:100%;min-width:0;border:1px solid #819486;border-radius:2px;background:#fff6e3;color:#233f3d;padding:8px 9px;font:inherit;font-size:.9rem}
