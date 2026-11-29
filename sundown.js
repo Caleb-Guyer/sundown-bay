@@ -75554,9 +75554,14 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(actions.mark(pin)){data.pin=pin;message();draw();}
     }
     canvas.addEventListener("pointerdown",e=>{
-      if(e.button!==0||drag)return;syncCamera();hover.hidden=true;canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
+      if(e.button!==0||drag)return;e.preventDefault();syncCamera();hover.hidden=true;canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
       drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx,cz,moved:false};
     });
+    function panTo(e){
+      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if(!drag.moved&&Math.hypot(dx,dy)<4)return;
+      drag.moved=true;cx=drag.cx-dx/scale;cz=drag.cz+dy/scale;draw();
+    }
     canvas.addEventListener("pointermove",e=>{
       if(!drag){
         const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
@@ -75564,15 +75569,16 @@ window.buildBayCity = function buildBayCity(g,water) {
         hover.hidden=!pin;if(pin){hover.textContent=pin.name;hover.style.left=clamp(x+12,4,w-hover.offsetWidth-4)+"px";hover.style.top=Math.max(4,y-29)+"px";}return;
       }
       if(e.pointerId!==drag.id)return;
-      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-      if(!drag.moved&&Math.hypot(dx,dy)<4)return;
-      drag.moved=true;cx=drag.cx-dx/scale;cz=drag.cz+dy/scale;draw();
+      panTo(e);
     });
     canvas.addEventListener("pointerup",e=>{
       if(!drag||e.pointerId!==drag.id)return;
-      if(!drag.moved){syncCamera();const r=canvas.getBoundingClientRect();mark(e.clientX-r.left,e.clientY-r.top);}drag=null;
+      panTo(e);syncCamera();
+      if(!drag.moved){const r=canvas.getBoundingClientRect();mark(e.clientX-r.left,e.clientY-r.top);}
+      drag=null;if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
     });
-    canvas.addEventListener("lostpointercapture",()=>{drag=null;});
+    canvas.addEventListener("pointercancel",()=>{drag=null;});
+    canvas.addEventListener("lostpointercapture",e=>{if(drag?.id===e.pointerId&&!canvas.hasPointerCapture(e.pointerId))drag=null;});
     canvas.addEventListener("pointerleave",()=>{hover.hidden=true;});
     canvas.addEventListener("wheel",e=>{e.preventDefault();const r=canvas.getBoundingClientRect();changeZoom(e.deltaY<0?1.17:1/1.17,e.clientX-r.left,e.clientY-r.top);},{passive:false});
     canvas.addEventListener("keydown",e=>{
