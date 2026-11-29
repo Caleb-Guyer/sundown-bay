@@ -579,7 +579,7 @@
         this.flush();view.draw(...item);return;
       }
       let indices=model.indices,sources=model.batchSources,count=model.count,n=model.vertexCount;
-      if(view.scale<=.65&&!model.actor&&!model.crowdDetail&&model.bounds&&model.count>330&&!tiltX&&!tiltZ&&view.farFromCamera(model.bounds,x,y,z,yaw)){
+      if(view.scale<=.65&&!model.surface&&!model.actor&&!model.crowdDetail&&model.bounds&&model.count>330&&!tiltX&&!tiltZ&&view.farFromCamera(model.bounds,x,y,z,yaw)){
         if(!model.distanceReady)view.prepareDistanceMesh(model,data);
         if(model.batchDistant){
           indices=model.batchDistant.indices;sources=model.batchDistant.sources;count=indices.length;n=sources.length;
@@ -847,7 +847,7 @@
   const SUNFRAG=PRECISION+`void main(){vec2 rg=fract(gl_FragCoord.z*vec2(1.,255.));rg.x-=rg.y/255.;gl_FragColor=vec4(rg,0.,1.);}`;
   class View {
     constructor(canvas) {
-      this.canvas=canvas; this.gl=null; this.models=new Map(); this.cpu=new Map(); this.animated=new Set();this.actors=new Map();
+      this.canvas=canvas; this.gl=null; this.models=new Map(); this.cpu=new Map(); this.animated=new Set();this.actors=new Map();this.surfaces=new Set();
       this.scale=1; this.maxWidth=1180; this.maxHeight=760; this.lost=false;
       try {
         this.gl=canvas.getContext("webgl",{alpha:true,depth:true,stencil:true,antialias:false,powerPreference:"low-power",preserveDrawingBuffer:false});
@@ -941,24 +941,29 @@
       else this.actors.delete(name);
       this.cpu.set(name,data);if(!this.lost)this.upload(name,data);
     }
-    upload(name,data){
-      const gl=this.gl,buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
-      const dynamic=this.animated.has(name),rig=this.actors.get(name);
+    replaceSurface(name,data){
+      this.surfaces.add(name);this.cpu.set(name,data);
+      if(this.lost)return;
+      this.upload(name,data,this.models.get(name));this.bound=null;
+    }
+    upload(name,data,previous=null){
+      const gl=this.gl,buf=previous?.buf||gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+      const surface=this.surfaces?.has(name),dynamic=surface||this.animated.has(name),rig=this.actors.get(name);
       if(rig?.skinPending)rig.skin();
       const poseIndices=this.poseIndices?.get(name);
-      const packed=poseIndices?{vertices:data,indices:poseIndices}:rig?indexActor(data,rig,this.largeIndices):dynamic?null:indexGeometry(data,this.largeIndices);
+      const packed=poseIndices?{vertices:data,indices:poseIndices}:rig?indexActor(data,rig,this.largeIndices):dynamic&&!surface?null:indexGeometry(data,this.largeIndices);
       gl.bufferData(gl.ARRAY_BUFFER,packed?.vertices||data,dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);
-      const count=poseIndices?.length||data.length/6,model={buf,count,dynamic,packedPose:!!poseIndices,vertexCount:packed?packed.vertices.length/6:count};
+      const count=poseIndices?.length||data.length/6,model={buf,count,dynamic,surface,packedPose:!!poseIndices,vertexCount:packed?packed.vertices.length/6:count};
       if(packed){
         model.indices=packed.indices;model.elementType=model.indices.BYTES_PER_ELEMENT===2?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT;
-        model.elements=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,model.elements);
+        model.elements=previous?.elements||gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,model.elements);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,model.indices,gl.STATIC_DRAW);
-      }
+      }else if(previous?.elements)gl.deleteBuffer(previous.elements);
       model.actor=!!rig;model.crowdDetail=name.startsWith("sidewalk/far/");
       if(rig&&packed){
         model.actorStream=packed.vertices.slice();model.copies=packed.copies;model.batchSources=packed.sources;
       }
-      if(count&&(!dynamic||model.actor))model.bounds=meshBounds(data,0,count);
+      if(count&&(!dynamic||model.actor||surface))model.bounds=meshBounds(data,0,count);
       if(name==="city"||!dynamic&&count>2400&&model.bounds.r>17){
         // Keep the original order of windows, paint and coplanar signs. Nearby
         // shop details can share a draw even when the next shop is behind us.
@@ -1376,7 +1381,7 @@
         else gl.bufferSubData(gl.ARRAY_BUFFER,0,stream||data);
         this.bound=null;base.needsUpload=false;
       }
-      const reduced=this.scale<=.65&&base===model&&!base.actor&&!base.crowdDetail&&base.bounds&&base.count>330&&
+      const reduced=this.scale<=.65&&base===model&&!base.surface&&!base.actor&&!base.crowdDetail&&base.bounds&&base.count>330&&
         (model.sections||!tiltX&&!tiltZ&&this.farFromCamera(base.bounds,x,y,z,yaw));
       if(reduced&&!model.distanceReady)this.prepareDistanceMesh(model,this.cpu.get(name));
       if(this.bound!==model.buf){gl.bindBuffer(gl.ARRAY_BUFFER,model.buf);gl.vertexAttribPointer(this.pos,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(this.col,3,gl.FLOAT,false,24,12);this.bound=model.buf;}
@@ -44775,12 +44780,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     return cache;
   }
   function upload(view,key,vertices){
-    if(!vertices.length)return;
-    const data=new Float32Array(vertices),model=view.models.get(key);
-    if(!model){view.add(key,{vertices:data},true);view.bound=null;return;}
-    view.cpu.set(key,data);
-    const gl=view.gl;gl.bindBuffer(gl.ARRAY_BUFFER,model.buf);
-    gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);model.count=data.length/6;view.bound=null;
+    if(vertices.length)view.replaceSurface(key,new Float32Array(vertices));
   }
   function surfaceRecord(view,v,soil,rinse){
     const cache=cacheFor(view),id=v.id??v.garageKey??v;

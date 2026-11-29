@@ -212,12 +212,7 @@
     return cache;
   }
   function upload(view,key,vertices){
-    if(!vertices.length)return;
-    const data=new Float32Array(vertices),model=view.models.get(key);
-    if(!model){view.add(key,{vertices:data},true);view.bound=null;return;}
-    view.cpu.set(key,data);
-    const gl=view.gl;gl.bindBuffer(gl.ARRAY_BUFFER,model.buf);
-    gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);model.count=data.length/6;view.bound=null;
+    if(vertices.length)view.replaceSurface(key,new Float32Array(vertices));
   }
   function surfaceRecord(view,v,soil,rinse){
     const cache=cacheFor(view),id=v.id??v.garageKey??v;

@@ -189,3 +189,30 @@ for(const multiDraw of [false,true]){
   assert(hiddenCount>600);delete view.inFrame;
   console.log("PASS",hiddenCount,"hidden triangles face away; all 32 closed crates stay intact using",multiDraw?96:288,"vertex sections");
 }
+
+{
+  const view=new BayView({getContext(){return null;},addEventListener(){}});
+  view.gl={ARRAY_BUFFER:1,ELEMENT_ARRAY_BUFFER:2,createBuffer(){return {};},deleteBuffer(){},
+    bindBuffer(target,buf){this[target]=buf;},bufferData(target,data){this[target].data=data;}};
+  const v={id:1,kind:"coupe",x:0,z:0,yaw:.3,color:"#385c77",doorSide:-1,doorAngle:.6};
+  let compact=false;
+  for(const dirt of [1,.2,0,.8]){
+    v.soil=[dirt,dirt,dirt,dirt];const list=[];
+    BayRoadGlass.world(list,view,v,0,0);
+    if(!dirt)assert.equal(list.length,0);
+    for(const [key] of list){
+      const m=view.models.get(key),raw=view.cpu.get(key);
+      assert.equal(m.count,raw.length/6);assert.equal(m.vertexCount,m.buf.data.length/6);
+      compact||=m.vertexCount<m.count;
+      for(let i=0;i<m.count;i++){
+        const p=i*6,src=(m.indices?.[i]??i)*6;
+        for(let j=0;j<6;j++)assert.equal(m.buf.data[src+j],raw[p+j]);
+        const b=m.bounds;
+        assert(Math.abs(raw[p]-b.x)<=b.hw&&Math.abs(raw[p+1]-b.y)<=b.hh&&Math.abs(raw[p+2]-b.z)<=b.hd);
+      }
+    }
+  }
+  assert(compact);view.models.clear();
+  for(const [key,data] of view.cpu){view.upload(key,data);assert(view.models.get(key).bounds);}
+  console.log("PASS washed and re-soiled panels retain exact paint, topology and visibility bounds across context restoration");
+}
