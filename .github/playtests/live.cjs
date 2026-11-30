@@ -131,7 +131,7 @@ async function run() {
       || await send("Target.createTarget", { url: "about:blank" }, "", 75000);
     session = (await send("Target.attachToTarget", { targetId: page.targetId, flatten: true }, "", 75000)).sessionId;
     await send("Page.enable"); await send("Runtime.enable");
-    if(pierCheck){
+    if(pierCheck||process.env.BAY_SMALL_STREET==="1"){
       await send("Emulation.setHardwareConcurrencyOverride",{hardwareConcurrency:2});
       await send("Page.addScriptToEvaluateOnNewDocument",{source:"Object.defineProperty(navigator,'deviceMemory',{get:()=>4})"});
     }

@@ -58,5 +58,27 @@ module.exports=async function streetBudget(controls){
   }
   // Remove timing instrumentation before the measured walk, drive and pursuit.
   await js("streetProbe.undo.forEach(restore=>restore())");
+  const useRaster=await js("!!streetProbe.view.rasterActive");
+  if(useRaster){
+    await js(`(()=>{streetProbe.runs={};
+      const raster=streetProbe.view.streetRaster||streetProbe.view.raster,draw=raster.present;
+      let painted=0;
+      raster.present=function(){draw.call(this);painted++;};
+      const frame=BayFrameCheck.prototype.frame;
+      BayFrameCheck.prototype.frame=function(...args){
+        if(this.run&&this.run.framesAtStart==null)this.run.framesAtStart=painted;
+        const previous=this.run,result=frame.apply(this,args);
+        if(result)streetProbe.runs[previous.id]={painted:painted-previous.framesAtStart,measured:result.frames,
+          coverage:raster.depth.reduce((n,z)=>n+(z>0),0)/raster.depth.length};
+        return result;
+      };})()`);
+  }
   await require("./street-route.cjs")(controls);
+  if(useRaster){
+    const rows=await js("streetProbe.runs");console.log("PERF painted Street frames",JSON.stringify(rows));
+    const assert=require("node:assert/strict");
+    for(const id of ["Street walk","Street drive"]){
+      const r=rows[id];assert(r&&r.painted>=r.measured-1&&r.coverage>.10,"Each measured frame must show a newly drawn Street scene: "+id);
+    }
+  }
 };

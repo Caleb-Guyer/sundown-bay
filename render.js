@@ -946,6 +946,15 @@
       this.upload(name,data,this.models.get(name));this.bound=null;
     }
     upload(name,data,previous=null){
+      if(this.rasterActive&&(!previous||previous.rasterOnly)){
+        // A moving driver can uncover an entire shop in one frame. Its
+        // software mesh needs neither a GPU allocation nor a second indexer.
+        const pose=this.poseIndices?.get(name),surface=this.surfaces.has(name),actor=this.actors.has(name);
+        const dynamic=surface||this.animated.has(name),count=pose?.length??data.length/6;
+        const bounds=count&&(!dynamic||actor||surface||pose)?meshBounds(data,0,data.length/6):null;
+        this.models.set(name,{count,bounds,dynamic,actor,surface,packedPose:!!pose,rasterOnly:true});
+        return;
+      }
       const gl=this.gl,buf=previous?.buf||gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
       const surface=this.surfaces?.has(name),dynamic=surface||this.animated.has(name),rig=this.actors.get(name);
       if(rig?.skinPending)rig.skin();
@@ -1063,6 +1072,7 @@
       if(model.actor){
         const rig=this.actors.get(name);if(rig.skinPending)rig.skin();
       }
+      if(model.rasterOnly)return;
       // A crowd pose enters the low-resolution street batch directly from CPU memory.
       // Its own GPU buffer is needed only if a shadow or individual draw uses it.
       if(deferUpload){model.needsUpload=true;return;}
@@ -1114,6 +1124,7 @@
       gl.uniform3f(u.sunDir,x,y,z);gl.uniform3f(u.sunAcross,z/h,0,-x/h);gl.uniform3f(u.sunUp,-x*y/h,h,-z*y/h);
     }
     updateSun(weather,dusk){
+      if(this.models.get("city")?.rasterOnly)this.upload("city",this.cpu.get("city"));
       const gl=this.gl,city=this.models.get("city");
       const ray=weather?.sun||BayHours.sunlight(weather?.minute??990);
       this.sunStrength=ray.strength*(1-.88*(weather?.rain||0))*(1-dusk);
@@ -1150,10 +1161,18 @@
       this.streetWalls=null;
       const gl=this.gl,c=this.canvas, factor=Math.min(this.maxWidth/innerWidth,this.maxHeight/innerHeight,devicePixelRatio||1)*this.scale;
       const software=!!(allowRaster&&this.budgetStreet);
-      if(software!==!!this.rasterActive){
+      if(software){
+        this.streetRaster??=new BayStreetRaster(document.getElementById("streetRaster"));
+        if(inset&&!this.mirrorRaster){
+          this.mirrorRaster=new BayStreetRaster(document.createElement("canvas"));
+          this.mirrorRaster.geometry=this.streetRaster.geometry;
+        }
+        this.raster=inset?this.mirrorRaster:this.streetRaster;
+      }
+      this.rasterActive=software;
+      if(!inset&&software!==!!this.rasterDisplayed){
         const surface=document.getElementById("streetRaster");
-        if(software)this.raster??=new BayStreetRaster(surface);
-        this.rasterActive=software;surface.hidden=!software;
+        this.rasterDisplayed=software;surface.hidden=!software;
         document.getElementById("game").classList.toggle("budget-street",software);
       }
       const fullWidth=inset?inset.w:Math.max(2,Math.round(innerWidth*factor)),h=inset?inset.h:Math.max(2,Math.round(innerHeight*factor));
@@ -1166,14 +1185,14 @@
         if(weather)this.updateSun(weather,dusk);else gl.uniform1f(this.u.hasShadow,0);
         if(inset){gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,w,h);}
         else{
-        gl.disable(gl.SCISSOR_TEST);
-        if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
-        c.bayFrameAspect=aspect;
+          gl.disable(gl.SCISSOR_TEST);
+          if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+          c.bayFrameAspect=aspect;
         }
-      if(seaTime===null)gl.clearColor(0,0,0,0);
-      else{const light=1-.42*dusk;gl.clearColor(.095*light,.365*light,.386*light,1);}
-      gl.uniform2f(this.u.immersion,seaTime===null?0:1,(seaTime||0)%2048);
-      gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
+        if(seaTime===null)gl.clearColor(0,0,0,0);
+        else{const light=1-.42*dusk;gl.clearColor(.095*light,.365*light,.386*light,1);}
+        gl.uniform2f(this.u.immersion,seaTime===null?0:1,(seaTime||0)%2048);
+        gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
       }
       const sn=Math.sin(camera.yaw),cs=Math.cos(camera.yaw),sp=Math.sin(camera.pitch),cp=Math.cos(camera.pitch);
       const focal=camera.focal||1.5;this.basis={sn,cs,sp,cp,camera,f:focal,aspect};this.bound=null;this.tiltX=NaN;this.tiltZ=NaN;
@@ -1183,7 +1202,7 @@
       this.basis.planes=[[fx*horizontal+cs,fy*horizontal,fz*horizontal-sn],
         [fx*horizontal-cs,fy*horizontal,fz*horizontal+sn],[fx*vertical+ux,fy*vertical+cp,fz*vertical+uz],
         [fx*vertical-ux,fy*vertical-cp,fz*vertical-uz]];
-      if(software){this.raster.begin(this,camera,dusk,weather);return;}
+      if(software){this.raster.begin(this,camera,dusk,weather,inset);return;}
       const timed=weather&&Number.isFinite(weather.minute),night=Math.max(0,Math.min(1,Math.max(dusk||0,timed?weather.night||0:0)));
       const rain=timed?weather.rain||0:0,wet=timed?weather.wet||0:0;
       const noon=timed?Math.max(0,1-Math.abs(weather.minute-730)/325):0;
@@ -1304,7 +1323,10 @@
       // Individual effects and cockpit overlays use the main program outside this list.
       const nested=this.inStreetList;this.inStreetList=true;
       try{
-        for(const item of list)batch.append(item);
+        for(const item of list){
+          if(this.models.get(item[0])?.rasterOnly)this.upload(item[0],this.cpu.get(item[0]));
+          batch.append(item);
+        }
         batch.flush();
       }finally{
         this.inStreetList=nested;
@@ -1380,7 +1402,8 @@
     draw(name,x=0,y=0,z=0,yaw=0,tiltX=0,tiltZ=0,glow=0,vehicle=null,doorSide=0,vapor=0){
       if(this.rasterActive){this.raster.draw(name,x,y,z,yaw,tiltX,tiltZ,glow,vehicle,doorSide,vapor);return;}
       if(vapor&&this.casting)return;
-      const base=this.models.get(name);
+      let base=this.models.get(name);
+      if(base?.rasterOnly){this.upload(name,this.cpu.get(name));base=this.models.get(name);}
       if(!base?.count)return;
       if(base.poseChanged){base.bounds=meshBounds(this.cpu.get(name),0,base.count);base.poseChanged=false;}
       if(!this.inFrame(base.bounds,x,y,z,yaw,tiltX,tiltZ,vehicle?.damage?1.4:0))return;

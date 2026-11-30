@@ -947,6 +947,15 @@
       this.upload(name,data,this.models.get(name));this.bound=null;
     }
     upload(name,data,previous=null){
+      if(this.rasterActive&&(!previous||previous.rasterOnly)){
+        // A moving driver can uncover an entire shop in one frame. Its
+        // software mesh needs neither a GPU allocation nor a second indexer.
+        const pose=this.poseIndices?.get(name),surface=this.surfaces.has(name),actor=this.actors.has(name);
+        const dynamic=surface||this.animated.has(name),count=pose?.length??data.length/6;
+        const bounds=count&&(!dynamic||actor||surface||pose)?meshBounds(data,0,data.length/6):null;
+        this.models.set(name,{count,bounds,dynamic,actor,surface,packedPose:!!pose,rasterOnly:true});
+        return;
+      }
       const gl=this.gl,buf=previous?.buf||gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
       const surface=this.surfaces?.has(name),dynamic=surface||this.animated.has(name),rig=this.actors.get(name);
       if(rig?.skinPending)rig.skin();
@@ -1064,6 +1073,7 @@
       if(model.actor){
         const rig=this.actors.get(name);if(rig.skinPending)rig.skin();
       }
+      if(model.rasterOnly)return;
       // A crowd pose enters the low-resolution street batch directly from CPU memory.
       // Its own GPU buffer is needed only if a shadow or individual draw uses it.
       if(deferUpload){model.needsUpload=true;return;}
@@ -1115,6 +1125,7 @@
       gl.uniform3f(u.sunDir,x,y,z);gl.uniform3f(u.sunAcross,z/h,0,-x/h);gl.uniform3f(u.sunUp,-x*y/h,h,-z*y/h);
     }
     updateSun(weather,dusk){
+      if(this.models.get("city")?.rasterOnly)this.upload("city",this.cpu.get("city"));
       const gl=this.gl,city=this.models.get("city");
       const ray=weather?.sun||BayHours.sunlight(weather?.minute??990);
       this.sunStrength=ray.strength*(1-.88*(weather?.rain||0))*(1-dusk);
@@ -1151,10 +1162,18 @@
       this.streetWalls=null;
       const gl=this.gl,c=this.canvas, factor=Math.min(this.maxWidth/innerWidth,this.maxHeight/innerHeight,devicePixelRatio||1)*this.scale;
       const software=!!(allowRaster&&this.budgetStreet);
-      if(software!==!!this.rasterActive){
+      if(software){
+        this.streetRaster??=new BayStreetRaster(document.getElementById("streetRaster"));
+        if(inset&&!this.mirrorRaster){
+          this.mirrorRaster=new BayStreetRaster(document.createElement("canvas"));
+          this.mirrorRaster.geometry=this.streetRaster.geometry;
+        }
+        this.raster=inset?this.mirrorRaster:this.streetRaster;
+      }
+      this.rasterActive=software;
+      if(!inset&&software!==!!this.rasterDisplayed){
         const surface=document.getElementById("streetRaster");
-        if(software)this.raster??=new BayStreetRaster(surface);
-        this.rasterActive=software;surface.hidden=!software;
+        this.rasterDisplayed=software;surface.hidden=!software;
         document.getElementById("game").classList.toggle("budget-street",software);
       }
       const fullWidth=inset?inset.w:Math.max(2,Math.round(innerWidth*factor)),h=inset?inset.h:Math.max(2,Math.round(innerHeight*factor));
@@ -1167,14 +1186,14 @@
         if(weather)this.updateSun(weather,dusk);else gl.uniform1f(this.u.hasShadow,0);
         if(inset){gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,w,h);}
         else{
-        gl.disable(gl.SCISSOR_TEST);
-        if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
-        c.bayFrameAspect=aspect;
+          gl.disable(gl.SCISSOR_TEST);
+          if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+          c.bayFrameAspect=aspect;
         }
-      if(seaTime===null)gl.clearColor(0,0,0,0);
-      else{const light=1-.42*dusk;gl.clearColor(.095*light,.365*light,.386*light,1);}
-      gl.uniform2f(this.u.immersion,seaTime===null?0:1,(seaTime||0)%2048);
-      gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
+        if(seaTime===null)gl.clearColor(0,0,0,0);
+        else{const light=1-.42*dusk;gl.clearColor(.095*light,.365*light,.386*light,1);}
+        gl.uniform2f(this.u.immersion,seaTime===null?0:1,(seaTime||0)%2048);
+        gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
       }
       const sn=Math.sin(camera.yaw),cs=Math.cos(camera.yaw),sp=Math.sin(camera.pitch),cp=Math.cos(camera.pitch);
       const focal=camera.focal||1.5;this.basis={sn,cs,sp,cp,camera,f:focal,aspect};this.bound=null;this.tiltX=NaN;this.tiltZ=NaN;
@@ -1184,7 +1203,7 @@
       this.basis.planes=[[fx*horizontal+cs,fy*horizontal,fz*horizontal-sn],
         [fx*horizontal-cs,fy*horizontal,fz*horizontal+sn],[fx*vertical+ux,fy*vertical+cp,fz*vertical+uz],
         [fx*vertical-ux,fy*vertical-cp,fz*vertical-uz]];
-      if(software){this.raster.begin(this,camera,dusk,weather);return;}
+      if(software){this.raster.begin(this,camera,dusk,weather,inset);return;}
       const timed=weather&&Number.isFinite(weather.minute),night=Math.max(0,Math.min(1,Math.max(dusk||0,timed?weather.night||0:0)));
       const rain=timed?weather.rain||0:0,wet=timed?weather.wet||0:0;
       const noon=timed?Math.max(0,1-Math.abs(weather.minute-730)/325):0;
@@ -1305,7 +1324,10 @@
       // Individual effects and cockpit overlays use the main program outside this list.
       const nested=this.inStreetList;this.inStreetList=true;
       try{
-        for(const item of list)batch.append(item);
+        for(const item of list){
+          if(this.models.get(item[0])?.rasterOnly)this.upload(item[0],this.cpu.get(item[0]));
+          batch.append(item);
+        }
         batch.flush();
       }finally{
         this.inStreetList=nested;
@@ -1381,7 +1403,8 @@
     draw(name,x=0,y=0,z=0,yaw=0,tiltX=0,tiltZ=0,glow=0,vehicle=null,doorSide=0,vapor=0){
       if(this.rasterActive){this.raster.draw(name,x,y,z,yaw,tiltX,tiltZ,glow,vehicle,doorSide,vapor);return;}
       if(vapor&&this.casting)return;
-      const base=this.models.get(name);
+      let base=this.models.get(name);
+      if(base?.rasterOnly){this.upload(name,this.cpu.get(name));base=this.models.get(name);}
       if(!base?.count)return;
       if(base.poseChanged){base.bounds=meshBounds(this.cpu.get(name),0,base.count);base.poseChanged=false;}
       if(!this.inFrame(base.bounds,x,y,z,yaw,tiltX,tiltZ,vehicle?.damage?1.4:0))return;
@@ -1521,11 +1544,11 @@
       this.geometry=new WeakMap();this.p=[point(),point(),point()];this.clip=[point(),point(),point(),point()];
       this.matrix=new Float64Array(12);this.prints=new WeakMap();
     }
-    begin(view,camera,dusk,weather){
+    begin(view,camera,dusk,weather,inset=null){
       this.view=view;const basis=view.basis,aspect=innerWidth/innerHeight;
-      const width=Math.min(448,Math.max(256,Math.round(innerWidth*(view.scale||.65)*.50))),height=Math.max(2,Math.round(width/aspect));
+      const width=inset?.w||Math.min(368,Math.max(256,Math.round(innerWidth*(view.scale||.65)*.42))),height=inset?.h||Math.max(2,Math.round(width/aspect));
       if(this.width!==width||this.height!==height){
-        const canvas=this.canvas;canvas.width=this.width=width;canvas.height=this.height=height;canvas.bayFrameAspect=aspect;
+        const canvas=this.canvas;canvas.width=this.width=width;canvas.height=this.height=height;canvas.bayFrameAspect=width/height;
         this.image=this.ctx.createImageData(width,height);this.pixels=new Uint32Array(this.image.data.buffer);
         this.depth=new Float32Array(width*height);
       }
@@ -1580,7 +1603,7 @@
         const changing=model.dynamic&&!model.actor&&!model.packedPose;
         if(!changing&&(d+r<near||d-r>600||Math.abs(m[0]*u+m[1]*h+m[2]*n+m[3])>d*basis.horizontal+r*basis.xMargin||
           Math.abs(m[4]*u+m[5]*h+m[6]*n+m[7])>d*basis.vertical+r*basis.yMargin))continue;
-        const gap=d-r,lod=changing||gap<9?0:gap<23?1:gap<46?2:gap<85?3:gap<150?4:5;
+        const gap=d-r,lod=changing||gap<7?0:gap<17?1:gap<32?2:gap<65?3:gap<120?4:5;
         const indices=group.lods[lod],fog=clamp((gap-58)/400,0,.55),light=1-fog;
         for(let j=0;j<indices.length;j+=3){
           const ia=indices[j],ib=indices[j+1],ic=indices[j+2];
@@ -1643,10 +1666,14 @@
           }
           continue;
         }
-        for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
-          if(z<depth[i])continue;
-          if(blend){pixels[i]=((pixels[i]>>>1)&0x7f7f7f)+((color>>>1)&0x7f7f7f)|0xff000000;}
-          else{depth[i]=z;pixels[i]=color;}
+        if(blend){
+          for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
+            if(z>=depth[i])pixels[i]=((pixels[i]>>>1)&0x7f7f7f)+((color>>>1)&0x7f7f7f)|0xff000000;
+          }
+        }else{
+          for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
+            if(z>=depth[i]){depth[i]=z;pixels[i]=color;}
+          }
         }
       }
     }
@@ -45422,7 +45449,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(!ctx||!o?.car||!o.view?.basis||!window.BayDriversSeat)return;
     const wet=clamp(Number(o.rain)||0),spray=clamp(Number(o.spray)||0),t=Number(o.time)||0;
     const w=updatePane(o.car,t,wet,spray,Number(o.wiper)||0);
-    if(o.view.gl&&!o.view.lost&&nativeGlass(o,w,wet>.12||spray>.1))return;
+    if(o.view.gl&&!o.view.lost&&!o.view.rasterActive&&nativeGlass(o,w,wet>.12||spray>.1))return;
     const lens=paneProjection(o,width,height);
     if(!lens)return;
     ctx.save();ctx.beginPath();const poly=lens.polygon;ctx.moveTo(poly[0][0],poly[0][1]);
@@ -45526,8 +45553,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       this.sampleRear(view,img,rear,dusk,hours,eye=>draw(eye,lens),true);
     }
     sampleRear(view,img,rear,dusk,hours,draw,flipped){
-      const w=Math.min(view.canvas.width,img.width),h=Math.min(view.canvas.height,img.height);
-      view.begin(rear,dusk,hours,null,null,{w,h});
+      const w=view.budgetStreet?img.width:Math.min(view.canvas.width,img.width),h=view.budgetStreet?img.height:Math.min(view.canvas.height,img.height);
+      view.begin(rear,dusk,hours,null,null,{w,h},true);
       draw(rear);
       const g=img.getContext("2d");g.save();
       const sky=g.createLinearGradient(0,0,0,img.height*.7);
@@ -45536,7 +45563,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       else{sky.addColorStop(0,"#9fabb4");sky.addColorStop(1,"#e8c3a5");}
       g.fillStyle=sky;g.fillRect(0,0,img.width,img.height);
       if(flipped){g.translate(img.width,0);g.scale(-1,1);}
-      g.drawImage(view.canvas,0,view.canvas.height-h,w,h,0,0,img.width,img.height);g.restore();
+      if(view.rasterActive){view.raster.present();g.drawImage(view.raster.canvas,0,0,img.width,img.height);}
+      else g.drawImage(view.canvas,0,view.canvas.height-h,w,h,0,0,img.width,img.height);
+      g.restore();
     }
     mirror(g,view,v,ground){
       const im=this.lens?this.wingImages[this.lens<0?0:1]:this.mirrorImage;
@@ -88262,7 +88291,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const dusk=cityDusk();
     reflectMoto(t,dusk);
     if(insideSeat())driverSeat.reflect(view,car,footLevel(car.x,car.z)+.008+serviceLift(car),t,dusk,hours,rearStreet);
-    view.begin(eye,dusk,hours,run?.subject()||car,null,null,!insideSeat()&&!airCockpit()&&!motos.finder&&!motos.pilot&&!unit.eye&&!curbEye&&!printing);
+    view.begin(eye,dusk,hours,run?.subject()||car,null,null,true);
     if(view.rasterActive)scene=view.raster.canvas;
     else skyPainter.draw(view,eye,t,dusk,hours);
     view.drawCityAndWater(t);
@@ -91542,7 +91571,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       const mean=this.time/this.frames,late=this.late/this.frames,scale=this.target.scale;
       if(smallDevice&&this.target===view&&!view.budgetStreet){
         this.missedStreetWindows=(late>.30&&mean>1/30||scale<=this.floor&&late>.055)?this.missedStreetWindows+1:0;
-        if(this.missedStreetWindows>=2)view.budgetStreet=true;
+        if(this.missedStreetWindows>=2){
+          view.budgetStreet=true;
+          if(frameCheck.run?.id.startsWith("Street "))frameCheck.run.device+=" → Street CPU raster";
+        }
       }
       // Consecutive windows with several missed frames can stutter even at a good average.
       this.roughWindows=late>.055&&this.late>=3?this.roughWindows+1:0;
@@ -91659,8 +91691,11 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(top)BayLastTransfer.overhead($("overhead"),p,beat);
         else{
           const eye=p.eye(beat);
-          view.begin(eye,p.sun.night,p.sun);skyPainter.draw(view,eye,p.age,p.sun.night,p.sun);view.drawCityAndWater(p.age);
+          view.begin(eye,p.sun.night,p.sun,null,null,null,true);
+          if(!view.rasterActive)skyPainter.draw(view,eye,p.age,p.sun.night,p.sun);
+          view.drawCityAndWater(p.age);
           BayLastTransfer.street(p,view,model,personSkin,BaySixSharp.passengers);
+          if(view.rasterActive)view.raster.present();
         }
         if(beat==="helm")BayLastTransfer.dial($("dispatchClock"),p);
       }else if(art==="glovebox"){
@@ -91679,8 +91714,11 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(top)BaySixSharpArt.overhead(map,w,beat);
         else{
           const eye=w.eye(beat);
-          view.begin(eye,w.sun.night,w.sun);skyPainter.draw(view,eye,w.age,w.sun.night,w.sun);view.drawCityAndWater(w.age);
+          view.begin(eye,w.sun.night,w.sun,null,null,null,true);
+          if(!view.rasterActive)skyPainter.draw(view,eye,w.age,w.sun.night,w.sun);
+          view.drawCityAndWater(w.age);
           BaySixSharp.street(w,view,model,personSkin);
+          if(view.rasterActive)view.raster.present();
         }
         if(beat==="work")BaySixSharpArt.clock($("dispatchClock"),w.second());
       }else if(art==="gatePrint"){

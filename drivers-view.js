@@ -44,8 +44,8 @@
       this.sampleRear(view,img,rear,dusk,hours,eye=>draw(eye,lens),true);
     }
     sampleRear(view,img,rear,dusk,hours,draw,flipped){
-      const w=Math.min(view.canvas.width,img.width),h=Math.min(view.canvas.height,img.height);
-      view.begin(rear,dusk,hours,null,null,{w,h});
+      const w=view.budgetStreet?img.width:Math.min(view.canvas.width,img.width),h=view.budgetStreet?img.height:Math.min(view.canvas.height,img.height);
+      view.begin(rear,dusk,hours,null,null,{w,h},true);
       draw(rear);
       const g=img.getContext("2d");g.save();
       const sky=g.createLinearGradient(0,0,0,img.height*.7);
@@ -54,7 +54,9 @@
       else{sky.addColorStop(0,"#9fabb4");sky.addColorStop(1,"#e8c3a5");}
       g.fillStyle=sky;g.fillRect(0,0,img.width,img.height);
       if(flipped){g.translate(img.width,0);g.scale(-1,1);}
-      g.drawImage(view.canvas,0,view.canvas.height-h,w,h,0,0,img.width,img.height);g.restore();
+      if(view.rasterActive){view.raster.present();g.drawImage(view.raster.canvas,0,0,img.width,img.height);}
+      else g.drawImage(view.canvas,0,view.canvas.height-h,w,h,0,0,img.width,img.height);
+      g.restore();
     }
     mirror(g,view,v,ground){
       const im=this.lens?this.wingImages[this.lens<0?0:1]:this.mirrorImage;

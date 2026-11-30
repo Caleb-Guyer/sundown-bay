@@ -11864,7 +11864,7 @@
     const dusk=cityDusk();
     reflectMoto(t,dusk);
     if(insideSeat())driverSeat.reflect(view,car,footLevel(car.x,car.z)+.008+serviceLift(car),t,dusk,hours,rearStreet);
-    view.begin(eye,dusk,hours,run?.subject()||car,null,null,!insideSeat()&&!airCockpit()&&!motos.finder&&!motos.pilot&&!unit.eye&&!curbEye&&!printing);
+    view.begin(eye,dusk,hours,run?.subject()||car,null,null,true);
     if(view.rasterActive)scene=view.raster.canvas;
     else skyPainter.draw(view,eye,t,dusk,hours);
     view.drawCityAndWater(t);
@@ -15144,7 +15144,10 @@
       const mean=this.time/this.frames,late=this.late/this.frames,scale=this.target.scale;
       if(smallDevice&&this.target===view&&!view.budgetStreet){
         this.missedStreetWindows=(late>.30&&mean>1/30||scale<=this.floor&&late>.055)?this.missedStreetWindows+1:0;
-        if(this.missedStreetWindows>=2)view.budgetStreet=true;
+        if(this.missedStreetWindows>=2){
+          view.budgetStreet=true;
+          if(frameCheck.run?.id.startsWith("Street "))frameCheck.run.device+=" → Street CPU raster";
+        }
       }
       // Consecutive windows with several missed frames can stutter even at a good average.
       this.roughWindows=late>.055&&this.late>=3?this.roughWindows+1:0;
@@ -15261,8 +15264,11 @@
         if(top)BayLastTransfer.overhead($("overhead"),p,beat);
         else{
           const eye=p.eye(beat);
-          view.begin(eye,p.sun.night,p.sun);skyPainter.draw(view,eye,p.age,p.sun.night,p.sun);view.drawCityAndWater(p.age);
+          view.begin(eye,p.sun.night,p.sun,null,null,null,true);
+          if(!view.rasterActive)skyPainter.draw(view,eye,p.age,p.sun.night,p.sun);
+          view.drawCityAndWater(p.age);
           BayLastTransfer.street(p,view,model,personSkin,BaySixSharp.passengers);
+          if(view.rasterActive)view.raster.present();
         }
         if(beat==="helm")BayLastTransfer.dial($("dispatchClock"),p);
       }else if(art==="glovebox"){
@@ -15281,8 +15287,11 @@
         if(top)BaySixSharpArt.overhead(map,w,beat);
         else{
           const eye=w.eye(beat);
-          view.begin(eye,w.sun.night,w.sun);skyPainter.draw(view,eye,w.age,w.sun.night,w.sun);view.drawCityAndWater(w.age);
+          view.begin(eye,w.sun.night,w.sun,null,null,null,true);
+          if(!view.rasterActive)skyPainter.draw(view,eye,w.age,w.sun.night,w.sun);
+          view.drawCityAndWater(w.age);
           BaySixSharp.street(w,view,model,personSkin);
+          if(view.rasterActive)view.raster.present();
         }
         if(beat==="work")BaySixSharpArt.clock($("dispatchClock"),w.second());
       }else if(art==="gatePrint"){

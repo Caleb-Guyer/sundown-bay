@@ -37,11 +37,11 @@
       this.geometry=new WeakMap();this.p=[point(),point(),point()];this.clip=[point(),point(),point(),point()];
       this.matrix=new Float64Array(12);this.prints=new WeakMap();
     }
-    begin(view,camera,dusk,weather){
+    begin(view,camera,dusk,weather,inset=null){
       this.view=view;const basis=view.basis,aspect=innerWidth/innerHeight;
-      const width=Math.min(448,Math.max(256,Math.round(innerWidth*(view.scale||.65)*.50))),height=Math.max(2,Math.round(width/aspect));
+      const width=inset?.w||Math.min(368,Math.max(256,Math.round(innerWidth*(view.scale||.65)*.42))),height=inset?.h||Math.max(2,Math.round(width/aspect));
       if(this.width!==width||this.height!==height){
-        const canvas=this.canvas;canvas.width=this.width=width;canvas.height=this.height=height;canvas.bayFrameAspect=aspect;
+        const canvas=this.canvas;canvas.width=this.width=width;canvas.height=this.height=height;canvas.bayFrameAspect=width/height;
         this.image=this.ctx.createImageData(width,height);this.pixels=new Uint32Array(this.image.data.buffer);
         this.depth=new Float32Array(width*height);
       }
@@ -96,7 +96,7 @@
         const changing=model.dynamic&&!model.actor&&!model.packedPose;
         if(!changing&&(d+r<near||d-r>600||Math.abs(m[0]*u+m[1]*h+m[2]*n+m[3])>d*basis.horizontal+r*basis.xMargin||
           Math.abs(m[4]*u+m[5]*h+m[6]*n+m[7])>d*basis.vertical+r*basis.yMargin))continue;
-        const gap=d-r,lod=changing||gap<9?0:gap<23?1:gap<46?2:gap<85?3:gap<150?4:5;
+        const gap=d-r,lod=changing||gap<7?0:gap<17?1:gap<32?2:gap<65?3:gap<120?4:5;
         const indices=group.lods[lod],fog=clamp((gap-58)/400,0,.55),light=1-fog;
         for(let j=0;j<indices.length;j+=3){
           const ia=indices[j],ib=indices[j+1],ic=indices[j+2];
@@ -159,10 +159,14 @@
           }
           continue;
         }
-        for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
-          if(z<depth[i])continue;
-          if(blend){pixels[i]=((pixels[i]>>>1)&0x7f7f7f)+((color>>>1)&0x7f7f7f)|0xff000000;}
-          else{depth[i]=z;pixels[i]=color;}
+        if(blend){
+          for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
+            if(z>=depth[i])pixels[i]=((pixels[i]>>>1)&0x7f7f7f)+((color>>>1)&0x7f7f7f)|0xff000000;
+          }
+        }else{
+          for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
+            if(z>=depth[i]){depth[i]=z;pixels[i]=color;}
+          }
         }
       }
     }
