@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        compositor: [angle, cpu]
+        compositor: [angle, cpu, cpu-slow]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,8 +27,11 @@ jobs:
           COMPOSITOR: ${{ matrix.compositor }}
         run: |
           lscpu | grep 'Model name'
-          if [ "$COMPOSITOR" = cpu ]; then
+          if [ "$COMPOSITOR" != angle ]; then
             sed -i 's/"--headless",/"--headless","--disable-gpu-compositing","--disable-gpu-rasterization",/' .github/playtests/live.cjs
+          fi
+          if [ "$COMPOSITOR" = cpu-slow ]; then
+            touch .github/benchmarks/throttle-renderer
           fi
           mv .github/benchmarks/chromebook.cjs .github/benchmarks/street-route.cjs
           cp baseline-release/.github/benchmarks/street-budget.cjs .github/benchmarks/chromebook.cjs

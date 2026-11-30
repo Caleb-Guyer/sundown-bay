@@ -1,8 +1,13 @@
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
+const path=require("node:path");
 
 module.exports=async function streetBudget(controls){
   const {js,send,waitFor}=controls;
+  if(fs.existsSync(path.join(__dirname,"throttle-renderer"))){
+    await send("Emulation.setCPUThrottlingRate",{rate:2});
+    console.log("PERF renderer CPU throttle 2x");
+  }
   await js(`(()=>{
     const probe=window.streetProbe={runs:{},painted:0};
     const begin=BayView.prototype.begin,present=BayStreetRaster.prototype.present,frame=BayFrameCheck.prototype.frame;
