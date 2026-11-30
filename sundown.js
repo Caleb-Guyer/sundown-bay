@@ -91210,7 +91210,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(!locked){pointer.x=e.clientX;pointer.y=e.clientY;}
     if(company.holding&&held("Space")){pointer.edgeX=0;company.aimX=clamp(company.aimX+dx*.009*cameraRig.sensitivity,-1.8,1.8);return;}
     // Edge turning allows a full orbit with the pointer free to leave the window.
-    const edge=18;pointer.edgeX=locked?0:e.clientX<edge?-(1-e.clientX/edge):e.clientX>innerWidth-edge?1-(innerWidth-e.clientX)/edge:0;
+    const fit=view.rasterDisplayed&&!isTop()&&innerWidth>=1000&&innerHeight>=500?(view.frameFit||1):1,left=(1-fit)*innerWidth*.5,right=innerWidth-left;
+    const edge=18;pointer.edgeX=locked?0:e.clientX<left+edge?-clamp(1-(e.clientX-left)/edge,0,1):e.clientX>right-edge?clamp(1-(right-e.clientX)/edge,0,1):0;
     if(unit.eye){scoutLook(dx*.003*cameraRig.sensitivity,-dy*.0026*cameraRig.sensitivity);return;}
     if(palmPointer(e))return;
     if(broadcastDesk.mix&&!broadcastDesk.approach){const m=broadcastDesk.mix;m.pan+=clamp(dx,-240,240)*.0035*cameraRig.sensitivity;
@@ -91621,6 +91622,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1};
   function useBudgetStreet(softwareDriver=false){
     view.budgetStreet=true;view.maxScale=softwareDriver?.51:.64;view.scale=Math.min(view.scale,view.maxScale);
+    view.softwareDisplay=softwareDriver;
   }
   if(smallDevice){
     view.scale=.65;view.shadowSize=512;
@@ -91640,6 +91642,16 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(seconds>1/28)this.late++;
       if(this.time<1.25)return;
       const mean=this.time/this.frames,late=this.late/this.frames,scale=this.target.scale;
+      // A fully software browser can spend more time scaling the image to the
+      // screen than drawing the city. Preserve the complete field of view.
+      if(this.target===view&&view.softwareDisplay&&view.rasterDisplayed&&innerWidth>=1000&&innerHeight>=500){
+        const fit=view.frameFit||1;
+        if(late>.10&&fit>.61){
+          view.frameFit=fit>.83?.82:fit>.71?.70:.61;
+          $("game").classList.toggle("street-fitted",true);
+          $("game").style.setProperty("--street-fit",view.frameFit);
+        }
+      }
       if(smallDevice&&this.target===view&&!view.budgetStreet){
         this.missedStreetWindows=(late>.30&&mean>1/30||scale<=this.floor&&late>.055)?this.missedStreetWindows+1:0;
         if(this.missedStreetWindows>=2){

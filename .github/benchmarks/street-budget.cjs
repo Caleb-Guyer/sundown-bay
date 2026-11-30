@@ -21,7 +21,7 @@ module.exports=async function streetBudget(controls){
       const row=frame.apply(this,args);
       if(row){
         const depth=probe.view.streetRaster.depth;
-        probe.runs[run.id]={painted:probe.painted-run.framesAtStart,measured:row.frames,
+        probe.runs[run.id]={painted:probe.painted-run.framesAtStart,measured:row.frames,display:probe.view.frameFit||1,
           coverage:depth.reduce((n,z)=>n+(z>0),0)/depth.length};
       }
       return row;
