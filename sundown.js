@@ -1066,8 +1066,9 @@
       }
       // A crowd pose enters the low-resolution street batch directly from CPU memory.
       // Its own GPU buffer is needed only if a shadow or individual draw uses it.
-      if(deferUpload||this.rasterActive){model.needsUpload=true;return;}
+      if(deferUpload){model.needsUpload=true;return;}
       if(model.actor){model.poseChanged=true;model.needsUpload=true;model.checkCopies=!!model.copies;return;}
+      if(this.rasterActive){model.needsUpload=true;return;}
       const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,model.buf);
       gl.bufferSubData(gl.ARRAY_BUFFER,0,this.cpu.get(name));this.bound=null;
     }
@@ -1098,7 +1099,7 @@
         elementType:indices.BYTES_PER_ELEMENT===2?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT};
     }
     prepareSun(){
-      const gl=this.gl,sz=Math.min(1024,gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+      const gl=this.gl,sz=Math.min(this.shadowSize||1024,gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
       gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.shadowTexture);
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,sz,sz,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
       const fbo=gl.createFramebuffer(),rb=gl.createRenderbuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.bindRenderbuffer(gl.RENDERBUFFER,rb);
@@ -16553,7 +16554,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     paintLand(c,street);paintBuildings(c,solids,street);if(street)oceanFrontages(c);
   }
 
+  let cpuSheets=false;
+  window.BayMapRaster={useCPU(){cpuSheets=true;}};
   function mapSurface(w,h){
+    if(cpuSheets&&typeof document!=="undefined"){
+      const sheet=document.createElement("canvas");sheet.width=w;sheet.height=h;
+      sheet.getContext("2d",{willReadFrequently:true});return sheet;
+    }
     if(typeof OffscreenCanvas!=="undefined")return new OffscreenCanvas(w,h);
     if(typeof document==="undefined")return null;
     const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;return canvas;
@@ -37115,7 +37122,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       cache.sources.set(source,part);
     }
     let model=part.variants.get(n);
-    if(model){model.used=++cache.clock;return model;}
+    if(model){
+      if(view.rasterActive&&!model.data)model.data=bake(part,p,levels(n));
+      model.used=++cache.clock;return model;
+    }
     const data=bake(part,p,levels(n)),gl=view.gl;
     while(cache.entries.size&&(cache.entries.size>=144||cache.bytes+data.byteLength>10*1024*1024)){
       let oldest=null;for(const e of cache.entries)if(!oldest||e.used<oldest.used)oldest=e;
@@ -91514,13 +91524,14 @@ window.buildBayCity = function buildBayCity(g,water) {
   const smallDevice=cpuCount>0&&cpuCount<=2&&(ramGiB==null||ramGiB<=4);
   const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1};
   if(smallDevice){
-    view.scale=.65;
+    view.scale=.65;view.shadowSize=512;
     const driver=view.gl&&BayFrameCheck.device(view.gl,navigator.userAgent||"");
     view.budgetStreet=!!driver&&/SwiftShader|llvmpipe|softpipe/i.test(driver);
+    if(view.budgetStreet){BayMapRaster.useCPU();$("mini").getContext("2d",{willReadFrequently:true});}
   }
   class SceneResolution {
     constructor(target,floor,adaptiveWidth=false){this.target=target;this.floor=floor;this.adaptiveWidth=adaptiveWidth;this.reset();}
-    reset(){this.time=0;this.frames=0;this.late=0;this.headroom=0;this.slowTime=0;this.roughWindows=0;}
+    reset(){this.time=0;this.frames=0;this.late=0;this.headroom=0;this.slowTime=0;this.roughWindows=0;this.missedStreetWindows=0;}
     sample(seconds){
       if(!(seconds>0)||seconds>2){this.reset();return;}
       // Judge a stretch of play. An occasional upload or texture decode should
@@ -91529,7 +91540,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(seconds>1/28)this.late++;
       if(this.time<1.25)return;
       const mean=this.time/this.frames,late=this.late/this.frames,scale=this.target.scale;
-      if(smallDevice&&this.target===view&&!view.budgetStreet&&this.roughWindows>=1&&late>.30&&mean>1/30)view.budgetStreet=true;
+      if(smallDevice&&this.target===view&&!view.budgetStreet){
+        this.missedStreetWindows=(late>.30&&mean>1/30||scale<=this.floor&&late>.055)?this.missedStreetWindows+1:0;
+        if(this.missedStreetWindows>=2)view.budgetStreet=true;
+      }
       // Consecutive windows with several missed frames can stutter even at a good average.
       this.roughWindows=late>.055&&this.late>=3?this.roughWindows+1:0;
       if((mean>1/28&&late>=.4||this.roughWindows>=2)&&scale>this.floor){

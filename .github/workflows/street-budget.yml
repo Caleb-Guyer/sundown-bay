@@ -9,6 +9,10 @@ jobs:
   street:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        compositor: [angle, cpu]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,8 +23,13 @@ jobs:
           path: baseline-release
           persist-credentials: false
       - name: Measure Street on two CPUs with 4 GiB
+        env:
+          COMPOSITOR: ${{ matrix.compositor }}
         run: |
           lscpu | grep 'Model name'
+          if [ "$COMPOSITOR" = cpu ]; then
+            sed -i 's/"--headless",/"--headless","--disable-gpu-compositing","--disable-gpu-rasterization",/' .github/playtests/live.cjs
+          fi
           mv .github/benchmarks/chromebook.cjs .github/benchmarks/street-route.cjs
           cp baseline-release/.github/benchmarks/street-budget.cjs .github/benchmarks/chromebook.cjs
           set -o pipefail
@@ -29,7 +38,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: street-frame-budget
+          name: street-frame-budget-${{ matrix.compositor }}
           path: |
             street-budget.jpg
             ${{ runner.temp }}/street-budget.log

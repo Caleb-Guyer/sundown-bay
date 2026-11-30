@@ -120,7 +120,10 @@
       cache.sources.set(source,part);
     }
     let model=part.variants.get(n);
-    if(model){model.used=++cache.clock;return model;}
+    if(model){
+      if(view.rasterActive&&!model.data)model.data=bake(part,p,levels(n));
+      model.used=++cache.clock;return model;
+    }
     const data=bake(part,p,levels(n)),gl=view.gl;
     while(cache.entries.size&&(cache.entries.size>=144||cache.bytes+data.byteLength>10*1024*1024)){
       let oldest=null;for(const e of cache.entries)if(!oldest||e.used<oldest.used)oldest=e;

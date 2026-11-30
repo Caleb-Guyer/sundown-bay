@@ -15126,13 +15126,14 @@
   const smallDevice=cpuCount>0&&cpuCount<=2&&(ramGiB==null||ramGiB<=4);
   const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1};
   if(smallDevice){
-    view.scale=.65;
+    view.scale=.65;view.shadowSize=512;
     const driver=view.gl&&BayFrameCheck.device(view.gl,navigator.userAgent||"");
     view.budgetStreet=!!driver&&/SwiftShader|llvmpipe|softpipe/i.test(driver);
+    if(view.budgetStreet){BayMapRaster.useCPU();$("mini").getContext("2d",{willReadFrequently:true});}
   }
   class SceneResolution {
     constructor(target,floor,adaptiveWidth=false){this.target=target;this.floor=floor;this.adaptiveWidth=adaptiveWidth;this.reset();}
-    reset(){this.time=0;this.frames=0;this.late=0;this.headroom=0;this.slowTime=0;this.roughWindows=0;}
+    reset(){this.time=0;this.frames=0;this.late=0;this.headroom=0;this.slowTime=0;this.roughWindows=0;this.missedStreetWindows=0;}
     sample(seconds){
       if(!(seconds>0)||seconds>2){this.reset();return;}
       // Judge a stretch of play. An occasional upload or texture decode should
@@ -15141,7 +15142,10 @@
       if(seconds>1/28)this.late++;
       if(this.time<1.25)return;
       const mean=this.time/this.frames,late=this.late/this.frames,scale=this.target.scale;
-      if(smallDevice&&this.target===view&&!view.budgetStreet&&this.roughWindows>=1&&late>.30&&mean>1/30)view.budgetStreet=true;
+      if(smallDevice&&this.target===view&&!view.budgetStreet){
+        this.missedStreetWindows=(late>.30&&mean>1/30||scale<=this.floor&&late>.055)?this.missedStreetWindows+1:0;
+        if(this.missedStreetWindows>=2)view.budgetStreet=true;
+      }
       // Consecutive windows with several missed frames can stutter even at a good average.
       this.roughWindows=late>.055&&this.late>=3?this.roughWindows+1:0;
       if((mean>1/28&&late>=.4||this.roughWindows>=2)&&scale>this.floor){

@@ -229,7 +229,13 @@
     paintLand(c,street);paintBuildings(c,solids,street);if(street)oceanFrontages(c);
   }
 
+  let cpuSheets=false;
+  window.BayMapRaster={useCPU(){cpuSheets=true;}};
   function mapSurface(w,h){
+    if(cpuSheets&&typeof document!=="undefined"){
+      const sheet=document.createElement("canvas");sheet.width=w;sheet.height=h;
+      sheet.getContext("2d",{willReadFrequently:true});return sheet;
+    }
     if(typeof OffscreenCanvas!=="undefined")return new OffscreenCanvas(w,h);
     if(typeof document==="undefined")return null;
     const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;return canvas;
