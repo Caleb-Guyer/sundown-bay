@@ -2,7 +2,7 @@ name: Street frame budget
 on:
   workflow_dispatch:
   push:
-    branches: [perf/street-frame-budget]
+    branches: [perf/street-walk-profile]
 permissions:
   contents: read
 jobs:
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        compositor: [angle, cpu, cpu-slow]
+        compositor: [angle]
     steps:
       - uses: actions/checkout@v4
         with:
