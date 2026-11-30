@@ -641,9 +641,11 @@
     if(!view.inFrame(walkerBounds,p.x,feet,p.z,p.yaw,0,0))return null;
     const eye=basis.camera,forward=(p.x-eye.x)*basis.sn+(p.z-eye.z)*basis.cs;
     const depth=forward*basis.cp+(feet+.9-eye.y)*basis.sp;
-    const pixels=view.canvas.height*.9*basis.f/Math.max(.1,depth);
-    p.lowWalkDetail=pixels<(p.lowWalkDetail?24:20);
-    p.steppedWalk=pixels<(p.steppedWalk?14:11);
+    const height=view.rasterActive?view.raster.height:view.canvas.height;
+    const pixels=height*.9*basis.f/Math.max(.1,depth);
+    const low=view.rasterActive?32:20,stepped=view.rasterActive?16:11;
+    p.lowWalkDetail=pixels<low+(p.lowWalkDetail?4:0);
+    p.steppedWalk=pixels<stepped+(p.steppedWalk?3:0);
     if(p.lowWalkDetail&&(p.steppedWalk||!(p.walkWeight>.008)||!p.moving&&(gesture===1||gesture===2))){
       const pose=p.walkWeight>.36?1+Math.round(mod(p.phase,tau)*8/tau)%8:0;
       const k="sidewalk/far/"+p.role+"/"+p.style+"/"+gesture+"/"+pose;
@@ -12365,7 +12367,9 @@
       }
       const mark=view.project(tar.x,3.6+(active?.neon?tar.y:tar.z>181?footLevel(tar.x,tar.z):0),tar.z),label=$("targetTag");
       if(play&&!panel&&mark&&mark.x>48&&mark.x<innerWidth-48&&mark.y>55&&mark.y<innerHeight-75&&dist(pos(),tar)>9&&!(tar.kind==="engine-bay"&&company.bayLamp)){
-        label.hidden=false;label.style.left=mark.x+"px";label.style.top=mark.y+"px";label.textContent=(tar.kind==="ferry-gate"?"PALOMA · ":"")+Math.round(dist(pos(),tar))+" m";
+        label.hidden=false;label.style.left=Math.round(mark.x)+"px";label.style.top=Math.round(mark.y)+"px";
+        const caption=(tar.kind==="ferry-gate"?"PALOMA · ":"")+Math.round(dist(pos(),tar))+" m";
+        if(label.textContent!==caption)label.textContent=caption;
       }else label.hidden=true;
     }else $("targetTag").hidden=true;
     if(localVoice){
@@ -14024,7 +14028,7 @@
     const measure=makeButton("One-minute frame check",detail,running?"Cancel":id||"Unavailable",()=>{
       if(frameCheck.run){frameCheck.run=null;refresh();return;}
       if(!id)return;const device=BayFrameCheck.device(isTop()?null:view.gl,navigator.userAgent);
-      frameCheck.start(id,view.rasterActive&&!isTop()?device.split(" · ")[0]+" · Street CPU raster":device);closePanel();note(id+" · Frame check","One minute. Your result will be in Pause.",3);
+      frameCheck.start(id,view.rasterActive&&!isTop()?device+" · Street CPU raster":device);closePanel();note(id+" · Frame check","One minute. Your result will be in Pause.",3);
     });measure.disabled=!running&&!id;b.append(measure);
     for(const [name,r] of Object.entries(frameCheck.records))if(name!==id){
       const row=document.createElement("p");row.className="statline";row.textContent=name+" · "+frameCheck.describe(r);b.append(row);
