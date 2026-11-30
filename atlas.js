@@ -912,7 +912,7 @@
     if(atlas&&!opt.marina?.bayChart)BayStreetNames.atlas(ctx,px,py,s);
     if(atlas&&opt.countyChart){
       ctx.save();ctx.font="600 "+(7.6*ui)+"px system-ui";ctx.fillStyle="#ede6c5";ctx.strokeStyle="#435f55";ctx.lineWidth=2.7*ui;
-      for(const [label,x,z] of [["SHELL LEVEE",94,277],["PELICAN CAUSEWAY",160,253],["FISH CAMP",172,342],["PELICAN SOUND",279,282]]){
+      for(const [label,x,z] of [["SHELL LEVEE",94,277],["PELICAN CAUSEWAY",160,253],["FISH CAMP",172,342],["OYSTER KEY",99,365],["LANTERN KEY",154,414],["PELICAN SOUND",279,282]]){
         ctx.textAlign="center";ctx.strokeText(label,px(x),py(z));ctx.fillText(label,px(x),py(z));
       }
       for(const source of BayCutWildlife.sources){

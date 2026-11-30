@@ -23,7 +23,7 @@
       best[c.id]=Number.isSafeInteger(raw?.best?.[c.id])?limit(raw.best[c.id],0,100):0;
     }
     const slip=raw?.streetSlip;
-    const streetSlip=slip&&typeof slip.name==="string"&&typeof slip.place==="string"&&["traffic","shots"].includes(slip.reason)?
+    const streetSlip=slip&&typeof slip.name==="string"&&typeof slip.place==="string"&&["traffic","shots","fight"].includes(slip.reason)?
       {name:slip.name.slice(0,56),place:slip.place.slice(0,64),reason:slip.reason,assisted:slip.assisted===true}:null;
     const laundry=BayClinicLaundry.read(raw?.laundry);
     return {...(streetSlip?{streetSlip}:{}),...(laundry?{laundry}:{}),count,best,next:Number.isInteger(raw?.next)?limit(raw.next,0,cases.length-1):0,last:cases.some(c=>c.id===raw?.last)?raw.last:null};

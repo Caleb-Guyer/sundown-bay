@@ -6,7 +6,7 @@
   const districts=[
     [-111,104,"OLD PALMS"],[-121,-97,"PORT SOL"],[-43,-164,"EL MERCADO"],
     [27,32,"NEON MILE"],[107,165,"BOARDWALK"],[169,57,"SOL BEACH"],
-    [160,284,"PELICAN CUT"],[335,56,"BREAKWATER BAY"],[347,-49,"GULL KEY"]
+    [160,284,"PELICAN CUT"],[99,365,"OYSTER KEY"],[154,414,"LANTERN KEY"],[335,56,"BREAKWATER BAY"],[347,-49,"GULL KEY"]
   ];
   function streets(c,data){
     const path=(points)=>{c.beginPath();points.forEach(([x,z],i)=>i?c.lineTo(x,z):c.moveTo(x,z));};
@@ -22,6 +22,9 @@
       c.fillStyle=b.w>10?"#505557":"#424a4d";
       c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);
     }
+    path([[61,317],[77,329],[87,307],[114,332],[137,341],[163,322],[180,346],[196,336],[201,348],[203,440],[169,454],[98,445],[62,411]]);
+    c.closePath();c.fillStyle="#202f33";c.fill();
+    for(const key of BayCut.keys){c.beginPath();c.ellipse(key.x,key.z,key.rx,key.rz,0,0,2*Math.PI);c.fillStyle="#48544e";c.fill();}
     const roads=[loop];
     for(let i=0;i<edge.south.length;i++){
       const s=edge.south[i],n=edge.north[i],w=edge.west[i];
@@ -97,7 +100,7 @@
       ctx.setTransform(bw/w,0,0,bh/h,0,0);
       ctx.fillStyle="#121b21";ctx.fillRect(0,0,w,h);
       scale=Math.min(w/555,h/425)*zoom;
-      cx=clamp(cx,-245,435);cz=clamp(cz,-232,365);
+      cx=clamp(cx,-245,435);cz=clamp(cz,-232,438);
       const X=x=>w/2+(x-cx)*scale,Y=z=>h/2-(z-cz)*scale;
       ctx.save();ctx.translate(X(0),Y(0));ctx.scale(scale,-scale);streets(ctx,data);ctx.restore();
       ctx.strokeStyle="#879ba712";ctx.lineWidth=1;ctx.beginPath();

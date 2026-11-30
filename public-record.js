@@ -207,14 +207,12 @@
       {dur:4.5,art:"pass",who:"Dalia Cruz",line:"Luis has the little double-ender at North Float. He saved you the line. Mind your knuckles."}
     ],
     opening:[
-      {dur:4.6,watch:"wide",slug:"MARLIN PIER    /    ONE WEEK AGO",title:"Six Sharp",who:"Inez · captain of Luz",line:"Seventeen aboard, Dalia. The clinic bus meets us at North Float. There’s Luis, still running."},
+      {dur:2.6,watch:"wide",slug:"MARLIN PIER    /    ONE WEEK AGO",title:"Six Sharp",who:"Inez · captain of Luz",line:"Seventeen aboard. Dalia, are we holding for Luis?"},
       {dur:0,watch:"work",who:"Dalia Cruz · dispatcher",line:""},
-      {dur:5.4,watch:"away",who:"Luis · night shift",line:""},
-      {dur:3.6,art:"watchCopy",who:"Dalia Cruz",line:"That was the last page I filled in before they put the chain across."},
-      {dur:4.8,art:"notice",who:"Mara Vega",line:"Somebody put up a sale notice before breakfast. They used the back of the old timetable."},
-      {dur:4.6,shot:"ocean",slug:"OCEAN DRIVE    /    TODAY",title:"Sundown Bay",who:"Mara Vega",line:"I rang every driver I know. You’re the only one who picked up."},
-      {dur:4.8,art:"key",who:"Marlin night clerk",line:"Fourteen’s your room. The coral coupe is outside. Bring that key back on Monday."},
-      {dur:4.7,shot:"mara",slug:"MARLIN MOTEL",who:"Mara Vega",line:"I’m by the curb with the camera. Come find me before somebody takes it down."}
+      {dur:3.4,watch:"away",who:"Luis · night shift",line:""},
+      {dur:2.6,art:"watchCopy",who:"Dalia Cruz",line:"Last crossing before they chained the gate."},
+      {dur:3.2,art:"notice",slug:"OCEAN DRIVE    /    TODAY",who:"Mara Vega",line:"That sale notice? They printed it on Dad’s timetable. I need a picture."},
+      {dur:3.2,art:"key",slug:"MARLIN MOTEL",title:"Sundown Bay",who:"Marlin night clerk",line:"The coral coupe is outside. Mara’s waiting at the curb."}
     ],
     boarded:[
       {dur:3.8,shot:"cab",who:"Mara Vega",line:"Glove box still sticks. Here, give it a knock."},

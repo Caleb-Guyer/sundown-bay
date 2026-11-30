@@ -22,6 +22,10 @@ At North Float, Estela Paz crosses the gangway with her cane. If the bus has gon
 
 After delivering Mara’s Lot 14 photograph, walk to the street display outside Cine Luna or beside the Sol FM van. Press **F** to frame **The Outside Copy**. Enlarge the print, move the crop, then hang it. Passersby stop and read it. Each venue keeps its own copy when you leave or replay the job.
 
+**Last Light Run** starts with Vic on the North Boardwalk. Bring a car to his curb and take the race reel over Oyster Key Highway to the Lantern Key light. Choose your return road, shake the patrol and get back to Vic for **$280**. The next run shows your best time.
+
+On foot, **WASD** moves, **E** takes a car, and **B** throws a punch with empty hands. Behind the wheel, **W** accelerates, **S** brakes, and steering while tapping **Space** breaks the rear tires loose. **Right Arrow** advances a line of dialogue and **Enter** skips the scene. The ferry gate and other playable scenes keep their own controls.
+
 Open **Pause → One-minute frame check** while walking outside or driving. Resume and play for a minute. Pause shows average FPS, median and 95th-percentile frame times, frames in the slowest second, distance and resolution. Each new result includes the platform and rendering mode so you can compare the two views on your Chromebook.
 
 **Six Sharp** opens a new game at Marlin Pier. You are Dalia on the dispatch bell. Press **H** to send the ferry out with seventeen aboard, or hold **Space** to raise the gate for Luis and his two lunch tins. Let the gate close and ring the bell when he is aboard. The departure time and count stay in Dalia’s book at Lot 14, and Mara remembers the crossing on your first drive together. Returning players can play the opening through Pause. The first filed entry stays on the record.

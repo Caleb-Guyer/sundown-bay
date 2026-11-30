@@ -18,6 +18,7 @@
     return {done,title:chapters[Math.min(done,5)],note:notes[done]};
   }
   const leads=[
+    {id:"key-run",name:"Last Light Run",detail:"Vic is taking a race reel across the keys. He needs a getaway driver.",pay:280},
     {id:"canal-haul",name:"Canal Road freight",detail:"Sol Freight needs two crates moved to Bay Ice.",pay:BayCanalTraffic.job.pay},
     {id:"collection",name:"Last Collection",detail:"Romy is waiting by the Marlin laundry door."},
     {id:"race",name:"Coastline Circuit",detail:"Find Luz at the club timing stand."},

@@ -3,7 +3,8 @@
   "use strict";
   const point=(x,z)=>({x,z}),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   const gate=point(144,144),camp={x:195,z:322,rx:31,rz:23};
-  const pads=[{x:106,z:267,rx:8,rz:7},{x:198,z:285,rx:9,rz:7}];
+  const keys=[{name:"Oyster Key",x:99,z:365,rx:17,rz:10},{name:"Lantern Key",x:154,z:414,rx:20,rz:12}];
+  const pads=[{x:106,z:267,rx:8,rz:7},{x:198,z:285,rx:9,rz:7},...keys];
   const station={id:"marsh-line",name:"Kit Bell · Pelican Cut field station",x:194,z:334};
   const dock={kind:"landing",id:"cut",name:"Pelican Cut Landing",x:249,z:320,footX:210,headW:7,headD:12,walkW:3.4,level:.46};
   const nodes=new Map(),links=new Map();
@@ -20,7 +21,9 @@
   const routes=[
     road("approach","Ocean Drive",6.1,[[144,144],[144,166],[144,205],[149,228]]),
     road("causeway","Pelican Causeway",5.6,[[149,228],[160,244],[173,258],[184,272],[194,291],[198,307],[190,325]]),
-    road("shell","Shell Levee",3.6,[[149,228],[131,234],[110,249],[99,267],[108,286],[129,299],[146,306],[168,314],[190,325]])
+    road("shell","Shell Levee",3.6,[[149,228],[131,234],[110,249],[99,267],[108,286],[129,299],[146,306],[168,314],[190,325]]),
+    road("west-span","Oyster Key Highway",5.5,[[108,286],[98,306],[88,331],[85,348],[99,365],[109,381],[129,401],[154,414]]),
+    road("east-span","Lantern Key Highway",5.5,[[154,414],[169,402],[180,379],[181,360],[170,343],[165,329],[168,314]])
   ];
   const coastPoints=[[180,213],[207,214],[232,206],[257,207],[279,216],[297,215],[307,221],[320,226.8],[337,220],[347,211],[359,200]];
   function coast(z){
@@ -37,7 +40,7 @@
     }
     best.d=Math.sqrt(smallest);return best;
   }
-  const area=p=>p.z>177&&p.z<372&&p.x>67&&p.x<445&&(p.z>205||p.x>=138);
+  const area=p=>p.z>177&&p.z<438&&p.x>67&&p.x<445&&(p.z>205||p.x>=138);
   const ellipse=(p,x,z,r)=>((x-p.x)/(p.rx-r))**2+((z-p.z)/(p.rz-r))**2<=1;
   const smooth=v=>{const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t);};
   function height(x,z){
@@ -51,7 +54,7 @@
     return deck;
   }
   function land(x,z,r=0){
-    if(z<176||z>347||x<86||x>227)return false;
+    if(z<176||z>427||x<76||x>227)return false;
     if(x>164&&x<187&&z>238&&z<259&&window.BayDrawbridgeArt?.platformY(x,z)!=null)return true;
     if(ellipse(camp,x,z,r)||pads.some(p=>ellipse(p,x,z,r)))return true;
     const n=nearest(x,z),raised=n.route.id==="causeway"&&z>250&&z<278;
@@ -84,8 +87,9 @@
     const result=[a];for(const v of [...chain,b])if(distance(result.at(-1),v)>.02)result.push(v);
     return result;
   }
-  function circuit(reverse=false){
-    const spine=routes[1].points.slice(0,-1).concat([...routes[2].points].reverse().slice(0,-1));
+  function circuit(reverse=false,viaKeys=false){
+    const spine=viaKeys?routes[3].points.slice(0,-1).concat(routes[4].points.slice(0,-1),routes[2].points.slice(5,-1).reverse()):
+      routes[1].points.slice(0,-1).concat([...routes[2].points].reverse().slice(0,-1));
     if(reverse)spine.reverse();
     return spine.map((p,i)=>{
       const before=spine[(i+spine.length-1)%spine.length],after=spine[(i+1)%spine.length];
@@ -93,5 +97,5 @@
       return point(p.x+1.20*dz/length,p.z-1.20*dx/length);
     });
   }
-  window.BayCut={gate,camp,pads,station,dock,routes,coast,nearest,area,height,grade,land,surface,route,circuit,setSpanSignal(fn){closedSpan=fn;}};
+  window.BayCut={gate,camp,pads,keys,station,dock,routes,coast,nearest,area,height,grade,land,surface,route,circuit,setSpanSignal(fn){closedSpan=fn;}};
 })();

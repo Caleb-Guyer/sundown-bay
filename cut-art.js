@@ -57,7 +57,7 @@
     });
     let distance=0;const out=[];
     for(let i=0;i<unit.length;i++){
-      const a=nodes[i],b=nodes[i+1],steps=Math.ceil(unit[i].d/2);
+      const a=nodes[i],b=nodes[i+1],steps=Math.ceil(unit[i].d/(route.id?.endsWith("-span")?7:2));
       for(let j=0;j<steps;j++){
         const t=j/steps;out.push({x:lerp(a.x,b.x,t),z:lerp(a.z,b.z,t),nx:lerp(joins[i].x,joins[i+1].x,t),
           nz:lerp(joins[i].z,joins[i+1].z,t),s:distance+unit[i].d*t});
@@ -219,7 +219,7 @@
     }
     const clearings=[site().camp,...site().pads];
     for(const [j,p] of clearings.entries()){
-      const joins=routes[j===1?2:1],edge=j?joins.samples.map(s=>side(s,joins.halfWidth-.08)):null;
+      const joins=routes[j===1?2:1],edge=j===1||j===2?joins.samples.map(s=>side(s,joins.halfWidth-.08)):null;
       clearing(g,p,1,"#869269",-.019,edge);
       clearing(g,p,.94,j===0?"#b9a783":"#b7aa83",-.012,edge);
     }
@@ -250,9 +250,10 @@
   function pointOn(p,n,h=0){
     const [x,z]=side(p,n);return [x,roadY(x,z)+h,z];
   }
-  function roadMesh(g){
+  function roadMesh(g,highway=false){
     const routes=landscape().routes,r=random(4001);
     for(const route of routes){
+      if(route.id.endsWith("-span")!==highway)continue;
       const unpaved=route.id==="shell",w=route.halfWidth,arr=route.samples;
       for(let i=1;i<arr.length;i++){
         const a=arr[i-1],b=arr[i],z=(a.z+b.z)*.5;
@@ -348,6 +349,18 @@
           g.box(x,y+.39,z,.18,.88,.18,pine);g.box(x,y+.73,z,.19,.18,.19,pale);
         }
       }
+    }
+    if(highway){
+      for(const [x,z,label] of [[89,353,"SHELL"],[178,356,"CAMP"],[149,419,"NORTH CUT"]]){
+        const y=floor(x,z);
+        g.box(x,y+1.35,z,.16,2.7,.16,pine);
+        g.box(x,y+2.7,z,4,.92,.13,"#365b54");
+        for(const d of [-1,1])signText(g,label,.068,pale,(u,v)=>[x-d*u,y+2.7+v,z+d*.073]);
+      }
+      const x=162,z=419,y=floor(x,z);
+      g.cyl(x,y+2.5,z,.62,.92,5,8,"#e1d2aa");g.cyl(x,y+4.9,z,.68,.70,.68,8,"#aa6048");
+      g.cyl(x,y+5.5,z,.40,.50,.65,8,"#eaca80");g.cyl(x,y+5.97,z,.08,.68,.35,8,"#50635f");
+      return;
     }
     // Open fan at the Y junction leaves the short paved spur and shell track joined.
     const j=site().routes[1].points[0];
@@ -754,7 +767,7 @@
   const foliageAreas=[[88,263,136],[181,268,134],[62,382,155],[179,386,145]].map(([x,z,range])=>({x,z,range}));
   const landCenter={x:132,z:331},roadsCenter={x:151,z:257},campCenter={x:205,z:326};
   const guides=[];
-  for(const route of site().routes.filter(r=>r.id!=="shell")){
+  for(const route of site().routes.filter(r=>r.id!=="shell"&&!r.id.endsWith("-span"))){
     const points=roadSamples(route).samples;
     for(let d=route.id==="approach"?39:8;d<points.at(-1).s-7;d+=12){
       const p=atStation(points,d);
@@ -787,7 +800,7 @@
     ctx.restore();
   }
   function install(model){
-    model("cut-wetland",waterMesh);model("cut-roads",roadMesh);model("cut-horizon",distantTreeLine);
+    model("cut-wetland",waterMesh);model("cut-roads",g=>roadMesh(g));model("cut-key-highway",g=>roadMesh(g,true));model("cut-horizon",distantTreeLine);
     for(let i=0;i<foliageAreas.length;i++)model("cut-growth-"+i,g=>paintFoliage(g,i));
     model("cut-entry",g=>{gateSign(g);forkMarker(g);});model("cut-camp",workYard);model("cut-pier",pierMesh);
     model("cut-lamps",signalLights);model("cut-lamp-pools",lampPools);
@@ -798,6 +811,7 @@
     if(!see(landCenter,236))return;
     view.draw("cut-wetland");view.draw("cut-horizon");
     if(see(roadsCenter,149)){view.draw("cut-roads");view.draw("cut-entry");view.draw("cut-guides");}
+    if(see({x:139,z:353},96))view.draw("cut-key-highway");
     for(let i=0;i<foliageAreas.length;i++)if(see(foliageAreas[i],foliageAreas[i].range))view.draw("cut-growth-"+i);
     if(!see(campCenter,147))return;
     view.draw("cut-camp");view.draw("cut-pier");
@@ -929,6 +943,7 @@
   }
   const box=(x,z,w,d,top,bottom=0)=>({x,z,w,d,top,bottom,streetProp:true});
   const blocks=huts.map(h=>box(h.x,h.z,h.w,h.d,.24+h.h+h.rise));
+  blocks.push(box(162,419,1.5,1.5,6.5));
   blocks.push(box(tower.x,tower.z,1.64,1.55,4.45),box(214.0,312.1,1.28,2.05,1.35),
     box(180.20,329.6,1.07,1.52,1.48),box(185.1,336.4,1.14,1.14,1.17),box(110.4,270.11,3.05,.44,.89),
     box(210.8,316.3,.20,.22,2.10),box(215.4,316.43,.20,.22,2.10));
