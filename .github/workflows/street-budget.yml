@@ -41,5 +41,6 @@ jobs:
           name: street-frame-budget-${{ matrix.compositor }}
           path: |
             street-budget.jpg
+            street-drive.jpg
             ${{ runner.temp }}/street-budget.log
           retention-days: 7

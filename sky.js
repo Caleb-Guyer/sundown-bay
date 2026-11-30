@@ -43,7 +43,7 @@
   ].map(([minute,bands])=>[minute,bands.map(colour)]);
   const stormLight=["#314751","#495e6a","#6b7d85","#8b9697","#acb0a8","#a0aba8"].map(colour);
   const stormDark=["#0c1929","#16283a","#26394a","#394858","#4d5965","#455562"].map(colour);
-  function clockSky(minute,night,forced,rain){
+  function clockSky(minute,night,forced,rain,numeric=false){
     const end=skies.findIndex((row,i)=>i&&row[0]>=minute);
     const [startT,start]=skies[Math.max(0,end-1)],[endT,finish]=skies[end<1?1:end];
     let weight=(minute-startT)/(endT-startT);weight=weight*weight*(3-2*weight);
@@ -54,7 +54,7 @@
         const overcast=stormLight[i][j]+(stormDark[i][j]-stormLight[i][j])*night;
         return Math.round(base+(overcast-base)*rain*.87);
       });
-      return "rgb("+channels.join(",")+")";
+      return numeric?channels:"rgb("+channels.join(",")+")";
     });
   }
   // Tower, low shelf, high wind streaks and a broken bank. Each has its own light-facing edge.
@@ -170,5 +170,6 @@
       g.globalAlpha=1;
     }
   }
+  Sky.ramp=(minute,night,forced,rain)=>clockSky(minute,night,forced,rain,true).map((rgb,i)=>[horizonBands[i][0],rgb]);
   window.BaySky=Sky;
 })();

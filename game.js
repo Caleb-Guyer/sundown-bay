@@ -15125,11 +15125,15 @@
   const cpuCount=globalThis.navigator?.hardwareConcurrency,ramGiB=globalThis.navigator?.deviceMemory;
   const smallDevice=cpuCount>0&&cpuCount<=2&&(ramGiB==null||ramGiB<=4);
   const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1};
+  function useBudgetStreet(){
+    view.budgetStreet=true;view.maxScale=.64;view.scale=Math.min(view.scale,view.maxScale);
+  }
   if(smallDevice){
     view.scale=.65;view.shadowSize=512;
     const driver=view.gl&&BayFrameCheck.device(view.gl,navigator.userAgent||"");
-    view.budgetStreet=!!driver&&/SwiftShader|llvmpipe|softpipe/i.test(driver);
-    if(view.budgetStreet){BayMapRaster.useCPU();$("mini").getContext("2d",{willReadFrequently:true});}
+    if(driver&&/SwiftShader|llvmpipe|softpipe/i.test(driver)){
+      useBudgetStreet();BayMapRaster.useCPU();$("mini").getContext("2d",{willReadFrequently:true});
+    }
   }
   class SceneResolution {
     constructor(target,floor,adaptiveWidth=false){this.target=target;this.floor=floor;this.adaptiveWidth=adaptiveWidth;this.reset();}
@@ -15145,8 +15149,9 @@
       if(smallDevice&&this.target===view&&!view.budgetStreet){
         this.missedStreetWindows=(late>.30&&mean>1/30||scale<=this.floor&&late>.055)?this.missedStreetWindows+1:0;
         if(this.missedStreetWindows>=2){
-          view.budgetStreet=true;
+          useBudgetStreet();
           if(frameCheck.run?.id.startsWith("Street "))frameCheck.run.device+=" → Street CPU raster";
+          this.reset();return;
         }
       }
       // Consecutive windows with several missed frames can stutter even at a good average.

@@ -27,6 +27,8 @@ module.exports=async function streetBudget(controls){
   const shot=await send("Page.captureScreenshot",{format:"jpeg",quality:90});
   fs.writeFileSync("street-budget.jpg",Buffer.from(shot.data,"base64"));
   if(await js("!!streetProbe.view?.rasterActive")){
+    await js("void ("+require(process.cwd()+"/baseline-release/.github/benchmarks/street-present.cjs").toString()+")()");
+    await waitFor("!!streetProbe.backends",22000);console.log("PERF Street backends",JSON.stringify(await js("streetProbe.backends")));
     // Isolate scene shading, canvas presentation and HUD compositing before timing live play.
     await js(`void (async()=>{
       const surface=document.getElementById("streetRaster"),hud=document.getElementById("hud"),game=document.getElementById("game");
@@ -73,6 +75,13 @@ module.exports=async function streetBudget(controls){
         return result;
       };})()`);
   }
+  const drivePath=require.resolve("./drive.cjs"),drive=require(drivePath);
+  require.cache[drivePath].exports=async args=>{
+    const result=await drive(args);
+    const image=await send("Page.captureScreenshot",{format:"jpeg",quality:90});
+    fs.writeFileSync("street-drive.jpg",Buffer.from(image.data,"base64"));
+    return result;
+  };
   await require("./street-route.cjs")(controls);
   if(useRaster){
     const rows=await js("streetProbe.runs");console.log("PERF painted Street frames",JSON.stringify(rows));

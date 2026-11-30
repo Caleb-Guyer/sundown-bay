@@ -953,7 +953,7 @@
         const pose=this.poseIndices?.get(name),surface=this.surfaces.has(name),actor=this.actors.has(name);
         const dynamic=surface||this.animated.has(name),count=pose?.length??data.length/6;
         const bounds=count&&(!dynamic||actor||surface||pose)?meshBounds(data,0,data.length/6):null;
-        this.models.set(name,{count,bounds,dynamic,actor,surface,packedPose:!!pose,rasterOnly:true});
+        this.hasRasterMeshes=true;this.models.set(name,{count,bounds,dynamic,actor,surface,packedPose:!!pose,rasterOnly:true});
         return;
       }
       const gl=this.gl,buf=previous?.buf||gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
@@ -1325,7 +1325,7 @@
       const nested=this.inStreetList;this.inStreetList=true;
       try{
         for(const item of list){
-          if(this.models.get(item[0])?.rasterOnly)this.upload(item[0],this.cpu.get(item[0]));
+          if(this.hasRasterMeshes&&this.models.get(item[0])?.rasterOnly)this.upload(item[0],this.cpu.get(item[0]));
           batch.append(item);
         }
         batch.flush();
@@ -1540,7 +1540,12 @@
   }
   class StreetRaster{
     constructor(canvas){
-      this.canvas=canvas;this.ctx=canvas.getContext("2d",{alpha:false,willReadFrequently:true});
+      this.canvas=canvas;
+      if(canvas.id==="streetRaster"&&typeof OffscreenCanvas!=="undefined"){
+        this.output=canvas.getContext("bitmaprenderer",{alpha:false});
+        if(this.output)this.backing=new OffscreenCanvas(1,1);
+      }
+      this.ctx=(this.backing||canvas).getContext("2d",{alpha:false,willReadFrequently:true});
       this.geometry=new WeakMap();this.p=[point(),point(),point()];this.clip=[point(),point(),point(),point()];
       this.matrix=new Float64Array(12);this.prints=new WeakMap();
     }
@@ -1549,6 +1554,7 @@
       const width=inset?.w||Math.min(368,Math.max(256,Math.round(innerWidth*(view.scale||.65)*.42))),height=inset?.h||Math.max(2,Math.round(width/aspect));
       if(this.width!==width||this.height!==height){
         const canvas=this.canvas;canvas.width=this.width=width;canvas.height=this.height=height;canvas.bayFrameAspect=width/height;
+        if(this.backing){this.backing.width=width;this.backing.height=height;}
         this.image=this.ctx.createImageData(width,height);this.pixels=new Uint32Array(this.image.data.buffer);
         this.depth=new Float32Array(width*height);
       }
@@ -1556,9 +1562,24 @@
       this.night=Math.max(dusk||0,weather?.night||0);this.wet=weather?.rain||0;
       const night=this.night,rain=this.wet,horizon=height/2+Math.tan(camera.pitch)*this.focal;
       const skyLight=1-.70*night,storm=1-.35*rain;
+      let palette=null;
+      if(Number.isFinite(weather?.minute)&&window.BaySky){
+        const minute=Math.floor(weather.minute)%1440,forced=clamp((night-weather.night)/Math.max(.001,1-weather.night),0,1);
+        const key=minute+":"+Math.round(rain*32)+":"+Math.round(forced*32);
+        if(key!==this.skyKey){
+          const bands=BaySky.ramp(minute,night,forced,rain);this.skyKey=key;this.skyInk??=new Uint32Array(256);
+          for(let i=0,j=1;i<256;i++){
+            const f=i/255;while(j<bands.length-1&&bands[j][0]<f)j++;
+            const [lo,a]=bands[j-1],[hi,b]=bands[j],u=(f-lo)/(hi-lo);
+            this.skyInk[i]=rgba(a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u);
+          }
+        }
+        palette=this.skyInk;
+      }
       for(let row=0;row<height;row++){
         const f=clamp(1-(horizon-row)/(height*.86),0,1);
-        const col=rgba((71+175*f)*skyLight*storm,(115+80*f)*skyLight*storm,(156+15*f)*(1-.55*night)*storm);
+        const col=palette?palette[clamp(Math.round(255*((row-horizon)/height+1.08)/1.20),0,255)]:
+          rgba((71+175*f)*skyLight*storm,(115+80*f)*skyLight*storm,(156+15*f)*(1-.55*night)*storm);
         this.pixels.fill(col,row*width,(row+1)*width);
       }
       if(weather?.sun&&weather.sun.y>-.06&&rain<.8){
@@ -1690,7 +1711,10 @@
       this.texture=slot;
       try{this.draw(name,x,y,z,yaw,tilt);}finally{this.texture=null;}
     }
-    present(){this.ctx.putImageData(this.image,0,0);}
+    present(){
+      this.ctx.putImageData(this.image,0,0);
+      if(this.output)this.output.transferFromImageBitmap(this.backing.transferToImageBitmap());
+    }
   }
   window.BayStreetRaster=StreetRaster;
 })();
@@ -2008,7 +2032,7 @@
   ].map(([minute,bands])=>[minute,bands.map(colour)]);
   const stormLight=["#314751","#495e6a","#6b7d85","#8b9697","#acb0a8","#a0aba8"].map(colour);
   const stormDark=["#0c1929","#16283a","#26394a","#394858","#4d5965","#455562"].map(colour);
-  function clockSky(minute,night,forced,rain){
+  function clockSky(minute,night,forced,rain,numeric=false){
     const end=skies.findIndex((row,i)=>i&&row[0]>=minute);
     const [startT,start]=skies[Math.max(0,end-1)],[endT,finish]=skies[end<1?1:end];
     let weight=(minute-startT)/(endT-startT);weight=weight*weight*(3-2*weight);
@@ -2019,7 +2043,7 @@
         const overcast=stormLight[i][j]+(stormDark[i][j]-stormLight[i][j])*night;
         return Math.round(base+(overcast-base)*rain*.87);
       });
-      return "rgb("+channels.join(",")+")";
+      return numeric?channels:"rgb("+channels.join(",")+")";
     });
   }
   // Tower, low shelf, high wind streaks and a broken bank. Each has its own light-facing edge.
@@ -2135,6 +2159,7 @@
       g.globalAlpha=1;
     }
   }
+  Sky.ramp=(minute,night,forced,rain)=>clockSky(minute,night,forced,rain,true).map((rgb,i)=>[horizonBands[i][0],rgb]);
   window.BaySky=Sky;
 })();
 
@@ -91552,11 +91577,15 @@ window.buildBayCity = function buildBayCity(g,water) {
   const cpuCount=globalThis.navigator?.hardwareConcurrency,ramGiB=globalThis.navigator?.deviceMemory;
   const smallDevice=cpuCount>0&&cpuCount<=2&&(ramGiB==null||ramGiB<=4);
   const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1};
+  function useBudgetStreet(){
+    view.budgetStreet=true;view.maxScale=.64;view.scale=Math.min(view.scale,view.maxScale);
+  }
   if(smallDevice){
     view.scale=.65;view.shadowSize=512;
     const driver=view.gl&&BayFrameCheck.device(view.gl,navigator.userAgent||"");
-    view.budgetStreet=!!driver&&/SwiftShader|llvmpipe|softpipe/i.test(driver);
-    if(view.budgetStreet){BayMapRaster.useCPU();$("mini").getContext("2d",{willReadFrequently:true});}
+    if(driver&&/SwiftShader|llvmpipe|softpipe/i.test(driver)){
+      useBudgetStreet();BayMapRaster.useCPU();$("mini").getContext("2d",{willReadFrequently:true});
+    }
   }
   class SceneResolution {
     constructor(target,floor,adaptiveWidth=false){this.target=target;this.floor=floor;this.adaptiveWidth=adaptiveWidth;this.reset();}
@@ -91572,8 +91601,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(smallDevice&&this.target===view&&!view.budgetStreet){
         this.missedStreetWindows=(late>.30&&mean>1/30||scale<=this.floor&&late>.055)?this.missedStreetWindows+1:0;
         if(this.missedStreetWindows>=2){
-          view.budgetStreet=true;
+          useBudgetStreet();
           if(frameCheck.run?.id.startsWith("Street "))frameCheck.run.device+=" → Street CPU raster";
+          this.reset();return;
         }
       }
       // Consecutive windows with several missed frames can stutter even at a good average.

@@ -33,7 +33,12 @@
   }
   class StreetRaster{
     constructor(canvas){
-      this.canvas=canvas;this.ctx=canvas.getContext("2d",{alpha:false,willReadFrequently:true});
+      this.canvas=canvas;
+      if(canvas.id==="streetRaster"&&typeof OffscreenCanvas!=="undefined"){
+        this.output=canvas.getContext("bitmaprenderer",{alpha:false});
+        if(this.output)this.backing=new OffscreenCanvas(1,1);
+      }
+      this.ctx=(this.backing||canvas).getContext("2d",{alpha:false,willReadFrequently:true});
       this.geometry=new WeakMap();this.p=[point(),point(),point()];this.clip=[point(),point(),point(),point()];
       this.matrix=new Float64Array(12);this.prints=new WeakMap();
     }
@@ -42,6 +47,7 @@
       const width=inset?.w||Math.min(368,Math.max(256,Math.round(innerWidth*(view.scale||.65)*.42))),height=inset?.h||Math.max(2,Math.round(width/aspect));
       if(this.width!==width||this.height!==height){
         const canvas=this.canvas;canvas.width=this.width=width;canvas.height=this.height=height;canvas.bayFrameAspect=width/height;
+        if(this.backing){this.backing.width=width;this.backing.height=height;}
         this.image=this.ctx.createImageData(width,height);this.pixels=new Uint32Array(this.image.data.buffer);
         this.depth=new Float32Array(width*height);
       }
@@ -49,9 +55,24 @@
       this.night=Math.max(dusk||0,weather?.night||0);this.wet=weather?.rain||0;
       const night=this.night,rain=this.wet,horizon=height/2+Math.tan(camera.pitch)*this.focal;
       const skyLight=1-.70*night,storm=1-.35*rain;
+      let palette=null;
+      if(Number.isFinite(weather?.minute)&&window.BaySky){
+        const minute=Math.floor(weather.minute)%1440,forced=clamp((night-weather.night)/Math.max(.001,1-weather.night),0,1);
+        const key=minute+":"+Math.round(rain*32)+":"+Math.round(forced*32);
+        if(key!==this.skyKey){
+          const bands=BaySky.ramp(minute,night,forced,rain);this.skyKey=key;this.skyInk??=new Uint32Array(256);
+          for(let i=0,j=1;i<256;i++){
+            const f=i/255;while(j<bands.length-1&&bands[j][0]<f)j++;
+            const [lo,a]=bands[j-1],[hi,b]=bands[j],u=(f-lo)/(hi-lo);
+            this.skyInk[i]=rgba(a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u);
+          }
+        }
+        palette=this.skyInk;
+      }
       for(let row=0;row<height;row++){
         const f=clamp(1-(horizon-row)/(height*.86),0,1);
-        const col=rgba((71+175*f)*skyLight*storm,(115+80*f)*skyLight*storm,(156+15*f)*(1-.55*night)*storm);
+        const col=palette?palette[clamp(Math.round(255*((row-horizon)/height+1.08)/1.20),0,255)]:
+          rgba((71+175*f)*skyLight*storm,(115+80*f)*skyLight*storm,(156+15*f)*(1-.55*night)*storm);
         this.pixels.fill(col,row*width,(row+1)*width);
       }
       if(weather?.sun&&weather.sun.y>-.06&&rain<.8){
@@ -183,7 +204,10 @@
       this.texture=slot;
       try{this.draw(name,x,y,z,yaw,tilt);}finally{this.texture=null;}
     }
-    present(){this.ctx.putImageData(this.image,0,0);}
+    present(){
+      this.ctx.putImageData(this.image,0,0);
+      if(this.output)this.output.transferFromImageBitmap(this.backing.transferToImageBitmap());
+    }
   }
   window.BayStreetRaster=StreetRaster;
 })();

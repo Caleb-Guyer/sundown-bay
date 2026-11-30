@@ -952,7 +952,7 @@
         const pose=this.poseIndices?.get(name),surface=this.surfaces.has(name),actor=this.actors.has(name);
         const dynamic=surface||this.animated.has(name),count=pose?.length??data.length/6;
         const bounds=count&&(!dynamic||actor||surface||pose)?meshBounds(data,0,data.length/6):null;
-        this.models.set(name,{count,bounds,dynamic,actor,surface,packedPose:!!pose,rasterOnly:true});
+        this.hasRasterMeshes=true;this.models.set(name,{count,bounds,dynamic,actor,surface,packedPose:!!pose,rasterOnly:true});
         return;
       }
       const gl=this.gl,buf=previous?.buf||gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
@@ -1324,7 +1324,7 @@
       const nested=this.inStreetList;this.inStreetList=true;
       try{
         for(const item of list){
-          if(this.models.get(item[0])?.rasterOnly)this.upload(item[0],this.cpu.get(item[0]));
+          if(this.hasRasterMeshes&&this.models.get(item[0])?.rasterOnly)this.upload(item[0],this.cpu.get(item[0]));
           batch.append(item);
         }
         batch.flush();
