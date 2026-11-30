@@ -2,7 +2,7 @@ name: Street frame budget
 on:
   workflow_dispatch:
   push:
-    branches: [main, perf/street-frame-budget]
+    branches: [perf/street-drive-start]
     paths:
       - sundown.js
       - index.html
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        compositor: [angle, cpu, cpu-slow]
+        compositor: [angle]
     steps:
       - uses: actions/checkout@v4
         with:

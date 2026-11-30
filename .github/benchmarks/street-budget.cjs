@@ -49,7 +49,43 @@ module.exports=async function streetBudget(controls){
   await screenshot("street-budget.jpg");
   const drivePath=require.resolve("./drive.cjs"),drive=require(drivePath);
   require.cache[drivePath].exports=async args=>{
+    await send("Profiler.enable");await send("Profiler.setSamplingInterval",{interval:2000});
+    const profileBegin=await js("performance.now()");await send("Profiler.start");
+    await js(`(()=>{
+      let until=0,base=0,last=0,cost={},cb=new WeakMap();
+      const frame=BayFrameCheck.prototype.frame,raf=requestAnimationFrame;
+      const rows=window.startProfile=[];
+      for(const [proto,name] of [[BayView.prototype,"add"],[BayStreetRaster.prototype,"draw"],[BayStreetRaster.prototype,"present"],[BayPlayerMesh.prototype,"skin"],[BayStreetRaster.prototype,"print"]]){
+        const old=proto[name];proto[name]=function(...args){
+          if(!until)return old.apply(this,args);
+          const a=performance.now();try{return old.apply(this,args);}finally{cost[name]=(cost[name]||0)+performance.now()-a;}
+        };
+      }
+      const map=drawBayMap;window.drawBayMap=function(...args){const s=performance.now();try{return map(...args);}finally{cost.map=(cost.map||0)+performance.now()-s;}};
+      BayFrameCheck.prototype.frame=function(t,...args){
+        if(this.run?.id==="Street drive"&&!base){base=performance.now();until=base+5000;last=t;}
+        if(until){const now=performance.now();rows.push({t:now,relative:now-base,delta:t-last,lag:now-t,...cost});
+          last=t;cost={};if(now>until)until=0;}
+        return frame.call(this,t,...args);
+      };
+      window.requestAnimationFrame=function(f){
+        let traced=cb.get(f);
+        if(!traced){traced=function(...args){if(!until)return f(...args);
+          const s=performance.now();try{return f(...args);}finally{cost[f.name||"anonymous"]=(cost[f.name||"anonymous"]||0)+performance.now()-s;}};
+          cb.set(f,traced);}
+        return raf.call(window,traced);
+      };
+    })()`);
     const result=await drive(args);
+    const {profile}=await send("Profiler.stop");await send("Profiler.disable");
+    const frames=await js("startProfile"),nodes=new Map(profile.nodes.map(n=>[n.id,n]));
+    for(const row of [...frames].sort((a,b)=>b.delta-a.delta).slice(0,6)){
+      const end=row.t,begin=end-row.delta,hot=new Map();let at=profileBegin;
+      profile.samples.forEach((id,i)=>{at+=profile.timeDeltas[i]/1000;if(at<begin||at>end)return;
+        const name=nodes.get(id).callFrame.functionName||"(anonymous)";
+        hot.set(name,(hot.get(name)||0)+profile.timeDeltas[i]/1000);});
+      console.log("PERF drive hitch",JSON.stringify(Object.fromEntries(Object.entries(row).map(([k,v])=>[k,Math.round(v)]))),JSON.stringify([...hot].sort((a,b)=>b[1]-a[1]).slice(0,8)));
+    }
     await screenshot("street-drive.jpg");
     return result;
   };
