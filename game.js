@@ -11660,7 +11660,9 @@
     const top=isTop(),map=$("overhead");let scene=$("world");scene.hidden=top;map.hidden=!top;
     const haze=$("tireHaze");haze.hidden=true;
     if(!insideSeat()||room)$("driverGlass").hidden=true;
-    BayCoastArt.rain($("rain"),play&&!room&&!palm.match&&!BayPalmDiner.contains(pos().x,pos().z)&&!swim?.underwater&&(top||!insideSeat()&&!busCameras()&&!airCockpit())?hours:null,t,top,curbEye?.yaw??cam.yaw);
+    const streetWeather=play&&!room&&!palm.match&&!BayPalmDiner.contains(pos().x,pos().z)&&!swim?.underwater&&(top||!insideSeat()&&!busCameras()&&!airCockpit())?hours:null;
+    const rainYaw=curbEye?.yaw??cam.yaw;
+    BayCoastArt.rain($("rain"),!top&&view.budgetStreet?null:streetWeather,t,top,rainYaw);
     if(palm.match){
       if(top){
         const factor=Math.min(1,1280/innerWidth,800/innerHeight),w=Math.round(innerWidth*factor),h=Math.round(innerHeight*factor);
@@ -12391,7 +12393,7 @@
         return {x:p.x*w/innerWidth,y:p.y*h/innerHeight,scale:h*.5*view.basis.f/p.depth};
       },elapsed,hours.wet);
     }
-    if(view.rasterActive)view.raster.present();
+    if(view.rasterActive){BayCoastArt.streetRain(view.raster,streetWeather,t,rainYaw);view.raster.present();}
     if(unit.eye)scoutDevelop(scene,$("sky"),(x,y,z)=>{const q=view.project(x,y,z);return q&&{x:q.x/innerWidth,y:q.y/innerHeight};});
     if(motos.finder)exposeMoto(scene,$("sky"),(x,y,z)=>{const q=view.project(x,y,z);return q&&{x:q.x/innerWidth,y:q.y/innerHeight};});
     finishMeetFrame(scene,$("sky"),(x,y,z)=>{const q=view.project(x,y,z);return q&&{x:q.x/innerWidth,y:q.y/innerHeight};});
@@ -15145,7 +15147,7 @@
   }
   class SceneResolution {
     constructor(target,floor,adaptiveWidth=false){this.target=target;this.floor=floor;this.adaptiveWidth=adaptiveWidth;this.reset();}
-    reset(){this.time=0;this.frames=0;this.late=0;this.headroom=0;this.slowTime=0;this.roughWindows=0;this.missedStreetWindows=0;}
+    reset(){this.time=0;this.frames=0;this.late=0;this.headroom=0;this.slowTime=0;this.roughWindows=0;this.missedStreetWindows=0;this.missedDisplayWindows=0;}
     sample(seconds){
       if(!(seconds>0)||seconds>2){this.reset();return;}
       // Judge a stretch of play. An occasional upload or texture decode should
@@ -15158,7 +15160,9 @@
       // screen than drawing the city. Preserve the complete field of view.
       if(this.target===view&&view.softwareDisplay&&view.rasterDisplayed&&innerWidth>=1000&&innerHeight>=500){
         const fit=view.frameFit||1;
-        if(late>.10&&fit>.61){
+        this.missedDisplayWindows=late>.10&&mean>1/36?this.missedDisplayWindows+1:0;
+        if(this.missedDisplayWindows>=2&&fit>.61){
+          this.missedDisplayWindows=0;
           view.frameFit=fit>.83?.82:fit>.71?.70:.61;
           $("game").classList.toggle("street-fitted",true);
           $("game").style.setProperty("--street-fit",view.frameFit);

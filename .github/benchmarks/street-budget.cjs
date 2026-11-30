@@ -9,7 +9,15 @@ module.exports=async function streetBudget(controls){
     console.log("PERF renderer CPU throttle 2x");
   }
   await js(`(()=>{
-    const probe=window.streetProbe={runs:{},painted:0};
+    const probe=window.streetProbe={runs:{},painted:0,rainFrames:0};
+    const rain=BayCoastArt.streetRain;
+    BayCoastArt.streetRain=function(raster,weather,...args){
+      if(weather?.rain>=.025){
+        if(!document.getElementById("rain").hidden)throw Error("Two rain surfaces are visible");
+        probe.rainFrames++;
+      }
+      return rain.call(this,raster,weather,...args);
+    };
     const begin=BayView.prototype.begin,present=BayStreetRaster.prototype.present,frame=BayFrameCheck.prototype.frame;
     BayView.prototype.begin=function(...args){
       const result=begin.apply(this,args);
@@ -22,12 +30,12 @@ module.exports=async function streetBudget(controls){
     };
     BayFrameCheck.prototype.frame=function(...args){
       const run=this.run;
-      if(run&&run.framesAtStart==null)run.framesAtStart=probe.painted;
+      if(run&&run.framesAtStart==null){run.framesAtStart=probe.painted;run.rainAtStart=probe.rainFrames;}
       const row=frame.apply(this,args);
       if(row){
         const depth=probe.view.streetRaster.depth;
         probe.runs[run.id]={painted:probe.painted-run.framesAtStart,measured:row.frames,display:probe.view.frameFit||1,
-          coverage:depth.reduce((n,z)=>n+(z>0),0)/depth.length};
+          rain:probe.rainFrames-run.rainAtStart,coverage:depth.reduce((n,z)=>n+(z>0),0)/depth.length};
       }
       return row;
     };
@@ -52,4 +60,5 @@ module.exports=async function streetBudget(controls){
     const r=rows[id];
     assert(r&&r.painted>=r.measured-1&&r.coverage>.10,"Each measured frame must show a newly drawn Street scene: "+id);
   }
+  assert(rows["Street walk"].rain>rows["Street walk"].measured*.2,"Walk through the evening shower");
 };

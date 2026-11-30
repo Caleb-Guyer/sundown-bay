@@ -102,6 +102,20 @@
   const streaks=Array.from({length:132},(_,i)=>({
     x:((i*73+13)%139)/139,y:((i*47+7)%137)/137,depth:.52+((i*17)%23)/20
   }));
+  function projectRain(w,h,amount,t,overhead,yaw,shift,begin,segment,end){
+    const unit=h/510,slant=(overhead?-.31:-.34)+Math.sin(yaw+.7)*.15;
+    const count=Math.min(streaks.length,Math.ceil((14+110*amount)*Math.max(.7,Math.min(1.28,w/h*.55))));
+    for(let layer=0;layer<3;layer++){
+      begin(layer,unit,amount*(.18+layer*.10));
+      for(let i=layer;i<count;i+=3){
+        const drop=streaks[i],rate=drop.depth*(overhead?.54:.79);
+        const ix=drop.x+shift*drop.depth+t*slant*.21*drop.depth,iy=drop.y+t*rate;
+        const x=(ix-Math.floor(ix))*w,y=(iy-Math.floor(iy))*(h+20)-10;
+        segment(x,y,slant,(overhead?5:8)*unit*drop.depth*(1+layer*.29));
+      }
+      end();
+    }
+  }
   function rain(canvas,weather,t,overhead=false,yaw=0){
     if(!canvas)return;
     const amount=weather?.rain||0;
@@ -116,21 +130,33 @@
     const drift=yaw-lastYaw;rainX-=Math.atan2(Math.sin(drift),Math.cos(drift))*.22;lastYaw=yaw;
     lastPaint=t;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
     const g=canvas.getContext("2d");if(!g)return;
-    g.clearRect(0,0,w,h);const unit=h/510,worldWind=Math.sin(yaw+.7),slant=(overhead?-.31:-.34)+worldWind*.15;
-    const count=Math.min(streaks.length,Math.ceil((14+110*amount)*Math.max(.7,Math.min(1.28,w/h*.55))));
-    for(let layer=0;layer<3;layer++){
+    g.clearRect(0,0,w,h);
+    projectRain(w,h,amount,t,overhead,yaw,rainX,(layer,unit,alpha)=>{
       g.lineWidth=Math.max(.65,(.64+layer*.28)*unit);g.strokeStyle=layer===2?"#e5efeb":"#c1dfeb";
-      g.globalAlpha=amount*(.18+layer*.10);g.beginPath();
-      for(let i=layer;i<count;i+=3){
-        const drop=streaks[i],rate=drop.depth*(overhead?.54:.79);
-        const ix=drop.x+rainX*drop.depth+t*slant*.21*drop.depth,iy=drop.y+t*rate;
-        const x=(ix-Math.floor(ix))*w,y=(iy-Math.floor(iy))*(h+20)-10;
-        const len=(overhead?5:8)*unit*drop.depth*(1+layer*.29);
-        g.moveTo(x,y);g.lineTo(x+slant*len,y+len);
-      }
-      g.stroke();
-    }
+      g.globalAlpha=alpha;g.beginPath();
+    },(x,y,slant,len)=>{g.moveTo(x,y);g.lineTo(x+slant*len,y+len);},()=>g.stroke());
     g.globalAlpha=1;
   }
-  window.BayCoastArt={lightTexture,mapSurface,rain};
+  function streetRain(raster,weather,t,yaw){
+    const amount=weather?.rain||0;
+    if(amount<.025){raster.rainYaw=null;return;}
+    if(raster.rainYaw==null)raster.rainShift=0;
+    else{
+      const turn=yaw-raster.rainYaw;
+      raster.rainShift-=Math.atan2(Math.sin(turn),Math.cos(turn))*.22;
+    }
+    raster.rainYaw=yaw;
+    const {width:w,height:h,pixels}=raster;
+    let red,green,alpha;
+    projectRain(w,h,amount,t,false,yaw,raster.rainShift,(layer,unit,opacity)=>{
+      red=layer===2?229:193;green=layer===2?239:223;alpha=opacity;
+    },(x,y,slant,len)=>{
+      for(let row=Math.max(0,Math.ceil(y-.5)),end=Math.min(h,Math.ceil(y+len-.5));row<end;row++){
+        const col=Math.floor(x+slant*(row+.5-y));if(col<0||col>=w)continue;
+        const p=row*w+col,old=pixels[p],r=old&255,g=old>>>8&255,b=old>>>16&255;
+        pixels[p]=0xff000000|((b+(235-b)*alpha)<<16)|((g+(green-g)*alpha)<<8)|(r+(red-r)*alpha);
+      }
+    },()=>{});
+  }
+  window.BayCoastArt={lightTexture,mapSurface,rain,streetRain};
 })();

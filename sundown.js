@@ -5234,6 +5234,20 @@
   const streaks=Array.from({length:132},(_,i)=>({
     x:((i*73+13)%139)/139,y:((i*47+7)%137)/137,depth:.52+((i*17)%23)/20
   }));
+  function projectRain(w,h,amount,t,overhead,yaw,shift,begin,segment,end){
+    const unit=h/510,slant=(overhead?-.31:-.34)+Math.sin(yaw+.7)*.15;
+    const count=Math.min(streaks.length,Math.ceil((14+110*amount)*Math.max(.7,Math.min(1.28,w/h*.55))));
+    for(let layer=0;layer<3;layer++){
+      begin(layer,unit,amount*(.18+layer*.10));
+      for(let i=layer;i<count;i+=3){
+        const drop=streaks[i],rate=drop.depth*(overhead?.54:.79);
+        const ix=drop.x+shift*drop.depth+t*slant*.21*drop.depth,iy=drop.y+t*rate;
+        const x=(ix-Math.floor(ix))*w,y=(iy-Math.floor(iy))*(h+20)-10;
+        segment(x,y,slant,(overhead?5:8)*unit*drop.depth*(1+layer*.29));
+      }
+      end();
+    }
+  }
   function rain(canvas,weather,t,overhead=false,yaw=0){
     if(!canvas)return;
     const amount=weather?.rain||0;
@@ -5248,23 +5262,35 @@
     const drift=yaw-lastYaw;rainX-=Math.atan2(Math.sin(drift),Math.cos(drift))*.22;lastYaw=yaw;
     lastPaint=t;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
     const g=canvas.getContext("2d");if(!g)return;
-    g.clearRect(0,0,w,h);const unit=h/510,worldWind=Math.sin(yaw+.7),slant=(overhead?-.31:-.34)+worldWind*.15;
-    const count=Math.min(streaks.length,Math.ceil((14+110*amount)*Math.max(.7,Math.min(1.28,w/h*.55))));
-    for(let layer=0;layer<3;layer++){
+    g.clearRect(0,0,w,h);
+    projectRain(w,h,amount,t,overhead,yaw,rainX,(layer,unit,alpha)=>{
       g.lineWidth=Math.max(.65,(.64+layer*.28)*unit);g.strokeStyle=layer===2?"#e5efeb":"#c1dfeb";
-      g.globalAlpha=amount*(.18+layer*.10);g.beginPath();
-      for(let i=layer;i<count;i+=3){
-        const drop=streaks[i],rate=drop.depth*(overhead?.54:.79);
-        const ix=drop.x+rainX*drop.depth+t*slant*.21*drop.depth,iy=drop.y+t*rate;
-        const x=(ix-Math.floor(ix))*w,y=(iy-Math.floor(iy))*(h+20)-10;
-        const len=(overhead?5:8)*unit*drop.depth*(1+layer*.29);
-        g.moveTo(x,y);g.lineTo(x+slant*len,y+len);
-      }
-      g.stroke();
-    }
+      g.globalAlpha=alpha;g.beginPath();
+    },(x,y,slant,len)=>{g.moveTo(x,y);g.lineTo(x+slant*len,y+len);},()=>g.stroke());
     g.globalAlpha=1;
   }
-  window.BayCoastArt={lightTexture,mapSurface,rain};
+  function streetRain(raster,weather,t,yaw){
+    const amount=weather?.rain||0;
+    if(amount<.025){raster.rainYaw=null;return;}
+    if(raster.rainYaw==null)raster.rainShift=0;
+    else{
+      const turn=yaw-raster.rainYaw;
+      raster.rainShift-=Math.atan2(Math.sin(turn),Math.cos(turn))*.22;
+    }
+    raster.rainYaw=yaw;
+    const {width:w,height:h,pixels}=raster;
+    let red,green,alpha;
+    projectRain(w,h,amount,t,false,yaw,raster.rainShift,(layer,unit,opacity)=>{
+      red=layer===2?229:193;green=layer===2?239:223;alpha=opacity;
+    },(x,y,slant,len)=>{
+      for(let row=Math.max(0,Math.ceil(y-.5)),end=Math.min(h,Math.ceil(y+len-.5));row<end;row++){
+        const col=Math.floor(x+slant*(row+.5-y));if(col<0||col>=w)continue;
+        const p=row*w+col,old=pixels[p],r=old&255,g=old>>>8&255,b=old>>>16&255;
+        pixels[p]=0xff000000|((b+(235-b)*alpha)<<16)|((g+(green-g)*alpha)<<8)|(r+(red-r)*alpha);
+      }
+    },()=>{});
+  }
+  window.BayCoastArt={lightTexture,mapSurface,rain,streetRain};
 })();
 
 ;
@@ -88152,7 +88178,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     const top=isTop(),map=$("overhead");let scene=$("world");scene.hidden=top;map.hidden=!top;
     const haze=$("tireHaze");haze.hidden=true;
     if(!insideSeat()||room)$("driverGlass").hidden=true;
-    BayCoastArt.rain($("rain"),play&&!room&&!palm.match&&!BayPalmDiner.contains(pos().x,pos().z)&&!swim?.underwater&&(top||!insideSeat()&&!busCameras()&&!airCockpit())?hours:null,t,top,curbEye?.yaw??cam.yaw);
+    const streetWeather=play&&!room&&!palm.match&&!BayPalmDiner.contains(pos().x,pos().z)&&!swim?.underwater&&(top||!insideSeat()&&!busCameras()&&!airCockpit())?hours:null;
+    const rainYaw=curbEye?.yaw??cam.yaw;
+    BayCoastArt.rain($("rain"),!top&&view.budgetStreet?null:streetWeather,t,top,rainYaw);
     if(palm.match){
       if(top){
         const factor=Math.min(1,1280/innerWidth,800/innerHeight),w=Math.round(innerWidth*factor),h=Math.round(innerHeight*factor);
@@ -88883,7 +88911,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         return {x:p.x*w/innerWidth,y:p.y*h/innerHeight,scale:h*.5*view.basis.f/p.depth};
       },elapsed,hours.wet);
     }
-    if(view.rasterActive)view.raster.present();
+    if(view.rasterActive){BayCoastArt.streetRain(view.raster,streetWeather,t,rainYaw);view.raster.present();}
     if(unit.eye)scoutDevelop(scene,$("sky"),(x,y,z)=>{const q=view.project(x,y,z);return q&&{x:q.x/innerWidth,y:q.y/innerHeight};});
     if(motos.finder)exposeMoto(scene,$("sky"),(x,y,z)=>{const q=view.project(x,y,z);return q&&{x:q.x/innerWidth,y:q.y/innerHeight};});
     finishMeetFrame(scene,$("sky"),(x,y,z)=>{const q=view.project(x,y,z);return q&&{x:q.x/innerWidth,y:q.y/innerHeight};});
@@ -91637,7 +91665,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   class SceneResolution {
     constructor(target,floor,adaptiveWidth=false){this.target=target;this.floor=floor;this.adaptiveWidth=adaptiveWidth;this.reset();}
-    reset(){this.time=0;this.frames=0;this.late=0;this.headroom=0;this.slowTime=0;this.roughWindows=0;this.missedStreetWindows=0;}
+    reset(){this.time=0;this.frames=0;this.late=0;this.headroom=0;this.slowTime=0;this.roughWindows=0;this.missedStreetWindows=0;this.missedDisplayWindows=0;}
     sample(seconds){
       if(!(seconds>0)||seconds>2){this.reset();return;}
       // Judge a stretch of play. An occasional upload or texture decode should
@@ -91650,7 +91678,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       // screen than drawing the city. Preserve the complete field of view.
       if(this.target===view&&view.softwareDisplay&&view.rasterDisplayed&&innerWidth>=1000&&innerHeight>=500){
         const fit=view.frameFit||1;
-        if(late>.10&&fit>.61){
+        this.missedDisplayWindows=late>.10&&mean>1/36?this.missedDisplayWindows+1:0;
+        if(this.missedDisplayWindows>=2&&fit>.61){
+          this.missedDisplayWindows=0;
           view.frameFit=fit>.83?.82:fit>.71?.70:.61;
           $("game").classList.toggle("street-fitted",true);
           $("game").style.setProperty("--street-fit",view.frameFit);
