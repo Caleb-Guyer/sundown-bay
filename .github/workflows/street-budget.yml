@@ -1,0 +1,36 @@
+name: Street frame budget
+on:
+  workflow_dispatch:
+  push:
+    branches: [perf/street-frame-budget]
+permissions:
+  contents: read
+jobs:
+  street:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c12f49fdc4dc18dd041d13a23230a3fdeff05fd6
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: baseline-release
+          persist-credentials: false
+      - name: Measure Street on two CPUs with 4 GiB
+        run: |
+          lscpu | grep 'Model name'
+          mv .github/benchmarks/chromebook.cjs .github/benchmarks/street-route.cjs
+          cp baseline-release/.github/benchmarks/street-budget.cjs .github/benchmarks/chromebook.cjs
+          set -o pipefail
+          python3 .github/benchmarks/chromebook-runner.py street public | tee "$RUNNER_TEMP/street-budget.log"
+          grep -F 'PERF 30 FPS budget met in all measured scenarios' "$RUNNER_TEMP/street-budget.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: street-frame-budget
+          path: |
+            street-budget.jpg
+            ${{ runner.temp }}/street-budget.log
+          retention-days: 7
