@@ -2324,7 +2324,17 @@
     }
     const joins=nodes.map((_,i)=>{
       if(route.id==="causeway"&&(nodes[i].z===258||nodes[i].z===272))return {x:alongZ,z:-alongX};
-      const a=unit[Math.max(0,i-1)],b=unit[Math.min(i,unit.length-1)];
+      let a=unit[Math.max(0,i-1)],b=unit[Math.min(i,unit.length-1)];
+      // The two signed highways share one paved bend at the lighthouse.
+      if(route.id?.endsWith("-span")&&(i===0||i===nodes.length-1)){
+        const neighbor=site().routes.find(r=>r!==route&&r.id.endsWith("-span")&&
+          (i===0?r.points.at(-1):r.points[0])===nodes[i]);
+        if(neighbor){
+          const s=i===0?neighbor.segments.at(-1):neighbor.segments[0];
+          const normal={x:s.dz/s.length,z:-s.dx/s.length};
+          if(i===0)a=normal;else b=normal;
+        }
+      }
       const dot=1+a.x*b.x+a.z*b.z;
       return {x:(a.x+b.x)/dot,z:(a.z+b.z)/dot};
     });
@@ -77037,7 +77047,8 @@ window.buildBayCity = function buildBayCity(g,water) {
   sandBeach=new BaySoftSand.Beach(surfWagon,save.sand);
   BayCanalTraffic.start(addCar,streetFleet);
   const yardPickup=addCar("stepside","#c4ad80",BayCanalTraffic.dispatch.x,-129,0);
-  yardPickup.plate="SOL 04";
+  // Keep the original garage key for returning drivers. Stage the pickup clear of the rail crossing.
+  Object.assign(yardPickup,{plate:"SOL 04",x:-185.6,z:-117.8,yaw:.33});
   if(!personalCar)restoreParking();
   locations.push(unitPin);
   locations.push(brisasSite.marker,boatYard.marker,boatYard.slipMarker,radioPin,{...BayDriving.world(BayRainWalk.racks[0],0,1.05),name:"Marlin · Umbrella stand",kind:"shelter"});

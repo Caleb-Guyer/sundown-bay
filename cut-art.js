@@ -51,7 +51,17 @@
     }
     const joins=nodes.map((_,i)=>{
       if(route.id==="causeway"&&(nodes[i].z===258||nodes[i].z===272))return {x:alongZ,z:-alongX};
-      const a=unit[Math.max(0,i-1)],b=unit[Math.min(i,unit.length-1)];
+      let a=unit[Math.max(0,i-1)],b=unit[Math.min(i,unit.length-1)];
+      // The two signed highways share one paved bend at the lighthouse.
+      if(route.id?.endsWith("-span")&&(i===0||i===nodes.length-1)){
+        const neighbor=site().routes.find(r=>r!==route&&r.id.endsWith("-span")&&
+          (i===0?r.points.at(-1):r.points[0])===nodes[i]);
+        if(neighbor){
+          const s=i===0?neighbor.segments.at(-1):neighbor.segments[0];
+          const normal={x:s.dz/s.length,z:-s.dx/s.length};
+          if(i===0)a=normal;else b=normal;
+        }
+      }
       const dot=1+a.x*b.x+a.z*b.z;
       return {x:(a.x+b.x)/dot,z:(a.z+b.z)/dot};
     });

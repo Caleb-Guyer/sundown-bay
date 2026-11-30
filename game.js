@@ -863,7 +863,8 @@
   sandBeach=new BaySoftSand.Beach(surfWagon,save.sand);
   BayCanalTraffic.start(addCar,streetFleet);
   const yardPickup=addCar("stepside","#c4ad80",BayCanalTraffic.dispatch.x,-129,0);
-  yardPickup.plate="SOL 04";
+  // Keep the original garage key for returning drivers. Stage the pickup clear of the rail crossing.
+  Object.assign(yardPickup,{plate:"SOL 04",x:-185.6,z:-117.8,yaw:.33});
   if(!personalCar)restoreParking();
   locations.push(unitPin);
   locations.push(brisasSite.marker,boatYard.marker,boatYard.slipMarker,radioPin,{...BayDriving.world(BayRainWalk.racks[0],0,1.05),name:"Marlin · Umbrella stand",kind:"shelter"});
