@@ -1513,6 +1513,36 @@
   const rgba=(r,g,b)=>(255<<24)|(clamp(b,0,255)<<16)|(clamp(g,0,255)<<8)|clamp(r,0,255);
   const point=()=>new Float64Array(5);
   const tiers=[0,.025,.13,.56,2.4,8];
+  // Upload one small opaque picture. The compositor can scale the texture
+  // directly, without repainting the whole CSS-sized canvas behind the HUD.
+  class FramePresenter{
+    constructor(gl){
+      this.gl=gl;
+      const make=(kind,source)=>{
+        const shader=gl.createShader(kind);gl.shaderSource(shader,source);gl.compileShader(shader);return shader;
+      };
+      const vertex=make(gl.VERTEX_SHADER,"attribute vec2 p;varying vec2 uv;void main(){uv=vec2(p.x,-p.y)*.5+.5;gl_Position=vec4(p,0.,1.);}");
+      const fragment=make(gl.FRAGMENT_SHADER,"precision mediump float;varying vec2 uv;uniform sampler2D frame;void main(){gl_FragColor=texture2D(frame,uv);}");
+      const program=gl.createProgram();gl.attachShader(program,vertex);gl.attachShader(program,fragment);
+      gl.bindAttribLocation(program,0,"p");gl.linkProgram(program);gl.deleteShader(vertex);gl.deleteShader(fragment);
+      if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error("Street presentation shader could not link");
+      gl.useProgram(program);gl.uniform1i(gl.getUniformLocation(program,"frame"),0);
+      gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+      gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+      for(const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,key,gl.NEAREST);
+      for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE);
+    }
+    present(image){
+      const gl=this.gl,w=image.width,h=image.height;
+      if(w!==this.width||h!==this.height){
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+        this.width=w;this.height=h;gl.viewport(0,0,w,h);
+      }
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,image.data);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+    }
+  }
   function groupsFor(data,indices,tiled){
     const cells=new Map(),count=indices?.length??data.length/6;
     for(let i=0;i+2<count;i+=3){
@@ -1541,11 +1571,19 @@
   class StreetRaster{
     constructor(canvas){
       this.canvas=canvas;
-      if(canvas.id==="streetRaster"&&typeof OffscreenCanvas!=="undefined"){
-        this.output=canvas.getContext("bitmaprenderer",{alpha:false});
-        if(this.output)this.backing=new OffscreenCanvas(1,1);
+      if(canvas.id==="streetRaster"){
+        const gl=canvas.getContext("webgl",{alpha:false,antialias:false,depth:false,stencil:false,desynchronized:true,powerPreference:"low-power"});
+        if(gl){
+          const fallback=()=>{
+            const next=canvas.cloneNode(false);canvas.replaceWith(next);this.canvas=next;
+            this.presenter=null;this.ctx=next.getContext("2d",{alpha:false,willReadFrequently:true});
+          };
+          try{
+            this.presenter=new FramePresenter(gl);canvas.addEventListener("webglcontextlost",fallback,{once:true});
+          }catch{fallback();}
+        }
       }
-      this.ctx=(this.backing||canvas).getContext("2d",{alpha:false,willReadFrequently:true});
+      if(!this.presenter&&!this.ctx)this.ctx=canvas.getContext("2d",{alpha:false,willReadFrequently:true});
       this.geometry=new WeakMap();this.p=[point(),point(),point()];this.clip=[point(),point(),point(),point()];
       this.matrix=new Float64Array(12);this.prints=new WeakMap();
     }
@@ -1554,8 +1592,7 @@
       const width=inset?.w||Math.min(368,Math.max(256,Math.round(innerWidth*(view.scale||.65)*.42))),height=inset?.h||Math.max(2,Math.round(width/aspect));
       if(this.width!==width||this.height!==height){
         const canvas=this.canvas;canvas.width=this.width=width;canvas.height=this.height=height;canvas.bayFrameAspect=width/height;
-        if(this.backing){this.backing.width=width;this.backing.height=height;}
-        this.image=this.ctx.createImageData(width,height);this.pixels=new Uint32Array(this.image.data.buffer);
+        this.image=this.presenter?new ImageData(width,height):this.ctx.createImageData(width,height);this.pixels=new Uint32Array(this.image.data.buffer);
         this.depth=new Float32Array(width*height);
       }
       this.focal=basis.f*height*.5;this.depth.fill(0);
@@ -1564,7 +1601,8 @@
       const skyLight=1-.70*night,storm=1-.35*rain;
       let palette=null;
       if(Number.isFinite(weather?.minute)&&window.BaySky){
-        const minute=Math.floor(weather.minute)%1440,forced=clamp((night-weather.night)/Math.max(.001,1-weather.night),0,1);
+        const minute=((Math.floor(weather.minute)%1440)+1440)%1440,ambient=weather.night||0;
+        const forced=clamp((night-ambient)/Math.max(.001,1-ambient),0,1);
         const key=minute+":"+Math.round(rain*32)+":"+Math.round(forced*32);
         if(key!==this.skyKey){
           const bands=BaySky.ramp(minute,night,forced,rain);this.skyKey=key;this.skyInk??=new Uint32Array(256);
@@ -1712,8 +1750,8 @@
       try{this.draw(name,x,y,z,yaw,tilt);}finally{this.texture=null;}
     }
     present(){
-      this.ctx.putImageData(this.image,0,0);
-      if(this.output)this.output.transferFromImageBitmap(this.backing.transferToImageBitmap());
+      if(this.presenter)this.presenter.present(this.image);
+      else this.ctx.putImageData(this.image,0,0);
     }
   }
   window.BayStreetRaster=StreetRaster;
@@ -90459,7 +90497,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     for(const [key,text] of allControls){const span=document.createElement("span"),k=document.createElement("kbd");k.textContent=key;span.append(k,document.createTextNode(text));keysList.append(span);}b.append(keysList);
   }
   function drawSettings(b,refresh){
-    const gfx=makeButton("Camera view",!view.gl||view.lost?"Lightweight overhead rendering is active.":"Third-person street view or the overhead map.",isTop()?"Overhead":"Street",()=>{manualTop=!manualTop;if(manualTop)motos.cockpit=false;saveCamera();refresh();});gfx.disabled=!view.gl||view.lost;
+    const cameraDetail=!view.gl||view.lost?"Lightweight overhead rendering is active.":
+      !isTop()&&view.budgetStreet?"Street is using reduced 3D detail.":"Third-person street view or the overhead map.";
+    const gfx=makeButton("Camera view",cameraDetail,isTop()?"Overhead":"Street",()=>{manualTop=!manualTop;if(manualTop)motos.cockpit=false;saveCamera();refresh();});gfx.disabled=!view.gl||view.lost;
     const assist=makeButton("Driving camera",cameraRig.assist?"Eases toward the road after you look around.":"Holds your mouse direction. Press X to face the road.",cameraRig.assist?"Follow":"Free look",()=>{cameraRig.assist=!cameraRig.assist;saveCamera();refresh();});
     const sensitivity=makeButton("Mouse sensitivity","Adjust horizontal and vertical look speed.",cameraRig.sensitivity<1?"Low":cameraRig.sensitivity>1?"High":"Normal",()=>{cameraRig.sensitivity=cameraRig.sensitivity===1?1.38:(cameraRig.sensitivity>1 ? .72 : 1);saveCamera();refresh();});
     b.append(gfx,assist,sensitivity);
