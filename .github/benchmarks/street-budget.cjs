@@ -76,7 +76,10 @@ module.exports=async function streetBudget(controls){
         return raf.call(window,traced);
       };
     })()`);
-    const result=await drive(args);
+    const attempt=drive(args);
+    // Collect the launch before the gameplay driver can finish or lose the car.
+    attempt.catch(()=>{});
+    await waitFor("window.startProfile?.some(f=>f.relative>5000)",100000);
     const {profile}=await send("Profiler.stop");await send("Profiler.disable");
     const frames=await js("startProfile"),nodes=new Map(profile.nodes.map(n=>[n.id,n]));
     for(const row of [...frames].sort((a,b)=>b.delta-a.delta).slice(0,6)){
@@ -86,6 +89,7 @@ module.exports=async function streetBudget(controls){
         hot.set(name,(hot.get(name)||0)+profile.timeDeltas[i]/1000);});
       console.log("PERF drive hitch",JSON.stringify(Object.fromEntries(Object.entries(row).map(([k,v])=>[k,Math.round(v)]))),JSON.stringify([...hot].sort((a,b)=>b[1]-a[1]).slice(0,8)));
     }
+    const result=await attempt;
     await screenshot("street-drive.jpg");
     return result;
   };
