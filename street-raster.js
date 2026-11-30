@@ -57,7 +57,8 @@
     const result=[];
     for(const c of cells.values()){
       const hw=(c.x1-c.x0)*.5,hh=(c.y1-c.y0)*.5,hd=(c.z1-c.z0)*.5;
-      result.push({x:c.x0+hw,y:c.y0+hh,z:c.z0+hd,r:Math.hypot(hw,hh,hd),lods:c.lods.map(v=>Uint32Array.from(v))});
+      result.push({x:c.x0+hw,y:c.y0+hh,z:c.z0+hd,hw:hw+.002,hh:hh+.002,hd:hd+.002,
+        r:Math.hypot(hw,hh,hd)+.004,lods:c.lods.map(v=>Uint32Array.from(v))});
     }
     return result;
   }
@@ -82,7 +83,7 @@
     }
     begin(view,camera,dusk,weather,inset=null){
       this.view=view;const basis=view.basis,aspect=innerWidth/innerHeight;
-      const width=inset?.w||Math.min(368,Math.max(256,Math.round(innerWidth*(view.scale||.65)*.42))),height=inset?.h||Math.max(2,Math.round(width/aspect));
+      const width=inset?.w||Math.min(368,Math.max(248,Math.round(innerWidth*(view.scale||.65)*(view.widthScale??1)*.42))),height=inset?.h||Math.max(2,Math.round(width/aspect));
       if(this.width!==width||this.height!==height){
         const canvas=this.canvas;canvas.width=this.width=width;canvas.height=this.height=height;canvas.bayFrameAspect=width/height;
         this.image=this.presenter?new ImageData(width,height):this.ctx.createImageData(width,height);this.pixels=new Uint32Array(this.image.data.buffer);
@@ -155,6 +156,7 @@
         const changing=model.dynamic&&!model.actor&&!model.packedPose;
         if(!changing&&(d+r<near||d-r>600||Math.abs(m[0]*u+m[1]*h+m[2]*n+m[3])>d*basis.horizontal+r*basis.xMargin||
           Math.abs(m[4]*u+m[5]*h+m[6]*n+m[7])>d*basis.vertical+r*basis.yMargin))continue;
+        if(groups.length>1&&!view.inFrame(group,x,y,z,yaw,tilt,roll))continue;
         const gap=d-r,lod=changing||gap<7?0:gap<17?1:gap<32?2:gap<65?3:gap<120?4:5;
         const indices=group.lods[lod],fog=clamp((gap-58)/400,0,.55),light=1-fog;
         for(let j=0;j<indices.length;j+=3){

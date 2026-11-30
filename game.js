@@ -15127,14 +15127,14 @@
   const cpuCount=globalThis.navigator?.hardwareConcurrency,ramGiB=globalThis.navigator?.deviceMemory;
   const smallDevice=cpuCount>0&&cpuCount<=2&&(ramGiB==null||ramGiB<=4);
   const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1};
-  function useBudgetStreet(){
-    view.budgetStreet=true;view.maxScale=.64;view.scale=Math.min(view.scale,view.maxScale);
+  function useBudgetStreet(softwareDriver=false){
+    view.budgetStreet=true;view.maxScale=softwareDriver?.51:.64;view.scale=Math.min(view.scale,view.maxScale);
   }
   if(smallDevice){
     view.scale=.65;view.shadowSize=512;
     const driver=view.gl&&BayFrameCheck.device(view.gl,navigator.userAgent||"");
     if(driver&&/SwiftShader|llvmpipe|softpipe/i.test(driver)){
-      useBudgetStreet();BayMapRaster.useCPU();$("mini").getContext("2d",{willReadFrequently:true});
+      useBudgetStreet(true);BayMapRaster.useCPU();$("mini").getContext("2d",{willReadFrequently:true});
     }
   }
   class SceneResolution {
