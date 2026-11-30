@@ -2,7 +2,13 @@ name: Street frame budget
 on:
   workflow_dispatch:
   push:
-    branches: [perf/street-frame-budget]
+    branches: [main, perf/street-frame-budget]
+    paths:
+      - sundown.js
+      - index.html
+      - style.css
+      - .github/benchmarks/street-*.cjs
+      - .github/workflows/street-budget.yml
 permissions:
   contents: read
 jobs:
@@ -22,6 +28,8 @@ jobs:
         with:
           path: baseline-release
           persist-credentials: false
+      - name: Check scene and rain pixels in memory
+        run: node baseline-release/.github/benchmarks/street-raster-check.cjs
       - name: Measure Street on two CPUs with 4 GiB
         env:
           COMPOSITOR: ${{ matrix.compositor }}
