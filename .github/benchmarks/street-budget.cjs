@@ -23,7 +23,7 @@ module.exports=async function streetBudget(controls){
     }true`);
   await waitFor("streetProbe.frames>=24",30000);
   console.log("PERF Street submission",await js(`JSON.stringify({frames:streetProbe.frames,calls:streetProbe.calls/streetProbe.frames,
-    triangles:streetProbe.triangles/streetProbe.frames,ms:Object.fromEntries(Object.entries(streetProbe.cost).map(([k,n])=>[k,n/streetProbe.frames]))})`));
+    triangles:streetProbe.triangles/streetProbe.frames,raster:!!streetProbe.view?.rasterActive,ms:Object.fromEntries(Object.entries(streetProbe.cost).map(([k,n])=>[k,n/streetProbe.frames]))})`));
   const shot=await send("Page.captureScreenshot",{format:"jpeg",quality:90});
   fs.writeFileSync("street-budget.jpg",Buffer.from(shot.data,"base64"));
   // Remove timing instrumentation before the measured walk, drive and pursuit.

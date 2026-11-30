@@ -1065,7 +1065,7 @@
       }
       // A crowd pose enters the low-resolution street batch directly from CPU memory.
       // Its own GPU buffer is needed only if a shadow or individual draw uses it.
-      if(deferUpload){model.needsUpload=true;return;}
+      if(deferUpload||this.rasterActive){model.needsUpload=true;return;}
       if(model.actor){model.poseChanged=true;model.needsUpload=true;model.checkCopies=!!model.copies;return;}
       const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,model.buf);
       gl.bufferSubData(gl.ARRAY_BUFFER,0,this.cpu.get(name));this.bound=null;
@@ -1144,28 +1144,36 @@
       }
       gl.uniform1f(this.u.hasShadow,target.ok?this.sunStrength:0);
     }
-    begin(camera,dusk=0,weather=null,headlights=null,seaTime=null,inset=null){
+    begin(camera,dusk=0,weather=null,headlights=null,seaTime=null,inset=null,allowRaster=false){
       if(!this.gl||this.lost)return;
       this.streetWalls=null;
       const gl=this.gl,c=this.canvas, factor=Math.min(this.maxWidth/innerWidth,this.maxHeight/innerHeight,devicePixelRatio||1)*this.scale;
-      gl.uniform1f(this.u.lowDetail,this.scale<=.65?1:0);
-      if(weather)this.updateSun(weather,dusk);
-      else gl.uniform1f(this.u.hasShadow,0);
+      const software=!!(allowRaster&&this.budgetStreet);
+      if(software!==!!this.rasterActive){
+        const surface=document.getElementById("streetRaster");
+        if(software)this.raster??=new BayStreetRaster(surface);
+        this.rasterActive=software;surface.hidden=!software;
+        document.getElementById("game").classList.toggle("budget-street",software);
+      }
       const fullWidth=inset?inset.w:Math.max(2,Math.round(innerWidth*factor)),h=inset?inset.h:Math.max(2,Math.round(innerHeight*factor));
       const w=inset?fullWidth:Math.min(fullWidth,Math.max(320,Math.round(fullWidth*(this.widthScale??1))));
       // The display and photo gate keep their shape as the number of samples
       // across a scanline changes. Rear-view mirrors use their own viewport.
       const aspect=fullWidth/h;
-      if(inset){gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,w,h);}
-      else{
+      if(!software){
+        gl.uniform1f(this.u.lowDetail,this.scale<=.65?1:0);
+        if(weather)this.updateSun(weather,dusk);else gl.uniform1f(this.u.hasShadow,0);
+        if(inset){gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,w,h);}
+        else{
         gl.disable(gl.SCISSOR_TEST);
         if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
         c.bayFrameAspect=aspect;
-      }
+        }
       if(seaTime===null)gl.clearColor(0,0,0,0);
       else{const light=1-.42*dusk;gl.clearColor(.095*light,.365*light,.386*light,1);}
       gl.uniform2f(this.u.immersion,seaTime===null?0:1,(seaTime||0)%2048);
       gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
+      }
       const sn=Math.sin(camera.yaw),cs=Math.cos(camera.yaw),sp=Math.sin(camera.pitch),cp=Math.cos(camera.pitch);
       const focal=camera.focal||1.5;this.basis={sn,cs,sp,cp,camera,f:focal,aspect};this.bound=null;this.tiltX=NaN;this.tiltZ=NaN;
       const horizontal=aspect/focal,vertical=1/focal;
@@ -1174,6 +1182,7 @@
       this.basis.planes=[[fx*horizontal+cs,fy*horizontal,fz*horizontal-sn],
         [fx*horizontal-cs,fy*horizontal,fz*horizontal+sn],[fx*vertical+ux,fy*vertical+cp,fz*vertical+uz],
         [fx*vertical-ux,fy*vertical-cp,fz*vertical-uz]];
+      if(software){this.raster.begin(this,camera,dusk,weather);return;}
       const timed=weather&&Number.isFinite(weather.minute),night=Math.max(0,Math.min(1,Math.max(dusk||0,timed?weather.night||0:0)));
       const rain=timed?weather.rain||0:0,wet=timed?weather.wet||0:0;
       const noon=timed?Math.max(0,1-Math.abs(weather.minute-730)/325):0;
@@ -1270,6 +1279,7 @@
       return {x:(.5+(dx*cs-dz*sn)*f/(aspect*depth)*.5)*innerWidth,y:(.5-(dy*cp-along*sp)*f/depth*.5)*innerHeight,depth};
     }
     beginShadow(){
+      if(this.rasterActive)return false;
       if(!this.stencil||this.sunStrength<.025)return false;this.casting=true;const gl=this.gl;gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
       gl.enable(gl.STENCIL_TEST);gl.stencilFunc(gl.EQUAL,0,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.INCR);gl.uniform1f(this.u.castOnly,1);return true;
     }
@@ -1279,10 +1289,12 @@
       try{this.draw(name,x,y,z,yaw,pitch);}finally{this.effectPass=false;}
     }
     drawGhost(name,x,y,z,yaw){
+      if(this.rasterActive){this.raster.draw(name,x,y,z,yaw,0,0,.2,null,0,.5);return;}
       this.gl.uniform1f(this.u.ghost,1);this.drawEffect(name,x,y,z,yaw);this.gl.uniform1f(this.u.ghost,0);
     }
     drawOpaque(list){this.drawStreetList(list);}
     drawStreetList(list){
+      if(this.rasterActive){for(const item of list)this.raster.draw(...item);return;}
       if(this.scale>.75){for(const item of list)this.draw(...item);return;}
       const batch=this.streetBatch??=new StreetBatch(this);
       if(batch.detailCamera!==this.basis){
@@ -1317,6 +1329,7 @@
     drawCityAndWater(t){
       this.collectStreetWalls();
       this.draw("city");
+      if(this.rasterActive){this.raster.draw("bay-water");return;}
       // Opaque land masks the water shader. Keep city surfaces on equal-depth shore pixels.
       const gl=this.gl;gl.depthFunc(gl.LESS);this.drawWater(t);gl.depthFunc(gl.LEQUAL);
     }
@@ -1325,6 +1338,7 @@
       this.drawEffect("bay-water");gl.uniform4f(this.u.waterParams,0,0,0,0);
     }
     drawPrint(name,canvas,revision,x,y,z,yaw,tiltX=0){
+      if(this.rasterActive){this.raster.print(name,canvas,revision,x,y,z,yaw,tiltX);return;}
       const model=this.models.get(name);
       if(!this.gl||this.lost||!model)return;
       const gl=this.gl;
@@ -1356,12 +1370,14 @@
       gl.uniform1f(this.u.showPrint,1);this.drawEffect(name,x,y,z,yaw,tiltX);gl.uniform1f(this.u.showPrint,0);
     }
     drawSearchlight(name){
+      if(this.rasterActive){this.raster.draw(name,0,0,0,0,0,0,.78,null,0,.25);return;}
       const gl=this.gl;gl.depthMask(false);gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
       gl.uniform1f(this.u.beam,1);this.drawEffect(name);gl.uniform1f(this.u.beam,0);
       gl.disable(gl.BLEND);gl.depthMask(true);
     }
     draw(name,x=0,y=0,z=0,yaw=0,tiltX=0,tiltZ=0,glow=0,vehicle=null,doorSide=0,vapor=0){
+      if(this.rasterActive){this.raster.draw(name,x,y,z,yaw,tiltX,tiltZ,glow,vehicle,doorSide,vapor);return;}
       if(vapor&&this.casting)return;
       const base=this.models.get(name);
       if(!base?.count)return;

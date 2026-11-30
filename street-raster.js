@@ -1,0 +1,185 @@
+/* Perspective Street renderer for devices that miss their frame budget.
+   Keep the original triangle paint, camera, moving meshes and per-pixel depth. */
+(() => {
+  "use strict";
+  const near=.13, clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+  const rgba=(r,g,b)=>(255<<24)|(clamp(b,0,255)<<16)|(clamp(g,0,255)<<8)|clamp(r,0,255);
+  const point=()=>new Float64Array(5);
+  const tiers=[0,.025,.13,.56,2.4,8];
+  function groupsFor(data,indices,tiled){
+    const cells=new Map(),count=indices?.length??data.length/6;
+    for(let i=0;i+2<count;i+=3){
+      const a=6*(indices?indices[i]:i),b=6*(indices?indices[i+1]:i+1),c=6*(indices?indices[i+2]:i+2);
+      const ax=data[a],ay=data[a+1],az=data[a+2],ux=data[b]-ax,uy=data[b+1]-ay,uz=data[b+2]-az;
+      const vx=data[c]-ax,vy=data[c+1]-ay,vz=data[c+2]-az;
+      const minX=ax+Math.min(0,ux,vx),maxX=ax+Math.max(0,ux,vx),minZ=az+Math.min(0,uz,vz),maxZ=az+Math.max(0,uz,vz);
+      const key=!tiled?0:maxX-minX>48||maxZ-minZ>48?"wide":Math.floor((minX+maxX)/48)+","+Math.floor((minZ+maxZ)/48);
+      let cell=cells.get(key);
+      if(!cell){cell={x0:Infinity,y0:Infinity,z0:Infinity,x1:-Infinity,y1:-Infinity,z1:-Infinity,lods:tiers.map(()=>[])};cells.set(key,cell);}
+      cell.x0=Math.min(cell.x0,minX);cell.x1=Math.max(cell.x1,maxX);
+      cell.z0=Math.min(cell.z0,minZ);cell.z1=Math.max(cell.z1,maxZ);
+      cell.y0=Math.min(cell.y0,ay,ay+uy,ay+vy);cell.y1=Math.max(cell.y1,ay,ay+uy,ay+vy);
+      const area=Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx);
+      // Long thin edges include road markings, railings and lamp posts.
+      const importance=Math.max(area,Math.max(maxX-minX,maxZ-minZ,Math.abs(uy),Math.abs(vy))**2*.012);
+      for(let level=0;level<tiers.length&&importance>=tiers[level];level++)cell.lods[level].push(a,b,c);
+    }
+    const result=[];
+    for(const c of cells.values()){
+      const hw=(c.x1-c.x0)*.5,hh=(c.y1-c.y0)*.5,hd=(c.z1-c.z0)*.5;
+      result.push({x:c.x0+hw,y:c.y0+hh,z:c.z0+hd,r:Math.hypot(hw,hh,hd),lods:c.lods.map(v=>Uint32Array.from(v))});
+    }
+    return result;
+  }
+  class StreetRaster{
+    constructor(canvas){
+      this.canvas=canvas;this.ctx=canvas.getContext("2d",{alpha:false,willReadFrequently:true});
+      this.geometry=new WeakMap();this.p=[point(),point(),point()];this.clip=[point(),point(),point(),point()];
+      this.matrix=new Float64Array(12);this.prints=new WeakMap();
+    }
+    begin(view,camera,dusk,weather){
+      this.view=view;const basis=view.basis,aspect=innerWidth/innerHeight;
+      const width=Math.min(448,Math.max(256,Math.round(innerWidth*(view.scale||.65)*.50))),height=Math.max(2,Math.round(width/aspect));
+      if(this.width!==width||this.height!==height){
+        const canvas=this.canvas;canvas.width=this.width=width;canvas.height=this.height=height;canvas.bayFrameAspect=aspect;
+        this.image=this.ctx.createImageData(width,height);this.pixels=new Uint32Array(this.image.data.buffer);
+        this.depth=new Float32Array(width*height);
+      }
+      this.focal=basis.f*height*.5;this.depth.fill(0);
+      this.night=Math.max(dusk||0,weather?.night||0);this.wet=weather?.rain||0;
+      const night=this.night,rain=this.wet,horizon=height/2+Math.tan(camera.pitch)*this.focal;
+      const skyLight=1-.70*night,storm=1-.35*rain;
+      for(let row=0;row<height;row++){
+        const f=clamp(1-(horizon-row)/(height*.86),0,1);
+        const col=rgba((71+175*f)*skyLight*storm,(115+80*f)*skyLight*storm,(156+15*f)*(1-.55*night)*storm);
+        this.pixels.fill(col,row*width,(row+1)*width);
+      }
+      if(weather?.sun&&weather.sun.y>-.06&&rain<.8){
+        const s=weather.sun,p=view.project(camera.x+s.x*700,camera.y+s.y*700,camera.z+s.z*700);
+        if(p){const x=p.x*width/innerWidth,y=p.y*height/innerHeight,r=height*.025;
+          for(let j=Math.max(0,Math.ceil(y-r));j<=Math.min(height-1,Math.floor(y+r));j++){
+            const dx=Math.sqrt(Math.max(0,r*r-(j-y)**2));
+            this.pixels.fill(rgba(255,226,169),j*width+clamp(Math.ceil(x-dx),0,width),j*width+clamp(Math.ceil(x+dx),0,width));
+          }
+        }
+      }
+    }
+    transform(x,y,z,yaw,tilt,roll){
+      const {sn,cs,sp,cp,camera}=this.view.basis,m=this.matrix;
+      const ca=Math.cos(yaw),sa=Math.sin(yaw),ct=Math.cos(tilt),st=Math.sin(tilt),cr=Math.cos(roll),sr=Math.sin(roll);
+      const axis=(i,u,h,n)=>{
+        const forward=u*sn+n*cs;m[i]=u*cs-n*sn;m[4+i]=h*cp-forward*sp;m[8+i]=forward*cp+h*sp;
+      };
+      axis(0,cr*ca,sr,-cr*sa);
+      axis(1,-sr*ct*ca+st*sa,cr*ct,sr*ct*sa+st*ca);
+      axis(2,sr*st*ca+ct*sa,-cr*st,-sr*st*sa+ct*ca);
+      axis(3,x-camera.x,y-camera.y,z-camera.z);
+    }
+    vertex(data,i,p){
+      const m=this.matrix,x=data[i],y=data[i+1],z=data[i+2];
+      p[0]=m[0]*x+m[1]*y+m[2]*z+m[3];p[1]=m[4]*x+m[5]*y+m[6]*z+m[7];p[2]=m[8]*x+m[9]*y+m[10]*z+m[11];
+    }
+    draw(name,x=0,y=0,z=0,yaw=0,tilt=0,roll=0,glow=0,vehicle=null,door=0,vapor=0){
+      const view=this.view,model=view.models.get(name);
+      if(!model?.count||!view.inFrame(model.bounds,x,y,z,yaw,tilt,roll,model.dynamic?2:0))return;
+      let data=view.cpu.get(name);
+      if(vehicle?.damage){const damaged=BayBodyworkArt.buffer(view,name,vehicle,door);if(damaged?.data)data=damaged.data;}
+      let groups=this.geometry.get(data);
+      if(!groups){groups=groupsFor(data,view.poseIndices?.get(name),!model.dynamic&&model.bounds?.r>15);
+        this.geometry.set(data,groups);}
+      const m=this.matrix;this.transform(x,y,z,yaw,tilt,roll);
+      const basis=view.basis,dark=this.night,gain=1-.49*dark+.28*glow,wet=this.wet;
+      const red=255*gain*(1-.1*wet),green=253*gain,blue=250*(gain+.085*dark);
+      const [a,b,c]=this.p;
+      for(const group of groups){
+        const {x:u,y:h,z:n}=group,r=group.r+(model.dynamic?2:0),d=m[8]*u+m[9]*h+m[10]*n+m[11];
+        const changing=model.dynamic&&!model.actor&&!model.packedPose;
+        if(!changing&&(d+r<near||d-r>600||Math.abs(m[0]*u+m[1]*h+m[2]*n+m[3])>d*basis.horizontal+r*basis.xMargin||
+          Math.abs(m[4]*u+m[5]*h+m[6]*n+m[7])>d*basis.vertical+r*basis.yMargin))continue;
+        const gap=d-r,lod=changing||gap<9?0:gap<23?1:gap<46?2:gap<85?3:gap<150?4:5;
+        const indices=group.lods[lod],fog=clamp((gap-58)/400,0,.55),light=1-fog;
+        for(let j=0;j<indices.length;j+=3){
+          const ia=indices[j],ib=indices[j+1],ic=indices[j+2];
+          this.vertex(data,ia,a);this.vertex(data,ib,b);this.vertex(data,ic,c);
+          if(a[2]<=near&&b[2]<=near&&c[2]<=near)continue;
+          if(this.texture){a[3]=data[ia+3];a[4]=data[ia+4];b[3]=data[ib+3];b[4]=data[ib+4];c[3]=data[ic+3];c[4]=data[ic+4];}
+          const v=data[ia+3],material=Math.floor((v+.25)*.5),lamp=material>=4&&material<=6?dark*.50:0;
+          const color=rgba((v-2*material)*(red+lamp*255)*light+fog*135,data[ia+4]*(green+lamp*220)*light+fog*146,
+            data[ia+5]*(blue+lamp*165)*light+fog*150);
+          if(a[2]>near&&b[2]>near&&c[2]>near)this.triangle(a,b,c,color,vapor);
+          else this.clipped(color,vapor);
+        }
+      }
+    }
+    clipped(color,blend){
+      let num=0,prev=this.p[2];
+      for(const p of this.p){
+        if((prev[2]>near)!==(p[2]>near)){
+          const t=(near-prev[2])/(p[2]-prev[2]),q=this.clip[num++];
+          q[0]=prev[0]+t*(p[0]-prev[0]);q[1]=prev[1]+t*(p[1]-prev[1]);q[2]=near;
+          if(this.texture){q[3]=prev[3]+t*(p[3]-prev[3]);q[4]=prev[4]+t*(p[4]-prev[4]);}
+        }
+        if(p[2]>near)this.clip[num++].set(p);
+        prev=p;
+      }
+      for(let i=2;i<num;i++)this.triangle(this.clip[0],this.clip[i-1],this.clip[i],color,blend);
+    }
+    triangle(a,b,c,color,blend){
+      const w=this.width,h=this.height,f=this.focal;
+      let za=1/a[2],zb=1/b[2],zc=1/c[2];
+      let ax=w*.5+a[0]*f*za,bx=w*.5+b[0]*f*zb,cx=w*.5+c[0]*f*zc;
+      let ay=h*.5-a[1]*f*za,by=h*.5-b[1]*f*zb,cy=h*.5-c[1]*f*zc;
+      if(Math.max(ax,bx,cx)<0||Math.min(ax,bx,cx)>=w||Math.max(ay,by,cy)<0||Math.min(ay,by,cy)>=h)return;
+      let t;
+      if(ay>by){t=ay;ay=by;by=t;t=ax;ax=bx;bx=t;t=za;za=zb;zb=t;t=a;a=b;b=t;}
+      if(by>cy){t=by;by=cy;cy=t;t=bx;bx=cx;cx=t;t=zb;zb=zc;zc=t;t=b;b=c;c=t;}
+      if(ay>by){t=ay;ay=by;by=t;t=ax;ax=bx;bx=t;t=za;za=zb;zb=t;t=a;a=b;b=t;}
+      const dy=cy-ay,area=(bx-ax)*dy-(cx-ax)*(by-ay);
+      if(Math.abs(area)<.14||dy<.001)return;
+      const dzdx=((zb-za)*dy-(zc-za)*(by-ay))/area,dzdy=((bx-ax)*(zc-za)-(cx-ax)*(zb-za))/area;
+      const long=(cx-ax)/dy,upper=by>ay?(bx-ax)/(by-ay):0,lower=cy>by?(cx-bx)/(cy-by):0;
+      const start=Math.max(0,Math.ceil(ay-.5)),end=Math.min(h,Math.ceil(cy-.5)),depth=this.depth,pixels=this.pixels;
+      const texture=this.texture;let ua,va,ux,uy,vx,vy;
+      if(texture){
+        ua=a[3]*za;va=a[4]*za;
+        const ub=b[3]*zb-ua,uc=c[3]*zc-ua,vb=b[4]*zb-va,vc=c[4]*zc-va;
+        ux=(ub*dy-uc*(by-ay))/area;uy=((bx-ax)*uc-(cx-ax)*ub)/area;
+        vx=(vb*dy-vc*(by-ay))/area;vy=((bx-ax)*vc-(cx-ax)*vb)/area;
+      }
+      for(let row=start;row<end;row++){
+        const sy=row+.5,l=ax+(sy-ay)*long,r=sy<by?ax+(sy-ay)*upper:bx+(sy-by)*lower;
+        const left=Math.max(0,Math.ceil(Math.min(l,r)-.5)),right=Math.min(w,Math.ceil(Math.max(l,r)-.5));
+        let z=za+(sy-ay)*dzdy+(left+.5-ax)*dzdx;
+        if(texture){
+          let u=ua+(sy-ay)*uy+(left+.5-ax)*ux,v=va+(sy-ay)*vy+(left+.5-ax)*vx;
+          for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx,u+=ux,v+=vx){
+            if(z<depth[i])continue;
+            const tu=clamp(Math.floor(u*texture.w/z),0,texture.w-1),tv=clamp(Math.floor(v*texture.h/z),0,texture.h-1);
+            pixels[i]=texture.colors[tv*texture.w+tu]|0xff000000;depth[i]=z;
+          }
+          continue;
+        }
+        for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
+          if(z<depth[i])continue;
+          if(blend){pixels[i]=((pixels[i]>>>1)&0x7f7f7f)+((color>>>1)&0x7f7f7f)|0xff000000;}
+          else{depth[i]=z;pixels[i]=color;}
+        }
+      }
+    }
+    print(name,canvas,revision,x,y,z,yaw,tilt){
+      const model=this.view.models.get(name);
+      if(!model||!this.view.inFrame(model.bounds,x,y,z,yaw,tilt,0))return;
+      let slot=this.prints.get(canvas);
+      if(!slot||slot.revision!==revision){
+        const w=Math.min(192,canvas.width),h=Math.max(1,Math.round(canvas.height*w/canvas.width));if(!w)return;
+        const backing=this.printCanvas??=document.createElement("canvas");backing.width=w;backing.height=h;
+        const ctx=backing.getContext("2d",{willReadFrequently:true});ctx.drawImage(canvas,0,0,w,h);
+        slot={w,h,revision,colors:new Uint32Array(ctx.getImageData(0,0,w,h).data.buffer)};this.prints.set(canvas,slot);
+      }
+      this.texture=slot;
+      try{this.draw(name,x,y,z,yaw,tilt);}finally{this.texture=null;}
+    }
+    present(){this.ctx.putImageData(this.image,0,0);}
+  }
+  window.BayStreetRaster=StreetRaster;
+})();

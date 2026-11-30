@@ -11655,7 +11655,7 @@
     moveCamera(dt,t);motoOverlays(t);$("scoutFinder").hidden=!unit.eye||!!panel;$("game").classList.toggle("scout-framing",!!unit.eye&&!panel);$("game").classList.toggle("at-palm-table",!!palm.match);
     const run=active?.take,replay=run?.phase==="landed"&&(run.endTime>=.32||!!run.afterPrint);
     const printing=replay&&!run.receipt,film=replay?(run.approach||run.peak):run;
-    const top=isTop(),scene=$("world"),map=$("overhead");scene.hidden=top;map.hidden=!top;
+    const top=isTop(),map=$("overhead");let scene=$("world");scene.hidden=top;map.hidden=!top;
     const haze=$("tireHaze");haze.hidden=true;
     if(!insideSeat()||room)$("driverGlass").hidden=true;
     BayCoastArt.rain($("rain"),play&&!room&&!palm.match&&!BayPalmDiner.contains(pos().x,pos().z)&&!swim?.underwater&&(top||!insideSeat()&&!busCameras()&&!airCockpit())?hours:null,t,top,curbEye?.yaw??cam.yaw);
@@ -11864,8 +11864,9 @@
     const dusk=cityDusk();
     reflectMoto(t,dusk);
     if(insideSeat())driverSeat.reflect(view,car,footLevel(car.x,car.z)+.008+serviceLift(car),t,dusk,hours,rearStreet);
-    view.begin(eye,dusk,hours,run?.subject()||car);
-    skyPainter.draw(view,eye,t,dusk,hours);
+    view.begin(eye,dusk,hours,run?.subject()||car,null,null,!insideSeat()&&!airCockpit()&&!motos.finder&&!motos.pilot&&!unit.eye&&!curbEye&&!printing);
+    if(view.rasterActive)scene=view.raster.canvas;
+    else skyPainter.draw(view,eye,t,dusk,hours);
     view.drawCityAndWater(t);
     const see=(o,limit)=>Math.abs(o.x-eye.x)<limit&&Math.abs(o.z-eye.z)<limit;
     if(see(recordGate,85))BayRecordArt.world(view,model,campaign.book);
@@ -12386,6 +12387,7 @@
         return {x:p.x*w/innerWidth,y:p.y*h/innerHeight,scale:h*.5*view.basis.f/p.depth};
       },elapsed,hours.wet);
     }
+    if(view.rasterActive)view.raster.present();
     if(unit.eye)scoutDevelop(scene,$("sky"),(x,y,z)=>{const q=view.project(x,y,z);return q&&{x:q.x/innerWidth,y:q.y/innerHeight};});
     if(motos.finder)exposeMoto(scene,$("sky"),(x,y,z)=>{const q=view.project(x,y,z);return q&&{x:q.x/innerWidth,y:q.y/innerHeight};});
     finishMeetFrame(scene,$("sky"),(x,y,z)=>{const q=view.project(x,y,z);return q&&{x:q.x/innerWidth,y:q.y/innerHeight};});
@@ -14019,7 +14021,8 @@
       "Measures a minute on this device. Walk on the street or drive a car to record a result.";
     const measure=makeButton("One-minute frame check",detail,running?"Cancel":id||"Unavailable",()=>{
       if(frameCheck.run){frameCheck.run=null;refresh();return;}
-      if(!id)return;frameCheck.start(id,BayFrameCheck.device(isTop()?null:view.gl,navigator.userAgent));closePanel();note(id+" · Frame check","One minute. Your result will be in Pause.",3);
+      if(!id)return;const device=BayFrameCheck.device(isTop()?null:view.gl,navigator.userAgent);
+      frameCheck.start(id,view.rasterActive&&!isTop()?device.split(" · ")[0]+" · Street CPU raster":device);closePanel();note(id+" · Frame check","One minute. Your result will be in Pause.",3);
     });measure.disabled=!running&&!id;b.append(measure);
     for(const [name,r] of Object.entries(frameCheck.records))if(name!==id){
       const row=document.createElement("p");row.className="statline";row.textContent=name+" · "+frameCheck.describe(r);b.append(row);
@@ -15122,7 +15125,11 @@
   const cpuCount=globalThis.navigator?.hardwareConcurrency,ramGiB=globalThis.navigator?.deviceMemory;
   const smallDevice=cpuCount>0&&cpuCount<=2&&(ramGiB==null||ramGiB<=4);
   const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1};
-  if(smallDevice)view.scale=.65;
+  if(smallDevice){
+    view.scale=.65;
+    const driver=view.gl&&BayFrameCheck.device(view.gl,navigator.userAgent||"");
+    view.budgetStreet=!!driver&&/SwiftShader|llvmpipe|softpipe/i.test(driver);
+  }
   class SceneResolution {
     constructor(target,floor,adaptiveWidth=false){this.target=target;this.floor=floor;this.adaptiveWidth=adaptiveWidth;this.reset();}
     reset(){this.time=0;this.frames=0;this.late=0;this.headroom=0;this.slowTime=0;this.roughWindows=0;}
@@ -15134,6 +15141,7 @@
       if(seconds>1/28)this.late++;
       if(this.time<1.25)return;
       const mean=this.time/this.frames,late=this.late/this.frames,scale=this.target.scale;
+      if(smallDevice&&this.target===view&&!view.budgetStreet&&this.roughWindows>=1&&late>.30&&mean>1/30)view.budgetStreet=true;
       // Consecutive windows with several missed frames can stutter even at a good average.
       this.roughWindows=late>.055&&this.late>=3?this.roughWindows+1:0;
       if((mean>1/28&&late>=.4||this.roughWindows>=2)&&scale>this.floor){
@@ -15177,7 +15185,7 @@
       else if(frameCheckId()!==frameCheck.run.id){
         frameCheck.run=null;note("Frame check stopped","The camera view or travel mode changed.",3);
       }else{
-        const surface=lookSurface(),result=frameCheck.frame(now,pos(),surface.width,surface.height);
+        const surface=!isTop()&&view.rasterActive?view.raster.canvas:lookSurface(),result=frameCheck.frame(now,pos(),surface.width,surface.height);
         if(result)note("Frame check · "+result.fps+" FPS","Saved in Pause · "+result.metres+" metres",4);
       }
     }
@@ -15383,7 +15391,7 @@
     if(needle&&!panel){if(now-lastCabinetStreet<150)return;lastCabinetStreet=now;}
     if(play&&!panel)(isTop()?overheadResolution:streetResolution).sample(raw);
     renderWorld(dt,streetTime);
-    if(!panel&&skateTape.active)skateTape.sample(streetTime,lookSurface(),isTop()?null:$("sky"));
+    if(!panel&&skateTape.active)skateTape.sample(streetTime,!isTop()&&view.rasterActive?view.raster.canvas:lookSurface(),isTop()?null:$("sky"));
     if(skateProof)BaySkateFilm.paint(skateProof.canvas,skateReel,(now-skateProof.start)/1000);
   }
   // Show a first frame before the browser schedules its animation loop.

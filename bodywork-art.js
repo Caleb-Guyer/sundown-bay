@@ -128,7 +128,7 @@
     }
     const buf=gl.createBuffer();if(!buf)return original;
     gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);view.bound=null;
-    model={buf,count:data.length/6,bytes:data.byteLength,used:++cache.clock,code:n,part};
+    model={buf,count:data.length/6,bytes:data.byteLength,used:++cache.clock,code:n,part,data:view.rasterActive?data:null};
     cache.entries.add(model);cache.bytes+=model.bytes;part.variants.set(n,model);return model;
   }
 
