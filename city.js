@@ -635,6 +635,22 @@ window.buildBayCity = function buildBayCity(g,water) {
   building(121,-112,27,26,14.2,E,"deco","#e6bfaa","#90aaa9","SOL");
   building(91,-118,17,14,5.5,S,"house","#b6c6ad","#bb847c");
   building(98,-89,19,13,5.3,W,"shop","#c8aa9d","#d3c7ab");
+  const heels=facade(88.45,-89,-1,0);
+  heels.box(0,1.22,0,1.6,2.44,.16,"#733e50");
+  heels.face(0,1.53,.09,1.12,1.25,"#3e5862");
+  heels.box(.55,1.08,.13,.10,.36,.10,"#dba978");
+  heels.box(0,3.43,.08,7.3,1.42,.24,"#5a3449");
+  sign(heels,"HOT HEELS",0,3.44,.22,.163,"#ffc391");
+  heels.box(5.2,1.16,0,1.26,2.32,.16,"#426869");heels.face(5.2,1.54,.09,.88,1.01,"#709796");
+  heels.box(5.2,2.99,.09,3.04,.76,.21,"#ecdbbd");sign(heels,"SOLS",5.2,2.99,.21,.125,"#794647");
+  for(let i=0;i<8;i++)heels.box(4.32,1.55+i*.11,.28,.19,.11,.20,["#cf6860","#edd7ac","#578197","#edd7ac"][i%4]);
+  for(const [x,z,nx,nz,copy] of [[137,-74,1,0,"SOLE SHOW"],[9,-62,1,0,"HOT HEELS"],[83,41,0,-1,"LIVE SHOES"],[-81,8,0,-1,"SOLE SHOW"]]){
+    const ad=facade(x,z,nx,nz);
+    ad.box(0,2.15,0,.23,4.3,.25,"#765950");
+    ad.box(0,4.38,0,6.3,1.75,.15,"#663747");
+    sign(ad,copy,0,4.65,.09,.147,"#ffe0ae");
+    sign(ad,"SOUTH OF REEL",0,4.03,.09,.074,"#efad8a");
+  }
 
   // A surf rental stand with three repaired boards lashed to its side.
   const rental=facade(171.2,10.7,-1,0);

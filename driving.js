@@ -67,7 +67,8 @@
     const spec=v.handling||cars[v.kind],shape=v.footprint||bayCarLayout(v.kind),sn=Math.sin(v.yaw),cs=Math.cos(v.yaw);
     const forward=v.vx*sn+v.vz*cs,lateral=v.vx*cs-v.vz*sn,speed=Math.hypot(v.vx,v.vz);
     const d=v.damage,engine=Math.max(0,((d?.front||0)-.19)/.81)*.49,load=v.towLoad?1:v.trailerLoad||0;
-    const gain=(tuned?1.18:1)*(1-engine)*(1-load*.30),top=spec.top*(tuned?1.18:1)*(1-engine*.87)*(1-load*.24)*(.55+.45*surface),ratio=Math.max(0,forward)/top;
+    const boost=v.factoryTurbo||v.upgrades?.turbo?clamp((forward-8)/10,0,1):0;
+    const gain=(tuned?1.18:1)*(1+boost*.30)*(1-engine)*(1-load*.30),top=spec.top*(tuned?1.18:1)*(1+boost*.20)*(1-engine*.87)*(1-load*.24)*(.55+.45*surface),ratio=Math.max(0,forward)/top;
     // The front brakes hold the contact patches while engine torque spins the rear axle.
     // Above walking pace the same two pedals brake normally before the tires can break loose.
     const spin=gas&&back&&!hand&&!parking&&!load&&!v.flatSide&&!v.jumpFlight&&

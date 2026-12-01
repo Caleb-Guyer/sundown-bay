@@ -27,7 +27,7 @@
       this.actor={...posts[0].stand,yaw:1.18,writing:0,give:0,motion:new BayPlayerMotion()};
       Object.assign(v,{beatCar:true,beatLights:false,serviceCar:true,plate:"OCEAN 12"});
     }
-    standing(){return this.phase==="post";}
+    standing(){return this.phase==="post"&&!this.actor.down;}
     window(v,side=-1){
       const p=BayCarAccess.outside(bayCarLayout(v.kind),side);return BayDriving.world(v,p.x,p.z);
     }
@@ -80,6 +80,7 @@
     }
     step(dt,e){
       const a=this.actor,v=this.v,s=this.stop;
+      if(a.down||v.wrecked||this.phase==="relief")return;
       if(this.phase==="chase"){BayCarAccess.pose(v,-1,1,a,a.motion,e.ground,dt);return;}
       this.wait=Math.max(0,this.wait-dt);
       if(s){

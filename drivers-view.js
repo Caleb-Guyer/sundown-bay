@@ -34,8 +34,9 @@
       const yaw=this.seatLook(car).yaw,side=yaw<0?-1:1,m=BayDriversSeat.wing(car,side);
       const door=Math.abs(yaw-m.pan)<.54&&(Math.abs(this.glance)>.15||Math.abs(yaw)>.48);
       const lens=door?side:0;
+      this.lens=lens;
       if(!door&&Math.abs(yaw)>.99||t-this.mirrorAt<(view.scale<.8?.24:.14))return;
-      this.lens=lens;this.mirrorAt=t;
+      this.mirrorAt=t;
       const img=door?(this.wingImages[side<0?0:1]??=document.createElement("canvas")):(this.mirrorImage??=document.createElement("canvas"));
       const w=door?160:192,h=door?92:69;
       if(img.width!==w||img.height!==h){img.width=w;img.height=h;}

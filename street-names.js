@@ -27,14 +27,20 @@
     return Math.abs(b.x-a.x)>Math.abs(b.z-a.z)?streets[grid((a.z+b.z)*.5).i]:avenues[grid((a.x+b.x)*.5).i];
   }
   function maneuver(car,road,target){
-    const [a,b,c]=road;
+    let [a,b,c]=road;
     if(!b)return null;
     const heading=Math.atan2(b.x-a.x,b.z-a.z),street=segment(a,b);
-    const range=Math.round(Math.hypot(b.x-a.x,b.z-a.z));
+    let range=Math.round(Math.hypot(b.x-a.x,b.z-a.z));
     const off=Math.hypot(car.x-a.x,car.z-a.z);
     if(off>9)return {kind:"join",point:a,range:Math.round(off),street,text:"Join "+street};
     if(range>6&&Math.cos(car.yaw-heading)<-.67)
       return {kind:"back",point:a,range:0,street,text:"Turn around on "+street};
+    // Routing can include consecutive nodes on the same street. Count through them to the actual turn.
+    for(let i=2;c&&i<road.length;i++){
+      const dx=c.x-b.x,dz=c.z-b.z,length=Math.hypot(dx,dz);
+      if(length>.01&&(dx*Math.sin(heading)+dz*Math.cos(heading))/length<.94)break;
+      range+=Math.round(length);b=c;c=road[i+1];
+    }
     if(c){
       const exit=Math.atan2(c.x-b.x,c.z-b.z),bend=Math.sin(exit-heading);
       if(Math.abs(bend)>.5){

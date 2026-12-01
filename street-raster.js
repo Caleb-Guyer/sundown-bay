@@ -148,7 +148,7 @@
       if(!groups){groups=groupsFor(data,view.poseIndices?.get(name),!model.dynamic&&model.bounds?.r>15);
         this.geometry.set(data,groups);}
       const m=this.matrix;this.transform(x,y,z,yaw,tilt,roll);
-      const basis=view.basis,dark=this.night,gain=1-.49*dark+.28*glow,wet=this.wet;
+      const beam=name==="air-beam",basis=view.basis,dark=this.night,gain=1-.49*dark+.28*glow,wet=this.wet;
       const red=255*gain*(1-.1*wet),green=253*gain,blue=250*(gain+.085*dark);
       const [a,b,c]=this.p;
       for(const group of groups){
@@ -167,8 +167,11 @@
           const v=data[ia+3],material=Math.floor((v+.25)*.5),lamp=material>=4&&material<=6?dark*.50:0;
           const color=rgba((v-2*material)*(red+lamp*255)*light+fog*135,data[ia+4]*(green+lamp*220)*light+fog*146,
             data[ia+5]*(blue+lamp*165)*light+fog*150);
-          if(a[2]>near&&b[2]>near&&c[2]>near)this.triangle(a,b,c,color,vapor);
-          else this.clipped(color,vapor);
+          const opacity=beam?(v+data[ib+3]+data[ic+3])/3:vapor;
+          if(beam&&opacity<.002)continue;
+          const ink=beam?rgba(255,240,188):color;
+          if(a[2]>near&&b[2]>near&&c[2]>near)this.triangle(a,b,c,ink,beam?-opacity:opacity);
+          else this.clipped(ink,beam?-opacity:opacity);
         }
       }
     }
@@ -220,7 +223,13 @@
           }
           continue;
         }
-        if(blend){
+        if(blend<0){
+          const a=-blend,keep=1-a;
+          for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
+            if(z<depth[i])continue;
+            const old=pixels[i];pixels[i]=rgba((old&255)*keep+255*a,((old>>>8)&255)*keep+240*a,((old>>>16)&255)*keep+188*a);
+          }
+        }else if(blend){
           for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
             if(z>=depth[i])pixels[i]=((pixels[i]>>>1)&0x7f7f7f)+((color>>>1)&0x7f7f7f)|0xff000000;
           }

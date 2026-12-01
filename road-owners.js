@@ -13,8 +13,8 @@
       }
     }
     yieldSeat(v,entry,env){
-      const p=v.owner;if(!p||p.phase!=="drive"||(!v.path&&!v.greenId))return true;
-      const out=env.door(v,true,p,-entry.side)||env.door(v,true,p,entry.side);
+      const p=v.owner;if(!p||p.phase!=="drive"||(!v.path&&!v.greenId&&!p.patrolDriver))return true;
+      const out=env.door(v,true,p,entry.side)||env.door(v,true,p,-entry.side);
       if(!out)return false;
       p.side=out.side;p.seat=1;p.route=v.path;p.oldCorner=v.corner;p.ride=v;p.displaced=true;
       p.stand=env.sidewalk(v,p.side);p.spot={x:v.x,z:v.z};
@@ -22,23 +22,25 @@
     }
     exit(p,dt,env){
       const v=p.car;
-      if(!BayMotorCourt.open(p,v,false,dt,env))return;
-      p.ride=null;BayMotorCourt.phase(p,"walk");BayMotorCourt.walkTo(p,p.stand,v,env);
+      if(!BayMotorCourt.open(p,v,false,p.forcedExit?dt*2.05:dt,env))return;
+      p.ride=null;if(p.forcedExit)p.ejected=.82;BayMotorCourt.phase(p,"walk");BayMotorCourt.walkTo(p,p.stand,v,env);
     }
     step(dt,env){
       for(const p of this.people){
         const v=p.car;
-        if(p.phase==="drive"||p.stranded)continue;
+        if(p.down||p.phase==="drive"||p.stranded)continue;
         p.age+=dt;
         if(p.phase==="out"){
           if(!env.held(v))this.exit(p,dt,env);
         }else if(p.phase==="walk"){
-          if(!BayMotorCourt.move(p,dt,env,2.55))continue;
+          if(p.ejected)p.ejected=Math.max(0,p.ejected-dt);
+          if(!BayMotorCourt.move(p,dt,env,p.ejected?3.5:2.55))continue;
+          p.ejected=0;
           BayMotorCourt.phase(p,p.loan?"watch":"phone");p.yaw=Math.atan2(v.x-p.x,v.z-p.z);
         }else if(p.phase==="phone"||p.phase==="upset"||p.phase==="watch"){
           p.motion.step(dt,0,0);
           if(p.phase==="phone"&&p.age>5.5)BayMotorCourt.phase(p,"upset");
-          if(p.age<2||env.held(v)||(!v.greenId&&gap(v,p)>32)||!env.reclaimable(v)||!env.canRejoin(p))continue;
+          if(p.patrolDriver||p.age<2||env.held(v)||(!v.greenId&&gap(v,p)>32)||!env.reclaimable(v)||!env.canRejoin(p))continue;
           if(p.loan&&gap(v,p.loan.home)>8)continue;
           if(v.greenId){
             p.walkRetry=(p.walkRetry||0)-dt;if(p.walkRetry>0)continue;

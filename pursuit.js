@@ -87,6 +87,7 @@
         this.sighted=radioSight;
         for(const v of units){
           const eye=v.footUnit?.actor||v;
+          if(eye.down||v.wrecked){v.sees=false;continue;}
           const visible=!submerged&&this.canSee(eye,p,heat);
           v.spotTime=visible?(v.spotTime||0)+.12:0;
           v.sees=visible&&(!this.searching||v.spotTime>=.36||distance(eye,p)<12);
@@ -100,6 +101,7 @@
     }
     stepFoot(v,dt,p,onFoot,e){
       if(v===this.foot?.v){
+        if(this.foot.actor.down)return true;
         const follow=onFoot&&distance(this.foot.actor,v)<40&&distance(v,this.lastSeen)<36;
         if(this.foot.step(dt,v.sees?p:this.lastSeen,follow,e)){this.foot=null;this.footDelay=1.8;}
         return true;

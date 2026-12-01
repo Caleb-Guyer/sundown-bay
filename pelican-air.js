@@ -33,7 +33,11 @@
   function fresh(s){
     return {...s.berth,y:0,kind:"floatplane",speed:0,vx:0,vz:0,vy:0,throttle:0,pitch:0,bank:0,
       steer:0,elevator:0,yawRate:0,airborne:false,onWater:true,door:1,engine:0,prop:0,wake:0,
-      airTime:0,waterTime:0,lastGrade:null,skip:0,rough:0};
+      airTime:0,waterTime:0,lastGrade:null,skip:0,rough:0,rollTime:0,rollSide:1,trimBank:0,stall:0,crashed:false};
+  }
+  function startRoll(p,side){
+    if(!p.airborne||p.rollTime>0||p.y<10||p.speed<17)return false;
+    p.rollTime=1.72;p.rollSide=side<0?-1:1;return true;
   }
   function tickPlane(p,dt,controls,env){
     const ground=!p.airborne,oldVy=p.vy;
@@ -49,11 +53,15 @@
     const target=ground?thrust<0&&p.throttle<.01?-2.1:p.throttle*25.9:7.6+p.throttle*24.7+Math.max(-4,Math.sin(p.pitch)*6.5);
     const acceleration=ground?target<p.speed?(thrust<0?8.8:4.4):4.85:target<p.speed?3.7:4.9;
     p.speed+=clamp(target-p.speed,-acceleration*dt,acceleration*dt);
-    p.bank=ease(p.bank,ground?.025*p.steer:p.steer*.76,ground?4.3:2.85,dt);
-    const rate=ground?p.steer*(p.speed<-.35?-.85:1)*clamp(1.24-Math.max(0,p.speed-3)*.045,.42,1.24):p.bank*(1.53-.014*p.speed);
+    p.trimBank=ease(p.trimBank||0,ground?.025*p.steer:p.steer*.76,ground?4.3:2.85,dt);
+    p.rollTime=Math.max(0,(p.rollTime||0)-dt);
+    const u=p.rollTime?1-p.rollTime/1.72:0,arc=u*u*(3-2*u)*Math.PI*2;
+    p.bank=p.trimBank+p.rollSide*arc||p.trimBank;
+    const rate=ground?p.steer*(p.speed<-.35?-.85:1)*clamp(1.24-Math.max(0,p.speed-3)*.045,.42,1.24):p.trimBank*(1.53-.014*p.speed);
     p.yawRate=ease(p.yawRate,rate,ground?3.8:4.1,dt);p.yaw+=p.yawRate*dt;
     p.vx=Math.sin(p.yaw)*p.speed;p.vz=Math.cos(p.yaw)*p.speed;
-    const nx=p.x+p.vx*dt,nz=p.z+p.vz*dt;
+    const barrelSide=p.rollTime?p.rollSide*Math.sin(arc)*5:0;
+    const nx=p.x+(p.vx+Math.cos(p.yaw)*barrelSide)*dt,nz=p.z+(p.vz-Math.sin(p.yaw)*barrelSide)*dt;
     if(ground){
       p.waterTime+=dt;p.airTime=0;
       if(!env.water(nx,nz,p.yaw)&&Math.abs(p.speed)>.05){
@@ -69,7 +77,9 @@
     }else{
       p.x=nx;p.z=nz;p.airTime+=dt;p.wake=ease(p.wake,0,2.5,dt);
       const stall=clamp((12.3-p.speed)/4.7,0,1),upper=clamp((83-p.y)/8,0,1);
-      let vertical=p.elevator*(p.elevator>=0?8.8*upper:8.1)-stall*5.0-Math.abs(p.bank)*.36;
+      p.stall=stall;
+      let vertical=p.elevator*(p.elevator>=0?8.8*upper*(1-stall):8.1)-stall*5.0-Math.abs(p.trimBank)*.36;
+      if(p.rollTime)vertical+=Math.cos(arc)*2.2-(1-Math.cos(arc))*1.5;
       if(p.y>83)vertical=Math.min(vertical,81-p.y);
       p.vy=ease(p.vy,vertical,1.92,dt);p.y=Math.max(0,p.y+p.vy*dt);
       p.pitch=ease(p.pitch,-Math.atan2(p.vy,Math.max(8,p.speed))-.042*p.elevator+.073*stall,3.2,dt);
@@ -267,7 +277,8 @@
         if(this.phase!=="moor"){
           const event=tickPlane(p,dt,controls,env);
           if(event==="grounded"){
-            this.phase="rescue";this.clock=0;if(this.player){this.bagGrade=0;env.event("rescue");}
+            p.crashed=p.airborne||p.speed>14;this.phase="rescue";this.clock=0;
+            if(this.player){this.bagGrade=0;env.event("rescue");}
           }else if(event==="lift"){if(this.journey){this.journey.flown=true;this.journey.grade=0;this.journey.manual=false;}if(this.player)env.event("lift");}
           else if(event==="touch"){if(this.journey){this.journey.grade=this.manual?p.lastGrade:0;this.journey.manual=!!this.manual;}
             if(!this.manual)this.phase="taxi";if(this.player)env.event("touch",p.lastGrade);}
@@ -277,5 +288,5 @@
       if(this.player)env.seatedPose(this);
     }
   }
-  window.BayPelicanAir={read,Line,letters,site,other,arrival,circuits,tickPlane};
+  window.BayPelicanAir={read,Line,letters,site,other,arrival,circuits,tickPlane,startRoll};
 })();

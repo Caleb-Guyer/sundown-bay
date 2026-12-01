@@ -1,6 +1,7 @@
 /* Time the frames actually presented during an uninterrupted stretch of gameplay. */
 (() => {
   const key="sundownBay.frameCheck.v1";
+  const rendererNames=new WeakMap();
   class FrameCheck {
     constructor(){
       this.run=null;this.records={};
@@ -15,12 +16,15 @@
         /Windows/.test(agent)?"Windows":/Mac OS/.test(agent)?"macOS":/Linux/.test(agent)?"Linux":"Browser";
       let renderer=gl?"WebGL":"Canvas 2D";
       if(gl)try{
+        if(rendererNames.has(gl))return platform+" · "+rendererNames.get(gl);
         const info=gl.getExtension("WEBGL_debug_renderer_info");
         const driver=info&&gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
         if(driver){
           const name=driver.match(/SwiftShader|llvmpipe|softpipe/i)?.[0]||driver.match(/^ANGLE \([^,]+, ([^,]+)/)?.[1]||driver;
           renderer+=" · "+name.slice(0,100);
         }
+        rendererNames.set(gl,renderer);
+        gl.canvas?.addEventListener("webglcontextrestored",()=>rendererNames.delete(gl),{once:true});
       }catch{}
       return platform+" · "+renderer;
     }

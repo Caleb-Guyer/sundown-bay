@@ -16,16 +16,16 @@
         for(let i=list.length-1;i>=0;i--)if((list[i].life-=dt)<=0)list.splice(i,1);
       }
     }
-    fall(p,yaw){
+    fall(p,yaw,lethal=false){
       if(!eligible(p))return false;
-      p.down={age:0,duration:12,slide:1.9};p.yaw=yaw;p.moving=false;p.startle=p.sprayPose=null;p.flee=null;
+      p.down={age:0,duration:lethal?32:12,slide:1.9,dead:lethal};p.yaw=yaw;p.moving=false;p.startle=p.sprayPose=null;p.flee=null;
       this.lastFalls.push(p);this.count++;if(this.marks.length>=20)this.marks.shift();
       this.marks.push({x:p.x+.36*Math.sin(yaw),z:p.z+.36*Math.cos(yaw),yaw,life:19});
       return true;
     }
     scatter(people,origin){
       for(const p of people){
-        if(!eligible(p)||Math.hypot(p.x-origin.x,p.z-origin.z)>16)continue;
+        if(!eligible(p)||p.streetPost||p.patrolFoot||Math.hypot(p.x-origin.x,p.z-origin.z)>16)continue;
         p.flee={yaw:Math.atan2(p.x-origin.x,p.z-origin.z),left:1.8};
       }
     }
@@ -34,11 +34,11 @@
       this.lastFalls.length=0;
       this.cool=w.cycle;this.flash=.16;this.rounds[this.slot]--;
       if(!this.rounds[this.slot])this.loading=w.reload;
-      let hits=0;
+      let hits=0;const vehicles=[];
       for(const offset of w.angles){
         const a=yaw+offset,s=Math.sin(a),c=Math.cos(a),eye={x:hero.x,y:hero.y+1.2,z:hero.z};
         const end={x:eye.x+s*w.range,y:eye.y,z:eye.z+c*w.range};
-        let limit=w.range*BayCamera.safeFraction(eye,end,obstacles),hit=null;
+        let limit=w.range*BayCamera.safeFraction(eye,end,obstacles),hit=null,vehicle=null;
         for(const v of cars){
           const dx=v.x-eye.x,dz=v.z-eye.z,d=dx*s+dz*c;
           if(d<=0||d-2.8>limit||Math.abs(dx*c-dz*s)>3||Math.abs(ground(v.x,v.z)+.85-eye.y)>1.25)continue;
@@ -49,7 +49,7 @@
             if(Math.abs(dir)<.00001){if(Math.abs(pos)>half){far=-1;break;}}
             else{const t=(-half-pos)/dir,u=(half-pos)/dir;near=Math.max(near,Math.min(t,u));far=Math.min(far,Math.max(t,u));}
           }
-          if(near<=far)limit=near;
+          if(near<=far){limit=near;vehicle=v;}
         }
         for(const p of people){
           if(!eligible(p))continue;
@@ -57,10 +57,11 @@
           if(d<.35||d>=limit||Math.abs(dx*c-dz*s)>.46+.021*d||Math.abs(ground(p.x,p.z)+1.13-eye.y)>1)continue;
           hit=p;limit=d;
         }
-        if(hit&&this.fall(hit,a))hits++;
+        if(hit&&this.fall(hit,a,!!(hit.streetPost||hit.patrolFoot||this.slot===2)))hits++;
+        if(!hit&&vehicle&&!vehicles.includes(vehicle))vehicles.push(vehicle);
         this.traces.push({x:eye.x+s*.55,z:eye.z+c*.55,y:eye.y,ex:eye.x+s*limit,ez:eye.z+c*limit,yaw:a,life:.15});
       }
-      this.scatter(people,hero);return {hits};
+      this.scatter(people,hero);return {hits,vehicles};
     }
     bumper(v,people,ground){
       if(!v||v.jumpFlight||Math.abs(v.speed)<5.6)return 0;
@@ -70,7 +71,7 @@
         if(!eligible(p)||Math.abs(v.x-p.x)>reach||Math.abs(v.z-p.z)>reach)continue;
         const q=BayDriving.local(v,p.x,p.z);
         if(Math.abs(q.x)>body.track+.27||Math.abs(q.z)>body.halfLength+.18||Math.abs(ground(p.x,p.z)-ground(v.x,v.z))>1.15)continue;
-        if(this.fall(p,v.yaw+(v.speed<0?Math.PI:0)))hits++;
+        if(this.fall(p,v.yaw+(v.speed<0?Math.PI:0),Math.abs(v.speed)>=14))hits++;
       }
       if(hits)this.scatter(people,v);return hits;
     }
@@ -89,7 +90,7 @@
     p.yaw=f.yaw;p.phase+=dt*9;p.moving=true;p.gesture=1;
     if((f.left-=dt)<=0)p.flee=null;return true;
   }
-  function tilt(p){return Math.min(1,p.down.age/.31,(p.down.duration-p.down.age)/.85)*1.49;}
+  function tilt(p){return Math.min(1,p.down.age/.31,p.down.dead?1:(p.down.duration-p.down.age)/.85)*1.49;}
   function install(model,disc){
     disc("street-stain",.50,.31,"#92363b");
     model("street-spots",g=>{for(const [x,z,r] of [[.38,.19,.13],[-.27,.31,.11],[.12,.47,.075],[.57,.32,.07]]){

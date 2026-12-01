@@ -129,7 +129,11 @@
   function world(list,line,crew,see,t,hours,model,view,inside){
     BayGullKey.world(list,see,t,hours);
     const p=line.plane;
-    if(see(p,285)||inside){
+    if(p.crashed&&(see(p,285)||inside)){
+      model("fern3/cinders",g=>{g.box(0,.35,0,1.25,.6,4.8,"#514947");g.box(0,.47,0,8,.14,1.1,"#675752");});
+      model("fern3/fire",g=>{g.cyl(0,.7,0,.86,.08,1.4,8,"#ee984d");g.cyl(.22,1,.19,.43,0,1.9,7,"#f4bf72");});
+      list.push(["fern3/cinders",p.x,p.y,p.z,p.yaw],["fern3/fire",p.x,p.y+.2,p.z,t*4]);
+    }else if(see(p,285)||inside){
       BayFloatplaneArt.world(list,p,t,{...flags(line,inside,see(p,59)),night:hours.night>.42});
     }
     const reader=line.reader;
@@ -143,6 +147,7 @@
       if(reader.stage==="office")BayAirmailArt.deskProps(list,reader,t,"pilot",0,reader.mesh);
     }
     for(const a of crew){
+      if(a.down)continue;
       const s=a.site;
       if(!see(s.center,95))continue;
       BayGullKey.mailWorld(list,s,line.saved.count[BayPelicanAir.other(s.id)]);

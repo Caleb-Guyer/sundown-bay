@@ -617,9 +617,9 @@
     }
     if (heat <= 0) nextSiren = now + 1.2;
     if (heat > 0 && siren > 0.035 && now >= nextSiren) {
-      tone(effects, 415, now + 0.01, 0.46, 0.043 * siren, 'sine', 651, 0.095, 0.64);
-      tone(effects, 638, now + 0.46, 0.50, 0.036 * siren, 'sine', 389, 0.08, 0.58);
-      nextSiren = now + 3.3 - siren * 1.5 + random() * .4;
+      tone(effects, 415, now + 0.01, 0.46, 0.080 * siren, 'sine', 651, 0.095, 0.64);
+      tone(effects, 638, now + 0.46, 0.50, 0.073 * siren, 'sine', 389, 0.08, 0.58);
+      nextSiren = now + 2.35 - siren * 1.2 + random() * .20;
     }
   }
 

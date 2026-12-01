@@ -77,7 +77,10 @@
       f=Math.sign(f)*Math.max(0,Math.abs(f)-(drag+(gas?0:.66))*dt);
     }
     v.steer=ease(v.steer,steer,5.6,dt);
-    const bite=clamp(Math.abs(f)/3.8,0,1),turn=v.steer*spec.turn*bite*(1-.34*pace)*(1-.28*v.trim);
+    const bite=clamp(Math.abs(f)/3.8,0,1),propWash=(1-bite)*v.throttle*.19;
+    const turn=v.steer*spec.turn*(bite+propWash)*(1-.34*pace)*(1-.28*v.trim);
+    // Banking a planing hull into a hard turn scrubs forward speed across its wake.
+    f*=Math.exp(-dt*Math.abs(v.yawRate)*pace*.16);
     v.yawRate=ease(v.yawRate,turn*(f<0?-1:1),4.7,dt);
     const yaw=v.yaw+v.yawRate*dt;
     side=ease(side,0,spec.grip*(1-.55*v.trim),dt);
