@@ -1,13 +1,13 @@
 /* Public pontoons east of the mail float. Each flying-club aircraft has its own berth. */
 (() => {
   "use strict";
-  const gates=[{x:241,name:"Coral 7"},{x:255,name:"Bluebird 9"}];
+  const gates=[{z:-2,name:"Coral 7"},{z:12,name:"Bluebird 9"}];
   const terminal={x:217,z:-13.4,id:"marlin",name:"Marlin Seaplane Airport",kind:"air-dock"};
   class ClubPlane extends BayPelicanAir.Line{
     constructor(gate){
       super(BayPelicanAir.read(null));this.callsign=gate.name;
       this.home={...BayPelicanAir.site("marlin"),name:"Marlin Field · "+gate.name,
-        berth:{x:gate.x,z:-10.08,yaw:Math.PI/2},exit:{x:gate.x,y:.52,z:-12.22,yaw:Math.PI}};
+        berth:{x:221.4,z:gate.z,yaw:Math.PI/2},exit:{x:217.2,y:.40,z:gate.z,yaw:Math.PI/2}};
       Object.assign(this.plane,this.home.berth);
     }
     get dock(){return this.home;}
@@ -30,11 +30,31 @@
       });
       model("marlin-field/sock",g=>{for(let j=0;j<5;j++)g.box(0,-j*.055,j*.22,.33-j*.045,.34-j*.041,.23,j%2?"#ede3c8":"#dc7455");});
       model("marlin-field/buoy",g=>{g.cyl(0,.12,0,.36,.24,.44,8,"#e8b14d");g.box(0,.51,0,.10,.46,.10,"#ece5c4");});
-      list.push(["marlin-field/pier",245,.02,-13.53,0],["marlin-field/hangar",201,.15,-24,0],
+      list.push(["marlin-field/pier",216,-.10,1.8,-Math.PI/2],["marlin-field/hangar",201,.15,-24,0],
         ["marlin-field/sock",204.1,5.15,-24,.52+.32*Math.sin(t*.48)]);
       for(const z of [-5,13])for(const x of [267,290,313,336])list.push(["marlin-field/buoy",x,0,z,0]);
     }
-    for(const line of lines)if(line!==active&&see(line.plane,140))BayFloatplaneArt.world(list,line.plane,t,{near:see(line.plane,34),pilot:false,guest:false,onWater:!line.plane.airborne});
+    for(const line of lines){
+      const p=line.plane;
+      if(!see(p,120))continue;
+      const close=see(p,38),trim=line.callsign==="Coral 7"?"#ce735d":line.callsign?"#487ba6":"#488276";
+      if(line!==active&&!close){
+        const id="marlin-field/distant/"+trim;
+        model(id,g=>{
+          g.box(0,1.72,0,1.24,1.1,4.1,"#e4dbc3");g.box(0,2.5,.7,1.16,.54,1.24,"#617775");
+          g.box(0,2.73,.35,8.1,.15,1.48,trim);g.box(0,1.94,-2.76,.47,.52,2,"#e4dbc3");
+          g.box(0,2.25,-3.48,2.9,.13,.74,trim);g.box(0,2.55,-3.5,.13,1.02,.8,trim);
+          for(const x of [-.99,.99])g.box(x,.26,.02,.43,.39,4.28,"#938e7f");
+        });
+        list.push([id,p.x,p.y||0,p.z,p.yaw,p.pitch||0,-(p.bank||0)]);continue;
+      }
+      if(line!==active)BayFloatplaneArt.world(list,p,t,{near:true,pilot:false,guest:false,onWater:!p.airborne});
+      if(line.callsign&&close&&!line.inside){
+        const id="marlin-field/wingtips/"+trim;
+        model(id,g=>{for(const x of [-3.68,3.68])g.box(x,2.83,.25,.57,.12,1.12,trim);});
+        list.push([id,p.x,p.y||0,p.z,p.yaw,p.pitch||0,-(p.bank||0)]);
+      }
+    }
   }
   function horizon(view,model){
     model("marlin-field/horizon",g=>{

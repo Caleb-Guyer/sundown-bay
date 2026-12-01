@@ -14,7 +14,8 @@
     }
     yieldSeat(v,entry,env){
       const p=v.owner;if(!p||p.phase!=="drive"||(!v.path&&!v.greenId&&!p.patrolDriver))return true;
-      const out=env.door(v,true,p,entry.side)||env.door(v,true,p,-entry.side);
+      const side=entry.loan?-entry.side:entry.side;
+      const out=env.door(v,true,p,side)||env.door(v,true,p,-side);
       if(!out)return false;
       p.side=out.side;p.seat=1;p.route=v.path;p.oldCorner=v.corner;p.ride=v;p.displaced=true;
       p.stand=env.sidewalk(v,p.side);p.spot={x:v.x,z:v.z};

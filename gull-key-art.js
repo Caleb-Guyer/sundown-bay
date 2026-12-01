@@ -44,16 +44,17 @@
   const rect=(x0,x1,z0,z1)=>({x0,x1,z0,z1});
   const decks={
     marlin:[rect(197.9,200.4,-14.72,-12.10),rect(200.40,209.25,-18.18,-12.10),
-      rect(209.25,223.4,-14.72,-12.10),rect(223.40,231.05,-15.60,-11.60),rect(231,259,-15.08,-11.98)],
+      rect(209.25,223.4,-14.72,-12.10),rect(223.40,231.05,-15.60,-11.60),rect(214.45,217.55,-12.20,15.80)],
     key:[rect(340.40,350.90,-38.03,-35.25),rect(346.40,348.35,-35.25,-30.25),rect(343.62,350.20,-30.25,-24.20)]
   };
   const inside=(q,x,z,r=0)=>x>=q.x0-r&&x<=q.x1+r&&z>=q.z0-r&&z<=q.z1+r;
   function deckLevel(s,x,z){
     if(!decks[s.id].some(q=>inside(q,x,z)))return null;
+    if(s===marlin&&z> -12.1)return .40;
     return s===marlin?cityLevel(x):keyLevel(z);
   }
   function floor(x,z){
-    if(x>197.8&&x<=259&&z>=-18.18&&z<=-11.60)return deckLevel(marlin,x,z);
+    if(x>197.8&&x<=231.05&&z>=-18.18&&z<=15.80)return deckLevel(marlin,x,z);
     if(x<335.9||x>358||z< -38.03||z> -19.45)return null;
     const deck=deckLevel(key,x,z),sand=landFloor(x,z);
     return deck==null?sand:sand==null?deck:Math.max(sand,deck);
@@ -64,7 +65,7 @@
     return x>300?key:marlin;
   }
   function waterBlocked(x,z,r=0){
-    if(x<197.9-r||x>358.5+r||z< -38.03-r||z> -11.60+r)return false;
+    if(x<197.9-r||x>358.5+r||z< -38.03-r||z>15.80+r)return false;
     if(x<260)return decks.marlin.some(q=>inside(q,x,z,r));
     if(decks.key.some(q=>inside(q,x,z,r)))return true;
     if(Math.abs(x-key.x)>11+r||Math.abs(z-key.z)>7.55+r)return false;

@@ -24529,16 +24529,17 @@ window.buildBayCity = function buildBayCity(g,water) {
   const rect=(x0,x1,z0,z1)=>({x0,x1,z0,z1});
   const decks={
     marlin:[rect(197.9,200.4,-14.72,-12.10),rect(200.40,209.25,-18.18,-12.10),
-      rect(209.25,223.4,-14.72,-12.10),rect(223.40,231.05,-15.60,-11.60),rect(231,259,-15.08,-11.98)],
+      rect(209.25,223.4,-14.72,-12.10),rect(223.40,231.05,-15.60,-11.60),rect(214.45,217.55,-12.20,15.80)],
     key:[rect(340.40,350.90,-38.03,-35.25),rect(346.40,348.35,-35.25,-30.25),rect(343.62,350.20,-30.25,-24.20)]
   };
   const inside=(q,x,z,r=0)=>x>=q.x0-r&&x<=q.x1+r&&z>=q.z0-r&&z<=q.z1+r;
   function deckLevel(s,x,z){
     if(!decks[s.id].some(q=>inside(q,x,z)))return null;
+    if(s===marlin&&z> -12.1)return .40;
     return s===marlin?cityLevel(x):keyLevel(z);
   }
   function floor(x,z){
-    if(x>197.8&&x<=259&&z>=-18.18&&z<=-11.60)return deckLevel(marlin,x,z);
+    if(x>197.8&&x<=231.05&&z>=-18.18&&z<=15.80)return deckLevel(marlin,x,z);
     if(x<335.9||x>358||z< -38.03||z> -19.45)return null;
     const deck=deckLevel(key,x,z),sand=landFloor(x,z);
     return deck==null?sand:sand==null?deck:Math.max(sand,deck);
@@ -24549,7 +24550,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     return x>300?key:marlin;
   }
   function waterBlocked(x,z,r=0){
-    if(x<197.9-r||x>358.5+r||z< -38.03-r||z> -11.60+r)return false;
+    if(x<197.9-r||x>358.5+r||z< -38.03-r||z>15.80+r)return false;
     if(x<260)return decks.marlin.some(q=>inside(q,x,z,r));
     if(decks.key.some(q=>inside(q,x,z,r)))return true;
     if(Math.abs(x-key.x)>11+r||Math.abs(z-key.z)>7.55+r)return false;
@@ -42447,7 +42448,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     yieldSeat(v,entry,env){
       const p=v.owner;if(!p||p.phase!=="drive"||(!v.path&&!v.greenId&&!p.patrolDriver))return true;
-      const out=env.door(v,true,p,entry.side)||env.door(v,true,p,-entry.side);
+      const side=entry.loan?-entry.side:entry.side;
+      const out=env.door(v,true,p,side)||env.door(v,true,p,-side);
       if(!out)return false;
       p.side=out.side;p.seat=1;p.route=v.path;p.oldCorner=v.corner;p.ride=v;p.displaced=true;
       p.stand=env.sidewalk(v,p.side);p.spot={x:v.x,z:v.z};
@@ -76666,13 +76668,13 @@ window.buildBayCity = function buildBayCity(g,water) {
 /* Public pontoons east of the mail float. Each flying-club aircraft has its own berth. */
 (() => {
   "use strict";
-  const gates=[{x:241,name:"Coral 7"},{x:255,name:"Bluebird 9"}];
+  const gates=[{z:-2,name:"Coral 7"},{z:12,name:"Bluebird 9"}];
   const terminal={x:217,z:-13.4,id:"marlin",name:"Marlin Seaplane Airport",kind:"air-dock"};
   class ClubPlane extends BayPelicanAir.Line{
     constructor(gate){
       super(BayPelicanAir.read(null));this.callsign=gate.name;
       this.home={...BayPelicanAir.site("marlin"),name:"Marlin Field · "+gate.name,
-        berth:{x:gate.x,z:-10.08,yaw:Math.PI/2},exit:{x:gate.x,y:.52,z:-12.22,yaw:Math.PI}};
+        berth:{x:221.4,z:gate.z,yaw:Math.PI/2},exit:{x:217.2,y:.40,z:gate.z,yaw:Math.PI/2}};
       Object.assign(this.plane,this.home.berth);
     }
     get dock(){return this.home;}
@@ -76695,11 +76697,31 @@ window.buildBayCity = function buildBayCity(g,water) {
       });
       model("marlin-field/sock",g=>{for(let j=0;j<5;j++)g.box(0,-j*.055,j*.22,.33-j*.045,.34-j*.041,.23,j%2?"#ede3c8":"#dc7455");});
       model("marlin-field/buoy",g=>{g.cyl(0,.12,0,.36,.24,.44,8,"#e8b14d");g.box(0,.51,0,.10,.46,.10,"#ece5c4");});
-      list.push(["marlin-field/pier",245,.02,-13.53,0],["marlin-field/hangar",201,.15,-24,0],
+      list.push(["marlin-field/pier",216,-.10,1.8,-Math.PI/2],["marlin-field/hangar",201,.15,-24,0],
         ["marlin-field/sock",204.1,5.15,-24,.52+.32*Math.sin(t*.48)]);
       for(const z of [-5,13])for(const x of [267,290,313,336])list.push(["marlin-field/buoy",x,0,z,0]);
     }
-    for(const line of lines)if(line!==active&&see(line.plane,140))BayFloatplaneArt.world(list,line.plane,t,{near:see(line.plane,34),pilot:false,guest:false,onWater:!line.plane.airborne});
+    for(const line of lines){
+      const p=line.plane;
+      if(!see(p,120))continue;
+      const close=see(p,38),trim=line.callsign==="Coral 7"?"#ce735d":line.callsign?"#487ba6":"#488276";
+      if(line!==active&&!close){
+        const id="marlin-field/distant/"+trim;
+        model(id,g=>{
+          g.box(0,1.72,0,1.24,1.1,4.1,"#e4dbc3");g.box(0,2.5,.7,1.16,.54,1.24,"#617775");
+          g.box(0,2.73,.35,8.1,.15,1.48,trim);g.box(0,1.94,-2.76,.47,.52,2,"#e4dbc3");
+          g.box(0,2.25,-3.48,2.9,.13,.74,trim);g.box(0,2.55,-3.5,.13,1.02,.8,trim);
+          for(const x of [-.99,.99])g.box(x,.26,.02,.43,.39,4.28,"#938e7f");
+        });
+        list.push([id,p.x,p.y||0,p.z,p.yaw,p.pitch||0,-(p.bank||0)]);continue;
+      }
+      if(line!==active)BayFloatplaneArt.world(list,p,t,{near:true,pilot:false,guest:false,onWater:!p.airborne});
+      if(line.callsign&&close&&!line.inside){
+        const id="marlin-field/wingtips/"+trim;
+        model(id,g=>{for(const x of [-3.68,3.68])g.box(x,2.83,.25,.57,.12,1.12,trim);});
+        list.push([id,p.x,p.y||0,p.z,p.yaw,p.pitch||0,-(p.bank||0)]);
+      }
+    }
   }
   function horizon(view,model){
     model("marlin-field/horizon",g=>{
@@ -76765,7 +76787,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     world(list,model,see,ground){
       for(const s of this.items){
         if(!see(s,62))continue;
-        const y=ground(s.x,s.z),u=s.at?1-Math.exp(-s.at*3.8):0,h=Math.sin(u*Math.PI)*.75;
+        const y=s.ground??(s.ground=ground(s.x,s.z)),u=s.at?1-Math.exp(-s.at*3.8):0,h=Math.sin(u*Math.PI)*.75;
         if(s.kind==="bin"){
           model("curb/bin",g=>{g.cyl(0,.46,0,.29,.34,.81,9,"#567e72");g.cyl(0,.85,0,.35,.32,.07,9,"#719184");});
           model("curb/lid",g=>g.cyl(0,.035,0,.35,.32,.065,9,"#84988a"));
@@ -77077,6 +77099,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   locations.push({...studio.counter,kind:"camera-shop",name:studio.name});hero.motion=motion;
   const mailLine=new BayPelicanAir.Line(save.airmail),clubPlanes=BayMarlinField.gates.map(g=>new BayMarlinField.ClubPlane(g));
   let airLine=mailLine;airLine.reader=new BayAirPost.TideReader();
+  const airFleet=[mailLine,...clubPlanes];
   for(const l of clubPlanes)l.reader=mailLine.reader;
   locations.push(BayMarlinField.terminal);
   const airStops=BayGullKey.sites,airPins=airStops.map(s=>({...s.desk,id:s.id,name:s.name,kind:"air-dock"}));
@@ -79413,7 +79436,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   function drawAir(list,see,t){
     if(!airArtReady){BayGullKey.install(model);BayFloatplaneArt.install(model);BayAirmailArt.install(model);airArtReady=true;}
     BayAirPost.world(list,airLine,airCrew,see,t,hours,model,view,airCockpit());
-    BayMarlinField.apron(list,model,see,t,[mailLine,...clubPlanes],airLine);
+    BayMarlinField.apron(list,model,see,t,airFleet,airLine);
     if(save.airmail.bag&&skiff&&!deckStep){const q=chassisPoint(skiff,.48,.44,-.94,skiff.y);BayAirmailArt.bag(list,q,skiff.yaw+.28,t,BayAirPost.tagFor(save.airmail.bag));}
   }
   const rescueEnv={
@@ -79991,7 +80014,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
     }
     if(r.mode==="join"||r.mode==="county"){
-      if(!BayMotorCourt.lotDrive(v,r.line,dt,motorEnv))return false;
+      // A curb is a lane handoff. Turning broadside to reach the last few centimetres can wedge the car in traffic.
+      const atCurb=r.mode==="join"&&r.line.path.length<=1&&dist(v,r.start)<.48;
+      if(!atCurb&&!BayMotorCourt.lotDrive(v,r.line,dt,motorEnv))return false;
       if(r.mode==="county")r.mode="yard";
       else{
         BayMotorCourt.road(v,{x:69.52,z:pad.z+4.2,dir:2},r.start.dir,7.7);v.wait=.3;r.mode="road";
@@ -81739,7 +81764,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function vehicleEntryLabel(v){
     if(v.kind==="cruiser"&&!v.used)return "Take patrol car";
-    if(v.owner?.phase==="drive"&&!lendingSite(v))return "Pull driver out · "+formatVehicle(v);
+    if(v.owner?.phase==="drive"&&!lendingSite(v))return v.greenId?"Take "+v.plate:"Pull driver out · "+formatVehicle(v);
     if(lendingSite(v))return "Borrow "+v.plate+" from "+v.owner.name.split(" ")[0];
     return v.greenId&&v.owner?.phase==="drive"?"Take "+v.plate:"Enter "+formatVehicle(v);
   }
@@ -84314,9 +84339,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     transfer={v,passenger,exiting:!!car,side:approach.side,points:approach.points,next:0,
       parked:!car||Math.hypot(v.vx,v.vz)<.16,p:car?1:0,aligned:!!car,turnTime:0};
     const lender=!car&&lendingSite(v);
+    if(lender)transfer.loan=true;
     if(!car&&!owners.yieldSeat(v,transfer,motorEnv)){transfer=null;note("Driver’s door","Leave a little space for the driver.",2);return;}
     if(transfer.owner)transfer.owner.forcedExit=!lender;
-    if(lender&&transfer.owner){transfer.owner.loan=lender.route;transfer.loan=true;}
+    if(lender&&transfer.owner)transfer.owner.loan=lender.route;
     if(!car){BayDriving.settle(v);v.reaction=null;v.hornAt=-100;}
     lastHud=-10;
   }
@@ -84791,10 +84817,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     sound.cue("hit");note("Vehicle fire",v.kind==="cruiser"?"Patrol car out of service.":"Engine compartment burned out.",2.5);
   }
   function ambientBumpers(){
-    const near=pos(),people=streetPeople();
+    const near=pos();let people;
     for(const v of cars){
       if(v===car||v.wrecked||Math.abs(v.speed)<6||Math.abs(v.x-near.x)>26||Math.abs(v.z-near.z)>26)continue;
-      if(!streetAction.bumper(v,people,footLevel))continue;
+      if(!streetAction.bumper(v,people||(people=streetPeople()),footLevel))continue;
       for(const p of streetAction.lastFalls)if(p.streetPost||p.patrolFoot)streetCasualties.add(p);
       v.wait=Math.max(v.wait||0,2);v.speed*=.7;
     }
@@ -87299,6 +87325,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function tuneRadio(direction,station=null){
     const device=receiverId();if(!device||broadcastDesk.mix)return false;
+    if(car)car.archiveRecord=null;
     const next=station?BayAirwaves.tuneTo(device,station):BayAirwaves.tune(device,direction);sound.cue("fm-tune",{station:next});
     if(band.tape){band.tape=null;band.onAir=false;}
     if(onAir){onAir=null;sound.stopField();}
@@ -91060,7 +91087,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const keysList=document.createElement("div");keysList.className="controls";const allControls=[["WASD / ↑↓←→","Move, drive or swim"],["Mouse","Look around"],["E","Enter, exit or climb aboard"],["Shift","Sprint or swim faster"],["S / ↓","Brake, then reverse"],["Space","Jump, handbrake or hold to dive"],["H / F","Horn / interact"],["J / M","Pause menu / street atlas"],["Q / C","Keyboard look"],["V / X","Look back / recenter"],["Shift + C","Roadside camera while driving"],["+ / −","Camera distance"]];
     allControls.push(["Click / Esc","Capture mouse for continuous turning / release"],["1 / 2 / 0","Sidearm / scattergun / holster"],["Click / Space","Fire along your view while armed"]);
     allControls.push(["Y / P","Switch characters / Frankie’s camera"],["U / G","Umbrella stand or fold / share and walk alongside"],["L","Hold beside a storm drain to clear it"],["Z / I","Driving view / wipers"],["[ / ]","Previous / next radio station"],["R","Toggle all sound"]);
-    allControls.splice(6,0,["A/D + Space","Steer and tap the handbrake to drift"],["B","Punch on foot with empty hands"],["→ / Enter","Next line / skip a cutscene"]);
+    allControls.splice(6,0,["Shift + R","Play the glovebox recording or return to FM"],["A/D + Space","Steer and tap the handbrake to drift"],["B","Punch on foot with empty hands"],["→ / Enter","Next line / skip a cutscene"]);
     allControls.push([", / .","Left / right turn signal"]);
     allControls.push(["Shift + , / .","Check the left or right lane from the driver's seat"]);
     allControls.push(["L","Flash headlights · let a waiting driver turn"]);
@@ -91980,6 +92007,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     ev.preventDefault();keys.add(ev.code);if(ev.repeat)return;
     if(active?.laundry&&linenKey(ev.code))return;
     if(ev.code==="KeyF"&&(save.rescue.laundry?.prints?.pocket||save.rescue.laundry?.prints?.laundry)&&atPrintRail("laundry")){openPanel("key-laundry");return;}
+    if(ev.code==="KeyR"&&car&&(ev.shiftKey||held("ShiftLeft","ShiftRight"))){
+      if(ev.repeat||transfer||broadcastDesk.mix)return;
+      if(car.archiveRecord){tuneRadio(0,car.archiveRecord);note("Glovebox tape","Back to FM.",2);}
+      else{const prior=BayAirwaves.stationFor(receiverId());tuneRadio(0,"off");car.archiveRecord=prior||"sol";
+        note("Glovebox tape","Maple Leaf Rag · U.S. Marine Band, 1906"+(radio?"":" · R to turn sound on"),4);}
+      return;
+    }
     if(ev.code==="KeyB"&&airLine.aboard){airKeys(ev.code);return;}
     if(ev.code==="KeyN"&&startDrift())return;
     if(ev.code==="KeyB"&&throwHouseCopy())return;
@@ -92288,7 +92322,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function tick(now){
     requestAnimationFrame(tick);
-    BayHotHeels.music(!!(radio&&play&&!document.hidden&&!panel&&room?.kind==="heels"));
+    BayHotHeels.music(!!(radio&&play&&!document.hidden&&!panel&&!campaign.scene&&!campaign.table&&(room?.kind==="heels"||car?.archiveRecord&&!transfer)));
     if(frameCheck.run){
       if(document.hidden||!play||panel||campaign.scene||campaign.table)frameCheck.suspend();
       else if(frameCheckId()!==frameCheck.run.id){

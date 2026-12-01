@@ -17,7 +17,7 @@
     world(list,model,see,ground){
       for(const s of this.items){
         if(!see(s,62))continue;
-        const y=ground(s.x,s.z),u=s.at?1-Math.exp(-s.at*3.8):0,h=Math.sin(u*Math.PI)*.75;
+        const y=s.ground??(s.ground=ground(s.x,s.z)),u=s.at?1-Math.exp(-s.at*3.8):0,h=Math.sin(u*Math.PI)*.75;
         if(s.kind==="bin"){
           model("curb/bin",g=>{g.cyl(0,.46,0,.29,.34,.81,9,"#567e72");g.cyl(0,.85,0,.35,.32,.07,9,"#719184");});
           model("curb/lid",g=>g.cyl(0,.035,0,.35,.32,.065,9,"#84988a"));
