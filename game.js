@@ -8080,7 +8080,7 @@
     if(BayCanalTraffic.crew.includes(p))return local("dock-"+p.style,personColors[p.style],"dockhand");
     if(p===band.local)p=band.june;
     for(const art of [BayMotorists,BayCabArt,BayRecoveryArt,BayBandPlayers]){
-      if(art.colors[p.id])return local(p.id,art.colors[p.id],art.roles[p.id]||"local",mesh=>art.dress(mesh,p.id));
+      if(art.colors[p.id])return local(p.id,art.colors[p.id],art.roles[p.id]||"local",mesh=>art.dress(mesh,p.id),art.headwear?.[p.id]?.cap,art.headwear?.[p.id]?.hair);
     }
     const colors=p.colors||personColors[p.style??0],role=p.role||"local";
     return local(role+"/"+colors.join("-"),colors,role,null,p.cap,p.hair);
@@ -11815,6 +11815,25 @@
     const progress=v===serviceVehicle?serviceTime/repairSeconds:0;
     return footLevel(v.x,v.z)+.008+serviceLift(v)+(v.towLift||0)-(v.flatLoad||0)*(1-clamp((progress-.55)*4,0,1))*.045;
   }
+  function distantCabin(v){
+    const eye=view.basis?.camera;
+    return view.scale<=.74&&eye&&(Math.abs(v.x-eye.x)>15||Math.abs(v.z-eye.z)>15);
+  }
+  // Small reflections and distant drivers share one static bust per outfit across all cars and both seats.
+  function drawSmallSitter(list,a,v,side,body,ground){
+    const look=streetAppearance(a),key="seated-small/"+look.id;
+    if(!models.has(key))model(key,g=>{
+      const [skin,shirt,trousers]=look.colors;
+      g.box(0,.10,-.025,.32,.16,.23,trousers);g.box(0,.34,-.014,.36,.36,.22,shirt);
+      g.box(0,.65,.014,.19,.22,.18,skin);g.box(0,.758,-.009,.20,.074,.19,look.cap||look.hair);
+      if(look.cap)g.box(0,.735,.094,.19,.018,.105,look.cap);
+      if(a.patrolFoot||a.patrolDriver||a===beat.actor){
+        g.quad([.055,.410,.098],[.101,.410,.098],[.101,.461,.098],[.055,.461,.098],"#c4af79");
+      }
+    });
+    const s=bayCarLayout(v.kind),pt=chassisPoint(body,side*s.seatX,s.seatY,s.seatZ,ground);
+    list.push([key,pt.x,pt.y,pt.z,v.yaw,body.pitch,body.lean]);
+  }
   function drawCabinSeats(list,v,body,ground,mirror=false){
     const s=bayCarLayout(v.kind);
     for(const side of [-1,1]){
@@ -11827,6 +11846,7 @@
         const hip=chassisPoint(body,side*s.seatX,s.seatY,s.seatZ,ground);
         list.push(["traffic-driver",hip.x,hip.y,hip.z,v.yaw,body.pitch,body.lean]);continue;
       }
+      if(mirror||distantCabin(v)){drawSmallSitter(list,a,v,side,body,ground);continue;}
       const look=streetAppearance(a),key="seated/"+look.id+"/"+v.kind+"/"+side;
       model(key,g=>{
         const m=new BayPlayerMotion(),rig=new BayPlayerMesh(look.colors,look.role);look.dress?.(rig);
@@ -12131,7 +12151,7 @@
     for(const v of cars)if(!v.wrecked&&(lens||v!==car)&&see(v,89)){
       const ground=footLevel(v.x,v.z)+.008+serviceLift(v),body=roadBody(v);
       view.draw(closedCarSkin(v),v.x,ground,v.z,v.yaw,body.pitch,body.lean,0,v);
-      if(see(v,32))drawCabinSeats(details,v,body,ground,true);
+      if(see(v,32)&&view.trafficVisible(v.x,ground,v.z))drawCabinSeats(details,v,body,ground,true);
       BayStreetCars.world(details,model,v,ground,streetTime,dist(eye,v),v===car&&seatLights());
     }
     patrolEquipment(details,see,streetTime);
@@ -12139,7 +12159,7 @@
     if(car!==spider&&see(spider,89)){const list=[];BayCaletaArt.roof(list,model,roadBody(spider),footLevel(spider.x,spider.z)+.008);for(const a of list)view.draw(...a);}
     for(const v of patrol)if(!v.wrecked&&v.visual&&see(v,100)){
       const y=footLevel(v.x,v.z);view.draw(closedCarSkin(v),v.x,y+.01,v.z,v.yaw,0,v.lean,0,v);
-      if(see(v,32)){const seats=[];drawCabinSeats(seats,v,v,y+.01,true);for(const a of seats)view.draw(...a);}
+      if(see(v,32)&&view.trafficVisible(v.x,y+.01,v.z)){const seats=[];drawCabinSeats(seats,v,v,y+.01,true);for(const a of seats)view.draw(...a);}
       const side=BayRoadLights.signalSide(v,streetTime);
       if(side)view.draw(side<0?"flash-red":"flash-blue",v.x,y+.02,v.z,v.yaw);
     }
@@ -12172,12 +12192,15 @@
     if(!play)return;
     for(const p of motoristsNear(see,1/60)){
       if(!streetGroupVisible(performerBounds,p,p.y+p.motion.lift))continue;
+      const cabin=p.phase==="drive"||p.phase==="arrive",v=cabin&&(p.ride||p.car);
+      if(v&&distantCabin(v)){
+        drawSmallSitter(list,p,v,-1,roadBody(v),footLevel(v.x,v.z)+.008+serviceLift(v));continue;
+      }
       const key="motorist/"+(p.id.startsWith("road")?p.car.id:p.id);
       if(!p.mesh){
         const look=streetAppearance(p);p.mesh=new BayPlayerMesh(look.colors,look.role);
         look.dress?.(p.mesh);view.add(key,p.mesh,true);
       }
-      const cabin=p.phase==="drive"||p.phase==="arrive";
       if(!cabin||t>=(p.skinAt||0)){
         const moved=p.mesh.update(p.motion,true),posed=BayMotorists.pose(p.mesh,p,t);
         const partner=p===valet.staff&&valet.staffJob;

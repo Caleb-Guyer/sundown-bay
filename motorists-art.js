@@ -14,8 +14,11 @@
     road2:{skin:"#745041",shirt:"#9d936f",pants:"#444a50",hair:"#302d31",edge:"#60504b",trim:"#79754f"},
     road3:{skin:"#bb8261",shirt:"#926b7f",pants:"#58656a",hair:"#503c39",edge:"#83635c",trim:"#c7a3a0"}
   };
-  const ids=Object.keys(people),colors={},roles={};
-  for(const id of ids){const p=people[id];colors[id]=[p.skin,p.shirt,p.pants];roles[id]="local";}
+  const ids=Object.keys(people),colors={},roles={},headwear={};
+  for(const id of ids){
+    const p=people[id];colors[id]=[p.skin,p.shirt,p.pants];roles[id]="local";
+    headwear[id]={hair:p.hair,cap:id==="road1"?p.edge:id==="tess"?"#cfccb1":null};
+  }
   const brass="#d6b577",ink="#354648",paper="#ecdcb0",tau=2*Math.PI;
   const mix=(a,b,f)=>a+(b-a)*f;
   function smooth(a,b,x){const v=Math.max(0,Math.min(1,(x-a)/(b-a)));return v*v*(3-2*v);}
@@ -633,5 +636,5 @@
     });
     parts.sort((a,b)=>a[0]-b[0]);for(const [,paint] of parts)paint();c.restore();
   }
-  window.BayMotorists={colors,roles,dress,pose,seated,worldProps,mapActor,install,hand,partnerPose,partnerProps};
+  window.BayMotorists={colors,roles,headwear,dress,pose,seated,worldProps,mapActor,install,hand,partnerPose,partnerProps};
 })();
