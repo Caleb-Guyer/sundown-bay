@@ -209,8 +209,7 @@
     }
     endPanel(g,0,-.785,.785,.19,.842,"#415c67",.015);endPanel(g,0,-.765,.765,.77,.831,"#78908e",.017);
     for(const x of [-.263,.263])endPanel(g,0,x-.009,x+.009,.193,.842,chrome,.020);
-    endPanel(pane,1,-.94,.94,.071,.936,"#354c53",.002);
-    endPanel(pane,1,-.914,.914,.092,.909,"#71999f",.006);
+    endPanel(g,1,-.94,-.914,.071,.936,"#354c53",.002);endPanel(g,1,.914,.94,.071,.936,"#354c53",.002);
     endPanel(pane,1,-.914,.914,.094,.250,"#456772",.009);
     endPanel(pane,1,-.908,.908,.84,.902,"#95aaa1",.009);
     for(const x of [-.50,.41]){
@@ -324,7 +323,7 @@
   }
   function build(g,s,paint,parts,interior){
     const doors=parts?parts.doors:{[-1]:g,1:g},color=paint||s.paint;
-    rails(g,color);sides(g,s,color,doors);bonnet(g,s,color);cabin(g,s,doors,parts?.windshield);lockers(g,s,color);boom(g,color);
+    rails(g,color);sides(g,s,color,doors);bonnet(g,s,color);cabin(g,s,doors,parts?.windshield||g.frontPane);lockers(g,s,color);boom(g,color);
     if(interior)interior(g,s);
     for(const side of [-1,1]){
       if(parts){

@@ -148,7 +148,7 @@
     constructor(vehicle){this.vehicle=vehicle;this.leg=null;this.berth=null;}
     newLeg(path,stop){return {route:path,end:stop,at:0,offset:0,block:0,scan:0,space:Infinity,passing:false};}
     drive(dt,environment){
-      const l=this.leg,v=this.vehicle;if(!l)return false;
+      const l=this.leg,v=this.vehicle;if(!l||v.downSeats?.[-1])return false;
       const limit=l.stopAt??l.route.length,remaining=limit-l.at,look=l.route.sample(Math.min(limit,l.at+3.5));
       l.scan-=dt;
       if(l.scan<=0){
@@ -302,6 +302,7 @@
     }
     stepPeople(dt,env,emit){
       for(const p of this.people){
+        if(p.down)continue;
         p.age+=dt;
         if(p.phase==="offduty"){
           if(gap(env.hero,p)<85)continue;
@@ -375,6 +376,7 @@
       }
     }
     step(dt,env,emit){
+      if(this.vehicle.downSeats?.[-1])return;
       this.berth=env.berth;this.drive(dt,env);this.stepPeople(dt,env,emit);
       const b=this.booking,v=this.vehicle;
       if(b){

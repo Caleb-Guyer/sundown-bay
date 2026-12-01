@@ -194,14 +194,14 @@
     }
     endPane(g,1,0,.031,0,1,capPaint);endPane(g,1,.969,1,0,1,capPaint);endPane(g,1,0,1,.94,1,capPaint);
     const m=windshield||g;
-    endPane(m,1,.031,.970,.030,.951,gasket,.002);
-    endPane(m,1,.047,.950,.058,.922,estate?"#63858e":"#709196",.005);
+    endPane(g,1,.031,.047,.030,.951,gasket,.002);endPane(g,1,.950,.970,.030,.951,gasket,.002);
+    endPane(g,1,.047,.950,.030,.058,gasket,.002);endPane(g,1,.047,.950,.922,.951,gasket,.002);
     endPane(m,1,.049,.948,.062,.177,estate?"#486874":"#536f76",.009);
     endPane(m,1,.048,.948,.783,.919,estate?"#517480":"#587c82",.009);
     face(m,[end(1,.106,.235,.013),end(1,.160,.235,.013),end(1,.421,.865,.013),end(1,.366,.865,.013)],"#86a4a3");
     for(const k of sides){
       const wiperA=end(1,k<0?.12:.53,.082,.014),wiperB=end(1,k<0?.40:.83,.178,.014);
-      m.pole(wiperA,wiperB,.008,dark,4);
+      g.pole(wiperA,wiperB,.008,dark,4);
     }
     const roofRows=[[rr-.037,.962,.021],[rr+.095,1,.059],[rf-.073,1,.064],[rf+.025,.975,.020]];
     for(let i=1;i<roofRows.length;i++){
@@ -528,7 +528,7 @@
   }
   function buildShell(g,s,paint,parts){
     const doors=parts?parts.doors:{[-1]:g,1:g};
-    exterior(g,s,paint,doors);windows(g,s,paint,doors,parts?.windshield);cabin(g,s);
+    exterior(g,s,paint,doors);windows(g,s,paint,doors,parts?.windshield||g.frontPane);cabin(g,s);
     if(wagon(s))roofRack(g,s);else cargoBed(g,s,paint);
     ends(g,s,paint);fittings(g,s,paint,doors);
     if(parts)for(const k of sides)shiftOrigin(doors[k],k*s.hingeX,s.hingeZ);

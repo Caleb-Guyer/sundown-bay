@@ -186,6 +186,10 @@ async function run() {
     assert(await js(`(()=>{const surface=document.querySelector('${mode==="street"?"#world":"#overhead"}');
       const rect=surface.getBoundingClientRect();return rect.x===0&&rect.y===0&&rect.width===innerWidth&&rect.height===innerHeight;})()`),"Play surface fills the viewport");
     const jumps = process.argv.includes("--picture-jumps");
+    if(process.argv.includes("--windshield")||process.argv.includes("--armed-response")){
+      const test=require("./windshield.cjs");
+      await (process.argv.includes("--armed-response")?test.response:test)({js,send,waitFor,tap,errors,mode});return;
+    }
     if(process.argv.includes("--hot-heels")){
       await require("./hot-heels.cjs")({js,send,waitFor,tap,errors,mode});return;
     }

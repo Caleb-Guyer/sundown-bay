@@ -135,17 +135,17 @@
       endRect(g,2.096+i*.032,x,2.537,.066,.064,ink);
     }
   }
-  function windshield(g){
+  function windshield(g,surface){
     const bands=[[-1,.945,.887,-.10],[-.57,.993,.924,-.018],[0,1.003,.93,0],[.57,.993,.924,-.018],[1,.945,.887,-.10]];
-    function pane(q,y){const [u,base,cap,wrap]=q;return [u*(y?cap:base),y?2.35:1.547,(y?2.679:3.012)+wrap];}
-    for(let i=1;i<bands.length;i++)g.quad(pane(bands[i-1],0),pane(bands[i],0),pane(bands[i],1),pane(bands[i-1],1),i===1||i===4?glassDark:glass);
+    function pane(q,h){const [u,base,cap,wrap]=q;return [u*(base+(cap-base)*h),1.547+.803*h,3.012-.333*h+wrap];}
+    for(let i=1;i<bands.length;i++)surface.quad(pane(bands[i-1],.84),pane(bands[i],.84),pane(bands[i],1),pane(bands[i-1],1),i===1||i===4?glassDark:glass);
     for(const q of [bands[0],bands[4]])g.pole(pane(q,0),pane(q,1),.044,ivory,6);
     g.pole(pane(bands[2],0),pane(bands[2],1),.022,shadeSteel,5);
     for(const k of sides){
       const zw=y=>3.014-(y-1.547)*.414;
       g.pole([k*.70,1.569,zw(1.569)+.018],[k*.415,1.72,zw(1.72)+.018],.015,rubber,4);
       g.pole([k*.69,1.639,zw(1.639)+.018],[k*.20,1.782,zw(1.782)+.018],.017,rubber,4);
-      g.quad([k*.05,2.303,2.703],[k*.55,2.303,2.682],[k*.67,2.270,2.675],[k*.09,2.270,2.716],glassLight);
+      surface.quad([k*.05,2.303,2.703],[k*.55,2.303,2.682],[k*.67,2.270,2.675],[k*.09,2.270,2.716],glassLight);
     }
   }
   function cabInside(g){
@@ -293,8 +293,8 @@
     g.pole([-.999,1.700,-3.07],[-.999,1.700,-.87],.071,rubber,8);
     for(const z of [-3.02,-2.59,-1.54,-.94])g.box(-1.003,1.697,z,.144,.158,.044,warmSteel);
   }
-  function shell(g,paint,doors){
-    bodyBack(g,paint);nose(g,paint);cabInside(g);windshield(g);cabRoof(g);
+  function shell(g,paint,doors,surface){
+    bodyBack(g,paint);nose(g,paint);cabInside(g);windshield(g,surface);cabRoof(g);
     for(const k of sides){
       for(const [a,b] of [[.71,shape.back],[shape.hingeZ,2.97]])sideSkin(g,k,a,b,shape.axles[1],1.515,paint);
       g.box(k*.959,.505,.795,.145,.152,.473,warmSteel);
@@ -311,7 +311,7 @@
   }
   function build(g,s,paint,parts){
     const doors=parts?.doors||{[-1]:g,1:g};
-    shell(g,paint||shape.paint,doors);
+    shell(g,paint||shape.paint,doors,parts?.windshield||g.frontPane||g);
     for(const k of sides){
       if(parts){shiftOrigin(doors[k],k);wheel(parts.wheels[k],k,0,0,0);}
       else for(const z of s.axles)wheel(g,k,k*(s.track-.085),s.wheel,z);

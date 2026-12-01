@@ -8,6 +8,7 @@
   };
   const heldStages=new Set(["approach","enter","exit","deliver","pass"]);
   const colors=["#ad7c60","#496c73","#4d5258"];
+  const printColors=["#ba8167","#bc694c","#485460"];
   const actor=p=>({...p,y:0,motion:new BayPlayerMotion(),shirt:(p.colors||colors)[1],skin:(p.colors||colors)[0]});
   function counterTop(route){
     const r=stops[route];return {x:r.x-.69,z:r.z,y:route==="port"?1.033:.925};
@@ -142,7 +143,7 @@
     }
     const calling=run.aboard&&(run.call?.phase==="ask"||run.call?.phase==="reply");
     if(!run.film&&a.motion.ride)a.motion.ride.coverArm=calling?{x:.24,y:1.26,z:.09,weight:Math.min(1,run.call.phase==="ask"?run.call.age*5:1)}:null;
-    const j=run.film?body(view,list,a,"print-romy",["#ba8167","#bc694c","#485460"]):body(view,list,a,"payroll-jules",colors);
+    const j=run.film?body(view,list,a,"print-romy",printColors):body(view,list,a,"payroll-jules",colors);
     if(calling){
       model("jules-handset",g=>{
         g.box(0,0,0,.066,.141,.029,"#34413f");g.box(0,.018,.017,.048,.050,.005,"#abc68d");
@@ -200,7 +201,7 @@
       ctx.fillStyle=route==="port"?"#f0deaf":"#9b5a4e";ctx.fillRect(x-.16*s,z-.52*s,.32*s,.12*s);
     }
   }
-  function map(ctx,run,px,py,s,visible,personSprite){
+  function map(ctx,run,px,py,s,visible,personSprite,companionDown=false){
     const j=run.jules,r=run.receiver||run.waiting;
     function person(a,palette){
       if(!visible(px(a.x),py(a.z),2*s))return;
@@ -213,7 +214,7 @@
       ctx.strokeStyle=run.coverPose.age<.14?"#ffe4a3":"#39474b";ctx.lineWidth=Math.max(1,.12*s);
       ctx.beginPath();ctx.moveTo(px(p.x),py(p.z));ctx.lineTo(px(p.x+.45*Math.sin(yaw)),py(p.z+.45*Math.cos(yaw)));ctx.stroke();
     }
-    if(j)person(j,run.film?["#ba8167"]:colors);if(r)person(r,stops[run.route||r.route].colors);
+    if(j&&!companionDown&&!j.down)person(j,run.film?printColors:colors);if(r)person(r,stops[run.route||r.route].colors);
     if(run.empty)return;
     const p=run.flight?BayFeaturePrint.airborne(run.flight):run.pass>.55?counterTop(run.route):BayDriving.world(j,.22,.18);
     if(run.film){ctx.fillStyle="#b2b9a6";ctx.beginPath();ctx.arc(px(p.x),py(p.z),Math.max(1,s*.19),0,Math.PI*2);ctx.fill();}
@@ -419,5 +420,5 @@
     }
     c.restore();
   }
-  window.BayPayroll={Ride,world,map,mapCounters,counters,counter,clerkWorld,stops,nightShiftPhoto,footwell,deliveryLine,readCall,lastWords,handsetInsert,wages,readCarbon,carbonPaper};
+  window.BayPayroll={colors,printColors,Ride,world,map,mapCounters,counters,counter,clerkWorld,stops,nightShiftPhoto,footwell,deliveryLine,readCall,lastWords,handsetInsert,wages,readCarbon,carbonPaper};
 })();

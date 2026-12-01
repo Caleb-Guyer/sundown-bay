@@ -170,7 +170,7 @@
     for(const a of opt.airCrew){
       if(!visible(px(a.x),py(a.z),15*s))continue;
       BayGullKey.mailMap(c,opt,px,py,s,a.site,line.saved.count[BayPelicanAir.other(a.site.id)]);
-      BayAirmailArt.localMap(c,opt,px,py,s,a,t,a.role,exchange(line,a.site));
+      if(!a.down)BayAirmailArt.localMap(c,opt,px,py,s,a,t,a.role,exchange(line,a.site));
       if(deskBag(line,a.site))BayAirmailArt.bagMap(c,opt,px,py,s,counterPoint(a.site),a.yaw+.20,tagFor(a.site.id));
     }
   }

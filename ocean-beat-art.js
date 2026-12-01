@@ -44,10 +44,10 @@
     g.tri([-.299,1.337,.044],[-.302,1.326,-.010],[-.299,1.340,.003],bone);
   }
   const clothes = new WeakSet();
-  function dress(mesh) {
+  function dress(mesh,kit=officerKit) {
     if (!mesh || clothes.has(mesh)) return;
     const g=new BayMesh(),groups=[];
-    officerKit(g,(part,side)=>groups.push({part,side,start:g.vertices.length/6}));
+    kit(g,(part,side)=>groups.push({part,side,start:g.vertices.length/6}));
     for(let i=0;i<groups.length;i++){
       const p=groups[i],end=groups[i+1]?.start??g.vertices.length/6;
       for(let j=p.start;j<end;j++)mesh.bindings.push(mesh.binding(p.part,mesh.sides[p.side===1?1:0],g.vertices[j*6+1]));
@@ -55,6 +55,16 @@
     const rest=new Float32Array(mesh.rest.length+g.vertices.length);
     rest.set(mesh.rest);rest.set(g.vertices,mesh.rest.length);
     mesh.rest=rest;mesh.vertices=rest.slice();mesh.lastRevision=-1;clothes.add(mesh);
+  }
+
+  function tacticalDress(mesh,guard){
+    dress(mesh,(g,part)=>{
+      part("body");g.box(0,1.24,0,.47,.46,.27,guard?"#596247":"#37454b");
+      part("head");g.cyl(0,1.74,0,.17,.13,.14,8,guard?"#717750":"#414e51");
+      part("held",-1);
+      g.box(-.24,1.01,.23,.34,.63,.055,guard?"#505a47":"#48575c");
+      g.box(-.24,1.18,.26,.23,.065,.02,guard?"#b8b497":"#9aafa9");
+    });
   }
 
   function reach(limb,target,weight) {
@@ -77,7 +87,7 @@
       const bones=[mesh.head,...mesh.sides.flatMap(l=>[l.arm,l.forearm])];
       frame={bones,base:new Float32Array(bones.length*12)};frames.set(mesh,frame);
     }
-    const give=unit(actor.give),writing=unit(actor.writing)*(1-give),active=Math.max(give,writing)>0;
+    const give=actor.responseAim?0:unit(actor.give),writing=actor.responseAim?0:unit(actor.writing)*(1-give),active=Math.max(give,writing)>0;
     const revision=mesh.lastRevision;
     if(frame.actor===actor&&frame.revision===revision&&frame.give===give&&frame.writing===writing&&(!active||frame.time===time))return false;
     const previous=frame.active;
@@ -116,6 +126,7 @@
     g.quad([-.038,-.013,.081],[.045,-.013,.079],[.045,-.015,.087],[-.038,-.015,.089],carbon);
   }
   function world(list,model,actor,ground,time=0) {
+    if(actor.responseAim)return;
     const socketsNow=sockets.get(actor);if(!socketsNow)return;
     const yaw=actor.yaw||0,c=Math.cos(yaw),s=Math.sin(yaw);
     function held(name,builder,p,pitch,roll=0) {
@@ -288,5 +299,5 @@
     ctx.textAlign="right";text(release?"UNIT 04":"OCEAN 12",r,foot+17,16,print,mono,"bold");ctx.restore();
     return true;
   }
-  window.BayOceanBeatArt={colors,dress,pose,world,car,carMap,mapPerson,paint,pulse};
+  window.BayOceanBeatArt={colors,dress,tacticalDress,pose,world,car,carMap,mapPerson,paint,pulse};
 })();

@@ -65,7 +65,7 @@
         }
       }
     }
-    nearby(hero){return this.people.find(p=>!p.stranded&&["upset","phone","watch"].includes(p.phase)&&gap(hero,p)<2.8);}
+    nearby(hero){return this.people.find(p=>!p.down&&!p.stranded&&["upset","phone","watch"].includes(p.phase)&&gap(hero,p)<2.8);}
   }
   window.BayRoadOwners=Owners;
 })();

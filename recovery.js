@@ -22,8 +22,10 @@
   function readBody(raw){
     const result=Object.create(null);
     for(const [id,record] of Object.entries(raw&&typeof raw==="object"?raw:{})){
-      if(!/^(coupe|hatch|cab|van|wrecker|cayo|marea|solena|estate|stepside)@-?\d{1,3}\.\d\d,-?\d{1,3}\.\d\d$/.test(id))continue;
-      const d=condition(record);if(zones.some(k=>d[k]>0))result[id]=d;
+      if(!/^(coupe|hatch|cab|van|wrecker|cayo|marea|solena|estate|stepside|cruiser|caleta|ambulance|pumper)@-?\d{1,3}\.\d\d,-?\d{1,3}\.\d\d$/.test(id))continue;
+      const d=condition(record);
+      if(record?.windshield===true)d.windshield=true;
+      if(d.windshield||zones.some(k=>d[k]>0))result[id]=d;
     }
     return result;
   }
@@ -53,8 +55,8 @@
     return d[chosen]>=.055?chosen:null;
   }
   function price(v){
-    if(!worst(v))return 0;
-    return 5*Math.ceil((12+zones.reduce((n,k)=>n+v.damage[k],0)*34)/5);
+    const panels=worst(v)?5*Math.ceil((12+zones.reduce((n,k)=>n+v.damage[k],0)*34)/5):0;
+    return panels+(v?.windshieldBroken?30:0);
   }
   const wheelNames={front:"hood",rear:"rear bumper",left:"left side",right:"right side"};
   const faultText=v=>{const k=worst(v);if(!k)return "Bodywork straight";return v.damage.front>=.72?"Radiator steaming":(v.damage[k]>.5?"Crumpled ":"Dented ")+wheelNames[k];};
@@ -229,6 +231,7 @@
     }
     walkToCar(p){p.phase="walk";p.path=[];p.ride=null;p.seat=0;}
     stepOwner(p,dt,env,emit){
+      if(p.down)return;
       p.age+=dt;const selected=p===this.call?.p,v=this.truck;
       if(p.phase==="home"){
         p.cool-=dt;p.motion.step(dt,0,0);

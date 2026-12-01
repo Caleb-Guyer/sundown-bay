@@ -68,16 +68,71 @@
     s.floorY=van?.41:Math.min(.265,s.seatY-.175);s.halfLength=Math.max(-s.sections[0][0],s.sections.at(-1)[0]);
   }
   window.bayCarLayout=kind=>shapes[kind]||shapes.coupe;
+  function cabinRay(v,eye,yaw,rise,ground){
+    const cy=Math.cos(v.yaw),sy=Math.sin(v.yaw),cr=Math.cos(v.lean||0),sr=Math.sin(v.lean||0);
+    const cp=Math.cos(v.pitch||0),sp=Math.sin(v.pitch||0);
+    function local(x,y,z){
+      const right=cy*x-sy*z,forward=sy*x+cy*z,vertical=cr*y-sr*right;
+      return [cr*right+sr*y,cp*vertical+sp*forward,cp*forward-sp*vertical];
+    }
+    return [local(eye.x-v.x,eye.y-ground,eye.z-v.z),local(Math.sin(yaw),rise,Math.cos(yaw))];
+  }
+  function windshieldPoint(shape,u,h){
+    const [,,roofFront,front,sill,roof,bottom,top]=shape.glass;
+    return [u*mix(bottom,top,h),mix(sill,roof,h),mix(front,roofFront,h)+.011];
+  }
+  window.BayVehicleGlass={
+    ray(v,eye,yaw,rise,ground,maxDistance){
+      const [o,d]=cabinRay(v,eye,yaw,rise,ground);
+      const [,,roofFront,front,sill,roof,bottom,top]=window.bayCarLayout(v.kind).glass;
+      const slope=(roofFront-front)/(roof-sill),cross=d[2]-slope*d[1];
+      if(cross>=-.00001||d[2]>=0)return null;
+      const distance=(front+.011+slope*(o[1]-sill)-o[2])/cross;
+      if(distance<0||distance>maxDistance)return null;
+      const h=(o[1]+distance*d[1]-sill)/(roof-sill),x=o[0]+distance*d[0];
+      if(h<.06||h>.93||Math.abs(x)>mix(bottom,top,h)*.93)return null;
+      return {distance,layer:v.windshieldBroken?"opening":"glass",side:x<0?-1:1};
+    },
+    seatRay(v,side,eye,yaw,rise,ground,maxDistance){
+      const [o,d]=cabinRay(v,eye,yaw,rise,ground),s=window.bayCarLayout(v.kind);
+      const x=side*s.seatX,y=s.seatY,z=s.seatZ;
+      function box(cx,cy,cz,rx,ry,rz){
+        let min=0,max=maxDistance;
+        for(const [i,center,radius] of [[0,cx,rx],[1,cy,ry],[2,cz,rz]]){
+          const delta=center-o[i];
+          if(Math.abs(d[i])<.00001){if(Math.abs(delta)>radius)return null;continue;}
+          const a=(delta-radius)/d[i],b=(delta+radius)/d[i];
+          min=Math.max(min,Math.min(a,b));max=Math.min(max,Math.max(a,b));if(min>max)return null;
+        }
+        return min;
+      }
+      const torso=box(x,y+.33,z,.19,.28,.15),head=box(x,y+.67,z,.12,.13,.14);
+      return torso===null?head:head===null?torso:Math.min(torso,head);
+    },
+    strike(v){if(v.windshieldBroken)return false;v.windshieldBroken=true;return true;},
+    remnants(g,kind){
+      const s=window.bayCarLayout(kind),vertex=(u,h)=>windshieldPoint(s,u,h);
+      for(const [a,b,c,h,tip] of [[-.93,-.61,-.85,.068,.25],[-.62,-.44,-.58,.068,.14],[.55,.92,.79,.068,.19],[-.91,-.67,-.81,.924,.81],[.77,.92,.87,.924,.74]]){
+        g.tri(vertex(a,h),vertex(b,h),vertex(c,tip),"#9fbdba");
+      }
+    }
+  };
   // The smaller street silhouette keeps each model's wheelbase, cabin and paint.
-  window.buildBayTrafficShell=function(g,kind,paint){
+  window.buildBayTrafficShell=function(g,kind,paint,broken=false){
     const shape=window.bayCarLayout(kind),[rear,roofRear,roofFront,front,sill,roof,bottom,top]=shape.glass;
     bodyMesh(g,shape,paint,{"-1":g,"1":g});
     const windshield=y=>[[-bottom,sill,y],[bottom,sill,y]];
-    const [a,b]=windshield(rear),[c,d]=windshield(front);
+    const [a,b]=windshield(rear);
     const A=[-top,roof,roofRear],B=[top,roof,roofRear],C=[-top,roof,roofFront],D=[top,roof,roofFront];
-    g.quad(a,b,B,A,darkGlass);g.quad(c,d,D,C,brightGlass);g.quad(A,B,D,C,paint);
-    g.quad(a,c,C,A,darkGlass);g.quad(b,d,D,B,kind==="van"?paint:darkGlass);
+    g.quad(a,b,B,A,darkGlass);g.quad(A,B,D,C,paint);
+    const panel=(u0,u1,h0,h1,color)=>g.quad(windshieldPoint(shape,u0,h0),windshieldPoint(shape,u1,h0),windshieldPoint(shape,u1,h1),windshieldPoint(shape,u0,h1),color);
+    panel(-1,-.93,0,1,paint);panel(.93,1,0,1,paint);
+    if(broken)BayVehicleGlass.remnants(g,kind);
+    else{panel(-.93,.93,.07,.13,brightGlass);panel(-.93,.93,.84,.93,"#50737c");}
     for(const side of [-1,1]){
+      const back=[side*bottom,sill,rear],post=[side*bottom,sill,shape.back];
+      const cap=[side*top,roof,mix(roofRear,roofFront,shape.divider)];
+      g.quad(back,post,cap,[side*top,roof,roofRear],kind==="van"?paint:darkGlass);
       for(const axle of shape.axles){
         const x=side*shape.track,r=shape.wheel;
         const point=(i,radius)=>[x,r+radius*Math.cos(i*Math.PI/4),axle+radius*Math.sin(i*Math.PI/4)];
@@ -215,12 +270,11 @@
       mesh.quad(endPoint(end,u0,v0,offset),endPoint(end,u1,v0,offset),
         endPoint(end,u1,v1,offset),endPoint(end,u0,v1,offset),color);
     }
-    if(windshield){
-      endPanel(1,0,.035,0,1,paint);endPanel(1,.965,1,0,1,paint);
-      endPanel(1,.035,.965,0,.06,paint);endPanel(1,.035,.965,.93,1,paint);
-    }else endPanel(1,0,1,0,1,paint);
-    endPanel(1,.035,.965,.06,.93,brightGlass,.009,windshield||g);
-    endPanel(1,.04,.96,.065,.23,"#385d71",.016,windshield||g);
+    endPanel(1,0,.035,0,1,paint);endPanel(1,.965,1,0,1,paint);
+    endPanel(1,.035,.965,0,.06,paint);endPanel(1,.035,.965,.93,1,paint);
+    endPanel(1,.035,.965,.81,.93,"#537b84",.009,windshield||g);
+    endPanel(1,.04,.96,.065,.12,brightGlass,.016,windshield||g);
+    (windshield||g).quad(endPoint(1,.69,.16,.012),endPoint(1,.715,.16,.012),endPoint(1,.91,.66,.012),endPoint(1,.89,.66,.012),"#8dafb0");
     endPanel(0,0,1,0,1,van ? tint(paint,"#344e60",.15) : paint);
     if (van) {
       endPanel(0,.065,.465,.46,.89,darkGlass,.011);
@@ -339,7 +393,7 @@
       if(parts)wheel(parts.wheels[side],side,.085,0,shape.wheel,kind==="cab");
       else for (const axle of shape.axles) wheel(g,side,shape.track,axle,shape.wheel,kind === "cab");
     }
-    cabinMesh(g,shape,kind,color,doors,parts?.windshield);interior(g,shape);
+    cabinMesh(g,shape,kind,color,doors,parts?.windshield||g.frontPane);interior(g,shape);
     sideDetails(g,shape,kind,color,doors);
     endTrim(g,shape,kind);
     if(parts){

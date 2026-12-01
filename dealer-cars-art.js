@@ -143,7 +143,6 @@
     endPane(g,1,0,.034,0,1,paint);endPane(g,1,.965,1,0,1,paint);
     endPane(g,1,.031,.969,0,.075,ink);endPane(g,1,.031,.969,.927,1,roofColor);
     const win=windshield||g;
-    endPane(win,1,.034,.965,.067,.936,fast?"#729ba0":"#577e8b",.003);
     endPane(win,1,.039,.96,.07,.198,fast?"#506c75":"#3a5967",.007);
     endPane(win,1,.038,.961,.820,.928,fast?"#62858b":"#476975",.009);
     face(win,[plane(1,.07,.27,.010),plane(1,.154,.27,.010),plane(1,.43,.91,.010),plane(1,.371,.91,.010)],fast?"#87a8a7":"#73949c");
@@ -418,7 +417,7 @@
   }
   function build(g,s,paint,parts){
     const doors=parts?parts.doors:{[-1]:g,1:g},classic=s===shapes.cayo;
-    body(g,s,paint,doors);windows(g,s,paint,doors,parts?.windshield);interior(g,s);
+    body(g,s,paint,doors);windows(g,s,paint,doors,parts?.windshield||g.frontPane);interior(g,s);
     if(classic)cayoEnds(g,s,paint);else mareaEnds(g,s,paint);
     sideTrim(g,s,paint,doors);
     const end=s.sections[0],rz=end[0]-.018,py=end[2]-.174;

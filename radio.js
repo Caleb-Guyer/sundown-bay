@@ -749,6 +749,11 @@
     if (!enabled || paused || !context || context.state !== 'running') return;
     if (name === 'shell-hit') { if (shell) shell.hit(source,context.currentTime); return; }
     const at = context.currentTime + 0.012;
+    if(name==="street-glass"){
+      waterNoise(effects,at,.11,.08,2740,770);
+      for(const [i,hz] of [2180,3110,1640].entries())tone(effects,hz,at+.026*i,.075,.021,"sine",hz*.79,.002);
+      return;
+    }
     if(name==="apron-kick"||name==="apron-post"){
       const wood=name==="apron-post";tone(effects,wood?206:123,at,.085,.084,"sine",wood?162:58,.003);
       waterNoise(effects,at,.055,.035,wood?1340:880,205);return;

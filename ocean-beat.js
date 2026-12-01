@@ -81,6 +81,7 @@
     step(dt,e){
       const a=this.actor,v=this.v,s=this.stop;
       if(a.down||v.wrecked||this.phase==="relief")return;
+      if(a.responseAim&&this.phase==="post"){a.writing=a.give=0;a.motion.step(dt,0,0);return;}
       if(this.phase==="chase"){BayCarAccess.pose(v,-1,1,a,a.motion,e.ground,dt);return;}
       this.wait=Math.max(0,this.wait-dt);
       if(s){

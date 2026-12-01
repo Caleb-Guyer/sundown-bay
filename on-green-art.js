@@ -139,7 +139,7 @@
   function raised(amount){return -.08-.99*unit(amount);}
   function car(list,model,v,ground,gesture=0){
     const id=v.greenId,team=teams[id];if(!team)return;
-    const occupied=!v.owner||v.owner.phase==="drive";
+    const occupied=!v.downSeats?.[-1]?.down&&(!v.owner||v.owner.phase==="drive");
     const s=bayCarLayout(v.kind),body="on-green/car/"+id+(occupied?"":"/empty"),arm="on-green/arm/"+id;
     model(body,g=>fixedCar(g,id,s,occupied));
     const pitch=v.pitch||0,lean=v.lean||0,yaw=v.yaw||0;

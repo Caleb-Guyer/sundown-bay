@@ -9,7 +9,7 @@
   class FootUnit {
     constructor(v,side){
       this.v=v;this.side=side;this.seat=1;this.phase="exit";this.route=[];this.planIn=0;this.goal=null;
-      this.actor={x:v.x,y:0,z:v.z,yaw:v.yaw,motion:new BayPlayerMotion(),patrolFoot:true};
+      this.actor=BayPursuit.crew(v);Object.assign(this.actor,{x:v.x,y:0,z:v.z,yaw:v.yaw});
       BayDriving.settle(v);v.brakes=1;v.block=null;v.footUnit=this;
     }
     step(dt,target,follow,e){
@@ -26,6 +26,7 @@
       }
       const next=follow?"follow":"return";
       if(next!==this.phase){this.phase=next;this.goal=null;this.route=[];this.planIn=0;}
+      if(follow&&a.responseAim){a.motion.step(dt,0,0);return false;}
       if(!follow){
         const door=BayCarAccess.outside(bayCarLayout(v.kind),this.side);
         target=BayDriving.world(v,door.x,door.z);
@@ -50,6 +51,9 @@
   }
 
   class BayPursuit {
+    static crew(v){
+      return v.cabinOfficer??={x:v.x,y:0,z:v.z,yaw:v.yaw,motion:new BayPlayerMotion(),patrolFoot:true};
+    }
     constructor(roads,solids){
       this.roads=roads;
       this.cover=solids.filter(o=>o.top>1.3&&o.w>1.4&&o.d>1.4);
@@ -87,7 +91,7 @@
         this.sighted=radioSight;
         for(const v of units){
           const eye=v.footUnit?.actor||v;
-          if(eye.down||v.wrecked){v.sees=false;continue;}
+          if(eye.down||v.wrecked||v.downSeats?.[-1]){v.sees=false;continue;}
           const visible=!submerged&&this.canSee(eye,p,heat);
           v.spotTime=visible?(v.spotTime||0)+.12:0;
           v.sees=visible&&(!this.searching||v.spotTime>=.36||distance(eye,p)<12);

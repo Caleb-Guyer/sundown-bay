@@ -610,7 +610,7 @@
     gl.useProgram(view.program);view.bound=null;return true;
   }
   function glass(ctx,width,height,o){
-    if(!ctx||!o?.car||!o.view?.basis||!window.BayDriversSeat)return;
+    if(!ctx||!o?.car||o.car.windshieldBroken||!o.view?.basis||!window.BayDriversSeat)return;
     const wet=clamp(Number(o.rain)||0),spray=clamp(Number(o.spray)||0),t=Number(o.time)||0;
     const w=updatePane(o.car,t,wet,spray,Number(o.wiper)||0);
     if(o.view.gl&&!o.view.lost&&!o.view.rasterActive&&nativeGlass(o,w,wet>.12||spray>.1))return;

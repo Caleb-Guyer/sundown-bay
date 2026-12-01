@@ -106,8 +106,10 @@
       for(const n of [-1,1]){c.moveTo(px(grid.x+n*1.2),py(grid.z+.55));c.lineTo(px(grid.x+n*1.2),py(grid.z+2));c.lineTo(px(grid.x),py(grid.z+2));}c.stroke();
       c.fillStyle=ink;c.fillRect(px(desk.x)-.64*s,py(desk.z)-.33*s,1.28*s,.70*s);
       c.fillStyle=cream;c.textAlign="center";c.textBaseline="middle";c.font="bold "+Math.max(3,.68*s)+"px sans-serif";c.fillText(cup.phase==="race"?String(2-cup.completed):"SC",px(desk.x),py(desk.z));c.restore();
+      if(!opt.marshalDown){
       const f=flag(cup),mx=px(marshal.x),my=py(marshal.z);c.save();c.translate(mx,my);c.rotate(-.9+f.wave*.61);c.strokeStyle=ink;c.lineWidth=Math.max(.6,s*.08);c.beginPath();c.moveTo(0,0);c.lineTo(0,-1.15*s);c.stroke();
       for(let i=0;i<4;i++)for(let j=0;j<3;j++){c.fillStyle=f.kind==="green"?"#318956":f.kind==="white"||(i+j)%2?cream:ink;c.fillRect(i*s*.14,-1.16*s+j*s*.13,s*.145,s*.135);}c.restore();
+      }
     }
     if(opt.mode==="street"&&cup.phase==="race")for(const t of turns)if(visible(px(t.x),py(t.z),4*s)){
       c.save();c.translate(px(t.x),py(t.z));c.rotate(t.yaw);c.fillStyle=ink;c.fillRect(-1.15*s,-.44*s,2.30*s,.88*s);

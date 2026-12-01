@@ -192,8 +192,13 @@
     const wind=(forward,u,v,e=0)=>[u*mix(b,t,v),mix(sill,roof,v),(forward?mix(fz,rf,v):mix(rz,rr,v))+(forward?1:-1)*e];
     const pane=(dst,f,u0,u1,v0,v1,col,e=0)=>dst.quad(wind(f,u0,v0,e),wind(f,u1,v0,e),wind(f,u1,v1,e),wind(f,u0,v1,e),col);
     for(const f of [true,false]){
-      const dst=f?glass:g;pane(dst,f,-.987,.987,.003,.998,chrome);
-      pane(dst,f,-.954,.954,.051,.942,f?"#6a969d":"#4f6874",.004);
+      const dst=f?glass:g;
+      if(f){
+        pane(g,f,-.987,-.954,.003,.998,chrome);pane(g,f,.954,.987,.003,.998,chrome);
+        pane(g,f,-.954,.954,.003,.051,chrome);pane(g,f,-.954,.954,.942,.998,chrome);
+      }else{
+        pane(g,f,-.987,.987,.003,.998,chrome);pane(g,f,-.954,.954,.051,.942,"#4f6874",.004);
+      }
       pane(dst,f,-.945,.945,.068,.132,f?"#587783":"#425965",.009);
       pane(dst,f,-.946,.946,.800,.937,f?"#557a86":"#66828a",.009);
       face(dst,[wind(f,-.695,.14,.011),wind(f,-.563,.14,.011),wind(f,-.119,.793,.011),wind(f,-.218,.793,.011)],f?"#87aaa8":"#627d83");
@@ -445,7 +450,7 @@
   }
   function build(g,s,paint,parts){
     const doors=parts?parts.doors:{[-1]:g,1:g};
-    coach(g,doors,parts?.windshield||g,g,g,paint||s.paint);
+    coach(g,doors,parts?.windshield||g.frontPane||g,g,g,paint||s.paint);
     for(const k of sides){
       signal(g,s,k,true,false);signal(g,s,k,false,false);
       if(parts){

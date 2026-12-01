@@ -16,10 +16,12 @@
         for(let i=list.length-1;i>=0;i--)if((list[i].life-=dt)<=0)list.splice(i,1);
       }
     }
-    fall(p,yaw,lethal=false){
-      if(!eligible(p))return false;
+    fall(p,yaw,lethal=false,cabin=null){
+      if(cabin?p.down:!eligible(p))return false;
       p.down={age:0,duration:lethal?32:12,slide:1.9,dead:lethal};p.yaw=yaw;p.moving=false;p.startle=p.sprayPose=null;p.flee=null;
-      this.lastFalls.push(p);this.count++;if(this.marks.length>=20)this.marks.shift();
+      this.lastFalls.push(p);this.count++;
+      if(cabin){p.down.seatedIn=cabin.car;p.down.side=cabin.side;p.down.slide=0;return true;}
+      if(this.marks.length>=20)this.marks.shift();
       this.marks.push({x:p.x+.36*Math.sin(yaw),z:p.z+.36*Math.cos(yaw),yaw,life:19});
       return true;
     }
@@ -29,31 +31,51 @@
         p.flee={yaw:Math.atan2(p.x-origin.x,p.z-origin.z),left:1.8};
       }
     }
-    fire(hero,yaw,people,cars,obstacles,ground,rise=0){
+    fire(hero,yaw,people,cars,obstacles,ground,rise=0,cabin=null){
       const w=weapons[this.slot];if(!w||this.cool||this.loading)return null;
       this.lastFalls.length=0;
       this.cool=w.cycle;this.flash=.16;this.rounds[this.slot]--;
       if(!this.rounds[this.slot])this.loading=w.reload;
-      let hits=0;const vehicles=[];
+      let hits=0;const vehicles=[],panes=[],seats=[];
       for(const offset of w.angles){
         const a=yaw+offset,s=Math.sin(a),c=Math.cos(a),eye={x:hero.x,y:hero.y+1.2,z:hero.z};
         const reach=w.range/Math.hypot(1,rise);
         const end={x:eye.x+s*reach,y:eye.y+rise*reach,z:eye.z+c*reach};
-        let limit=reach*BayCamera.safeFraction(eye,end,obstacles),hit=null,vehicle=null;
+        const wall=reach*BayCamera.safeFraction(eye,end,obstacles);
+        let limit=wall,hit=null,vehicle=null,layer="body",seat=null;
         for(const v of cars){
           const dx=v.x-eye.x,dz=v.z-eye.z,d=dx*s+dz*c;
           const hull=v.streetHull,extent=hull?.reach||3;
           if(d<=0||d-extent>limit||Math.abs(dx*c-dz*s)>extent)continue;
-          const mid=hull?(v.y||0)+hull.lift:ground(v.x,v.z)+.85;
+          const base=hull?(v.y||0):cabin?cabin.ground(v):ground(v.x,v.z);
+          const mid=base+(hull?hull.lift:.85);
           if(Math.abs(mid-eye.y-d*rise)>(hull?.height||1.25))continue;
           // Clip against the vehicle silhouette using its own heading.
           const q=BayDriving.local(v,eye.x,eye.z),b=a-v.yaw,body=hull||bayCarLayout(v.kind);
-          let near=0,far=limit;
+          let near=0,far=wall;
           for(const [pos,dir,half] of [[q.x,Math.sin(b),body.track+.12],[q.z,Math.cos(b),body.halfLength]]){
             if(Math.abs(dir)<.00001){if(Math.abs(pos)>half){far=-1;break;}}
             else{const t=(-half-pos)/dir,u=(half-pos)/dir;near=Math.max(near,Math.min(t,u));far=Math.min(far,Math.max(t,u));}
           }
-          if(near<=far){limit=near;vehicle=v;}
+          if(near>far||near>limit)continue;
+          let at=near,material="body",person=null;
+          if(!hull&&!v.wrecked&&cabin){
+            const pose=cabin.pose(v),pane=BayVehicleGlass.ray(pose,eye,a,rise,base,far);
+            if(pane){
+              at=pane.distance;material=pane.layer;
+              if(material==="opening"){
+                at=far;material="body";
+                for(const side of [-1,1]){
+                  const actor=v.downSeats?.[side]||cabin.actor(v,side);
+                  if(!actor)continue;
+                  const t=BayVehicleGlass.seatRay(pose,side,eye,a,rise,base,at);
+                  if(t==null||t<pane.distance-.03||t>at)continue;
+                  at=t;material="seat";person={car:v,side,actor};
+                }
+              }
+            }
+          }
+          if(at<=limit){limit=at;vehicle=v;layer=material;seat=person;}
         }
         for(const p of people){
           if(!eligible(p))continue;
@@ -62,10 +84,14 @@
           hit=p;limit=d;
         }
         if(hit&&this.fall(hit,a,!!(hit.streetPost||hit.patrolFoot||this.slot===2)))hits++;
-        if(!hit&&vehicle&&!vehicles.includes(vehicle))vehicles.push(vehicle);
+        if(!hit&&vehicle){
+          if(layer==="glass"){if(!panes.includes(vehicle))panes.push(vehicle);}
+          else if(layer==="seat"){if(!seat.actor.down&&!seats.some(s=>s.actor===seat.actor))seats.push(seat);}
+          else if(!vehicles.includes(vehicle))vehicles.push(vehicle);
+        }
         this.traces.push({x:eye.x+s*.55,z:eye.z+c*.55,y:eye.y,ex:eye.x+s*limit,ez:eye.z+c*limit,ey:eye.y+rise*limit,yaw:a,life:.15});
       }
-      this.scatter(people,hero);return {hits,vehicles};
+      this.scatter(people,hero);return {hits,vehicles,panes,seats};
     }
     bumper(v,people,ground){
       if(!v||v.jumpFlight||Math.abs(v.speed)<5.6)return 0;
@@ -82,7 +108,7 @@
   }
   function stepPerson(p,dt,valid){
     if(p.down){
-      const v=p.down;if(v.inCare)return true;
+      const v=p.down;if(v.inCare||v.seatedIn)return true;
       v.age=v.assigned?Math.min(v.duration-1,v.age+dt):v.age+dt;const step=v.slide*dt*Math.exp(-v.age*4);
       const x=p.x+Math.sin(p.yaw)*step,z=p.z+Math.cos(p.yaw)*step;
       if(step>.001&&valid(x,z,.24)){p.x=x;p.z=z;}
@@ -95,6 +121,27 @@
     if((f.left-=dt)<=0)p.flee=null;return true;
   }
   function tilt(p){return Math.min(1,p.down.age/.31,p.down.dead?1:(p.down.duration-p.down.age)/.85)*1.49;}
+  function bodyMesh(g,look,kind,side=-1){
+    const rig=new BayPlayerMesh(look.colors,look.role),motion=new BayPlayerMotion();
+    look.dress?.(rig);
+    // Use this car's hip height and footwell without moving its actual doors.
+    if(kind)BayCarAccess.pose({kind,x:0,z:0,yaw:0,steer:0},side,1,{},motion,()=>0,0,side===1);
+    rig.update(motion,true);
+    const at=rig.pivot;
+    rig.pelvis.map(rig.chest.pivot,at);
+    rig.chest.place(at,kind ? .74 : .08,kind ? .14*side : .12,kind ? -.27*side : .055);
+    if(rig.camera)rig.camera.m.set(rig.chest.m);
+    rig.chest.map(rig.head.pivot,at);
+    rig.head.place(at,kind ? .99 : .11,kind ? .24*side : .38,kind ? -.32*side : .17);
+    for(const limb of rig.sides){
+      const arm=kind ? -.56 : -.16,spread=limb.side*(kind ? .04 : .31);
+      rig.chest.map(limb.arm.pivot,limb.shoulder);
+      limb.arm.place(limb.shoulder,arm,0,spread);
+      limb.arm.map(limb.forearm.pivot,limb.elbow);
+      limb.forearm.place(limb.elbow,arm-(limb.side<0 ? .38 : .15),0,spread);
+    }
+    rig.skin();g.vertices=rig.vertices;
+  }
   function install(model,disc){
     disc("street-stain",.50,.31,"#92363b");
     model("street-spots",g=>{for(const [x,z,r] of [[.38,.19,.13],[-.27,.31,.11],[.12,.47,.075],[.57,.32,.07]]){
@@ -145,5 +192,5 @@
     c.translate(155,100);c.rotate(-.14);c.strokeStyle=c.fillStyle=port?"#5c5850":"#a64d3c";c.lineWidth=2;c.strokeRect(-68,-22,136,35);
     c.textAlign="center";c.font="bold 18px monospace";c.fillText(port?"WEIGHED":receipt?"RECEIVED":"FRIDAY",0,1);c.restore();
   }
-  window.BayStreetAction={paper,Action,weapons,stepPerson,tilt,install,world,gun,map};
+  window.BayStreetAction={paper,Action,weapons,stepPerson,tilt,bodyMesh,install,world,gun,map};
 })();
