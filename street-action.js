@@ -31,6 +31,56 @@
         p.flee={yaw:Math.atan2(p.x-origin.x,p.z-origin.z),left:1.8};
       }
     }
+    trace(hero,yaw,people,cars,obstacles,ground,rise=0,cabin=null,emptyDistance=Infinity){
+      const w=weapons[this.slot];if(!w)return null;
+      const s=Math.sin(yaw),c=Math.cos(yaw),eye={x:hero.x,y:hero.y+1.2,z:hero.z};
+      const reach=w.range/Math.hypot(1,rise);
+      const end={x:eye.x+s*reach,y:eye.y+rise*reach,z:eye.z+c*reach};
+      const wall=reach*BayCamera.safeFraction(eye,end,obstacles);
+      let limit=wall,hit=null,vehicle=null,layer="body",seat=null;
+      for(const v of cars){
+        const dx=v.x-eye.x,dz=v.z-eye.z,d=dx*s+dz*c;
+        const hull=v.streetHull,extent=hull?.reach||3;
+        if(d<=0||d-extent>limit||Math.abs(dx*c-dz*s)>extent)continue;
+        const base=hull?(v.y||0):cabin?cabin.ground(v):ground(v.x,v.z);
+        const mid=base+(hull?hull.lift:.85);
+        if(Math.abs(mid-eye.y-d*rise)>(hull?.height||1.25))continue;
+        // Clip against the vehicle silhouette using its own heading.
+        const q=BayDriving.local(v,eye.x,eye.z),b=yaw-v.yaw,body=hull||bayCarLayout(v.kind);
+        let near=0,far=wall;
+        for(const [pos,dir,half] of [[q.x,Math.sin(b),body.track+.12],[q.z,Math.cos(b),body.halfLength]]){
+          if(Math.abs(dir)<.00001){if(Math.abs(pos)>half){far=-1;break;}}
+          else{const t=(-half-pos)/dir,u=(half-pos)/dir;near=Math.max(near,Math.min(t,u));far=Math.min(far,Math.max(t,u));}
+        }
+        if(near>far||near>limit)continue;
+        let at=near,material="body",person=null;
+        if(!hull&&!v.wrecked&&cabin){
+          const pose=cabin.pose(v),pane=BayVehicleGlass.ray(pose,eye,yaw,rise,base,far);
+          if(pane){
+            at=pane.distance;material=pane.layer;
+            if(material==="opening"){
+              at=far;material="body";
+              for(const side of [-1,1]){
+                const actor=v.downSeats?.[side]||cabin.actor(v,side);
+                if(!actor)continue;
+                const t=BayVehicleGlass.seatRay(pose,side,eye,yaw,rise,base,at);
+                if(t==null||t<pane.distance-.03||t>at)continue;
+                at=t;material="seat";person={car:v,side,actor};
+              }
+            }
+          }
+        }
+        if(at<=limit){limit=at;vehicle=v;layer=material;seat=person;}
+      }
+      for(const p of people){
+        if(!eligible(p))continue;
+        const dx=p.x-eye.x,dz=p.z-eye.z,d=dx*s+dz*c;
+        if(d<.35||d>=limit||Math.abs(dx*c-dz*s)>.46+.021*d||Math.abs(ground(p.x,p.z)+1.13-eye.y-d*rise)>1)continue;
+        hit=p;limit=d;
+      }
+      if(!hit&&!vehicle&&wall===reach)limit=Math.min(limit,emptyDistance);
+      return {hit,vehicle,layer,seat,x:eye.x+s*limit,y:eye.y+rise*limit,z:eye.z+c*limit};
+    }
     fire(hero,yaw,people,cars,obstacles,ground,rise=0,cabin=null){
       const w=weapons[this.slot];if(!w||this.cool||this.loading)return null;
       this.lastFalls.length=0;
@@ -38,58 +88,15 @@
       if(!this.rounds[this.slot])this.loading=w.reload;
       let hits=0;const vehicles=[],panes=[],seats=[];
       for(const offset of w.angles){
-        const a=yaw+offset,s=Math.sin(a),c=Math.cos(a),eye={x:hero.x,y:hero.y+1.2,z:hero.z};
-        const reach=w.range/Math.hypot(1,rise);
-        const end={x:eye.x+s*reach,y:eye.y+rise*reach,z:eye.z+c*reach};
-        const wall=reach*BayCamera.safeFraction(eye,end,obstacles);
-        let limit=wall,hit=null,vehicle=null,layer="body",seat=null;
-        for(const v of cars){
-          const dx=v.x-eye.x,dz=v.z-eye.z,d=dx*s+dz*c;
-          const hull=v.streetHull,extent=hull?.reach||3;
-          if(d<=0||d-extent>limit||Math.abs(dx*c-dz*s)>extent)continue;
-          const base=hull?(v.y||0):cabin?cabin.ground(v):ground(v.x,v.z);
-          const mid=base+(hull?hull.lift:.85);
-          if(Math.abs(mid-eye.y-d*rise)>(hull?.height||1.25))continue;
-          // Clip against the vehicle silhouette using its own heading.
-          const q=BayDriving.local(v,eye.x,eye.z),b=a-v.yaw,body=hull||bayCarLayout(v.kind);
-          let near=0,far=wall;
-          for(const [pos,dir,half] of [[q.x,Math.sin(b),body.track+.12],[q.z,Math.cos(b),body.halfLength]]){
-            if(Math.abs(dir)<.00001){if(Math.abs(pos)>half){far=-1;break;}}
-            else{const t=(-half-pos)/dir,u=(half-pos)/dir;near=Math.max(near,Math.min(t,u));far=Math.min(far,Math.max(t,u));}
-          }
-          if(near>far||near>limit)continue;
-          let at=near,material="body",person=null;
-          if(!hull&&!v.wrecked&&cabin){
-            const pose=cabin.pose(v),pane=BayVehicleGlass.ray(pose,eye,a,rise,base,far);
-            if(pane){
-              at=pane.distance;material=pane.layer;
-              if(material==="opening"){
-                at=far;material="body";
-                for(const side of [-1,1]){
-                  const actor=v.downSeats?.[side]||cabin.actor(v,side);
-                  if(!actor)continue;
-                  const t=BayVehicleGlass.seatRay(pose,side,eye,a,rise,base,at);
-                  if(t==null||t<pane.distance-.03||t>at)continue;
-                  at=t;material="seat";person={car:v,side,actor};
-                }
-              }
-            }
-          }
-          if(at<=limit){limit=at;vehicle=v;layer=material;seat=person;}
-        }
-        for(const p of people){
-          if(!eligible(p))continue;
-          const dx=p.x-eye.x,dz=p.z-eye.z,d=dx*s+dz*c;
-          if(d<.35||d>=limit||Math.abs(dx*c-dz*s)>.46+.021*d||Math.abs(ground(p.x,p.z)+1.13-eye.y-d*rise)>1)continue;
-          hit=p;limit=d;
-        }
+        const a=yaw+offset,ray=this.trace(hero,a,people,cars,obstacles,ground,rise,cabin);
+        const {hit,vehicle,layer,seat}=ray;
         if(hit&&this.fall(hit,a,!!(hit.streetPost||hit.patrolFoot||this.slot===2)))hits++;
         if(!hit&&vehicle){
           if(layer==="glass"){if(!panes.includes(vehicle))panes.push(vehicle);}
           else if(layer==="seat"){if(!seat.actor.down&&!seats.some(s=>s.actor===seat.actor))seats.push(seat);}
           else if(!vehicles.includes(vehicle))vehicles.push(vehicle);
         }
-        this.traces.push({x:eye.x+s*.55,z:eye.z+c*.55,y:eye.y,ex:eye.x+s*limit,ez:eye.z+c*limit,ey:eye.y+rise*limit,yaw:a,life:.15});
+        this.traces.push({x:hero.x+Math.sin(a)*.55,z:hero.z+Math.cos(a)*.55,y:hero.y+1.2,ex:ray.x,ez:ray.z,ey:ray.y,yaw:a,life:.15});
       }
       this.scatter(people,hero);return {hits,vehicles,panes,seats};
     }

@@ -7930,12 +7930,15 @@
       if(!v.downSeats[-1]&&!v.downSeats[1]){delete v.downSeats;occupiedCasualties.delete(v);}
     }
   }
-  function streetFire(){
-    if(!streetAction.slot||!actionFeet())return false;
+  const shotCabin={actor:cabinActor,pose:roadBody,ground:cabinGround};
+  function shotVehicles(){
     const vehicles=cars.concat(patrol,harbor.units);
     if(backup.air)vehicles.push(backup.air);
-    const fired=streetAction.fire(hero,cameraRig.yaw,streetPeople(),vehicles,solids,footLevel,streetAimRise(),
-      {actor:cabinActor,pose:roadBody,ground:cabinGround});
+    return vehicles;
+  }
+  function streetFire(){
+    if(!streetAction.slot||!actionFeet())return false;
+    const fired=streetAction.fire(hero,cameraRig.yaw,streetPeople(),shotVehicles(),solids,footLevel,streetAimRise(),shotCabin);
     if(fired){
       for(const v of fired.panes)breakVehicleGlass(v);
       for(const seat of fired.seats)if(hitSeatedPerson(seat))fired.hits++;
@@ -13303,7 +13306,8 @@
     if(armed)$("streetWeapon").textContent=w.name+"   "+(streetAction.loading?"Reloading":streetAction.rounds[streetAction.slot]+" / "+w.size)+"   ·   "+(awaitingMouse()?"Click to capture · Space to fire":"Click or Space to fire")+"   ·   F demand wallet · 0 holster";
     $("streetSight").hidden=!armed||isTop();
     if(armed&&!isTop()){
-      const s=Math.sin(cameraRig.yaw),c=Math.cos(cameraRig.yaw),q=view.project(hero.x+s*10,hero.y+1.2+10*streetAimRise(),hero.z+c*10);
+      const aim=streetAction.trace(hero,cameraRig.yaw,streetPeople(),shotVehicles(),solids,footLevel,streetAimRise(),shotCabin,10);
+      const q=view.project(aim.x,aim.y,aim.z);
       if(q){$("streetSight").style.left=q.x+"px";$("streetSight").style.top=q.y+"px";}else $("streetSight").hidden=true;
     }
     const phoneRun=rankPhones.run;

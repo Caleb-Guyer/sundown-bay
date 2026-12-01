@@ -19,7 +19,7 @@ module.exports=async function windshield({js,send,waitFor,tap,errors,mode}){
     q.owner=q.v.owner;
     Object.assign(q.v,{x:72,z:47,yaw:Math.PI,wait:90});BayDriving.settle(q.v);
     const x=q.v.x+bayCarLayout(q.v.kind).seatX;
-    Object.assign(q.hero,{x,z:40,y:q.ground(x,40),yaw:0});q.rig.reset(q.hero,0);true`);
+    Object.assign(q.hero,{x,z:43,y:q.ground(x,43),yaw:0});q.rig.changeZoom(-.32);q.rig.reset(q.hero,0);true`);
   async function snap(label){
     const folder=path.join(__dirname,"curb-wire-proof");fs.mkdirSync(folder,{recursive:true});
     const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:91});
