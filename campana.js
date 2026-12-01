@@ -3,8 +3,8 @@
   "use strict";
   const flavors=["guava","coconut","tamarind"],names=["Guava","Coconut","Tamarind"];
   const stops=[
-    {id:"marlin",name:"Marlin Motel",z:-32.7,locals:[["Noel","The pink one. Guava stains the uniform anyway.",2,0],["Belén","Coconut. I’m eating this one in the shade.",3,1]]},
-    {id:"palm",name:"Sol Promenade",z:51.5,locals:[["Mila","Tamarind for me. Save the sour ones for the regulars.",4,2],["Tomas","Guava, please. Same color as my board.",1,0]]},
+    {id:"marlin",name:"Marlin Motel",z:-62,locals:[["Noel","The pink one. Guava stains the uniform anyway.",2,0],["Belén","Coconut. I’m eating this one in the shade.",3,1]]},
+    {id:"palm",name:"Sol Promenade",z:33,locals:[["Mila","Tamarind for me. Save the sour ones for the regulars.",4,2],["Tomas","Guava, please. Same color as my board.",1,0]]},
     {id:"wheel",name:"North Boardwalk",z:113.5,locals:[["Dory","Coconut. It’ll last me one turn of the wheel.",5,1],["Rafi","Tamarind, with the little bits in it.",3,2]]}
   ].map(s=>({...s,x:149.05,dir:0,yaw:0,stand:{x:152.4,z:s.z},kind:"paleta-stop"}));
   const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
@@ -119,6 +119,7 @@
       const turn=Math.atan2(dx,dz)-p.yaw;p.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*-Math.expm1(-8*dt);return false;
     }
     step(dt,env){
+      if(this.vehicle.streetClaim)return;
       this.biteTime=Math.max(0,this.biteTime-dt);if(this.wrap<=0)this.exchange=null;
       this.clock+=dt;this.bell=Math.max(0,this.bell-dt/.98);this.wrap=Math.max(0,this.wrap-dt);
       const serving=this.phase==="open";this.open+=clamp((serving?1:0)-this.open,-1.5*dt,1.5*dt);

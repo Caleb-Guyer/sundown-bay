@@ -69,7 +69,7 @@
     use(a,state){if(a.state==="street"){Object.assign(a,{x:a.base.x,z:a.base.z,yaw:a.base.yaw});a.base.onTour=a.base.palmManaged=true;}transition(a,state);}
     reset(a){a.base.onTour=a.base.palmManaged=a.base.palmPassenger=false;Object.assign(a.base,{x:a.x,z:a.z,yaw:a.yaw,stuck:0,wait:1});transition(a,"street");a.ride=null;a.seat=0;a.chair=null;a.action="idle";}
     outdoor(a){return a.state==="street"?a.base:a;}
-    available(a){return a&&!a.ride&&(!this.visit||this.visit.a===a)&&!this.match;}
+    available(a){return a&&!this.outdoor(a).down&&!a.ride&&(!this.visit||this.visit.a===a)&&!this.match;}
     meet(id,env){
       const a=this.byId[id];if(!this.available(a)||id==="luz"||this.visit)return false;
       this.use(a,"wait");this.visit={a,stage:gap(a,env.hero)<4?"with":"pickup",ridden:false};
@@ -131,7 +131,7 @@
     get balls(){return (this.match?.rack||this.idleRack).balls;}
     start(style,a,env,resume=false){
       if(this.match||this.playerSeat||env.driver()||gap(env.hero,this.site.table)>7)return false;
-      if(style!=="practice"&&(!a||a!==this.luz&&this.visit?.stage!=="table"&&!resume))return false;
+      if(style!=="practice"&&(!a||this.outdoor(a).down||a!==this.luz&&this.visit?.stage!=="table"&&!resume))return false;
       if(!env.current())return false;
       const n=resume?this.saved.pending:null;if(resume&&(!validNote(n)||n.id!==a.id))return false;
       if(!resume&&style!=="practice"&&this.saved.pending)return false;
@@ -252,7 +252,7 @@
     }
     ambient(dt,env){
       const s=this.site,l=this.luz;this.houseAge+=dt;
-      if(!this.match&&!this.visit?.a?.ride&&!l.ride&&l.state!=="match"){
+      if(!this.outdoor(l).down&&!this.match&&!this.visit?.a?.ride&&!l.ride&&l.state!=="match"){
         if(l.state==="street")this.use(l,"house");
         if(l.state==="house"&&env.receiving?.()){
           this.use(l,"receiving");this.hustle=null;l.posture=null;l.pathData=null;l.action="walk";this.houseAge=0;
@@ -271,6 +271,7 @@
         }
       }
       for(const [i,a] of this.guests.entries()){
+        if(this.outdoor(a).down)continue;
         a.age+=dt;if(a.state==="street"){
           if(a.age>(i?21:4)+(a.visits||0)*3&&gap(a.base,s.outside)<34){
             const seat=s.seats[(i*2+(a.visits||0))%s.seats.length];
@@ -281,7 +282,7 @@
           if(this.seatStep(a,a.chair,a.sitting,dt,env)){a.chair=null;a.visits=(a.visits||0)+1;transition(a,"return");}
         }
       }
-      for(const a of this.people)if(a.state==="return"){
+      for(const a of this.people)if(!a.down&&a.state==="return"){
         const base=a.base,home=base.path[base.index%base.path.length];
         if(move(a,point(home[0]+base.offset,home[1]+base.offset),dt,env,1.92)){this.reset(a);a.age=-22;}
       }

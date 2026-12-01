@@ -31,8 +31,8 @@
     return {bag,count,landing,logs,progress:route,rides:integer(raw?.rides,99999),island:raw?.island===true};
   }
   function fresh(s){
-    return {...s.berth,y:0,kind:"floatplane",speed:0,vx:0,vz:0,vy:0,throttle:0,pitch:0,bank:0,
-      steer:0,elevator:0,yawRate:0,airborne:false,onWater:true,door:1,engine:0,prop:0,wake:0,
+    return {...s.berth,wheels:!!s.wheels,sport:s.sport,trim:s.trim,y:s.wheels?.14:0,kind:s.wheels?"landplane":"floatplane",speed:0,vx:0,vz:0,vy:0,throttle:0,pitch:0,bank:0,
+      steer:0,elevator:0,yawRate:0,airborne:false,onWater:!s.wheels,door:1,engine:0,prop:0,wake:0,
       airTime:0,waterTime:0,lastGrade:null,skip:0,rough:0,rollTime:0,rollSide:1,trimBank:0,stall:0,crashed:false};
   }
   function startRoll(p,side){
@@ -45,13 +45,13 @@
     p.throttle=clamp(p.throttle+thrust*dt*.81,0,1);p.engine=ease(p.engine,1,3,dt);
     p.prop=(p.prop+dt*(13+54*p.throttle)*p.engine)%(Math.PI*2);
     let turn=clamp(controls.turn||0,-1,1);
-    if(!ground&&(p.x< -173||p.x>422||p.z< -171||p.z>335)){
+    if(!ground&&(p.x< -214||p.x>448||p.z< -280||p.z>460)){
       const home=Math.atan2(112-p.x,56-p.z),error=angle(p.yaw,home);
       if(Math.abs(error)>.36)turn=clamp(error*1.7,-1,1);
     }
     p.elevator=ease(p.elevator,lift,5.4,dt);p.steer=ease(p.steer,turn,5,dt);
-    const target=ground?thrust<0&&p.throttle<.01?-2.1:p.throttle*25.9:7.6+p.throttle*24.7+Math.max(-4,Math.sin(p.pitch)*6.5);
-    const acceleration=ground?target<p.speed?(thrust<0?8.8:4.4):4.85:target<p.speed?3.7:4.9;
+    const target=ground?thrust<0&&p.throttle<.01?-2.1:p.throttle*(p.sport?31:25.9):7.6+p.throttle*(p.sport?31:24.7)+Math.max(-4,Math.sin(p.pitch)*6.5);
+    const acceleration=ground?target<p.speed?(thrust<0?8.8:4.4):p.sport?6.2:4.85:target<p.speed?3.7:p.sport?6.4:4.9;
     p.speed+=clamp(target-p.speed,-acceleration*dt,acceleration*dt);
     p.trimBank=ease(p.trimBank||0,ground?.025*p.steer:p.steer*.76,ground?4.3:2.85,dt);
     p.rollTime=Math.max(0,(p.rollTime||0)-dt);
@@ -64,12 +64,13 @@
     const nx=p.x+(p.vx+Math.cos(p.yaw)*barrelSide)*dt,nz=p.z+(p.vz-Math.sin(p.yaw)*barrelSide)*dt;
     if(ground){
       p.waterTime+=dt;p.airTime=0;
-      if(!env.water(nx,nz,p.yaw)&&Math.abs(p.speed)>.05){
-        const hard=p.speed>10;p.speed=p.vx=p.vz=0;p.throttle=0;if(hard)return "grounded";
+      const taxiable=p.wheels?env.runway(nx,nz)&&!env.obstacle(nx,nz,.18,p.yaw):env.water(nx,nz,p.yaw);
+      if(!taxiable&&Math.abs(p.speed)>.05){
+        const hard=p.speed>10;p.crashed=hard;p.speed=p.vx=p.vz=0;p.throttle=0;if(hard)return "grounded";
       }else{p.x=nx;p.z=nz;}
-      p.wake=ease(p.wake,clamp(Math.abs(p.speed)/16,0,1),3,dt);
+      p.wake=ease(p.wake,p.wheels?0:clamp(Math.abs(p.speed)/16,0,1),3,dt);
       p.pitch=ease(p.pitch,-.014-.065*clamp(p.speed/15,0,1)-.055*Math.max(0,p.elevator),4.7,dt);
-      p.y=.045+.030*Math.sin(env.time*2.05+p.x*.09)+.016*Math.sin(env.time*1.37+p.z*.08);
+      p.y=p.wheels?.14:.045+.030*Math.sin(env.time*2.05+p.x*.09)+.016*Math.sin(env.time*1.37+p.z*.08);
       p.skip=Math.max(0,p.skip-dt);
       if(!p.skip&&p.speed>=12.2&&p.elevator>.32){
         p.airborne=true;p.onWater=false;p.vy=1.38;p.lastGrade=null;p.waterTime=0;return "lift";
@@ -83,11 +84,13 @@
       if(p.y>83)vertical=Math.min(vertical,81-p.y);
       p.vy=ease(p.vy,vertical,1.92,dt);p.y=Math.max(0,p.y+p.vy*dt);
       p.pitch=ease(p.pitch,-Math.atan2(p.vy,Math.max(8,p.speed))-.042*p.elevator+.073*stall,3.2,dt);
-      if(p.y<57&&env.obstacle(p.x,p.z,p.y,p.yaw))return "grounded";
-      if(p.y<=.075&&p.vy<=0){
-        if(!env.water(p.x,p.z,p.yaw))return "grounded";
-        const sink=Math.max(0,-oldVy),bank=Math.abs(p.bank),grade=Math.round(clamp(102-Math.max(0,sink-.8)*7-bank*38-Math.max(0,p.speed-16)*1.15,15,100));
-        p.lastGrade=grade;p.rough=grade<55?1:0;p.skip=.85;p.y=.045;p.vy=0;p.airborne=false;p.onWater=true;
+      const touchdown=p.wheels?.19:.075;
+      if(p.y<57&&env.obstacle(p.x,p.z,p.wheels?Math.max(.14,p.y):p.y,p.yaw))return "grounded";
+      if(p.y<=touchdown&&p.vy<=0){
+        const sink=Math.max(0,-oldVy),bank=Math.abs(angle(0,p.bank));
+        if(!(p.wheels?env.runway(p.x,p.z):env.water(p.x,p.z,p.yaw))||sink>6.7||bank>.95)return "grounded";
+        const grade=Math.round(clamp(102-Math.max(0,sink-.8)*7-bank*38-Math.max(0,p.speed-16)*1.15,15,100));
+        p.lastGrade=grade;p.rough=grade<55?1:0;p.skip=.85;p.y=p.wheels?.14:.045;p.vy=0;p.airborne=false;p.onWater=!p.wheels;
         p.speed*=grade<55?.70:.91;p.waterTime=0;return "touch";
       }
     }
@@ -269,7 +272,7 @@
         }
       }else if(this.phase==="dock"){
         p.engine=ease(p.engine,this.player?.control==="player"?.35:0,3,dt);p.prop+=p.engine*dt*16;
-        p.door=ease(p.door,1,5,dt);p.y=.045+.022*Math.sin(env.time*1.7);
+        p.door=ease(p.door,1,5,dt);p.y=p.wheels?.14:.045+.022*Math.sin(env.time*1.7);
         if(!this.player&&this.clock>56&&(!this.reserved||this.reserved.id!==this.at)){this.depart();}
         else if(this.player&&(this.manual&&input.power>0||!this.manual&&!this.layover&&this.clock>3.4))this.depart();
       }else{
@@ -277,7 +280,7 @@
         if(this.phase!=="moor"){
           const event=tickPlane(p,dt,controls,env);
           if(event==="grounded"){
-            p.crashed=p.airborne||p.speed>14;this.phase="rescue";this.clock=0;
+            p.crashed=p.crashed||p.airborne||p.speed>14;this.phase="rescue";this.clock=0;
             if(this.player){this.bagGrade=0;env.event("rescue");}
           }else if(event==="lift"){if(this.journey){this.journey.flown=true;this.journey.grade=0;this.journey.manual=false;}if(this.player)env.event("lift");}
           else if(event==="touch"){if(this.journey){this.journey.grade=this.manual?p.lastGrade:0;this.journey.manual=!!this.manual;}

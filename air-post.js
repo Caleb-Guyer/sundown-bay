@@ -134,7 +134,8 @@
       model("fern3/fire",g=>{g.cyl(0,.7,0,.86,.08,1.4,8,"#ee984d");g.cyl(.22,1,.19,.43,0,1.9,7,"#f4bf72");});
       list.push(["fern3/cinders",p.x,p.y,p.z,p.yaw],["fern3/fire",p.x,p.y+.2,p.z,t*4]);
     }else if(see(p,285)||inside){
-      BayFloatplaneArt.world(list,p,t,{...flags(line,inside,see(p,59)),night:hours.night>.42});
+      if(p.wheels)BayMarlinField.landPlane(list,model,p,inside);
+      else BayFloatplaneArt.world(list,p,t,{...flags(line,inside,see(p,59)),night:hours.night>.42});
     }
     const reader=line.reader;
     if(reader&&reader.stage!=="ride"&&see(reader,57)){

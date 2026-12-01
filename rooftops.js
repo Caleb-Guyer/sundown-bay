@@ -5,17 +5,19 @@
   const ease=f=>{f=clamp(f,0,1);return f*f*(3-2*f);};
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
   const rect=(x,z,a,b,c,d)=>x>=a&&x<=b&&z>=c&&z<=d;
-  const near=(x,z)=>x>92&&x<135&&z> -62&&z< -10;
+  const near=(x,z)=>x>92&&x<135&&z> -62&&z< -10||x>73&&x<96&&z> -215&&z< -203;
   const ground=.076,roofY=12.07,pentY=13.835;
   const ladders=[
     {id:"east",name:"gallery ladder",x:130.33,z:-39.8,yaw:-Math.PI/2,base:3.465,platform:"gallery",lip:129.47,topX:128.65,rung:.32},
-    {id:"west",name:"pool ladder",x:101.67,z:-37,yaw:Math.PI/2,base:2.60,platform:"annex",lip:102.52,topX:103.43,rung:.32}
+    {id:"west",name:"pool ladder",x:101.67,z:-37,yaw:Math.PI/2,base:2.60,platform:"annex",lip:102.52,topX:103.43,rung:.32},
+    {id:"hangar",name:"hangar ladder",x:76.38,z:-209,yaw:Math.PI/2,base:.14,platform:null,lip:76.86,topX:77.62,rung:.30,roof:"hangar"}
   ];
   function height(layer,x,z){
     switch(layer){
       case "stairs":return mix(ground,3.465,clamp((z+59.1)/8.30,0,1));
       case "gallery":return 3.465;
       case "roof":return roofY;
+      case "hangar":return 6.44;
       case "penthouse":return pentY;
       case "annex":return 2.60;
       case "loading":return mix(ground,.80,clamp((z+45.65)/1.60,0,1));
@@ -27,6 +29,7 @@
       case "stairs":return rect(x,z,129.44,131.06,-59.14,-50.76);
       case "gallery":return rect(x,z,129.88,131.23,-50.87,-13.38)||rect(x,z,130.62,132.18,-38.12,-25.88);
       case "roof":return rect(x,z,102.54,129.57,-51.51,-12.49);
+      case "hangar":return rect(x,z,77.14,92.86,-211.86,-206.14);
       case "penthouse":return rect(x,z,104.94,120.04,-28.09,-14.85);
       case "annex":return rect(x,z,96.22,100.41,-42.02,-29.99)||rect(x,z,100.25,102.04,-37.65,-36.35);
       case "loading":return rect(x,z,97.15,99.45,-45.68,-41.97);
@@ -34,12 +37,12 @@
     }
   }
   function lightFloor(x,z){
-    if(near(x,z))for(const layer of ["penthouse","roof","gallery","annex","stairs","loading"]){
+    if(near(x,z))for(const layer of ["hangar","penthouse","roof","gallery","annex","stairs","loading"]){
       if(on(layer,x,z))return height(layer,x,z);
     }
     return 0;
   }
-  const deckNames={stairs:"Marlin stairs",gallery:"Guest gallery",roof:"Marlin roof",penthouse:"Penthouse terrace",annex:"Linen room roof",loading:"Pool service"};
+  const deckNames={stairs:"Marlin stairs",gallery:"Guest gallery",roof:"Marlin roof",penthouse:"Penthouse terrace",annex:"Linen room roof",loading:"Pool service",hangar:"Hangar roof"};
   const ledges=[
     {from:"loading",to:"annex",name:"linen roof",z:-42.0,minX:97.2,maxX:99.4},
     {from:"roof",to:"penthouse",name:"penthouse terrace",z:-28.10,minX:105.35,maxX:119.6}
@@ -83,7 +86,7 @@
         this.level=null;p.x=x;p.z=z;return;
       }
       if(on(id,x,z)||id==="gallery"||id==="stairs"||id==="loading")return;
-      if(id==="roof"&&ladders.some(l=>Math.hypot(l.topX-p.x,l.z-p.z)<1.14))return;
+      if(ladders.some(l=>id===(l.roof||"roof")&&Math.hypot(l.topX-p.x,l.z-p.z)<1.14))return;
       const n=Math.hypot(dx,dz),ux=dx/n,uz=dz/n;
       for(const extra of [.88,1.35,1.85]){
         const end={x:x+ux*extra,z:z+uz*extra};
@@ -101,17 +104,17 @@
       this.level=null;
     }
     ladderAt(p){
-      if(this.action||this.cool>0||!this.level)return null;
+      if(this.action||this.cool>0||!near(p.x,p.z))return null;
       for(const l of ladders){
         if(this.level===l.platform&&gap(p,l)<1.46)return l;
-        if(this.level==="roof"&&Math.hypot(p.x-l.topX,p.z-l.z)<1.56)return l;
+        if(this.level===(l.roof||"roof")&&Math.hypot(p.x-l.topX,p.z-l.z)<1.56)return l;
       }
       return null;
     }
     grab(p,l){
       if(!l)return false;
-      const down=this.level==="roof",top=roofY-l.base-.70;
-      this.level=null;this.action={kind:"ladder",ladder:l,from:{...p},fromY:l.base,toY:roofY,height:roofY-l.base,travel:down?top:0,top,
+      const level=l.roof||"roof",toY=height(level,l.topX,l.z),down=this.level===level,top=toY-l.base-.70;
+      this.level=null;this.action={kind:"ladder",ladder:l,from:{...p},fromY:l.base,toY,height:toY-l.base,travel:down?top:0,top,
         approach:0,t:down?1:0,dir:down?-1:1,blend:0,stride:0,rungSpacing:.30,rungBase:.30,rungDepth:l.rung,down};
       return true;
     }
@@ -184,8 +187,8 @@
           p.x=l.x;p.z=l.z;p.y=l.base+a.travel;p.yaw=l.yaw;
           if(dir<0&&a.travel<=0)this.finish(p,l.platform,{x:l.x,z:l.z,y:l.base});
           if(dir>0&&a.travel>=a.top){
-            const end={x:l.topX,z:l.z,y:roofY},hands=[-1,1].map(s=>({x:l.lip,y:roofY+.045,z:l.z+s*(-Math.sin(l.yaw))*.22}));
-            this.pull(p,end,"roof",l.yaw,hands);
+            const end={x:l.topX,z:l.z,y:a.toY},hands=[-1,1].map(s=>({x:l.lip,y:a.toY+.045,z:l.z+s*(-Math.sin(l.yaw))*.22}));
+            this.pull(p,end,l.roof||"roof",l.yaw,hands);
           }
         }
       }else if(a.kind==="drop"){

@@ -530,12 +530,12 @@
       for(let i=0;i<n;i++)fixture("recovery-ticket-"+i);
       for(let i=0;i<Math.min(3,n);i++)fixture("recovery-part-"+i);
     }
-    if(service?.della&&see(service.della,54))actorProps(list,service.della,t);
+    if(service?.della&&!service.della.down&&see(service.della,54))actorProps(list,service.della,t);
     for(const p of service?.people||[]){
       if(p.phase==="waiting"&&p.car&&see(p.car,76)){
         const q=triangleAt(p);list.push(["recovery-warning",q.x,q.y,q.z,q.yaw]);
       }
-      if(see(p,53))actorProps(list,p,t);
+      if(!p.down&&see(p,53))actorProps(list,p,t);
     }
   }
   function rect(c,x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h);}
@@ -690,7 +690,7 @@
     }
     const t=opt.elapsed??opt.time??0,scale=Math.max(2.3,1.42*s);
     const draw=p=>{
-      if(!p||!colors[p.id]||!visible(px(p.x),py(p.z),3*s))return;
+      if(!p||p.down||!colors[p.id]||!visible(px(p.x),py(p.z),3*s))return;
       mapAt(c,p,px,py,seated(p)?s:scale,ctx=>mapOwner(ctx,p,t));
     };
     draw(service?.della);for(const p of service?.people||[])draw(p);

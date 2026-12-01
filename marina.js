@@ -36,14 +36,15 @@
     if(d===BayDrawbridge.iceDock)return {...BayDrawbridge.iceBerth,yaw:BayDrawbridge.heading+side*Math.PI/2};
     return {x:d.x+.7,z:d.z+side*(d.headD/2+1.65),yaw:Math.PI/2};
   }
-  function moor(v,d,side){Object.assign(v,berth(d,side),{dock:d,side,speed:0,vx:0,vz:0,steer:0,yawRate:0,trim:0,lean:0,pitch:0,lift:0,throttle:0});v.wake.length=0;}
+  function moor(v,d,side){Object.assign(v,berth(d,side),{dock:d,side,speed:0,vx:0,vz:0,steer:0,yawRate:0,trim:0,lean:0,pitch:0,lift:0,wakeRoll:0,throttle:0});v.wake.length=0;}
   function vessel(kind){return {kind,x:start.x,z:start.z,yaw:Math.PI/2,speed:0,vx:0,vz:0,steer:0,yawRate:0,lean:0,pitch:0,y:.13,trim:0,throttle:0,lift:0,splashAt:-10,wakeAt:-10,wake:[],dock:null};}
   function pose(v,t,dt){
     const a=t*1.57+v.z*.065+v.x*.034,b=t*.94-v.x*.097+v.z*.041,pace=Math.min(1,Math.abs(v.speed)/26);
     v.lift*=Math.exp(-3.6*dt);
     v.y=.12+.065*Math.sin(a)+.035*Math.sin(b)+.12*pace+v.lift;
     v.pitch=ease(v.pitch,.016*Math.cos(a)+.012*Math.cos(b)-.055*pace-.047*v.trim-v.lift*.12,8,dt);
-    v.lean=ease(v.lean,-v.yawRate*pace*.26+.017*Math.sin(b),5,dt);
+    v.wakeRoll=(v.wakeRoll||0)*Math.exp(-2.8*dt);
+    v.lean=ease(v.lean,v.wakeRoll-v.yawRate*pace*.26+.017*Math.sin(b),5,dt);
   }
   let gateOpen=()=>false;
   function navigable(x,z){
@@ -102,7 +103,11 @@
       const w=other.wake[i],age=t-w.at;if(age<.2||age>2.6||dist(v,w)>8)continue;
       const dx=v.x-w.x,dz=v.z-w.z,s=Math.sin(w.yaw),c=Math.cos(w.yaw);
       if(Math.abs(dx*s+dz*c)<1.4&&Math.abs(Math.abs(dx*c-dz*s)-(.75+age*1.5))<.85){
-        v.lift=.12+.13*w.pace;v.splashAt=t;return;
+        // Each arm of the V pushes outward. A beam-on wake rolls the hull more than a bow-on one.
+        const side=dx*c-dz*s<0?-1:1,across=side*(c*Math.cos(v.yaw)+s*Math.sin(v.yaw));
+        const surge=(.34+.69*w.pace)*clamp(Math.abs(v.speed)/14,.45,1.2);
+        v.vx+=side*c*surge;v.vz-=side*s*surge;
+        v.wakeRoll=-across*surge*.30;v.lift=.12+.13*w.pace;v.splashAt=t;return;
       }
     }
   }

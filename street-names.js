@@ -8,6 +8,7 @@
     if(p&&p.z>155&&p.x>68){const n=BayCut.nearest(p.x,p.z);if(n.d<n.route.halfWidth+2)return n.route.name;}
     if(p&&BayCityEdge.vicinity(p.x,p.z)){
       const n=BayCityEdge.closest(p);
+      if(n.d<=8&&n.s.name)return n.s.name;
       if(n.d<=8)return n.s.canal?"Canal Road":Math.abs(n.s.dx)>Math.abs(n.s.dz)?streets[grid(n.z).i]:avenues[grid(n.x).i];
     }
     if(!p||p.x< -158||p.x>156||p.z< -157||p.z>157)return "";
@@ -20,6 +21,7 @@
     const x=(a.x+b.x)*.5,z=(a.z+b.z)*.5;
     if(BayCityEdge.vicinity(x,z)&&!BayCut.area({x,z})){
       const n=BayCityEdge.closest({x,z});
+      if(n.s.name)return n.s.name;
       if(n.s.canal)return "Canal Road";
       return Math.abs(n.s.dx)>Math.abs(n.s.dz)?streets[grid(n.z).i]:avenues[grid(n.x).i];
     }

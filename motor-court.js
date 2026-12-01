@@ -134,7 +134,7 @@
     offer(){
       const arrival=this.guests.find(g=>g.stage==="intake"&&g.phase==="curb"&&!g.worker);
       if(arrival)return arrival;
-      return this.guests.find(g=>g.stage==="stored"&&g.ready&&!g.worker&&!this.berthBusy(g))||null;
+      return this.guests.find(g=>!g.car.streetClaim&&g.stage==="stored"&&g.ready&&!g.worker&&!this.berthBusy(g))||null;
     }
     start(g,player,env){
       g.player=player;g.worker=player?"player":"tess";g.clock=0;g.handPath=null;
@@ -249,7 +249,8 @@
     step(dt,env){
       const desk=this.places.desk;
       for(const g of this.guests){
-        const v=g.car;g.age+=dt;if(g.worker)g.clock+=dt;
+        const v=g.car;if(v.streetClaim)continue;
+        g.age+=dt;if(g.worker)g.clock+=dt;
         if(g.stage==="home"){
           g.due-=dt;
           if(g.due<=0&&!this.berthBusy(g)&&this.slots.includes(null)&&!this.guests.some(q=>q!==g&&q.ready&&q.stage==="stored")){

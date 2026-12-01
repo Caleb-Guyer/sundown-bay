@@ -683,7 +683,7 @@
         lastPanels.set(id,{key,stamp:bake(mesh,proj,118)});
       }
       drawStamp(ctx,lastPanels.get(id).stamp,x,y,s);
-      mapKeeper(ctx,g,m,time,px,py,s);
+      if(!g.keeper?.down)mapKeeper(ctx,g,m,time,px,py,s);
     }
   }
   window.BayCourtBench={spot,watchSpot,keeperSpot,get blocks(){return courtBlocks();},floor,colors,roles,dress,pose,install,world,map,

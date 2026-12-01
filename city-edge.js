@@ -5,9 +5,9 @@
   const axes=[-144,-72,0,72,144],points=[],segments=[],links=new Map();
   const node=(x,z)=>({x,z});
   const distance=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z);
-  function link(a,b,canal=false){
+  function link(a,b,canal=false,name=""){
     const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);
-    const s={a,b,dx,dz,length,canal};
+    const s={a,b,dx,dz,length,canal,name};
     segments.push(s);
     for(const [p,to] of [[a,b],[b,a]]){
       if(!links.has(p))links.set(p,[]);
@@ -45,6 +45,9 @@
   station(36,191);station(72,191,"north",3);station(110,187);
   station(144,187,"north",4);
   const length=points.at(-1).at;
+  const airportTurn=node(144,-216);
+  link(points[1],airportTurn,false,"Airport Road");
+  link(airportTurn,node(60,-216),false,"Club Apron");
 
   // One mitered strip supplies the pavement, shoulders, water and ink in both views.
   for(let i=0;i<points.length;i++){
@@ -187,7 +190,8 @@
     }
   }
   // Avoid walking the graph for ordinary city play or for distant county traffic.
-  const vicinity=(x,z)=>x>=-209&&x<=152&&z>=-206&&z<=205&&(x< -152||z< -152||z>152);
+  const vicinity=(x,z)=>x>=-209&&x<=152&&z>=-206&&z<=205&&(x< -152||z< -152||z>152)
+    ||x>=12&&x<=182&&z>=-248&&z< -204;
   // A sixty-metre halo covers both lanes and the entire bank at the grid edge.
   const cells=new Map(),cellKey=(x,z)=>x+z*128;
   for(const s of segments){

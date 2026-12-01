@@ -166,12 +166,12 @@
         return Object.assign(person(c.id,c.name,c.stand,c.yaw-Math.PI/2,home?"home":"waiting"),{car:v,slip:c,cool:home?58+24*i:0});
       });
     }
-    board(){return this.people.filter(p=>p.phase==="waiting").sort((a,b)=>this.memory.visits[a.id]-this.memory.visits[b.id]);}
+    board(){return this.people.filter(p=>!p.down&&!p.car.streetClaim&&p.phase==="waiting").sort((a,b)=>this.memory.visits[a.id]-this.memory.visits[b.id]);}
     accept(p){
-      if(this.call||this.onBench||!p||p.phase!=="waiting"||this.people.some(w=>w.ride===this.truck))return false;
+      if(this.della.down||this.call||this.onBench||!p||p.car.streetClaim||p.down||p.phase!=="waiting"||this.people.some(w=>w.ride===this.truck))return false;
       p.offCall=false;this.call={p,seconds:0,jolts:0,remark:false};return true;
     }
-    offer(p){return this.people.find(w=>w.phase==="waiting"&&gap(w,p)<3.0);}
+    offer(p){return this.people.find(w=>!w.down&&w.phase==="waiting"&&gap(w,p)<3.0);}
     held(v){return !!v&&(v===this.truck&&(this.lift.busy||this.people.some(p=>p.ride===v&&["approach","boarding","leaving"].includes(p.phase)))||this.onBench?.car===v);}
     target(playerCar){
       const c=this.call;if(!c)return null;const p=c.p;
@@ -215,6 +215,7 @@
       if(this.call)this.call.seconds+=dt;
       for(const p of this.people)this.stepOwner(p,dt,env,emit);
       const tech=this.della,bench=this.onBench;
+      if(tech.down)return;
       if(tech.phase==="walk"||tech.phase==="return"){
         if(BayCarAccess.walkPath(tech,tech.motion,tech.path,dt,env.ground,1.60)){
           tech.phase=bench?"repair":"bench";tech.yaw=bench?Math.atan2(bench.car.x-tech.x,bench.car.z-tech.z):yard().della.yaw;
@@ -231,6 +232,7 @@
     }
     walkToCar(p){p.phase="walk";p.path=[];p.ride=null;p.seat=0;}
     stepOwner(p,dt,env,emit){
+      if(p.car.streetClaim)return;
       if(p.down)return;
       p.age+=dt;const selected=p===this.call?.p,v=this.truck;
       if(p.phase==="home"){

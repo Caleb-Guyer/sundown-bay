@@ -15,6 +15,22 @@ permissions:
   contents: read
 
 jobs:
+  canal-airport:
+    name: Fly a runway circuit at Canal Municipal
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs street --canal-airport
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: canal-airport-street
+          path: .github/playtests/curb-wire-proof/street-canal-airport.jpg
+          retention-days: 3
+          if-no-files-found: ignore
   windshield:
     name: Check occupied cars and police return fire in Street
     runs-on: ubuntu-latest
@@ -25,6 +41,7 @@ jobs:
           persist-credentials: false
       - run: node .github/playtests/live.cjs street --windshield
       - run: node .github/playtests/live.cjs street --armed-response
+      - run: node .github/playtests/live.cjs street --friend-drive
       - uses: actions/upload-artifact@v4
         if: always()
         with:

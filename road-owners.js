@@ -13,7 +13,7 @@
       }
     }
     yieldSeat(v,entry,env){
-      const p=v.owner;if(!p||p.phase!=="drive"||(!v.path&&!v.greenId&&!p.patrolDriver))return true;
+      const p=v.owner;if(!p||p.phase!=="drive"||(!v.path&&!v.greenId&&!p.patrolDriver&&!v.streetClaim))return true;
       const side=entry.loan?-entry.side:entry.side;
       const out=env.door(v,true,p,side)||env.door(v,true,p,-side);
       if(!out)return false;
@@ -41,7 +41,7 @@
         }else if(p.phase==="phone"||p.phase==="upset"||p.phase==="watch"){
           p.motion.step(dt,0,0);
           if(p.phase==="phone"&&p.age>5.5)BayMotorCourt.phase(p,"upset");
-          if(p.patrolDriver||p.age<2||env.held(v)||(!v.greenId&&gap(v,p)>32)||!env.reclaimable(v)||!env.canRejoin(p))continue;
+          if(v.streetClaim||p.patrolDriver||p.age<2||env.held(v)||(!v.greenId&&gap(v,p)>32)||!env.reclaimable(v)||!env.canRejoin(p))continue;
           if(p.loan&&gap(v,p.loan.home)>8)continue;
           if(v.greenId){
             p.walkRetry=(p.walkRetry||0)-dt;if(p.walkRetry>0)continue;

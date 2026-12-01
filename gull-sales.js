@@ -307,6 +307,7 @@
       const v=env.driver();
       if(v){const r=this.record(v);if(r&&!env.transfer())r.meters+=Math.min(55,Math.hypot(v.vx||0,v.vz||0))*dt;}
       BayGullMotors.stepDoors(this.doors,dt,env.subjects());
+      if(this.keeper.down||this.assessor.down)return;
       if(this.request)this.counterStep(dt,env);
       else if(this.move(this.keeper,this.site.clerk,null,dt,env)){this.keeper.action="counter";this.keeper.yaw=this.site.clerk.yaw;this.keeper.motion.step(dt,0,0);}
       if(this.reclaim)this.recoveryStep(dt,env);
@@ -341,7 +342,7 @@
       if(d.gate===2)ctx.strokeRect(-s*1.39,-s*2.22,s*2.78,s*4.44);
       else{ctx.beginPath();ctx.moveTo(-s*1.6,0);ctx.lineTo(s*1.6,0);ctx.stroke();}ctx.restore();
     }
-    for(const p of opt.gullPeople||[])if(visible(px(p.a.x),py(p.a.z),4*s))BayDealerPeople.map(ctx,opt,px,py,s,p.a,t,p.opts.action,p.opts);
+    for(const p of opt.gullPeople||[])if(!p.a.down&&visible(px(p.a.x),py(p.a.z),4*s))BayDealerPeople.map(ctx,opt,px,py,s,p.a,t,p.opts.action,p.opts);
   }
   window.BayGullSales={marks,mapPeople,Lot,specs,kinds,read,pose,inBay,quote,condition,route};
 })();

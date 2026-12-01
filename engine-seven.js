@@ -148,9 +148,11 @@
       return false;
     }
     step(dt,env){
+      if(this.mate.down||this.owner.down)return;
       this.age+=dt;
       for(let i=0;i<calls.length;i++){
         const o=this.owners[i],c=calls[i],out=c===this.call&&(this.burning||this.phase==="stow");
+        if(o.down)continue;
         if(!!o.away!==out){
           const left=here(c,-3.3,-1.75),right=here(c,1.95,-1.75);
           o.away=out;o.path=out?[right,left,c.safe]:[left,right,c.start];

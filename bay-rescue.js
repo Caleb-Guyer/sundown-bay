@@ -300,6 +300,9 @@
         Object.assign(r,{side:a.seatMode==="left"?-1:1,seat:1,seatY:rear?.88:s.seatY,floor:s.floorY,steer:v.steer||0,inner:1,outer:1,duck:0,latchDip:0,reach:0,pull:0,passenger:a.seatMode!=="left"});a.motion.step(dt,0,0);a.action="ride";
       }
     }
+    placeLoaded(env){
+      if(this.cot.fold===1&&!this.rail)Object.assign(this.cot,loaded(this.v,env.ground));
+    }
     driveAI(dt,env){followResponse(this,dt,env);}
     getPatientSide(){return {...this.call.pickup};}
     cotGoal(env){return this.phase==="toPatient"?this.getPatientSide():this.phase==="toTruck"?apron(this.v,env.ground):this.site.bed;}
@@ -428,7 +431,7 @@
     step(dt,env){
       this.takeStreet(dt,env);
       this.age+=dt;const v=this.v,a=this.cot,p=this.phase;this.placeSeats(dt,env);
-      if(a.fold===1&&!this.rail)Object.assign(a,loaded(v,env.ground));
+      this.placeLoaded(env);
       if(this.recovering)this.dischargePatient(dt,env);
       this.dispatcher.action="desk";this.dispatcher.motion.step(dt,0,0);
       if(this.reclaim){

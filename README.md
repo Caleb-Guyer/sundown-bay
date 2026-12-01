@@ -4,6 +4,14 @@ At six sharp, Dalia Cruz has a ferry to dispatch and a passenger running late. Y
 
 [Play Sundown Bay](https://caleb-guyer.github.io/sundown-bay/)
 
+**Play with a friend.** Open **J → Settings → Play with a friend**. One player hosts and sends the invitation. The other pastes it, joins and sends the reply back. The host pastes the reply and selects **Connect**. A blue dot tracks your friend around town. To race, mark the Ocean Drive starting grid, drive there in separate cars and choose **Ready to race** on both screens. The first driver through all three gates wins. You each keep your own traffic, story and save. The connection uses a direct browser link, which some school networks block.
+
+**Canal Municipal Airport.** Follow Airport Road south of Canal Road to the club apron. Two wheeled aircraft share the paved runway. The three floatplanes still fly from the water.
+
+**Occupied vehicles.** Walk up to the driver’s door of a stopped cab, ambulance, fire engine or meet car and press **E** to take the wheel. You can also interrupt people at the outdoor courts, Sound Shell and Palm Diner. Named characters return to their jobs after recovery. An interrupted Palm tournament keeps its unfinished rack.
+
+**Glovebox tape.** Pick the 1906 U.S. Marine Band recording of *Maple Leaf Rag* in Settings while seated in a car, or press **Shift + R** behind the wheel. The recording follows your sound setting.
+
 **Trade Keys** starts after your first timed finish against Lena, Mo or Caro. Walk up to the driver’s car in its parking bay and press **E**. They’ll step out and lend it to you. Take it for a drive, or stop at that driver's starting light facing the clock and tap **H**. Wait for green and race your own best time. A mint-colored pace car follows the path you drove in your fastest head-to-head run. Older slips keep their time, and setting a new best records a path. After a timed run, park the car back in its bay, get out and step away from the doors. The driver keeps the two slips under the visor. You can see that first pair again at their roadside clock or under **J → On Green · Timing slips**.
 
 **House Copies** starts at Meli’s Bay Wire cart near the Marlin. Take the satchel and look for the red sidewalk rack at Palm Diner and the green one at the motel. Either stop can go first. Press **B** just before you pass a rack on a bicycle or in your car. Your bundle carries some of your speed. You can circle back after a miss or walk up to place it. Your tip rewards moving deliveries and accurate landings. When Teo or Alba unfolds the paper, walk up and press **F** to read it. The front page carries your ferry dispatch or the photograph and crop you gave Meli. Bea keeps a copy with the signed receipt on your desk in Room 14.

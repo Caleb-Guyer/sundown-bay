@@ -306,6 +306,13 @@
       }
     }
     step(dt,input){
+      if(this.keeper.down||this.locals.some(p=>p.down)){
+        if(!this.missingPlayer){
+          this.missingPlayer=true;this.dropBall();this.ball.y=this.site.y+.13;this.ball.vy=0;
+        }
+        return;
+      }
+      if(this.missingPlayer){this.missingPlayer=false;this.check(this.champion);}
       this.time+=dt;this.flash=Math.max(0,this.flash-dt*1.2);this.net=Math.max(0,this.net-dt*2.65);
       this.keeper.motion.step(dt,0,0);
       if(this.spare){

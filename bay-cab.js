@@ -223,12 +223,12 @@
     }
     nearbyFare(v){
       if(!v||this.privateFare||this.booking)return null;
-      if(this.florist?.phase==="wait"&&!this.memory.bunch&&gap(v,this.florist)<9.3)return this.florist;
-      return this.people.find(p=>p.phase==="wait"&&gap(v,p)<9.3);
+      if(this.florist?.phase==="wait"&&!this.florist.down&&!this.memory.bunch&&gap(v,this.florist)<9.3)return this.florist;
+      return this.people.find(p=>!p.down&&p.phase==="wait"&&gap(v,p)<9.3);
     }
     quote(from,to){return !this.memory.rides?0:Math.min(24,5+Math.ceil(route(from,to).length/35));}
     request(from,to,meterCopy=0){
-      if(this.booking||this.privateFare||!to||from.id===to.id||gap(from,to)<10)return false;
+      if(this.vehicle.streetClaim||this.booking||this.privateFare||!to||from.id===to.id||gap(from,to)<10)return false;
       this.booking={from,to,meterCopy,price:meterCopy?0:this.quote(from,to),stage:"waiting",seat:0,path:[],age:0};
       if(from.rolling){
         const stop=this.berth?this.berth(from,this.vehicle):from;
@@ -251,13 +251,13 @@
       }
       for(let i=0;i<this.people.length;i++){
         const n=(this.cursor+i)%this.people.length,p=this.people[n];
-        if(p.phase!=="wait"||p.personal||p===this.florist&&!this.memory.bunch)continue;
+        if(p.down||p.phase!=="wait"||p.personal||p===this.florist&&!this.memory.bunch)continue;
         this.trip=p;this.cursor=(n+1)%this.people.length;this.phase="pickup";this.launch(p.from);return;
       }
       this.phase="idle";this.wait=2;
     }
     accept(p,v,plan){
-      if(!p||p.phase!=="wait"||!plan||!stopped(v)||gap(v,p)>9.5)return false;
+      if(!p||p.down||p.phase!=="wait"||!plan||!stopped(v)||gap(v,p)>9.5)return false;
       if(v!==this.vehicle){if(this.privateFare||this.booking)return false;if(this.trip===p)this.trip=null;this.privateFare=p;p.personal=true;}
       if(p===this.florist&&p.personal&&!this.memory.bunch){
         p.ordinaryStop=p.to;p.to=flowerStop("marlin");
@@ -376,7 +376,7 @@
       }
     }
     step(dt,env,emit){
-      if(this.vehicle.downSeats?.[-1])return;
+      if(this.vehicle.streetClaim||this.vehicle.downSeats?.[-1])return;
       this.berth=env.berth;this.drive(dt,env);this.stepPeople(dt,env,emit);
       const b=this.booking,v=this.vehicle;
       if(b){

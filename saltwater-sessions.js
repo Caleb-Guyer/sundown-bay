@@ -78,7 +78,7 @@
     }
     state(state){const j=this.june;j.state=state;j.age=0;j.path=[];j.retry=0;j.goal=null;}
     invite(outing){
-      const j=this.june;if(j.ride||this.take)return false;
+      const j=this.june;if(j.down||this.local.down||j.ride||this.take)return false;
       this.memory.met=true;this.outing=outing;this.driveIndex=this.memory.drives%drives.length;this.driveWait=0;
       this.local.onTour=true;j.work="case";this.state("follow");return true;
     }
@@ -148,6 +148,7 @@
       }
     }
     stepJune(dt,env){
+      if(this.june.down||this.local.down)return;
       const j=this.june,l=this.local;j.age+=dt;this.driveWait=Math.max(0,this.driveWait-dt);
       if(j.state==="motel"){
         const d=gap(j,l);Object.assign(j,{x:l.x,z:l.z,y:env.ground(l.x,l.z),yaw:l.yaw});j.motion.step(dt,d,0);
@@ -193,7 +194,7 @@
       const close=gap(env.driver()||env.hero,this.site.front)<75||this.playing;
       const night=env.night(),threat=env.driver();
       for(let i=0;i<this.fans.length;i++){
-        const p=this.fans[i];p.age+=dt;
+        const p=this.fans[i];if(p.down)continue;p.age+=dt;
         if(threat&&Math.abs(threat.speed)>2.2&&gap(threat,p)<6)p.retreat=3.3;
         const scared=(p.retreat||0)>0;if(scared)p.retreat=Math.max(0,p.retreat-dt);
         const want=!scared&&(night||this.playing||i===0||i===1&&this.june.state==="shell");
@@ -206,7 +207,7 @@
       }
     }
     begin(id,hero,motion,env){
-      const song=byId(id);if(!song||this.take)return false;
+      const song=byId(id);if(!song||this.take||this.ben.down||this.lena.down)return false;
       this.tape=null;this.onAir=false;this.take=new Take(song,this.june.state==="shell");this.song=song;
       this.take.waitForJune=this.outing==="shell"&&!this.june.ride&&near(this.june,this.site.front,26);
       if(this.june.state==="follow")this.headFor("shell",env);
@@ -244,7 +245,9 @@
       }
     }
     step(dt,env){
-      this.stepJune(dt,env);this.crowdStep(dt,env);this.ben.age+=dt;this.lena.age+=dt;this.lena.motion.step(dt,0,0);
+      this.stepJune(dt,env);this.crowdStep(dt,env);
+      if(this.ben.down||this.lena.down)return;
+      this.ben.age+=dt;this.lena.age+=dt;this.lena.motion.step(dt,0,0);
       for(let i=0;i<3;i++)this.strikes[i]=Math.min(30,this.strikes[i]+dt);
       const take=this.take;
       if(take){

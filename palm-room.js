@@ -48,7 +48,7 @@
       houseCue:who==="player"&&h.saved.houseCue,car:rider?a.ride:null,passenger:true,ground:a.y,
       ...(rider?{seat:a.seat}:{}),...a.posture};
   }
-  function nearPeople(h,player){const p=h.people.filter(a=>a.state!=="street");if(h.match||h.playerSeat)p.push(player);return p;}
+  function nearPeople(h,player){const p=h.people.filter(a=>!a.down&&a.state!=="street");if(h.match||h.playerSeat)p.push(player);return p;}
   function furniture(ctx,o,px,py,s,visible,t){
     if(!o.palmHouse)return;const h=o.palmHouse,site=h.site;
     BayPalmDiner.map(ctx,o,px,py,s,visible,t);

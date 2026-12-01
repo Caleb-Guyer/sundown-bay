@@ -92,7 +92,7 @@
     atTill(p){return gap(p,this.site.till)<2.85||gap(p,this.site.rack)<2.35;}
     select(){
       for(let i=0;i<cast.length;i++){
-        const idx=(i+this.index)%cast.length,g=this.guests[idx];if(g.phase!=="home")continue;
+        const idx=(i+this.index)%cast.length,g=this.guests[idx];if(g.phase!=="home"||g.car.streetClaim)continue;
         this.index=(idx+1)%cast.length;this.order=g;g.phase="incoming";g.side=-1;g.ride=g.car;g.seat=1;
         const v=g.car;v.soil=[[.67,.55,.42,.96],[.94,.83,.45,.56],[.68,.60,.97,.55]][idx].slice();v.washCells=null;
         road(v,[points(v.x,-122),points(161.6,-110),this.site.entry,this.site.bay],0,5.3);return;
@@ -142,7 +142,8 @@
     }
     guestsStep(dt,env){
       for(const g of this.guests){
-        const v=g.car;g.age+=dt;
+        const v=g.car;if(v.streetClaim)continue;
+        g.age+=dt;
         if(g.phase==="outgoing"&&!v.path){g.phase="home";g.ride=v;}
         if(g.phase==="home"||g.phase==="incoming"||g.phase==="outgoing"){
           if(g.phase!=="incoming"||v.path)continue;

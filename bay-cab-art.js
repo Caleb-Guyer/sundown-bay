@@ -527,7 +527,7 @@
       }
     }
     for(const p of city?.people||[]){
-      if(!destination[p.id]||!see(p,65))continue;
+      if(p.down||!destination[p.id]||!see(p,65))continue;
       if(holding(p)){
         const h=hand(p,-1),swing=(p.motion?.weight||0)*Math.sin((p.motion?.phase||0)*6.283);
         list.push(["cab-held-"+p.id,h.x,h.y,h.z,h.yaw,-.09*swing,p.id==="bea"?.23:0]);continue;
@@ -706,7 +706,7 @@
       drawRect(ctx,.16,-.18,.13,.074,ivory);
     });
     for(const p of city?.people||[]){
-      if(!destination[p.id]||!visible(px(p.x),py(p.z),3*s))continue;
+      if(p.down||!destination[p.id]||!visible(px(p.x),py(p.z),3*s))continue;
       const working=atJob(p);
       if(working)atMap(c,standPosition(p),px,py,s,ctx=>workPlan(ctx,p.id,t));
       if(working||holding(p))atMap(c,p,px,py,s,ctx=>castPlan(ctx,p,t,Math.max(1.42,2.3/s)));

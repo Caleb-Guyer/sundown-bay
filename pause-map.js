@@ -2,11 +2,11 @@
 (() => {
   "use strict";
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-  const colors={player:"#74e6db",job:"#ffd87d",story:"#fa93b3",place:"#cbd5db",waypoint:BayStreetNames.waypointInk.line};
+  const colors={player:"#74e6db",friend:"#63c4ff",job:"#ffd87d",story:"#fa93b3",place:"#cbd5db",waypoint:BayStreetNames.waypointInk.line};
   const districts=[
     [-111,104,"OLD PALMS"],[-121,-97,"PORT SOL"],[-43,-164,"EL MERCADO"],
     [27,32,"NEON MILE"],[107,165,"BOARDWALK"],[169,57,"SOL BEACH"],
-    [160,284,"PELICAN CUT"],[99,365,"OYSTER KEY"],[154,414,"LANTERN KEY"],[335,56,"BREAKWATER BAY"],[347,-49,"GULL KEY"]
+    [160,284,"PELICAN CUT"],[99,365,"OYSTER KEY"],[154,414,"LANTERN KEY"],[335,56,"BREAKWATER BAY"],[347,-49,"GULL KEY"],[94,-242,"CANAL MUNICIPAL"]
   ];
   function streets(c,data){
     const path=(points)=>{c.beginPath();points.forEach(([x,z],i)=>i?c.lineTo(x,z):c.moveTo(x,z));};
@@ -35,6 +35,7 @@
     for(const r of roads)stroke(r,"#181e23",8);
     for(const r of roads)stroke(r,"#a6aaa9",4.8);
     stroke([[159.5,-180],[159.5,182]],"#7a7972",2);
+    BayMarlinField.chart((x,z,w,d,color)=>{c.fillStyle=color;c.fillRect(x,z,w,d);});
     const rail=[];
     for(let x=BayPortSpur.west.x-9;x<=BayPortSpur.east.x+4;x+=2)rail.push([x,BayPortSpur.track(x)]);
     stroke(rail,"#151b21",2.8);c.setLineDash([1.8,2.8]);stroke(rail,"#798487",1.4);c.setLineDash([]);
@@ -100,7 +101,7 @@
       ctx.setTransform(bw/w,0,0,bh/h,0,0);
       ctx.fillStyle="#121b21";ctx.fillRect(0,0,w,h);
       scale=Math.min(w/555,h/425)*zoom;
-      cx=clamp(cx,-245,435);cz=clamp(cz,-232,438);
+      cx=clamp(cx,-245,435);cz=clamp(cz,-255,438);
       const X=x=>w/2+(x-cx)*scale,Y=z=>h/2-(z-cz)*scale;
       ctx.save();ctx.translate(X(0),Y(0));ctx.scale(scale,-scale);streets(ctx,data);ctx.restore();
       ctx.strokeStyle="#879ba712";ctx.lineWidth=1;ctx.beginPath();

@@ -69,6 +69,7 @@ async function run() {
   const profile = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, "bay-wire-"));
   const chrome = spawn("google-chrome", [
     "--headless", "--mute-audio", pierCheck?"--window-size=1366,768":"--window-size=1024,640", "--no-first-run",
+    ...(process.argv.includes("--friend-drive")?["--disable-background-timer-throttling","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows"]:[]),
     "--disable-sync", "--disable-extensions", "--disable-background-networking",
     "--remote-debugging-pipe", "--user-data-dir=" + profile,
     ...(mode === "street" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--disable-webgl"]),
@@ -186,6 +187,13 @@ async function run() {
     assert(await js(`(()=>{const surface=document.querySelector('${mode==="street"?"#world":"#overhead"}');
       const rect=surface.getBoundingClientRect();return rect.x===0&&rect.y===0&&rect.width===innerWidth&&rect.height===innerHeight;})()`),"Play surface fills the viewport");
     const jumps = process.argv.includes("--picture-jumps");
+    if(process.argv.includes("--friend-drive")){
+      await require("./friend-drive.cjs")({js,send,tap,site});
+      assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
+    }
+    if(process.argv.includes("--canal-airport")){
+      await require("./airport.cjs")({js,send,waitFor,tap,errors,mode});return;
+    }
     if(process.argv.includes("--windshield")||process.argv.includes("--armed-response")){
       const test=require("./windshield.cjs");
       await (process.argv.includes("--armed-response")?test.response:test)({js,send,waitFor,tap,errors,mode});return;

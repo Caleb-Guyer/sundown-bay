@@ -895,6 +895,9 @@
       ctx.save();ctx.translate(w/2-opt.cx*s,h/2+opt.cz*s);ctx.scale(s,-s);
       if(street)paintLand(ctx,true);else paintStatic(ctx,solids,false);ctx.restore();
     }
+    if(opt.cz-reachZ< -169&&opt.cz+reachZ> -248&&opt.cx-reachX<182&&opt.cx+reachX>12){
+      BayMarlinField.chart((x,z,width,depth,color)=>rect(ctx,px(x),py(z+depth),width*s,depth*s,color));
+    }
     if(street&&!patch){
       const light=opt.weather?.sun;
       castBuildings(ctx,solids,light,px,py,s,visible,(light?.strength||0)*(1-.88*(opt.weather?.rain||0))*(1-(opt.dusk||0)));
@@ -1315,6 +1318,7 @@
       for(const g of opt.courts){
         if(!visible(px(g.site.x),py(g.site.z),16*s))continue;
         for(const a of g.human?[...g.locals,g.human]:g.locals){
+          if(a.down)continue;
           const at=BayCourtPlaces.mapPoint({x:a.x,y:a.y+a.lift,z:a.z},g.site);
           const x=px(at.x),y=py(at.z);
           if(visible(x,y,3*s+1))BayCourtPlayers.mapActor(ctx,a,x,y,s,streetTime);
@@ -1338,7 +1342,7 @@
       if(street){
         const cab=opt.cabService.vehicle,seat=bayCarLayout(cab.kind);
         if(visible(px(cab.x),py(cab.z))){
-          if(!cab.downSeats?.[-1]?.down){const mina=BayDriving.world(cab,-seat.seatX,.36);disc(ctx,px(mina.x),py(mina.z),Math.max(1,s*.14),BayCabArt.colors.mina[0]);}
+          if(!cab.streetClaim&&!cab.downSeats?.[-1]?.down){const mina=BayDriving.world(cab,-seat.seatX,.36);disc(ctx,px(mina.x),py(mina.z),Math.max(1,s*.14),BayCabArt.colors.mina[0]);}
           if(opt.cabService.booking?.seat>.55){
             const rider=BayDriving.world(cab,seat.seatX,.36);disc(ctx,px(rider.x),py(rider.z),Math.max(1,s*.14),"#af7353");
           }
@@ -1555,9 +1559,12 @@
     }
     if(opt.rescue)opt.rescue.map(ctx,opt,px,py,s,visible,streetTime);
     if(opt.airLine){
-      const l=opt.airLine,p=l.plane;
-      const radius=street?(12+.70*Math.min(48,Math.max(0,p.y||0)))*s:7*Math.max(1.54,s);
-      if(visible(px(p.x),py(p.z),radius))BayFloatplaneArt.map(ctx,opt,px,py,s,p,streetTime,BayAirPost.flags(l,false,true));
+      for(const l of opt.airFleet||[opt.airLine]){
+        const p=l.plane,radius=street?(12+.70*Math.min(48,Math.max(0,p.y||0)))*s:7*Math.max(1.54,s);
+        if(!visible(px(p.x),py(p.z),radius))continue;
+        if(p.wheels)BayMarlinField.planeMap(ctx,px(p.x),py(p.z),s,p,l===opt.airLine,street);
+        else BayFloatplaneArt.map(ctx,opt,px,py,s,p,streetTime,BayAirPost.flags(l,false,l===opt.airLine));
+      }
     }
     if(opt.air){
       const a=opt.air,x=px(a.x),y=py(a.z);
@@ -1566,6 +1573,16 @@
       }
     }
     // From a clipped-in speaker the raised screen is in front of the next lot's canopy.
+    if(opt.friend){
+      const p=opt.friend,x=px(p.x),y=py(p.z);
+      if(radar||visible(x,y,14)){
+        const at=radar?edgePoint(x,y,w,h,true,7*ui):[x,y];
+        if(street&&BayFriendDrive.cars.includes(p.kind))carSprite(ctx,{...p,color:BayFriendDrive.paints[p.paint]},x,y,s,streetTime);
+        else if(street&&p.kind==="foot")personSprite(ctx,{yaw:p.yaw,shirt:BayFriendDrive.paints[p.paint],skin:"#ac795e"},x,y,Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
+        ctx.beginPath();ctx.arc(at[0],at[1]-(street?7:0),street?3:4*ui,0,Math.PI*2);
+        ctx.fillStyle="#63c4ff";ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle="#163847";ctx.stroke();
+      }
+    }
     if(focusedFilm)BayStarliteArt.focusedScreen(ctx,px,py,s,opt.starlite,focusedFilm);
     ctx.restore();return garageBounds;
   };
