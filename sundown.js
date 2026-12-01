@@ -11376,9 +11376,9 @@ window.buildBayCity = function buildBayCity(g,water) {
   function print(v){
     const color=v.color||shape.paint;
     const damage=v.damage?["front","rear","left","right"].map(k=>Math.round(Math.max(0,Math.min(1,v.damage[k]||0))*15)).join(","):"";
-    const key=color+damage;if(spriteCache.has(key))return spriteCache.get(key);
+    const key=color+damage+(v.windshieldBroken?"/open":"");if(spriteCache.has(key))return spriteCache.get(key);
     const body=new BayMesh(),doors={[-1]:new BayMesh(),1:new BayMesh()},bend=v.damage&&window.BayBodyworkArt?.deformer?.(v);
-    shell(body,color,doors);const sprite=BayDealerCars.sprite,art={body:sprite(body,0,0,bend),doors:{}};
+    shell(body,color,doors,v.windshieldBroken?new BayMesh():body);const sprite=BayDealerCars.sprite,art={body:sprite(body,0,0,bend),doors:{}};
     for(const k of sides){shiftOrigin(doors[k],k);art.doors[k]=sprite(doors[k],k*shape.hingeX,shape.hingeZ,bend);}
     if(spriteCache.size>=6)spriteCache.delete(spriteCache.keys().next().value);spriteCache.set(key,art);return art;
   }
@@ -11716,10 +11716,10 @@ window.buildBayCity = function buildBayCity(g,water) {
   const atlasShells=new Map(),atlasRoofs=[];
   function shellPrint(v){
     const paint=v.color||shape.paint,d=v.damage,damage=d?["front","rear","left","right"].map(k=>Math.round(clamp(d[k]||0)*15)).join(","):"";
-    const key=paint+damage;
+    const key=paint+damage+(v.windshieldBroken?"/open":"");
     if(atlasShells.has(key))return atlasShells.get(key);
     const body=new BayMesh(),doors={[-1]:new BayMesh(),1:new BayMesh()},sprite=BayDealerCars.sprite,bend=d&&window.BayBodyworkArt?.deformer?.(v);
-    shell(body,paint,doors);
+    shell(body,paint,doors,v.windshieldBroken?new BayMesh():body);
     const art={body:sprite(body,0,0,bend),door:{}};
     for(const k of sides){shiftOrigin(doors[k],k*shape.hingeX,shape.hingeZ);art.door[k]=sprite(doors[k],k*shape.hingeX,shape.hingeZ,bend);}
     if(atlasShells.size>=10)atlasShells.delete(atlasShells.keys().next().value);
