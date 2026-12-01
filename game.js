@@ -7952,7 +7952,7 @@
   }
   const laundryContact=jobContacts.find(c=>c.id==="collection");
   const streetCasualties=new Set(),wrecks=new Map(),robbedUntil=new WeakMap(),curbStock=new BayCurbStock();
-  const tactical=[];
+  const tactical=[],yieldingContacts=new Set();
   let nextAmbientImpact=0;
   const streetRoster=[],namedStreet={mara:{style:2,role:"local",streetPost:true},companion:{style:1,role:"local",streetPost:true}};
   const postActors=[...BayCanalTraffic.crew,...airCrew];for(const p of postActors)p.streetPost={x:p.x,z:p.z,yaw:p.yaw};
@@ -8031,6 +8031,14 @@
   }
   function stepStreetAftermath(dt){
     curbStock.step(car,dt);
+    for(const p of yieldingContacts){
+      const home=p.streetPost,dx=home.x-p.x,dz=home.z-p.z,length=Math.hypot(dx,dz);
+      if(p.down||length<.025){yieldingContacts.delete(p);continue;}
+      if(dist(pos(),p)<3.2)continue;
+      const f=Math.min(1,dt*1.1/length);
+      p.x+=dx*f;p.z+=dz*f;p.yaw=home.yaw;
+      if(f===1)yieldingContacts.delete(p);
+    }
     if(beat.phase==="relief"&&(beat.reliefIn-=dt)<=0&&!beat.actor.down){
       Object.assign(beat.actor,BayOceanBeat.posts[beat.post].stand);beat.actor.y=footLevel(beat.actor.x,beat.actor.z);
       beat.actor.motion.reset();beat.phase="post";beat.time=32;
@@ -9412,7 +9420,25 @@
     }
     return true;
   }
+  function makeRoom(dx,dz,r){
+    const stride=Math.hypot(dx,dz);if(stride<.0001)return;
+    const sx=dx/stride,sz=dz/stride;
+    for(const p of jobContacts){
+      const ox=p.x-hero.x,oz=p.z-hero.z;
+      if(Math.abs(ox)>.95||Math.abs(oz)>.95||p.down||!visibleContact(p))continue;
+      if(ox*sx+oz*sz<=0||Math.hypot(ox-dx,oz-dz)>r+.46)continue;
+      const side=ox*sz-oz*sx<0?-1:1,step=Math.min(.14,stride*.88);
+      for(const sign of [side,-side]){
+        const x=p.x+sz*step*sign,z=p.z-sx*step*sign;
+        if(Math.hypot(x-hero.x-dx,z-hero.z-dz)<=Math.hypot(ox-dx,oz-dz)||
+           Math.hypot(x-p.streetPost.x,z-p.streetPost.z)>1.45||!valid(x,z,.25)||
+           cars.some(v=>Math.abs(v.x-x)<3&&Math.abs(v.z-z)<3&&BayDriving.clearance(v,{x,z})<.24))continue;
+        p.x=x;p.z=z;p.yaw=Math.atan2(-ox,-oz);yieldingContacts.add(p);break;
+      }
+    }
+  }
   function tryMove(p,dx,dz,r){
+    if(p===hero)makeRoom(dx,dz,r);
     let hit=false; if(footClear(p.x+dx,p.z,r))p.x+=dx;else hit=true;
     if(footClear(p.x,p.z+dz,r))p.z+=dz;else hit=true;return hit;
   }
