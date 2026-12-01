@@ -13,7 +13,7 @@
       this.cover=chase.cover.concat(overhangs.filter(o=>o.w>1.2&&o.d>1.2&&o.top>2));
       this.reset();
     }
-    reset(){this.roadblock=null;this.blockIn=0;this.air=null;this.nextSpikes=true;}
+    reset(){this.roadblock=null;this.blockIn=0;this.air=null;this.airRelief=0;this.nextSpikes=true;}
     layout(x,z,dx,dz,side,heat){
       const yaw=Math.atan2(dx,dz);
       const at=(across,along)=>({x:x+dz*across*side+dx*along,z:z-dx*across*side+dz*along,yaw});
@@ -136,13 +136,14 @@
     dispatchAir(k){
       const dir=this.flightDirection(k),x=k.x+dir.x*71+dir.z*24,z=k.z+dir.z*71-dir.x*24;
       const altitude=Math.max(20,this.floorForAircraft(x,z));
-      this.air={x,z,y:altitude,yaw:Math.atan2(k.x-x,k.z-z),vx:0,vz:0,lean:0,pitch:0,
+      this.air={x,z,y:altitude,streetHull:{reach:4.4,track:1.25,halfLength:3.9,lift:.4,height:1.5},yaw:Math.atan2(k.x-x,k.z-z),vx:0,vz:0,lean:0,pitch:0,
         age:0,scanIn:0,ceiling:altitude,beamFraction:1,spotX:k.x+dir.x*28,spotZ:k.z+dir.z*28,
         radius:7.2,lit:0,sees:false,light:0,rotor:0};
       return this.air;
     }
     fly(heat,dt,p,submerged=false){
-      if(heat<5){this.air=null;return;}
+      if(heat<5){this.air=null;this.airRelief=0;return;}
+      if(this.airRelief>0){this.airRelief=Math.max(0,this.airRelief-dt);return;}
       const chase=this.chase,k=chase.lastSeen,a=this.air||this.dispatchAir(k);
       a.age+=dt;a.rotor=(a.rotor+dt*23)%(Math.PI*2);
       const lost=chase.unseen,searching=chase.searching,dir=this.flightDirection(k);

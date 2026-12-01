@@ -29,7 +29,7 @@
         p.flee={yaw:Math.atan2(p.x-origin.x,p.z-origin.z),left:1.8};
       }
     }
-    fire(hero,yaw,people,cars,obstacles,ground){
+    fire(hero,yaw,people,cars,obstacles,ground,rise=0){
       const w=weapons[this.slot];if(!w||this.cool||this.loading)return null;
       this.lastFalls.length=0;
       this.cool=w.cycle;this.flash=.16;this.rounds[this.slot]--;
@@ -37,13 +37,17 @@
       let hits=0;const vehicles=[];
       for(const offset of w.angles){
         const a=yaw+offset,s=Math.sin(a),c=Math.cos(a),eye={x:hero.x,y:hero.y+1.2,z:hero.z};
-        const end={x:eye.x+s*w.range,y:eye.y,z:eye.z+c*w.range};
-        let limit=w.range*BayCamera.safeFraction(eye,end,obstacles),hit=null,vehicle=null;
+        const reach=w.range/Math.hypot(1,rise);
+        const end={x:eye.x+s*reach,y:eye.y+rise*reach,z:eye.z+c*reach};
+        let limit=reach*BayCamera.safeFraction(eye,end,obstacles),hit=null,vehicle=null;
         for(const v of cars){
           const dx=v.x-eye.x,dz=v.z-eye.z,d=dx*s+dz*c;
-          if(d<=0||d-2.8>limit||Math.abs(dx*c-dz*s)>3||Math.abs(ground(v.x,v.z)+.85-eye.y)>1.25)continue;
+          const hull=v.streetHull,extent=hull?.reach||3;
+          if(d<=0||d-extent>limit||Math.abs(dx*c-dz*s)>extent)continue;
+          const mid=hull?(v.y||0)+hull.lift:ground(v.x,v.z)+.85;
+          if(Math.abs(mid-eye.y-d*rise)>(hull?.height||1.25))continue;
           // Clip against the vehicle silhouette using its own heading.
-          const q=BayDriving.local(v,eye.x,eye.z),b=a-v.yaw,body=bayCarLayout(v.kind);
+          const q=BayDriving.local(v,eye.x,eye.z),b=a-v.yaw,body=hull||bayCarLayout(v.kind);
           let near=0,far=limit;
           for(const [pos,dir,half] of [[q.x,Math.sin(b),body.track+.12],[q.z,Math.cos(b),body.halfLength]]){
             if(Math.abs(dir)<.00001){if(Math.abs(pos)>half){far=-1;break;}}
@@ -54,12 +58,12 @@
         for(const p of people){
           if(!eligible(p))continue;
           const dx=p.x-eye.x,dz=p.z-eye.z,d=dx*s+dz*c;
-          if(d<.35||d>=limit||Math.abs(dx*c-dz*s)>.46+.021*d||Math.abs(ground(p.x,p.z)+1.13-eye.y)>1)continue;
+          if(d<.35||d>=limit||Math.abs(dx*c-dz*s)>.46+.021*d||Math.abs(ground(p.x,p.z)+1.13-eye.y-d*rise)>1)continue;
           hit=p;limit=d;
         }
         if(hit&&this.fall(hit,a,!!(hit.streetPost||hit.patrolFoot||this.slot===2)))hits++;
         if(!hit&&vehicle&&!vehicles.includes(vehicle))vehicles.push(vehicle);
-        this.traces.push({x:eye.x+s*.55,z:eye.z+c*.55,y:eye.y,ex:eye.x+s*limit,ez:eye.z+c*limit,yaw:a,life:.15});
+        this.traces.push({x:eye.x+s*.55,z:eye.z+c*.55,y:eye.y,ex:eye.x+s*limit,ez:eye.z+c*limit,ey:eye.y+rise*limit,yaw:a,life:.15});
       }
       this.scatter(people,hero);return {hits,vehicles};
     }
@@ -111,7 +115,7 @@
     }
     for(const p of a.traces){
       const t=.22+.68*(1-p.life/.15);
-      list.push(["street-streak",p.x+(p.ex-p.x)*t,p.y,p.z+(p.ez-p.z)*t,p.yaw]);
+      list.push(["street-streak",p.x+(p.ex-p.x)*t,p.y+((p.ey??p.y)-p.y)*t,p.z+(p.ez-p.z)*t,p.yaw,Math.atan2((p.ey??p.y)-p.y,Math.hypot(p.ex-p.x,p.ez-p.z))]);
     }
   }
   function gun(list,a,h){

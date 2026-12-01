@@ -1664,7 +1664,8 @@
         if(!changing&&(d+r<near||d-r>600||Math.abs(m[0]*u+m[1]*h+m[2]*n+m[3])>d*basis.horizontal+r*basis.xMargin||
           Math.abs(m[4]*u+m[5]*h+m[6]*n+m[7])>d*basis.vertical+r*basis.yMargin))continue;
         if(groups.length>1&&!view.inFrame(group,x,y,z,yaw,tilt,roll))continue;
-        const gap=d-r,lod=changing||gap<7?0:gap<17?1:gap<32?2:gap<65?3:gap<120?4:5;
+        const gap=d-r,detailRange=view.softwareDisplay?gap*1.22:gap;
+        const lod=changing||detailRange<7?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
         const indices=group.lods[lod],fog=clamp((gap-58)/400,0,.55),light=1-fog;
         for(let j=0;j<indices.length;j+=3){
           const ia=indices[j],ib=indices[j+1],ic=indices[j+2];
@@ -15964,7 +15965,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       this.cover=chase.cover.concat(overhangs.filter(o=>o.w>1.2&&o.d>1.2&&o.top>2));
       this.reset();
     }
-    reset(){this.roadblock=null;this.blockIn=0;this.air=null;this.nextSpikes=true;}
+    reset(){this.roadblock=null;this.blockIn=0;this.air=null;this.airRelief=0;this.nextSpikes=true;}
     layout(x,z,dx,dz,side,heat){
       const yaw=Math.atan2(dx,dz);
       const at=(across,along)=>({x:x+dz*across*side+dx*along,z:z-dx*across*side+dz*along,yaw});
@@ -16087,13 +16088,14 @@ window.buildBayCity = function buildBayCity(g,water) {
     dispatchAir(k){
       const dir=this.flightDirection(k),x=k.x+dir.x*71+dir.z*24,z=k.z+dir.z*71-dir.x*24;
       const altitude=Math.max(20,this.floorForAircraft(x,z));
-      this.air={x,z,y:altitude,yaw:Math.atan2(k.x-x,k.z-z),vx:0,vz:0,lean:0,pitch:0,
+      this.air={x,z,y:altitude,streetHull:{reach:4.4,track:1.25,halfLength:3.9,lift:.4,height:1.5},yaw:Math.atan2(k.x-x,k.z-z),vx:0,vz:0,lean:0,pitch:0,
         age:0,scanIn:0,ceiling:altitude,beamFraction:1,spotX:k.x+dir.x*28,spotZ:k.z+dir.z*28,
         radius:7.2,lit:0,sees:false,light:0,rotor:0};
       return this.air;
     }
     fly(heat,dt,p,submerged=false){
-      if(heat<5){this.air=null;return;}
+      if(heat<5){this.air=null;this.airRelief=0;return;}
+      if(this.airRelief>0){this.airRelief=Math.max(0,this.airRelief-dt);return;}
       const chase=this.chase,k=chase.lastSeen,a=this.air||this.dispatchAir(k);
       a.age+=dt;a.rotor=(a.rotor+dt*23)%(Math.PI*2);
       const lost=chase.unseen,searching=chase.searching,dir=this.flightDirection(k);
@@ -27115,10 +27117,16 @@ window.buildBayCity = function buildBayCity(g,water) {
         const at=waterPoint(origin.x+dx,origin.z+dz*side),yaw=Math.atan2(origin.x-at.x,origin.z-at.z);
         if(distance(at,p)<32||!bay.fits(at.x,at.z,yaw)||fleet.some(v=>distance(at,v)<9)||this.units.some(v=>distance(at,v)<14))continue;
         const v=bay.vessel("patrol");
-        Object.assign(v,at,{yaw,slot,speed:8,vx:8*Math.sin(yaw),vz:8*Math.cos(yaw),planIn:0,sees:false,spotTime:0});
+        Object.assign(v,at,{yaw,slot,streetHull:{reach:4.8,track:1.3,halfLength:4.2,lift:1.1,height:1.2},speed:8,vx:8*Math.sin(yaw),vz:8*Math.cos(yaw),planIn:0,sees:false,spotTime:0});
         this.units.push(v);return true;
       }
       return false;
+    }
+    disable(v){
+      const i=this.units.indexOf(v);if(i<0)return false;
+      this.units.splice(i,1);this.units.forEach((unit,slot)=>{unit.slot=slot;});
+      this.nextLaunch=22;this.sighted=this.units.some(unit=>unit.sees);this.inContact=this.closest=Infinity;
+      return true;
     }
     canSee(v,p,heat,waterside){
       const d=distance(v,p),search=this.chase.searching;
@@ -73951,7 +73959,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         p.flee={yaw:Math.atan2(p.x-origin.x,p.z-origin.z),left:1.8};
       }
     }
-    fire(hero,yaw,people,cars,obstacles,ground){
+    fire(hero,yaw,people,cars,obstacles,ground,rise=0){
       const w=weapons[this.slot];if(!w||this.cool||this.loading)return null;
       this.lastFalls.length=0;
       this.cool=w.cycle;this.flash=.16;this.rounds[this.slot]--;
@@ -73959,13 +73967,17 @@ window.buildBayCity = function buildBayCity(g,water) {
       let hits=0;const vehicles=[];
       for(const offset of w.angles){
         const a=yaw+offset,s=Math.sin(a),c=Math.cos(a),eye={x:hero.x,y:hero.y+1.2,z:hero.z};
-        const end={x:eye.x+s*w.range,y:eye.y,z:eye.z+c*w.range};
-        let limit=w.range*BayCamera.safeFraction(eye,end,obstacles),hit=null,vehicle=null;
+        const reach=w.range/Math.hypot(1,rise);
+        const end={x:eye.x+s*reach,y:eye.y+rise*reach,z:eye.z+c*reach};
+        let limit=reach*BayCamera.safeFraction(eye,end,obstacles),hit=null,vehicle=null;
         for(const v of cars){
           const dx=v.x-eye.x,dz=v.z-eye.z,d=dx*s+dz*c;
-          if(d<=0||d-2.8>limit||Math.abs(dx*c-dz*s)>3||Math.abs(ground(v.x,v.z)+.85-eye.y)>1.25)continue;
+          const hull=v.streetHull,extent=hull?.reach||3;
+          if(d<=0||d-extent>limit||Math.abs(dx*c-dz*s)>extent)continue;
+          const mid=hull?(v.y||0)+hull.lift:ground(v.x,v.z)+.85;
+          if(Math.abs(mid-eye.y-d*rise)>(hull?.height||1.25))continue;
           // Clip against the vehicle silhouette using its own heading.
-          const q=BayDriving.local(v,eye.x,eye.z),b=a-v.yaw,body=bayCarLayout(v.kind);
+          const q=BayDriving.local(v,eye.x,eye.z),b=a-v.yaw,body=hull||bayCarLayout(v.kind);
           let near=0,far=limit;
           for(const [pos,dir,half] of [[q.x,Math.sin(b),body.track+.12],[q.z,Math.cos(b),body.halfLength]]){
             if(Math.abs(dir)<.00001){if(Math.abs(pos)>half){far=-1;break;}}
@@ -73976,12 +73988,12 @@ window.buildBayCity = function buildBayCity(g,water) {
         for(const p of people){
           if(!eligible(p))continue;
           const dx=p.x-eye.x,dz=p.z-eye.z,d=dx*s+dz*c;
-          if(d<.35||d>=limit||Math.abs(dx*c-dz*s)>.46+.021*d||Math.abs(ground(p.x,p.z)+1.13-eye.y)>1)continue;
+          if(d<.35||d>=limit||Math.abs(dx*c-dz*s)>.46+.021*d||Math.abs(ground(p.x,p.z)+1.13-eye.y-d*rise)>1)continue;
           hit=p;limit=d;
         }
         if(hit&&this.fall(hit,a,!!(hit.streetPost||hit.patrolFoot||this.slot===2)))hits++;
         if(!hit&&vehicle&&!vehicles.includes(vehicle))vehicles.push(vehicle);
-        this.traces.push({x:eye.x+s*.55,z:eye.z+c*.55,y:eye.y,ex:eye.x+s*limit,ez:eye.z+c*limit,yaw:a,life:.15});
+        this.traces.push({x:eye.x+s*.55,z:eye.z+c*.55,y:eye.y,ex:eye.x+s*limit,ez:eye.z+c*limit,ey:eye.y+rise*limit,yaw:a,life:.15});
       }
       this.scatter(people,hero);return {hits,vehicles};
     }
@@ -74033,7 +74045,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     for(const p of a.traces){
       const t=.22+.68*(1-p.life/.15);
-      list.push(["street-streak",p.x+(p.ex-p.x)*t,p.y,p.z+(p.ez-p.z)*t,p.yaw]);
+      list.push(["street-streak",p.x+(p.ex-p.x)*t,p.y+((p.ey??p.y)-p.y)*t,p.z+(p.ez-p.z)*t,p.yaw,Math.atan2((p.ey??p.y)-p.y,Math.hypot(p.ex-p.x,p.ez-p.z))]);
     }
   }
   function gun(list,a,h){
@@ -76599,9 +76611,10 @@ window.buildBayCity = function buildBayCity(g,water) {
   const poles=[-2.6,0,2.6],uppers=["#e85a59","#e3bd64","#57aaba"];
   function clear(x,z,r){return Math.abs(x)<4.7-r&&z> -4.4+r&&z<1.45-r;}
   function position(i,t){
-    const beat=t*Math.PI*.92+i*2.2;
-    return {x:poles[i]+Math.sin(beat)*.43,z:3+Math.cos(beat)*.43,
-      y:1.43+.51*Math.sin(beat*.5+i),yaw:beat+Math.PI/2,pitch:.30*Math.sin(beat*2)};
+    const beat=t*Math.PI*.92+i*2.2,step=Math.sin(beat*.5+i);
+    const turn=i===2?beat+.34*Math.sin(beat*2):i===1?-beat*.78:beat;
+    return {x:poles[i]+Math.sin(turn)*.48,z:3+Math.cos(turn)*.48,
+      y:(i===1?.90:1.36)+(i===1?.38:.53)*step,yaw:turn+Math.PI/2,pitch:(i===1?.20:.32)*Math.sin(beat*2)};
   }
   function install(model){
     model("heels/shop",g=>{
@@ -76612,8 +76625,21 @@ window.buildBayCity = function buildBayCity(g,water) {
       g.box(0,4.36,.3,10,.20,10,"#362c39");
       g.box(0,.17,3.33,9.65,.34,3.5,"#92585e");
       g.box(0,.25,1.56,9.65,.05,.05,"#ffb679");
+      g.box(0,.012,-1.42,2.5,.02,5.8,"#7c394c");
+      for(const x of [-1.16,1.16])g.box(x,.026,-1.43,.04,.014,5.8,"#c18f70");
+      for(let j=-8;j<=8;j++)g.cyl(j*.52,.19,1.53,.042,.042,.055,6,"#ffd091");
+      for(const x of [-3.95,3.95]){
+        g.box(x,.37,-1.0,.59,.19,1.51,"#a06365");
+        for(const z of [-1.54,-.46])g.box(x,.17,z,.41,.31,.09,"#9a856d");
+      }
       for(let i=-8;i<=8;i++)g.box(i*.55,2.26,5.03,.29,3.9,.18,i%2?"#813c52":"#a95567");
       for(const x of poles){
+        // Three swagged hems hang between the brass finials.
+        for(let j=-3;j<=3;j++){
+          const y=3.86+.38*(j*j/9);
+          g.box(x+j*.37,y+.21,4.87,.40,.46,.09,"#582f40");
+          g.box(x+j*.37,y-.022,4.81,.38,.034,.06,"#d2a16f");
+        }
         g.cyl(x,.40,3,.87,.87,.12,16,"#bd8c68");
         g.cyl(x,2.36,3,.045,.045,3.96,8,"#f9d595");
         g.cyl(x,4.07,3,.33,.15,.22,12,"#e5af6f");
@@ -76630,11 +76656,40 @@ window.buildBayCity = function buildBayCity(g,water) {
       g.box(.49,1,-4.35,.20,.06,.09,"#e9c184");
     });
     uppers.forEach((ink,i)=>model("heels/shoe"+i,g=>{
-      // A two-tone toe cap, rubber welt, raised tongue, heel collar and three laces.
-      g.box(0,.08,.05,.42,.13,.89,"#ead7b3");g.box(0,.18,.26,.40,.14,.43,ink);
-      g.box(0,.29,-.08,.37,.32,.43,ink);g.box(0,.37,-.29,.39,.38,.2,ink);
-      g.box(0,.57,-.29,.28,.018,.13,"#463947");g.box(0,.23,.44,.34,.09,.13,"#f4dfb9");
-      for(let j=0;j<3;j++)g.box(0,.465-j*.033,-.17+j*.1,.29,.032,.042,"#f8dfb0");
+      const cream="#f5e4bc",dark="#4e3643";
+      // Five cross-sections give the toe a round front and the instep its slope.
+      function last(sections,side,top){
+        const ring=([z,w,b,h])=>[[-w*.80,b,z],[w*.80,b,z],[w,b+(h-b)*.42,z],
+          [w*.68,h,z],[-w*.68,h,z],[-w,b+(h-b)*.42,z]];
+        const rings=sections.map(ring);
+        for(let j=1;j<rings.length;j++)for(let k=0;k<6;k++){
+          const a=rings[j-1],b=rings[j],n=(k+1)%6;
+          g.quad(a[k],b[k],b[n],a[n],k===3?top:side);
+        }
+        for(const a of [rings[0],rings.at(-1)]){g.quad(a[0],a[1],a[2],a[5],side);g.quad(a[5],a[2],a[3],a[4],top);}
+      }
+      if(i===1){
+        // Gold pump with an open arch, wine-red sole, ankle strap and narrow heel.
+        last([[-.53,.15,.42,.57],[-.30,.21,.36,.53],[-.03,.17,.17,.29],[.35,.24,.06,.24],[.66,.10,.06,.14]],"#9c473d",ink);
+        last([[.05,.14,.045,.10],[.35,.245,.028,.093],[.66,.10,.045,.091]],"#9b4146","#b96453");
+        g.pole([0,.435,-.48],[0,.035,-.54],.036,"#d3a04f",7);
+        for(const x of [-.16,.16])g.pole([x,.42,-.3],[x,.69,-.48],.027,ink,6);
+        g.pole([-.16,.69,-.48],[.16,.69,-.48],.029,ink,6);g.box(.18,.65,-.45,.058,.08,.079,cream);
+        return;
+      }
+      last([[-.56,.17,.045,.15],[-.37,.25,.028,.16],[0,.255,.018,.15],[.38,.28,.035,.15],[.62,.16,.083,.16]],i===2?"#a07759":cream,cream);
+      last([[-.55,.16,.14,i===0?.63:.38],[-.35,.235,.14,i===0?.65:.44],[-.03,.24,.14,.45],[.33,.265,.14,.28],[.60,.15,.15,.23]],ink,i===2?cream:ink);
+      g.box(0,i===0?.648:.439,-.34,.29,.025,.23,dark);
+      for(const side of [-1,1]){
+        const x=side*.249;
+        g.pole([x,.21,-.32],[x,.32,-.04],.032,cream,5);
+        g.pole([x,.32,-.04],[x,.25,.16],.032,cream,5);
+      }
+      for(let j=0;j<3;j++){
+        const z=-.07+j*.092,h=.474-j*.042;
+        g.pole([-.12,h,z],[.12,h-.022,z+.072],.017,cream,5);
+        g.pole([.12,h+.004,z],[-.12,h-.018,z+.072],.017,cream,5);
+      }
     }));
   }
   function draw(view,model,t){
@@ -76647,7 +76702,14 @@ window.buildBayCity = function buildBayCity(g,water) {
     c.fillStyle="#784b51";c.fillRect(-4.8,-4.5,9.6,9.7);c.fillStyle="#ae6b70";c.fillRect(-4.8,1.55,9.6,3.55);
     for(let i=0;i<3;i++){
       const p=position(i,t);c.fillStyle="#dfb378";c.beginPath();c.arc(poles[i],3,.82,0,Math.PI*2);c.fill();
-      c.save();c.translate(p.x,p.z);c.rotate(-p.yaw);c.fillStyle=uppers[i];c.fillRect(-.22,-.4,.44,.89);c.fillStyle="#fff1cc";c.fillRect(-.19,.28,.38,.15);c.restore();
+      c.save();c.translate(p.x,p.z);c.rotate(-p.yaw);
+      c.fillStyle=uppers[i];c.strokeStyle=i===1?"#a13e49":"#f3dfb6";c.lineWidth=.045;
+      c.beginPath();c.moveTo(-.16,-.52);c.quadraticCurveTo(-.30,-.45,-.22,-.08);
+      c.bezierCurveTo(-.28,.30,-.29,.57,-.04,.61);c.bezierCurveTo(.34,.63,.30,.16,.20,-.08);
+      c.quadraticCurveTo(.29,-.55,.11,-.54);c.closePath();c.fill();c.stroke();
+      c.fillStyle="#553c46";c.beginPath();c.ellipse(0,-.30,.14,i===1?.21:.12,0,0,2*Math.PI);c.fill();
+      if(i!==1){c.strokeStyle="#ffebc8";for(let j=0;j<3;j++){c.beginPath();c.moveTo(-.13,-.09+j*.085);c.lineTo(.13,-.04+j*.085);c.stroke();}}
+      c.restore();
     }
     c.fillStyle="#aef0d7";c.beginPath();c.arc(r.x,r.z,.24,0,Math.PI*2);c.fill();c.restore();
   }
@@ -84658,9 +84720,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     if(hits&&!streetAction.witness){streetAction.witness=5;speak("Emergency dispatch",vehicle?"Person down. Caller saw the car.":reason==="fight"?"Caller reports a fight. One person down.":"Shots reported. Send a unit and an ambulance.");}
   }
+  function streetAimRise(){return cameraRig.manualAim?Math.max(0,.18-cameraRig.elevation)*3.15:0;}
   function streetFire(){
     if(!streetAction.slot||!actionFeet())return false;
-    const fired=streetAction.fire(hero,cameraRig.yaw,streetPeople(),cars.concat(patrol),solids,footLevel);
+    const vehicles=cars.concat(patrol,harbor.units);
+    if(backup.air)vehicles.push(backup.air);
+    const fired=streetAction.fire(hero,cameraRig.yaw,streetPeople(),vehicles,solids,footLevel,streetAimRise());
     if(fired)for(const v of fired.vehicles)hurtVehicle(v,streetAction.slot===2?52:34);
     if(fired){hero.yaw=cameraRig.yaw;sound.cue(streetAction.slot===1?"street-sidearm":"street-scatter");streetIncident(fired.hits,false);lastHud=-10;}
     return true;
@@ -84808,6 +84873,16 @@ window.buildBayCity = function buildBayCity(g,water) {
     streetAction.scatter(walkers,hero);note("Wallet",cash(amount)+" in folded bills.",2.4);return true;
   }
   function hurtVehicle(v,amount){
+    if(v.streetHull){
+      if(v!==backup.air&&!harbor.units.includes(v))return;
+      v.integrity=(v.integrity??100)-amount;
+      if(v.integrity>0)return;
+      const airborne=v===backup.air;
+      if(airborne){backup.air=null;backup.airRelief=26;}else harbor.disable(v);
+      wrecks.set(v,{craft:airborne?"rotor":"launch",floor:airborne?footLevel(v.x,v.z):-.34});
+      v.wrecked={age:0};v.sees=false;sound.cue("hit");
+      note("Dispatch",airborne?"Air unit down. Spotlight lost.":"Patrol launch disabled.",3);return;
+    }
     if(v.wrecked||(!cars.includes(v)&&!patrol.includes(v)))return;
     v.integrity=(v.integrity??100)-amount;if(v.integrity>0)return;
     const restore={path:v.path,corner:v.corner};wrecks.set(v,restore);
@@ -84840,6 +84915,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     for(const [v,restore] of wrecks){
       v.wrecked.age+=dt;
+      if(restore.craft){if(v.wrecked.age>10)wrecks.delete(v);continue;}
       if(v.wrecked.age<40||v===car||transfer?.v===v)continue;
       v.wrecked=null;v.integrity=100;v.path=restore.path;v.corner=restore.corner;wrecks.delete(v);
     }
@@ -84849,7 +84925,17 @@ window.buildBayCity = function buildBayCity(g,water) {
     model("street/wreck",g=>{g.box(0,.58,0,1.84,.58,4.1,"#4b4545");g.box(0,1.02,-.28,1.52,.44,1.89,"#514b49");
       for(const x of [-.85,.85])for(const z of [-1.28,1.28])g.box(x,.29,z,.25,.53,.56,"#39383b");});
     model("street/flare",g=>{g.cyl(0,.38,0,.42,.08,.85,7,"#f79642");g.cyl(.26,.61,.05,.23,0,1.1,6,"#e26338");});
-    for(const v of wrecks.keys())if(see(v,130)){
+    for(const [v,detail] of wrecks)if(see(v,130)){
+      if(detail.craft){
+        const age=v.wrecked.age,rotor=detail.craft==="rotor",id="street/disabled-"+detail.craft;
+        model(id,g=>{g.box(0,.44,0,rotor?1.35:2.3,.88,rotor?3.2:6.1,"#565957");
+          if(rotor){g.box(0,.64,-2.27,.40,.42,2.6,"#696969");g.box(0,1.49,0,5.8,.12,.19,"#685e53");}
+          else g.box(0,1.06,-.3,1.52,1.02,2.14,"#585956");});
+        const y=rotor?Math.max(detail.floor,(v.y||0)-4.8*age*age):detail.floor-.055*age;
+        list.push([id,v.x,y,v.z,v.yaw,.17,Math.min(.86,age*.41)]);
+        if(age<4)list.push(["street/flare",v.x,y+.84,v.z,streetTime*5]);
+        continue;
+      }
       const y=footLevel(v.x,v.z);list.push(["street/wreck",v.x,y,v.z,v.yaw]);
       if(v.wrecked.age<4){const nose=BayDriving.world(v,0,1.2);list.push(["street/flare",nose.x,y+.68,nose.z,streetTime*5]);}
     }
@@ -89704,7 +89790,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(armed)$("streetWeapon").textContent=w.name+"   "+(streetAction.loading?"Reloading":streetAction.rounds[streetAction.slot]+" / "+w.size)+"   ·   "+(awaitingMouse()?"Click to capture · Space to fire":"Click or Space to fire")+"   ·   F demand wallet · 0 holster";
     $("streetSight").hidden=!armed||isTop();
     if(armed&&!isTop()){
-      const s=Math.sin(cameraRig.yaw),c=Math.cos(cameraRig.yaw),q=view.project(hero.x+s*10,hero.y+1.2,hero.z+c*10);
+      const s=Math.sin(cameraRig.yaw),c=Math.cos(cameraRig.yaw),q=view.project(hero.x+s*10,hero.y+1.2+10*streetAimRise(),hero.z+c*10);
       if(q){$("streetSight").style.left=q.x+"px";$("streetSight").style.top=q.y+"px";}else $("streetSight").hidden=true;
     }
     const phoneRun=rankPhones.run;
@@ -92268,7 +92354,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       // screen than drawing the city. Preserve the complete field of view.
       if(this.target===view&&view.softwareDisplay&&view.rasterDisplayed&&innerWidth>=1000&&innerHeight>=500){
         const fit=view.frameFit||1;
-        this.missedDisplayWindows=late>.10&&mean>1/36?this.missedDisplayWindows+1:0;
+        // On a software compositor, a stream of 33 ms frames leaves no room for a busy junction.
+        this.missedDisplayWindows=mean>1/48||late>.08?this.missedDisplayWindows+1:0;
         if(this.missedDisplayWindows>=2&&fit>.61){
           this.missedDisplayWindows=0;
           view.frameFit=fit>.83?.82:fit>.71?.70:.61;

@@ -157,7 +157,8 @@
         if(!changing&&(d+r<near||d-r>600||Math.abs(m[0]*u+m[1]*h+m[2]*n+m[3])>d*basis.horizontal+r*basis.xMargin||
           Math.abs(m[4]*u+m[5]*h+m[6]*n+m[7])>d*basis.vertical+r*basis.yMargin))continue;
         if(groups.length>1&&!view.inFrame(group,x,y,z,yaw,tilt,roll))continue;
-        const gap=d-r,lod=changing||gap<7?0:gap<17?1:gap<32?2:gap<65?3:gap<120?4:5;
+        const gap=d-r,detailRange=view.softwareDisplay?gap*1.22:gap;
+        const lod=changing||detailRange<7?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
         const indices=group.lods[lod],fog=clamp((gap-58)/400,0,.55),light=1-fog;
         for(let j=0;j<indices.length;j+=3){
           const ia=indices[j],ib=indices[j+1],ic=indices[j+2];

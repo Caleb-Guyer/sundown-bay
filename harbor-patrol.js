@@ -116,10 +116,16 @@
         const at=waterPoint(origin.x+dx,origin.z+dz*side),yaw=Math.atan2(origin.x-at.x,origin.z-at.z);
         if(distance(at,p)<32||!bay.fits(at.x,at.z,yaw)||fleet.some(v=>distance(at,v)<9)||this.units.some(v=>distance(at,v)<14))continue;
         const v=bay.vessel("patrol");
-        Object.assign(v,at,{yaw,slot,speed:8,vx:8*Math.sin(yaw),vz:8*Math.cos(yaw),planIn:0,sees:false,spotTime:0});
+        Object.assign(v,at,{yaw,slot,streetHull:{reach:4.8,track:1.3,halfLength:4.2,lift:1.1,height:1.2},speed:8,vx:8*Math.sin(yaw),vz:8*Math.cos(yaw),planIn:0,sees:false,spotTime:0});
         this.units.push(v);return true;
       }
       return false;
+    }
+    disable(v){
+      const i=this.units.indexOf(v);if(i<0)return false;
+      this.units.splice(i,1);this.units.forEach((unit,slot)=>{unit.slot=slot;});
+      this.nextLaunch=22;this.sighted=this.units.some(unit=>unit.sees);this.inContact=this.closest=Infinity;
+      return true;
     }
     canSee(v,p,heat,waterside){
       const d=distance(v,p),search=this.chase.searching;

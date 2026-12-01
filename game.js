@@ -7849,9 +7849,12 @@
     }
     if(hits&&!streetAction.witness){streetAction.witness=5;speak("Emergency dispatch",vehicle?"Person down. Caller saw the car.":reason==="fight"?"Caller reports a fight. One person down.":"Shots reported. Send a unit and an ambulance.");}
   }
+  function streetAimRise(){return cameraRig.manualAim?Math.max(0,.18-cameraRig.elevation)*3.15:0;}
   function streetFire(){
     if(!streetAction.slot||!actionFeet())return false;
-    const fired=streetAction.fire(hero,cameraRig.yaw,streetPeople(),cars.concat(patrol),solids,footLevel);
+    const vehicles=cars.concat(patrol,harbor.units);
+    if(backup.air)vehicles.push(backup.air);
+    const fired=streetAction.fire(hero,cameraRig.yaw,streetPeople(),vehicles,solids,footLevel,streetAimRise());
     if(fired)for(const v of fired.vehicles)hurtVehicle(v,streetAction.slot===2?52:34);
     if(fired){hero.yaw=cameraRig.yaw;sound.cue(streetAction.slot===1?"street-sidearm":"street-scatter");streetIncident(fired.hits,false);lastHud=-10;}
     return true;
@@ -7999,6 +8002,16 @@
     streetAction.scatter(walkers,hero);note("Wallet",cash(amount)+" in folded bills.",2.4);return true;
   }
   function hurtVehicle(v,amount){
+    if(v.streetHull){
+      if(v!==backup.air&&!harbor.units.includes(v))return;
+      v.integrity=(v.integrity??100)-amount;
+      if(v.integrity>0)return;
+      const airborne=v===backup.air;
+      if(airborne){backup.air=null;backup.airRelief=26;}else harbor.disable(v);
+      wrecks.set(v,{craft:airborne?"rotor":"launch",floor:airborne?footLevel(v.x,v.z):-.34});
+      v.wrecked={age:0};v.sees=false;sound.cue("hit");
+      note("Dispatch",airborne?"Air unit down. Spotlight lost.":"Patrol launch disabled.",3);return;
+    }
     if(v.wrecked||(!cars.includes(v)&&!patrol.includes(v)))return;
     v.integrity=(v.integrity??100)-amount;if(v.integrity>0)return;
     const restore={path:v.path,corner:v.corner};wrecks.set(v,restore);
@@ -8031,6 +8044,7 @@
     }
     for(const [v,restore] of wrecks){
       v.wrecked.age+=dt;
+      if(restore.craft){if(v.wrecked.age>10)wrecks.delete(v);continue;}
       if(v.wrecked.age<40||v===car||transfer?.v===v)continue;
       v.wrecked=null;v.integrity=100;v.path=restore.path;v.corner=restore.corner;wrecks.delete(v);
     }
@@ -8040,7 +8054,17 @@
     model("street/wreck",g=>{g.box(0,.58,0,1.84,.58,4.1,"#4b4545");g.box(0,1.02,-.28,1.52,.44,1.89,"#514b49");
       for(const x of [-.85,.85])for(const z of [-1.28,1.28])g.box(x,.29,z,.25,.53,.56,"#39383b");});
     model("street/flare",g=>{g.cyl(0,.38,0,.42,.08,.85,7,"#f79642");g.cyl(.26,.61,.05,.23,0,1.1,6,"#e26338");});
-    for(const v of wrecks.keys())if(see(v,130)){
+    for(const [v,detail] of wrecks)if(see(v,130)){
+      if(detail.craft){
+        const age=v.wrecked.age,rotor=detail.craft==="rotor",id="street/disabled-"+detail.craft;
+        model(id,g=>{g.box(0,.44,0,rotor?1.35:2.3,.88,rotor?3.2:6.1,"#565957");
+          if(rotor){g.box(0,.64,-2.27,.40,.42,2.6,"#696969");g.box(0,1.49,0,5.8,.12,.19,"#685e53");}
+          else g.box(0,1.06,-.3,1.52,1.02,2.14,"#585956");});
+        const y=rotor?Math.max(detail.floor,(v.y||0)-4.8*age*age):detail.floor-.055*age;
+        list.push([id,v.x,y,v.z,v.yaw,.17,Math.min(.86,age*.41)]);
+        if(age<4)list.push(["street/flare",v.x,y+.84,v.z,streetTime*5]);
+        continue;
+      }
       const y=footLevel(v.x,v.z);list.push(["street/wreck",v.x,y,v.z,v.yaw]);
       if(v.wrecked.age<4){const nose=BayDriving.world(v,0,1.2);list.push(["street/flare",nose.x,y+.68,nose.z,streetTime*5]);}
     }
@@ -12895,7 +12919,7 @@
     if(armed)$("streetWeapon").textContent=w.name+"   "+(streetAction.loading?"Reloading":streetAction.rounds[streetAction.slot]+" / "+w.size)+"   ·   "+(awaitingMouse()?"Click to capture · Space to fire":"Click or Space to fire")+"   ·   F demand wallet · 0 holster";
     $("streetSight").hidden=!armed||isTop();
     if(armed&&!isTop()){
-      const s=Math.sin(cameraRig.yaw),c=Math.cos(cameraRig.yaw),q=view.project(hero.x+s*10,hero.y+1.2,hero.z+c*10);
+      const s=Math.sin(cameraRig.yaw),c=Math.cos(cameraRig.yaw),q=view.project(hero.x+s*10,hero.y+1.2+10*streetAimRise(),hero.z+c*10);
       if(q){$("streetSight").style.left=q.x+"px";$("streetSight").style.top=q.y+"px";}else $("streetSight").hidden=true;
     }
     const phoneRun=rankPhones.run;
@@ -15459,7 +15483,8 @@
       // screen than drawing the city. Preserve the complete field of view.
       if(this.target===view&&view.softwareDisplay&&view.rasterDisplayed&&innerWidth>=1000&&innerHeight>=500){
         const fit=view.frameFit||1;
-        this.missedDisplayWindows=late>.10&&mean>1/36?this.missedDisplayWindows+1:0;
+        // On a software compositor, a stream of 33 ms frames leaves no room for a busy junction.
+        this.missedDisplayWindows=mean>1/48||late>.08?this.missedDisplayWindows+1:0;
         if(this.missedDisplayWindows>=2&&fit>.61){
           this.missedDisplayWindows=0;
           view.frameFit=fit>.83?.82:fit>.71?.70:.61;
