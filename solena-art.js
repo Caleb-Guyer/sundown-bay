@@ -25,6 +25,7 @@
     return {w:mix(p[i-1][1],p[i][1],f),h:mix(p[i-1][2],p[i][2],f)};
   }
   function fit(s){
+    s.mirrorFinish=chrome;
     const [rear,,,front,sill,roof]=s.glass;
     s.back=mix(rear,front,s.divider);s.hingeX=.935;s.hingeZ=front-.019;
     s.handleZ=s.back+.146;s.handleY=sill-.119;s.handleX=sideX(s.handleZ,s.handleY)+.027;
@@ -163,7 +164,7 @@
       door.box(inner-k*.052,shape.grabY-.065,shape.grabZ,.11,.069,.351,vinyl);
       door.box(k*shape.grabX,shape.grabY,shape.grabZ,.046,.03,.176,chrome);
       g.box(k*.846,.243,(seam+hinge)*.5,.16,.044,hinge-seam+.022,chrome);
-      BayDoorGeometry.housing(door,"solena",k,chrome);
+      BayDoorGeometry.housing(door,"solena",k,paint);
     }
   }
   function greenhouse(g,doors,glass,paint){

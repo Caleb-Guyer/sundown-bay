@@ -41,6 +41,7 @@
     return w-.065*(1-clamp((y-base)/(h-base-.078),0,1));
   }
   function fit(s){
+    if(s===shapes.stepside)s.mirrorFinish=chrome;
     const [rear,,,front,sill,roof]=s.glass;
     s.back=mix(rear,front,s.divider);s.hingeZ=front;s.hingeX=section(s,front).w-.016;
     s.handleZ=s.back+.138;s.handleY=sill-(wagon(s)?.108:.145);s.handleX=sideX(s,s.handleZ,s.handleY)+.027;
@@ -473,7 +474,7 @@
       const handle=s.handleX;
       d.box(k*(handle-.014),s.handleY-.001,s.handleZ,.035,.044,.154,dark);
       d.box(k*handle,s.handleY+.009,s.handleZ,.032,.024,.148,bright);
-      BayDoorGeometry.housing(d,estate?"estate":"stepside",k,estate?paint:chrome);
+      BayDoorGeometry.housing(d,estate?"estate":"stepside",k,paint);
       g.box(k*(s.hingeX-.060),s.floorY+.012,(back+nose)/2,.113,.047,nose-back,chrome);
       if(estate){
         const seam=mix(s.glass[0],front,.316),h=sill-.105;

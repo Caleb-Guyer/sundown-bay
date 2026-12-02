@@ -7,6 +7,8 @@
     clinicgown:{shirt:"#b7d7cb",edge:"#82aaa3",pants:"#d4d9c7",thread:"#4b8c87",light:"#e2ecdd",shoe:"#92aaa6"},
     canary:{shirt:"#d7ad47",edge:"#343f4b",pants:"#3e4e5d",thread:"#e8dfb8",light:"#f1c76b",shoe:"#53615c"},
     garnet:{shirt:"#894457",edge:"#643245",pants:"#893b50",thread:"#edc17a",light:"#e1ab8d",shoe:"#493c48"},
+    lantern:{shirt:"#dfa948",edge:"#314853",pants:"#465968",thread:"#885a34",light:"#f5db92",shoe:"#354640"},
+    bolero:{shirt:"#287e87",edge:"#185460",pants:"#603e4f",thread:"#eb8f70",light:"#efdcba",shoe:"#473f42"},
     roadcrew:{shirt:"#df8348",edge:"#576f70",pants:"#485968",thread:"#e8e2bb",light:"#ebe9cd",shoe:"#635546"},
     tideline:{shirt:"#ead8ad",edge:"#cbbb96",pants:"#68837f",thread:"#2c7776",light:"#ead6a5",shoe:"#ded4b7"},
     pitlane:{shirt:"#984b49",edge:"#713c40",pants:"#424e64",thread:"#f0dbb2",light:"#d2a877",shoe:"#635151"},
@@ -61,7 +63,52 @@
     if(flap){panel(g,face,[q(.042,.022),q(.130,.024),q(.124,.002),q(.083,-.014),q(.042,.002)],tint(f.shirt,1.07),.006);
       label(g,face,side*.084-.004,y-.003,.008,.008,f.thread,.008);}
   }
+  function lanternCoat(g,f){
+    const hem=ring(.815,.226,shirtDepth),hip=ring(1.065,.199,shirtDepth);
+    const shoulder=ring(1.414,.206,shirtDepth),neck=ring(1.448,.097,.088);
+    cap(g,hem,f.edge);facets(g,hem,hip,f.shirt);facets(g,hip,shoulder,f.shirt);
+    facets(g,shoulder,neck,f.shirt);cap(g,neck,f.edge);
+    // A double storm placket and brass press studs, with pocket flaps on the slant.
+    label(g,1,-.028,.82,.044,.59,f.thread,.004);
+    label(g,1,-.024,.82,.033,.59,f.shirt,.006);
+    for(const y of [.88,.98,1.08,1.18,1.28,1.38])label(g,1,-.012,y,.011,.012,f.light,.008);
+    for(const s of [-1,1]){
+      panel(g,1,[[s*.061,1.026],[s*.137,1.060],[s*.136,1.024],[s*.061,.992]],f.thread,.004);
+      stitch(g,1,[[s*.060,1.026],[s*.136,1.060]],.009,f.light,.006);
+    }
+    panel(g,-1,[[-.139,1.381],[.139,1.381],[.137,1.257],[0,1.229],[-.137,1.257]],f.light,.006);
+    // The folded hood has a dark lining and hangs out over the back yoke.
+    const left=[-.113,1.445,-.046],right=[.113,1.445,-.046],tip=[0,1.272,-.177];
+    const l=[-.126,1.391,-.154],r=[.126,1.391,-.154],fold=[0,1.385,-.191];
+    g.quad(left,right,r,l,f.edge);g.tri(l,tip,fold,f.shirt);g.tri(fold,tip,r,f.thread);
+    g.tri(left,l,tip,f.shirt);g.tri(right,tip,r,f.shirt);
+  }
+  function boleroJacket(g,f){
+    const waist=ring(.943,.166,.115),shirt=ring(1.138,.172,.122),lapel=ring(1.422,.195,.121),neck=ring(1.451,.081,.069);
+    facets(g,waist,shirt,f.light);facets(g,shirt,lapel,f.light);facets(g,lapel,neck,f.light);cap(g,neck,f.light);
+    facets(g,waist,ring(.984,.169,.119),f.pants);
+    const low=ring(1.125,.179,shirtDepth),high=ring(1.413,.201,shirtDepth);
+    // Keep an open front. Each side turns back from the breast to the cropped hem.
+    for(let i=1;i<8;i++){
+      const next=(i+1)%8;
+      g.quad(low[i],low[next],high[next],high[i],f.shirt);
+      g.quad(high[i],high[next],neck[next],neck[i],f.shirt);
+    }
+    for(const side of [-1,1]){
+      const edge=[[side*.091,1.423],[side*.048,1.333],[side*.044,1.238],[side*.104,1.126]];
+      panel(g,1,[[side*.134,1.413],...edge,[side*.120,1.125]],f.shirt,.001);
+      stitch(g,1,edge,.011,f.thread,.005);
+      stitch(g,-1,[[side*.126,1.145],[side*.072,1.139],[0,1.139]],.009,f.edge,.004);
+      g.tri(high[side<0?0:1],neck[side<0?0:1],[side*.09,1.423,shirtDepth],f.shirt);
+    }
+    // A six-rib hand fan, embroidered between the shoulder blades.
+    panel(g,-1,[[-.105,1.311],[-.071,1.354],[-.024,1.379],[.025,1.375],[.071,1.351],[.103,1.312],[0,1.181]],f.thread,.003);
+    for(const [x,y] of [[-.098,1.314],[-.065,1.350],[-.023,1.371],[.023,1.368],[.065,1.346],[.095,1.314]])
+      stitch(g,-1,[[0,1.193],[x,y]],.006,f.light,.006);
+  }
   function torso(g,id,f){
+    if(id==="lantern"){lanternCoat(g,f);return;}
+    if(id==="bolero"){boleroJacket(g,f);return;}
     const jacket=id==="pitlane"||id==="netter",hem=id==="netter"?.914:id==="pitlane"?.967:.977;
     const width=y=>y<1.05?(id==="pitlane"?.164:id==="netter"?.185:.166):y<1.24?.180:.202;
     const rows=[hem,hem+.033,1.076,1.112,1.143,1.161,1.181,1.210,1.229,1.253,1.312,1.395,1.421];
@@ -127,10 +174,10 @@
     }
   }
   function sleeve(g,s,id,f){
-    const low={tideline:1.249,pitlane:1.045,marquee:1.088,netter:1.177,roadcrew:1.20}[id],radius={tideline:.080,pitlane:.086,marquee:.068,netter:.084,roadcrew:.083}[id];
+    const low={tideline:1.249,pitlane:1.045,marquee:1.088,netter:1.177,roadcrew:1.20,lantern:1.041,bolero:1.15}[id],radius={tideline:.080,pitlane:.086,marquee:.068,netter:.084,roadcrew:.083,lantern:.094,bolero:.082}[id];
     const x=y=>s*(y<1.185?.245:(.25-.045*(y-1.185)/.23));
     const at=(y,r)=>ring(y,r,r*.99,x(y),y<1.185?(1.185-y)*.215:0);
-    let cuff=id==="marquee"?f.light:id==="tideline"?f.thread:f.edge;
+    let cuff=id==="marquee"?f.light:id==="tideline"||id==="bolero"?f.thread:f.edge;
     const layers=[[low,radius*.72],[low+.016,radius*.84],[low+.045,radius*.91],[1.295,radius*.98],[1.347,radius],[1.404,radius*.95]];
     for(let i=1;i<layers.length;i++){
       const [y,r]=layers[i],[below,br]=layers[i-1];facets(g,at(below,br),at(y,r),id==="roadcrew"?f.edge:i===1?cuff:i===2&&id==="netter"?"#deb374":f.shirt);
@@ -174,7 +221,7 @@
     }
   }
   function trousers(g,s,id,f){
-    const cut=id==="marquee"?[.069,.086,.084,.090]:id==="netter"?[.074,.085,.088,.102]:[.060,.071,.082,.095];
+    const cut=id==="bolero"?[.095,.070,.078,.092]:id==="marquee"?[.069,.086,.084,.090]:id==="netter"?[.074,.085,.088,.102]:[.060,.071,.082,.095];
     const form=[[.168,cut[0],.068],[.204,cut[0]+.004,.070],[.235,cut[0],.071],[.547,cut[1],.083],[.695,cut[2],.090],[.962,cut[3],.100]];
     const rows=form.map(([y,w,d])=>ring(y,w,d,s*(y>.69?.101:.109),y<.24?.001:.008));
     for(let i=1;i<rows.length;i++)facets(g,rows[i-1],rows[i],i===1?tint(f.pants,1.09):f.pants);
@@ -188,7 +235,11 @@
       const xx=s*.109;g.quad([xx-.059,.481,.097],[xx+.061,.481,.097],[xx+.064,.603,.099],[xx-.064,.603,.099],"#527985");
       g.box(xx,.594,.100,.110,.005,.002,"#8ba4a0");
     }
-    footwear(g,s,id,f);
+    if(id==="lantern"){
+      facets(g,ring(.104,.068,.080,s*.111,.011),ring(.313,.066,.069,s*.109,.002),f.shoe);
+      facets(g,ring(.312,.068,.071,s*.109,.002),ring(.330,.068,.071,s*.109,.002),f.thread);
+    }
+    footwear(g,s,id==="lantern"?"netter":id==="bolero"?"marquee":id,f);
   }
   function dress(mesh,id,lead="guest"){
     if(!mesh||!fabrics[id]||mesh.threadOutfit===id&&mesh.threadLead===lead)return mesh;
@@ -332,6 +383,16 @@
     if(id==="marquee")for(let i=0;i<5;i++){const a=(i+1)*Math.PI/6;stroke(.032*Math.cos(a),.067+.018*Math.sin(a),.133*Math.cos(a),.058+.071*Math.sin(a),f.thread,.016);}
     if(id==="roadcrew")for(const side of [-1,1])stroke(side*.18,-.04,side*.09,.11,f.thread,.037);
     if(id==="netter"){stroke(-.103,-.052,.083,.114,f.pants,.045);stroke(.103,-.052,-.083,.114,f.pants,.045);}
+    if(id==="lantern"){
+      ellipse(0,.069,.194,.111,f.light);
+      ellipse(0,.080,.133,.103,f.shirt);ellipse(0,.074,.101,.076,f.edge);
+      stroke(0,-.15,0,-.068,f.thread,.021);
+    }
+    if(id==="bolero"){
+      stroke(-.12,-.109,-.053,-.036,f.thread,.031);stroke(.12,-.109,.053,-.036,f.thread,.031);
+      stroke(0,-.146,0,-.065,f.light,.097);
+      for(const x of [-.126,-.064,0,.064,.126])stroke(0,.139,x,.06,f.thread,.025);
+    }
     ellipse(0,-.064-.031*run,.104,.108,skin);ellipse(0,-.047-.031*run,.096,.094,frank?"#483b40":"#37343c");
     if(frank)ellipse(-.019,.031-.031*run,.063,.055,"#44363a");ctx.restore();
   }

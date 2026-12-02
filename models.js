@@ -135,7 +135,7 @@
       g.quad(back,post,cap,[side*top,roof,roofRear],kind==="van"?paint:darkGlass);
       const m=mirrorMount(kind,side),corners=m.glass.map(p=>[p.x,p.y,p.z]);
       g.quad(...corners,"#88a6a8");
-      g.quad(corners[0],corners[1],[corners[1][0],corners[1][1],corners[1][2]+.095],[corners[0][0],corners[0][1],corners[0][2]+.095],paint);
+      g.quad(corners[0],corners[1],[corners[1][0],corners[1][1],corners[1][2]+.095],[corners[0][0],corners[0][1],corners[0][2]+.095],shape.mirrorFinish||paint);
       for(const axle of shape.axles){
         const x=side*shape.track,r=shape.wheel;
         const point=(i,radius)=>[x,r+radius*Math.cos(i*Math.PI/4),axle+radius*Math.sin(i*Math.PI/4)];
@@ -185,11 +185,12 @@
   }
   function mirrorHousing(g,kind,side,paint){
     const m=mirrorMount(kind,side),s=bayCarLayout(kind);
+    const finish=s.mirrorFinish||paint||s.paint;
     const corners=(i,d)=>[[-i,i],[i,i],[i,-i],[-i,-i]].map(([u,v])=>{const p=m.at(u,v,d);return [p.x,p.y,p.z];});
     const rim=corners(.58,.003),back=corners(.49,.095);
     g.pole([side*(s.hingeX-.035),m.y-.103,m.z+.072],[m.x-side*.064,m.y-.020,m.z+.051],.021,steel,5);
-    g.quad(...back,paint);
-    for(let i=0;i<4;i++)g.quad(rim[i],rim[(i+1)%4],back[(i+1)%4],back[i],i===0?paint:steel);
+    g.quad(...back,finish);
+    for(let i=0;i<4;i++)g.quad(rim[i],rim[(i+1)%4],back[(i+1)%4],back[i],i===0?finish:steel);
     g.quad(...rim,"#344244");g.quad(...corners(.5,0),"#88a6a8");
   }
   // The renderer applies pitch, then bank, then world yaw. A door swings about
@@ -211,7 +212,7 @@
     if(open){c.translate(side*s.hingeX,zSign*s.hingeZ);c.rotate(zSign*side*open);c.translate(-side*s.hingeX,-zSign*s.hingeZ);}
     const shape=(pts,ink)=>{c.beginPath();c.moveTo(pts[0].x,zSign*pts[0].z);
       for(let i=1;i<pts.length;i++)c.lineTo(pts[i].x,zSign*pts[i].z);c.closePath();c.fillStyle=ink;c.fill();};
-    shape([m.at(-.58,0,.104),m.at(.58,0,.104),m.at(.58,0),m.at(-.58,0)],v.color||s.paint);
+    shape([m.at(-.58,0,.104),m.at(.58,0,.104),m.at(.58,0),m.at(-.58,0)],s.mirrorFinish||v.color||s.paint);
     shape([m.at(-.50,0,.035),m.at(.50,0,.035),m.at(.50,0,-.015),m.at(-.50,0,-.015)],"#bed1c8");
     c.restore();
   }

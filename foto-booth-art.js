@@ -152,7 +152,7 @@
     path(c,"M53 67 L66 27 Q64 20 65 4 Q66 0 68 1 L70 16 Q72 18 73 14 L77 -7 L78 -7 L76 16 L80 15 L85 10 Q83 23 75 28 L68 33 L59 73 Z","#c78e6c");
     path(c,"M68 22 Q72 20 76 22 M72 16 L77 18","#895b49",1.3);c.restore();
   }
-  const outfits=new Set(["sol","mercado","tideline","pitlane","marquee","netter"]);
+  const outfits=new Set(["sol","mercado","tideline","pitlane","marquee","netter","canary","garnet","lantern","bolero"]);
   const coat="M-16 0 Q-40 5 -50 14 Q-61 26 -67 63 L-68 102 L68 102 Q64 58 58 33 Q54 13 36 7 L15 0 Q0 17 -16 0Z";
   function uniform(c,look,skin){
     if(look==="sol"||look==="mercado"){
@@ -165,7 +165,36 @@
       path(c,"M-12 41 L-7 37 L-7 55 M9 55 L9 36 L0 49 L13 49",trim,3.5);
       return;
     }
-    if(look==="tideline"){
+    if(look==="lantern"){
+      path(c,coat,"#dfa948");
+      path(c,"M-17 0 Q-24 -4 -32 7 L-23 22 -12 19 -1 24 13 19 24 22 31 7 Q26 -2 16 0 Q2 16 -17 0Z","#314853");
+      path(c,"M-29 8 Q-20 8 -10 16 L-2 22 M28 8 Q17 9 8 17 L3 22","#f5db92",2.4);
+      path(c,"M-4 22 L3 23 3 95 -5 95Z","#c18a3c");
+      for(const y of [27,37,48,60,72,84])oval(c,.3,y,1.6,1.6,"#f5db92");
+      path(c,"M-41 52 L-16 60 -17 67 -42 58Z M40 50 L16 58 17 65 41 56Z","#885a34");
+      path(c,"M-41 52 L-16 60 M40 50 L16 58","#f5db92",2);
+    }else if(look==="bolero"){
+      path(c,coat,"#287e87");
+      path(c,"M-17 0 Q-11 8 1 9 Q13 8 16 0 L22 4 Q16 17 12 28 Q11 36 19 45 L30 56 -31 56 Q-14 38 -13 29 Q-13 17 -24 5Z","#efdcba");
+      path(c,"M-24 5 Q-10 24 -15 36 L-30 54 M22 4 Q9 24 14 36 L29 54","#eb8f70",2.8);
+      path(c,"M-56 55 Q-29 62 -19 56 L18 55 Q37 60 54 53 L61 101 -62 101Z","#603e4f");
+      path(c,"M-52 54 Q-40 58 -30 53 M29 53 Q43 56 53 51","#185460",2);
+    }else if(look==="canary"){
+      path(c,coat,"#d7ad47");
+      path(c,"M-16 0 Q-3 12 15 0 L20 4 Q4 24 -20 5Z M-52 54 L-42 38 -38 40 -47 59Z M52 54 L42 38 38 40 47 59Z","#343f4b");
+      path(c,"M1 13 L0 92","#343f4b",2);
+      path(c,"M16 22 L36 23 35 34 25 40 15 33Z","#343f4b");
+      path(c,"M20 26 L31 27 M19 31 L27 33","#e8dfb8",2);
+      for(let row=0;row<3;row++)for(let col=0;col<3;col++){
+        c.fillStyle=(row+col)%2?"#e8dfb8":"#343f4b";c.fillRect(-49+col*4,20+row*4,4,4);
+      }
+    }else if(look==="garnet"){
+      path(c,coat,"#894457");
+      path(c,"M-17 0 L-31 5 -16 19 -21 21 0 42 -5 13Z M15 0 L29 4 16 18 21 21 0 42 6 14Z","#643245");
+      path(c,"M-30 5 L-16 19 -21 21 0 42 21 21 16 18 29 4","#edc17a",1.8);
+      for(const [x,y] of [[14,33],[16,28],[20,24],[25,23],[29,25],[32,29],[34,34]])line(c,24,36,x,y,"#edc17a",1.5);
+      path(c,"M0 43 L-1 81 M-34 49 L-16 53 M15 53 L34 48","#643245",2.2);
+    }else if(look==="tideline"){
       path(c,coat,"#ead8ad");
       c.save();c.clip(outlines.get(coat));
       path(c,"M-68 30 Q-37 32 -5 34 Q23 35 63 27 L65 35 Q28 42 -6 41 Q-38 39 -70 36Z","#538e87");

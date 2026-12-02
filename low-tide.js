@@ -11,7 +11,9 @@
   ];
   const turnstile=[
     {id:"canary",name:"Canary sideline jacket",price:95,note:"Saffron sleeves, midnight checks and a stitched club badge."},
-    {id:"garnet",name:"Garnet stage suit",price:120,note:"Burgundy cotton with brass piping from the Hot Heels wardrobe."}
+    {id:"garnet",name:"Garnet stage suit",price:120,note:"Burgundy cotton with brass piping from the Hot Heels wardrobe."},
+    {id:"lantern",name:"Lantern slicker",price:80,note:"Long marigold oilskin with a storm flap and a navy hood. Cut from the sail loft’s offcuts."},
+    {id:"bolero",name:"Bolero de Sal",price:105,note:"A short kingfisher-blue jacket over an ivory shirt. Nilo stitched a coral fan across the back."}
   ];
   const wardrobe=[...stock,...turnstile,{id:"clinicgown",name:"Palm Clinic apron"},{id:"roadcrew",name:"County Roads vest"},
     {id:"firstfloor",name:"1B pit jacket",note:"Honey twill, petrol-blue lining and Leona’s white number patch."}];

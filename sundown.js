@@ -8303,6 +8303,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     glass:[-.035,.045,1.10,1.63,1.17,2.015,.95,.834]
   };
   function fit(s){
+    s.mirrorFinish=seal;
     Object.assign(s,{divider:.05,back:.035,hingeZ:1.63,hingeX:.958,handleZ:.215,handleY:1.063,
       handleX:.974,grabX:.803,grabY:1.02,grabZ:.39,seatX:.46,seatY:.785,seatZ:.46,floorY:.39,halfLength:2.93});
   }
@@ -8491,7 +8492,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const q=[side*.928,1.263,1.406],r=[side*.859,1.825,1.151];
     g.quad(q,[side*.937,1.238,1.535],[side*.861,1.835,1.163],r,glass);
     g.pole([side*.946,1.192,1.398],[side*.849,1.920,1.118],.014,seal,4);
-    BayDoorGeometry.housing(g,"ambulance",side,seal);
+    BayDoorGeometry.housing(g,"ambulance",side,color);
   }
   function cab(g,s,color,parts){
     g.box(0,.372,-.061,1.61,.109,4.398,rubber);
@@ -8644,7 +8645,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       g.quad(...pane,color);
       g.quad([side*.951,1.221,.092],[side*.951,1.221,1.548],[side*.854,1.938,1.065],[side*.854,1.938,.092],glass);
       rect(g,nose,.216,1.069,.125,.038,seal);
-      BayDoorGeometry.housing(g,"ambulance",side,seal);
+      BayDoorGeometry.housing(g,"ambulance",side,color);
       const rf=(u,y)=>[side*u,y,-2.779];
       rect(g,rf,.930,1.514,.226,.238,teal);rect(g,rf,.930,1.656,.226,.030,gold);
       rect(g,rf,.930,2.289,.123,.140,wine);rect(g,rf,.93,.998,.115,.26,taillamp);
@@ -8855,6 +8856,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     glass:[-.14,-.045,.915,1.40,1.13,1.96,.949,.855]
   };
   function fit(s){
+    s.mirrorFinish=chrome;
     Object.assign(s,{divider:.055,back:-.055,hingeZ:1.40,hingeX:.973,handleZ:.110,handleY:1.025,
       handleX:.994,grabX:.814,grabY:.971,grabZ:.301,seatX:.450,seatY:.805,seatZ:.211,floorY:.395,halfLength:2.82});
   }
@@ -9040,7 +9042,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       door.box(side*.869,.932,.648,.056,.086,.804,"#a6a88c");
       door.box(side*s.grabX,s.grabY,s.grabZ,.041,.036,.151,"#737970");
       door.box(side*.869,.781,.878,.058,.029,.107,chrome);
-      BayDoorGeometry.housing(door,"wrecker",side,chrome);
+      BayDoorGeometry.housing(door,"wrecker",side);
       g.box(side*.921,1.939,.436,.089,.048,1.092,cream);
     }
     const pane=windshield||g;
@@ -9426,6 +9428,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   const flank=(g,s,side,points,fill,out=.012)=>face(g,points.map(([z,y])=>sidePoint(s,side,z,y,out)),fill);
   function panelAt(s,g,doors,z,side){return z>s.back&&z<s.hingeZ?doors[side]:g;}
   function fit(s){
+    if(s===shapes.cayo)s.mirrorFinish=alloy;
     s.back=mix(s.glass[0],s.glass[3],s.divider);s.hingeZ=s.glass[3];s.hingeX=section(s,s.hingeZ).w-.041;
     s.handleZ=s.back+.161;s.handleY=s.glass[4]-(s===shapes.cayo?.121:.108);
     s.handleX=surfaceX(s,s.handleY,s.handleZ)+.020;s.grabX=s.hingeX-.148;s.grabY=s.handleY-.035;s.grabZ=s.handleZ+.174;
@@ -9641,7 +9644,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     g.quad([-.049,.509,f-.120],[.038,.510,f-.124],[.019,.516,f-.063],[-.033,.517,f-.086],"#d58352");
   }
   function mirror(g,s,k,paint){
-    const classic=s===shapes.cayo;BayDoorGeometry.housing(g,classic?"cayo":"marea",k,classic?alloy:paint);
+    BayDoorGeometry.housing(g,s===shapes.cayo?"cayo":"marea",k,paint);
   }
   function sideTrim(g,s,paint,doors){
     const classic=s===shapes.cayo;
@@ -9945,6 +9948,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     return {w:mix(p[i-1][1],p[i][1],f),h:mix(p[i-1][2],p[i][2],f)};
   }
   function fit(s){
+    s.mirrorFinish=chrome;
     const [rear,,,front,sill,roof]=s.glass;
     s.back=mix(rear,front,s.divider);s.hingeX=.935;s.hingeZ=front-.019;
     s.handleZ=s.back+.146;s.handleY=sill-.119;s.handleX=sideX(s.handleZ,s.handleY)+.027;
@@ -10083,7 +10087,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       door.box(inner-k*.052,shape.grabY-.065,shape.grabZ,.11,.069,.351,vinyl);
       door.box(k*shape.grabX,shape.grabY,shape.grabZ,.046,.03,.176,chrome);
       g.box(k*.846,.243,(seam+hinge)*.5,.16,.044,hinge-seam+.022,chrome);
-      BayDoorGeometry.housing(door,"solena",k,chrome);
+      BayDoorGeometry.housing(door,"solena",k,paint);
     }
   }
   function greenhouse(g,doors,glass,paint){
@@ -10554,6 +10558,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     return w-.065*(1-clamp((y-base)/(h-base-.078),0,1));
   }
   function fit(s){
+    if(s===shapes.stepside)s.mirrorFinish=chrome;
     const [rear,,,front,sill,roof]=s.glass;
     s.back=mix(rear,front,s.divider);s.hingeZ=front;s.hingeX=section(s,front).w-.016;
     s.handleZ=s.back+.138;s.handleY=sill-(wagon(s)?.108:.145);s.handleX=sideX(s,s.handleZ,s.handleY)+.027;
@@ -10986,7 +10991,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       const handle=s.handleX;
       d.box(k*(handle-.014),s.handleY-.001,s.handleZ,.035,.044,.154,dark);
       d.box(k*handle,s.handleY+.009,s.handleZ,.032,.024,.148,bright);
-      BayDoorGeometry.housing(d,estate?"estate":"stepside",k,estate?paint:chrome);
+      BayDoorGeometry.housing(d,estate?"estate":"stepside",k,paint);
       g.box(k*(s.hingeX-.060),s.floorY+.012,(back+nose)/2,.113,.047,nose-back,chrome);
       if(estate){
         const seam=mix(s.glass[0],front,.316),h=sill-.105;
@@ -11161,6 +11166,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     warmSteel="#b1b3a4",chrome="#d1d2bc",steel="#7a8781",shadeSteel="#566664",ink="#374443",rubber="#292f30",
     glass="#669198",glassDark="#3e6067",glassLight="#86a9a5",redLens="#963f38",whiteLens="#ffefbd",tailLens="#a53a47";
   function fit(s){
+    s.mirrorFinish=shadeSteel;
     Object.assign(s,{back:.858,hingeZ:2.69,hingeX:1.025,handleZ:1.057,handleY:1.335,handleX:1.052,
       grabX:.856,grabZ:1.25,grabY:1.32,seatX:.51,seatY:1.09,seatZ:1.38,floorY:.61,halfLength:3.42});
   }
@@ -11248,7 +11254,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     g.pole(p(1.001,1.52,.889),p(.926,2.374,.889),.050,ivory,6);
     g.pole(p(1.002,1.52,2.683),p(.925,2.374,2.592),.042,ivory,6);
     g.pole(p(.926,2.374,.88),p(.925,2.374,2.601),.042,ivory,5);
-    BayDoorGeometry.housing(g,"pumper",k,shadeSteel);
+    BayDoorGeometry.housing(g,"pumper",k,paint);
     // Inside handles, pockets and the two-piece door card follow the moving leaf.
     g.box(k*.987,1.246,1.81,.036,.37,1.60,"#6a604f");g.box(k*.961,1.276,1.47,.080,.065,.34,"#9b8263");
     g.box(k*.958,1.379,1.19,.058,.033,.128,chrome);
@@ -12012,7 +12018,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       g.quad(back,post,cap,[side*top,roof,roofRear],kind==="van"?paint:darkGlass);
       const m=mirrorMount(kind,side),corners=m.glass.map(p=>[p.x,p.y,p.z]);
       g.quad(...corners,"#88a6a8");
-      g.quad(corners[0],corners[1],[corners[1][0],corners[1][1],corners[1][2]+.095],[corners[0][0],corners[0][1],corners[0][2]+.095],paint);
+      g.quad(corners[0],corners[1],[corners[1][0],corners[1][1],corners[1][2]+.095],[corners[0][0],corners[0][1],corners[0][2]+.095],shape.mirrorFinish||paint);
       for(const axle of shape.axles){
         const x=side*shape.track,r=shape.wheel;
         const point=(i,radius)=>[x,r+radius*Math.cos(i*Math.PI/4),axle+radius*Math.sin(i*Math.PI/4)];
@@ -12062,11 +12068,12 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function mirrorHousing(g,kind,side,paint){
     const m=mirrorMount(kind,side),s=bayCarLayout(kind);
+    const finish=s.mirrorFinish||paint||s.paint;
     const corners=(i,d)=>[[-i,i],[i,i],[i,-i],[-i,-i]].map(([u,v])=>{const p=m.at(u,v,d);return [p.x,p.y,p.z];});
     const rim=corners(.58,.003),back=corners(.49,.095);
     g.pole([side*(s.hingeX-.035),m.y-.103,m.z+.072],[m.x-side*.064,m.y-.020,m.z+.051],.021,steel,5);
-    g.quad(...back,paint);
-    for(let i=0;i<4;i++)g.quad(rim[i],rim[(i+1)%4],back[(i+1)%4],back[i],i===0?paint:steel);
+    g.quad(...back,finish);
+    for(let i=0;i<4;i++)g.quad(rim[i],rim[(i+1)%4],back[(i+1)%4],back[i],i===0?finish:steel);
     g.quad(...rim,"#344244");g.quad(...corners(.5,0),"#88a6a8");
   }
   // The renderer applies pitch, then bank, then world yaw. A door swings about
@@ -12088,7 +12095,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(open){c.translate(side*s.hingeX,zSign*s.hingeZ);c.rotate(zSign*side*open);c.translate(-side*s.hingeX,-zSign*s.hingeZ);}
     const shape=(pts,ink)=>{c.beginPath();c.moveTo(pts[0].x,zSign*pts[0].z);
       for(let i=1;i<pts.length;i++)c.lineTo(pts[i].x,zSign*pts[i].z);c.closePath();c.fillStyle=ink;c.fill();};
-    shape([m.at(-.58,0,.104),m.at(.58,0,.104),m.at(.58,0),m.at(-.58,0)],v.color||s.paint);
+    shape([m.at(-.58,0,.104),m.at(.58,0,.104),m.at(.58,0),m.at(-.58,0)],s.mirrorFinish||v.color||s.paint);
     shape([m.at(-.50,0,.035),m.at(.50,0,.035),m.at(.50,0,-.015),m.at(-.50,0,-.015)],"#bed1c8");
     c.restore();
   }
@@ -18035,6 +18042,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       personSprite(ctx,{...partner,shirt:BayExposureArt.palette[1],skin:BayExposureArt.palette[0]},px(partner.x),py(partner.z),Math.max(2.3,s*1.42),false,rotation);
       BayExposureArt.drawMap(ctx,"mara",px(partner.x),py(partner.z),s,partner.yaw??-1.9);
     }
+    if(street)BayTurnstileFloor.exteriorMap(ctx,px,py,s,visible,BayCivicLife.sites[0]);
     if(street) for(const actor of opt.streetActors||empty) {
       const x=px(actor.x),y=py(actor.z);
       if(visible(x,y,9*s)) streetActor(ctx,actor,x,y,s,streetTime);
@@ -45134,7 +45142,6 @@ window.buildBayCity = function buildBayCity(g,water) {
     pane(g,at(-.514,.544),at(.514,.544),at(.514,-.544),at(-.514,-.544),p.edge);
     const pts=a.mirror.map(o=>({...o,z:o.z-.0005}));
     pane(g,pts[0],pts[1],pts[2],pts[3],"#748b8d");
-    for(const side of [-1,1])BayDoorGeometry.housing(g,a.kind,side,p.edge);
     const visor=side=>{const width=cap*.68,x=side*cap*.54;g.box(x,roof-.019,roofFront-.115,width,.029,.16,tint(liner,"#444f4a",.14));
       g.box(x+side*width*.26,roof-.035,roofFront-.123,width*.12,.006,.018,p.edge);};
     visor(-1);visor(1);
@@ -45335,6 +45342,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       for(let i=0;i<3;i++)g.pole(at(.010,-.018+i*.013,-.042),at(.021,-.016+i*.013,-.042),.0009,shade,4);
     }
   }
+  const cuffs={
+    tideline:"#417b77",netter:"#705b46",pitlane:"#e1cba4",
+    canary:"#343f4b",garnet:"#e1ab8d",lantern:"#314853",bolero:"#eb8f70"
+  };
   function armTemplate(g,gloved,side,kit){
     const tube=(lo,hi,x0,y0,x1,y1,ink)=>{
       const point=(t,rx,ry,i)=>[rx*Math.cos(tau*i/9),ry*Math.sin(tau*i/9),t];
@@ -45345,9 +45356,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     tube(.74,1.00,.034,.027,.026,.022,"#b47d5e");
     if(kit==="street")tube(0,.12,.049,.040,.049,.039,"#438e83");
     if(window.BayThreadsArt?.colors[kit]){
-      const long=kit!=="tideline",end=long?.76:.25;
+      const long=kit!=="tideline",end=kit==="bolero"?.49:long?.76:.25;
       tube(0,end,.051,.043,long?.039:.050,long?.034:.042,BayThreadsArt.colors[kit]);
-      tube(end-.06,end+.01,long?.040:.051,long?.035:.044,long?.039:.051,long?.034:.043,kit==="tideline"?"#417b77":kit==="netter"?"#705b46":kit==="pitlane"?"#e1cba4":"#d89665");
+      tube(end-.06,end+.01,long?.040:.051,long?.035:.044,long?.039:.051,long?.034:.043,cuffs[kit]||"#d89665");
     }
     if(gloved)tube(.84,.985,.034,.027,.030,.024,"#635c4c");
     else if(side<0){tube(.66,.755,.038,.031,.037,.030,"#48524b");tube(.70,.732,.039,.032,.039,.032,"#a9b2a4");}
@@ -45484,7 +45495,13 @@ window.buildBayCity = function buildBayCity(g,water) {
       model(body,g=>{cabinWalls(g,a);dashboard(g,a);});model(dials,g=>instrumentFaces(g,a));
       cache.set(body,true);
     }
-    if(!cache.has(skin)){model(skin,g=>paintedHood(g,a,paint));cache.set(skin,true);}
+    if(!cache.has(skin)){
+      model(skin,g=>{
+        paintedHood(g,a,paint);
+        for(const side of [-1,1])BayDoorGeometry.housing(g,a.kind,side,paint);
+      });
+      cache.set(skin,true);
+    }
     const gloved=state.gloves??a.kind==="wrecker",kit=["sol","mercado"].includes(state.kit)||window.BayThreadsArt?.colors[state.kit]?state.kit:"street",pose=key+"/wheel/"+(gloved?"work":"street")+"/"+kit;
     let r=cache.get(pose);
     if(!r){
@@ -66769,7 +66786,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     path(c,"M53 67 L66 27 Q64 20 65 4 Q66 0 68 1 L70 16 Q72 18 73 14 L77 -7 L78 -7 L76 16 L80 15 L85 10 Q83 23 75 28 L68 33 L59 73 Z","#c78e6c");
     path(c,"M68 22 Q72 20 76 22 M72 16 L77 18","#895b49",1.3);c.restore();
   }
-  const outfits=new Set(["sol","mercado","tideline","pitlane","marquee","netter"]);
+  const outfits=new Set(["sol","mercado","tideline","pitlane","marquee","netter","canary","garnet","lantern","bolero"]);
   const coat="M-16 0 Q-40 5 -50 14 Q-61 26 -67 63 L-68 102 L68 102 Q64 58 58 33 Q54 13 36 7 L15 0 Q0 17 -16 0Z";
   function uniform(c,look,skin){
     if(look==="sol"||look==="mercado"){
@@ -66782,7 +66799,36 @@ window.buildBayCity = function buildBayCity(g,water) {
       path(c,"M-12 41 L-7 37 L-7 55 M9 55 L9 36 L0 49 L13 49",trim,3.5);
       return;
     }
-    if(look==="tideline"){
+    if(look==="lantern"){
+      path(c,coat,"#dfa948");
+      path(c,"M-17 0 Q-24 -4 -32 7 L-23 22 -12 19 -1 24 13 19 24 22 31 7 Q26 -2 16 0 Q2 16 -17 0Z","#314853");
+      path(c,"M-29 8 Q-20 8 -10 16 L-2 22 M28 8 Q17 9 8 17 L3 22","#f5db92",2.4);
+      path(c,"M-4 22 L3 23 3 95 -5 95Z","#c18a3c");
+      for(const y of [27,37,48,60,72,84])oval(c,.3,y,1.6,1.6,"#f5db92");
+      path(c,"M-41 52 L-16 60 -17 67 -42 58Z M40 50 L16 58 17 65 41 56Z","#885a34");
+      path(c,"M-41 52 L-16 60 M40 50 L16 58","#f5db92",2);
+    }else if(look==="bolero"){
+      path(c,coat,"#287e87");
+      path(c,"M-17 0 Q-11 8 1 9 Q13 8 16 0 L22 4 Q16 17 12 28 Q11 36 19 45 L30 56 -31 56 Q-14 38 -13 29 Q-13 17 -24 5Z","#efdcba");
+      path(c,"M-24 5 Q-10 24 -15 36 L-30 54 M22 4 Q9 24 14 36 L29 54","#eb8f70",2.8);
+      path(c,"M-56 55 Q-29 62 -19 56 L18 55 Q37 60 54 53 L61 101 -62 101Z","#603e4f");
+      path(c,"M-52 54 Q-40 58 -30 53 M29 53 Q43 56 53 51","#185460",2);
+    }else if(look==="canary"){
+      path(c,coat,"#d7ad47");
+      path(c,"M-16 0 Q-3 12 15 0 L20 4 Q4 24 -20 5Z M-52 54 L-42 38 -38 40 -47 59Z M52 54 L42 38 38 40 47 59Z","#343f4b");
+      path(c,"M1 13 L0 92","#343f4b",2);
+      path(c,"M16 22 L36 23 35 34 25 40 15 33Z","#343f4b");
+      path(c,"M20 26 L31 27 M19 31 L27 33","#e8dfb8",2);
+      for(let row=0;row<3;row++)for(let col=0;col<3;col++){
+        c.fillStyle=(row+col)%2?"#e8dfb8":"#343f4b";c.fillRect(-49+col*4,20+row*4,4,4);
+      }
+    }else if(look==="garnet"){
+      path(c,coat,"#894457");
+      path(c,"M-17 0 L-31 5 -16 19 -21 21 0 42 -5 13Z M15 0 L29 4 16 18 21 21 0 42 6 14Z","#643245");
+      path(c,"M-30 5 L-16 19 -21 21 0 42 21 21 16 18 29 4","#edc17a",1.8);
+      for(const [x,y] of [[14,33],[16,28],[20,24],[25,23],[29,25],[32,29],[34,34]])line(c,24,36,x,y,"#edc17a",1.5);
+      path(c,"M0 43 L-1 81 M-34 49 L-16 53 M15 53 L34 48","#643245",2.2);
+    }else if(look==="tideline"){
       path(c,coat,"#ead8ad");
       c.save();c.clip(outlines.get(coat));
       path(c,"M-68 30 Q-37 32 -5 34 Q23 35 63 27 L65 35 Q28 42 -6 41 Q-38 39 -70 36Z","#538e87");
@@ -67446,7 +67492,9 @@ window.buildBayCity = function buildBayCity(g,water) {
   ];
   const turnstile=[
     {id:"canary",name:"Canary sideline jacket",price:95,note:"Saffron sleeves, midnight checks and a stitched club badge."},
-    {id:"garnet",name:"Garnet stage suit",price:120,note:"Burgundy cotton with brass piping from the Hot Heels wardrobe."}
+    {id:"garnet",name:"Garnet stage suit",price:120,note:"Burgundy cotton with brass piping from the Hot Heels wardrobe."},
+    {id:"lantern",name:"Lantern slicker",price:80,note:"Long marigold oilskin with a storm flap and a navy hood. Cut from the sail loft’s offcuts."},
+    {id:"bolero",name:"Bolero de Sal",price:105,note:"A short kingfisher-blue jacket over an ivory shirt. Nilo stitched a coral fan across the back."}
   ];
   const wardrobe=[...stock,...turnstile,{id:"clinicgown",name:"Palm Clinic apron"},{id:"roadcrew",name:"County Roads vest"},
     {id:"firstfloor",name:"1B pit jacket",note:"Honey twill, petrol-blue lining and Leona’s white number patch."}];
@@ -67509,6 +67557,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     clinicgown:{shirt:"#b7d7cb",edge:"#82aaa3",pants:"#d4d9c7",thread:"#4b8c87",light:"#e2ecdd",shoe:"#92aaa6"},
     canary:{shirt:"#d7ad47",edge:"#343f4b",pants:"#3e4e5d",thread:"#e8dfb8",light:"#f1c76b",shoe:"#53615c"},
     garnet:{shirt:"#894457",edge:"#643245",pants:"#893b50",thread:"#edc17a",light:"#e1ab8d",shoe:"#493c48"},
+    lantern:{shirt:"#dfa948",edge:"#314853",pants:"#465968",thread:"#885a34",light:"#f5db92",shoe:"#354640"},
+    bolero:{shirt:"#287e87",edge:"#185460",pants:"#603e4f",thread:"#eb8f70",light:"#efdcba",shoe:"#473f42"},
     roadcrew:{shirt:"#df8348",edge:"#576f70",pants:"#485968",thread:"#e8e2bb",light:"#ebe9cd",shoe:"#635546"},
     tideline:{shirt:"#ead8ad",edge:"#cbbb96",pants:"#68837f",thread:"#2c7776",light:"#ead6a5",shoe:"#ded4b7"},
     pitlane:{shirt:"#984b49",edge:"#713c40",pants:"#424e64",thread:"#f0dbb2",light:"#d2a877",shoe:"#635151"},
@@ -67563,7 +67613,52 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(flap){panel(g,face,[q(.042,.022),q(.130,.024),q(.124,.002),q(.083,-.014),q(.042,.002)],tint(f.shirt,1.07),.006);
       label(g,face,side*.084-.004,y-.003,.008,.008,f.thread,.008);}
   }
+  function lanternCoat(g,f){
+    const hem=ring(.815,.226,shirtDepth),hip=ring(1.065,.199,shirtDepth);
+    const shoulder=ring(1.414,.206,shirtDepth),neck=ring(1.448,.097,.088);
+    cap(g,hem,f.edge);facets(g,hem,hip,f.shirt);facets(g,hip,shoulder,f.shirt);
+    facets(g,shoulder,neck,f.shirt);cap(g,neck,f.edge);
+    // A double storm placket and brass press studs, with pocket flaps on the slant.
+    label(g,1,-.028,.82,.044,.59,f.thread,.004);
+    label(g,1,-.024,.82,.033,.59,f.shirt,.006);
+    for(const y of [.88,.98,1.08,1.18,1.28,1.38])label(g,1,-.012,y,.011,.012,f.light,.008);
+    for(const s of [-1,1]){
+      panel(g,1,[[s*.061,1.026],[s*.137,1.060],[s*.136,1.024],[s*.061,.992]],f.thread,.004);
+      stitch(g,1,[[s*.060,1.026],[s*.136,1.060]],.009,f.light,.006);
+    }
+    panel(g,-1,[[-.139,1.381],[.139,1.381],[.137,1.257],[0,1.229],[-.137,1.257]],f.light,.006);
+    // The folded hood has a dark lining and hangs out over the back yoke.
+    const left=[-.113,1.445,-.046],right=[.113,1.445,-.046],tip=[0,1.272,-.177];
+    const l=[-.126,1.391,-.154],r=[.126,1.391,-.154],fold=[0,1.385,-.191];
+    g.quad(left,right,r,l,f.edge);g.tri(l,tip,fold,f.shirt);g.tri(fold,tip,r,f.thread);
+    g.tri(left,l,tip,f.shirt);g.tri(right,tip,r,f.shirt);
+  }
+  function boleroJacket(g,f){
+    const waist=ring(.943,.166,.115),shirt=ring(1.138,.172,.122),lapel=ring(1.422,.195,.121),neck=ring(1.451,.081,.069);
+    facets(g,waist,shirt,f.light);facets(g,shirt,lapel,f.light);facets(g,lapel,neck,f.light);cap(g,neck,f.light);
+    facets(g,waist,ring(.984,.169,.119),f.pants);
+    const low=ring(1.125,.179,shirtDepth),high=ring(1.413,.201,shirtDepth);
+    // Keep an open front. Each side turns back from the breast to the cropped hem.
+    for(let i=1;i<8;i++){
+      const next=(i+1)%8;
+      g.quad(low[i],low[next],high[next],high[i],f.shirt);
+      g.quad(high[i],high[next],neck[next],neck[i],f.shirt);
+    }
+    for(const side of [-1,1]){
+      const edge=[[side*.091,1.423],[side*.048,1.333],[side*.044,1.238],[side*.104,1.126]];
+      panel(g,1,[[side*.134,1.413],...edge,[side*.120,1.125]],f.shirt,.001);
+      stitch(g,1,edge,.011,f.thread,.005);
+      stitch(g,-1,[[side*.126,1.145],[side*.072,1.139],[0,1.139]],.009,f.edge,.004);
+      g.tri(high[side<0?0:1],neck[side<0?0:1],[side*.09,1.423,shirtDepth],f.shirt);
+    }
+    // A six-rib hand fan, embroidered between the shoulder blades.
+    panel(g,-1,[[-.105,1.311],[-.071,1.354],[-.024,1.379],[.025,1.375],[.071,1.351],[.103,1.312],[0,1.181]],f.thread,.003);
+    for(const [x,y] of [[-.098,1.314],[-.065,1.350],[-.023,1.371],[.023,1.368],[.065,1.346],[.095,1.314]])
+      stitch(g,-1,[[0,1.193],[x,y]],.006,f.light,.006);
+  }
   function torso(g,id,f){
+    if(id==="lantern"){lanternCoat(g,f);return;}
+    if(id==="bolero"){boleroJacket(g,f);return;}
     const jacket=id==="pitlane"||id==="netter",hem=id==="netter"?.914:id==="pitlane"?.967:.977;
     const width=y=>y<1.05?(id==="pitlane"?.164:id==="netter"?.185:.166):y<1.24?.180:.202;
     const rows=[hem,hem+.033,1.076,1.112,1.143,1.161,1.181,1.210,1.229,1.253,1.312,1.395,1.421];
@@ -67629,10 +67724,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
   }
   function sleeve(g,s,id,f){
-    const low={tideline:1.249,pitlane:1.045,marquee:1.088,netter:1.177,roadcrew:1.20}[id],radius={tideline:.080,pitlane:.086,marquee:.068,netter:.084,roadcrew:.083}[id];
+    const low={tideline:1.249,pitlane:1.045,marquee:1.088,netter:1.177,roadcrew:1.20,lantern:1.041,bolero:1.15}[id],radius={tideline:.080,pitlane:.086,marquee:.068,netter:.084,roadcrew:.083,lantern:.094,bolero:.082}[id];
     const x=y=>s*(y<1.185?.245:(.25-.045*(y-1.185)/.23));
     const at=(y,r)=>ring(y,r,r*.99,x(y),y<1.185?(1.185-y)*.215:0);
-    let cuff=id==="marquee"?f.light:id==="tideline"?f.thread:f.edge;
+    let cuff=id==="marquee"?f.light:id==="tideline"||id==="bolero"?f.thread:f.edge;
     const layers=[[low,radius*.72],[low+.016,radius*.84],[low+.045,radius*.91],[1.295,radius*.98],[1.347,radius],[1.404,radius*.95]];
     for(let i=1;i<layers.length;i++){
       const [y,r]=layers[i],[below,br]=layers[i-1];facets(g,at(below,br),at(y,r),id==="roadcrew"?f.edge:i===1?cuff:i===2&&id==="netter"?"#deb374":f.shirt);
@@ -67676,7 +67771,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
   }
   function trousers(g,s,id,f){
-    const cut=id==="marquee"?[.069,.086,.084,.090]:id==="netter"?[.074,.085,.088,.102]:[.060,.071,.082,.095];
+    const cut=id==="bolero"?[.095,.070,.078,.092]:id==="marquee"?[.069,.086,.084,.090]:id==="netter"?[.074,.085,.088,.102]:[.060,.071,.082,.095];
     const form=[[.168,cut[0],.068],[.204,cut[0]+.004,.070],[.235,cut[0],.071],[.547,cut[1],.083],[.695,cut[2],.090],[.962,cut[3],.100]];
     const rows=form.map(([y,w,d])=>ring(y,w,d,s*(y>.69?.101:.109),y<.24?.001:.008));
     for(let i=1;i<rows.length;i++)facets(g,rows[i-1],rows[i],i===1?tint(f.pants,1.09):f.pants);
@@ -67690,7 +67785,11 @@ window.buildBayCity = function buildBayCity(g,water) {
       const xx=s*.109;g.quad([xx-.059,.481,.097],[xx+.061,.481,.097],[xx+.064,.603,.099],[xx-.064,.603,.099],"#527985");
       g.box(xx,.594,.100,.110,.005,.002,"#8ba4a0");
     }
-    footwear(g,s,id,f);
+    if(id==="lantern"){
+      facets(g,ring(.104,.068,.080,s*.111,.011),ring(.313,.066,.069,s*.109,.002),f.shoe);
+      facets(g,ring(.312,.068,.071,s*.109,.002),ring(.330,.068,.071,s*.109,.002),f.thread);
+    }
+    footwear(g,s,id==="lantern"?"netter":id==="bolero"?"marquee":id,f);
   }
   function dress(mesh,id,lead="guest"){
     if(!mesh||!fabrics[id]||mesh.threadOutfit===id&&mesh.threadLead===lead)return mesh;
@@ -67834,6 +67933,16 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(id==="marquee")for(let i=0;i<5;i++){const a=(i+1)*Math.PI/6;stroke(.032*Math.cos(a),.067+.018*Math.sin(a),.133*Math.cos(a),.058+.071*Math.sin(a),f.thread,.016);}
     if(id==="roadcrew")for(const side of [-1,1])stroke(side*.18,-.04,side*.09,.11,f.thread,.037);
     if(id==="netter"){stroke(-.103,-.052,.083,.114,f.pants,.045);stroke(.103,-.052,-.083,.114,f.pants,.045);}
+    if(id==="lantern"){
+      ellipse(0,.069,.194,.111,f.light);
+      ellipse(0,.080,.133,.103,f.shirt);ellipse(0,.074,.101,.076,f.edge);
+      stroke(0,-.15,0,-.068,f.thread,.021);
+    }
+    if(id==="bolero"){
+      stroke(-.12,-.109,-.053,-.036,f.thread,.031);stroke(.12,-.109,.053,-.036,f.thread,.031);
+      stroke(0,-.146,0,-.065,f.light,.097);
+      for(const x of [-.126,-.064,0,.064,.126])stroke(0,.139,x,.06,f.thread,.025);
+    }
     ellipse(0,-.064-.031*run,.104,.108,skin);ellipse(0,-.047-.031*run,.096,.094,frank?"#483b40":"#37343c");
     if(frank)ellipse(-.019,.031-.031*run,.063,.055,"#44363a");ctx.restore();
   }
@@ -80098,6 +80207,297 @@ window.buildBayCity = function buildBayCity(g,water) {
 })();
 
 ;
+/* turnstile-floor.js */
+/* Nilo's shop occupies an old fare office. The fitting glass looks into a shallow
+   second set behind an opening in the wall, using the player's dressed mesh. */
+(() => {
+  "use strict";
+  const plan={name:"Turnstile Outfitters",plan:["######","#....#","#....#","#....#","##.###"],start:[2,3],stops:[]};
+  const stations={
+    door:{id:"door",x:10,z:20,label:"Step outside"},
+    rack:{id:"rack",x:7,z:10,label:"Look through the clothes rail"},
+    mirror:{id:"mirror",x:14,z:5.20,label:"Use the fitting mirror"},
+    counter:{id:"counter",x:18,z:10.85,label:"Talk to Nilo at the cutting counter"}
+  };
+  const points=Object.values(stations),mirror={x:14,z:2.64,w:2.54},clerkPos={x:18.5,z:14.10};
+  const walls=[
+    {x:5.45,z:10.0,w:1.10,d:4.7,top:1.62},
+    {x:18.68,z:12.55,w:4.55,d:1.18,top:.99},
+    {x:20.65,z:14.03,w:.61,d:1.92,top:.92},
+    {x:5.58,z:3.18,w:4.88,d:.84,top:1.55},
+    {x:21.93,z:6.7,w:.83,d:5.7,top:1.74},
+    {x:10.03,z:3.33,w:1.73,d:.70,top:.49},
+    {x:11.41,z:4.03,w:.27,d:2.70,top:2.16},
+    {x:8.90,z:4.04,w:.25,d:2.75,top:2.16}
+  ];
+  const ivy="#315e58",cream="#f0dfb6",oak="#996443",dark="#443c33",brass="#bd9856",rust="#b76142";
+  const floor="#c8b79c",tile="#b4a38c",back="#ded3b3",glass="#a3c7bf";
+  const cloth=["#c5844b","#577b82","#a5553e","#e3cda1","#3c6156","#7b5973"];
+  function clear(x,z,r=.24){
+    if(!Number.isFinite(x)||!Number.isFinite(z))return false;
+    for(const dx of [-r,r])for(const dz of [-r,r])
+      if(plan.plan[Math.floor((z+dz)/5+.5)]?.[Math.floor((x+dx)/5+.5)]!==".")return false;
+    return !walls.some(b=>Math.abs(x-b.x)<b.w*.5+r&&Math.abs(z-b.z)<b.d*.5+r);
+  }
+  function goal(r){
+    let nearest=points[0],best=Infinity;
+    for(const p of points){
+      const d=(r.x-p.x)**2+(r.z-p.z)**2;
+      if(d<best){best=d;nearest=p;}
+    }
+    return nearest;
+  }
+  const shopCrew=new WeakMap();
+  function occupants(r,clerk=BayCivicLife.cast[0]){
+    let people=shopCrew.get(clerk);
+    if(!people){
+      const nilo={...clerk,...clerkPos,y:0,yaw:Math.PI,streetPost:true,
+        get down(){return clerk.down;},set down(injury){clerk.down=injury;}};
+      people=[nilo];shopCrew.set(clerk,people);
+    }
+    return people;
+  }
+  function woolCoat(g,z,i){
+    const x=5.45,c=cloth[i%cloth.length],drop=i%3===1?.94:.71,y=1.45-drop*.5;
+    g.pole([x-.22,1.42,z],[x,1.55,z],.012,brass,4);g.pole([x,1.55,z],[x+.22,1.42,z],.012,brass,4);
+    g.box(x,y,z,.46,drop,.12,c);
+    for(const side of [-1,1]){
+      g.pole([x+side*.19,1.40,z],[x+side*.34,i%3===2?1.19:.90,z],.068,c,4);
+      g.pole([x+side*.10,1.47,z-.067],[x,1.32,z-.067],.025,cream,4);
+    }
+    g.box(x+.022,y,z-.063,.013,drop-.10,.012,dark);
+  }
+  function fareEmblem(g,x,y,z,s){
+    g.cyl(x,y,z,s*.11,s*.11,s*.12,8,brass);
+    for(const a of [0,2.094,4.189]){
+      const bx=x+s*.39*Math.sin(a),by=y+s*.39*Math.cos(a);
+      g.pole([x,y,z],[bx,by,z],s*.038,cream,5);
+      g.pole([bx,by,z],[bx+s*.12*Math.cos(a),by-s*.12*Math.sin(a),z],s*.038,cream,5);
+    }
+  }
+  function storeMesh(g){
+    const box=(...v)=>g.box(...v);
+    const wall=(x,z,w,d)=>{
+      box(x,1.53,z,w,3.06,d,back);
+      box(x,.41,z,w+.035,.82,d+.035,ivy);
+      box(x,.83,z,w+.08,.065,d+.08,brass);
+    };
+    box(12.5,-.09,10,20,.18,15,floor);box(10,-.09,20,5,.18,5,floor);
+    box(12.5,3.13,10,20,.14,15,"#e6dec8");box(10,3.13,20,5,.14,5,"#e6dec8");
+    for(let x=3.2;x<22.5;x+=1.45)box(x,.006,10,.018,.008,15,tile);
+    for(let z=3.2;z<17.5;z+=1.45)box(12.5,.006,z,20,.008,.018,tile);
+    // Two old brass runners continue from the vestibule into the sales floor.
+    for(const x of [9.27,10.73])box(x,.015,14.65,.054,.012,15.3,brass);
+    for(const x of [2.5,22.5])wall(x,10,.15,15.1);
+    wall(5,17.5,5,.15);wall(17.5,17.5,10,.15);
+    for(const x of [7.5,12.5])wall(x,20,.15,5);
+    wall(10,22.5,5,.15);
+    box(10,1.1,22.38,1.59,2.20,.14,ivy);box(10,1.54,22.29,1.28,1.0,.06,glass);
+    box(10,.89,22.24,1.20,.076,.09,brass);box(10,.017,21.32,2.16,.020,1.00,"#755844");
+    const ml=mirror.x-mirror.w/2,mr=mirror.x+mirror.w/2;
+    wall((2.5+ml)/2,2.5,ml-2.5,.15);wall((mr+22.5)/2,2.5,22.5-mr,.15);
+    box(14,.11,2.54,mirror.w,.22,.18,ivy);box(14,2.75,2.54,mirror.w,.62,.18,back);
+    for(const x of [ml,mr])box(x,1.33,mirror.z,.077,2.43,.14,brass);
+    for(const y of [.19,2.50])box(14,y,mirror.z,mirror.w+.077,.077,.14,brass);
+    // This enclosed recess supplies the mirror's floor and the opposite wall.
+    // The solid wall around the opening masks anything outside the glass.
+    box(14,1.50,-6.44,12,3.0,.12,"#a0b8a9");box(14,.46,-6.32,12,.92,.10,"#567c70");
+    box(14,.94,-6.24,12,.055,.07,"#baab78");box(14,-.08,-1.93,12,.16,9.14,"#b7b7a0");
+    box(14,3.04,-1.93,12,.10,9.14,"#d9d9c8");
+    for(const x of [8,20])box(x,1.5,-1.93,.13,3.02,9.14,"#9cae9d");
+    box(14,1.38,-6.21,2.0,2.2,.10,"#507970");box(14,1.7,-6.12,1.73,1.25,.10,glass);
+    box(14,.027,4.79,2.55,.043,1.54,ivy);box(14,.052,4.83,2.28,.012,1.30,"#9e8b72");
+    // A screened changing bench, cloth curtains, and matching brass tiebacks.
+    for(const x of [8.90,11.41]){
+      box(x,1.10,4.02,.055,2.20,2.70,ivy);
+      for(let i=0;i<8;i++)box(x+.033,1.15,2.90+i*.32,.093,2.01,.17,i%2?"#ab6949":"#c2845b");
+      box(x,2.19,4.02,.15,.077,2.8,brass);
+    }
+    box(10.03,.40,3.33,1.73,.16,.70,oak);
+    for(const x of [9.39,10.68])box(x,.19,3.33,.12,.38,.52,dark);
+    // Numbered ticket cupboard reused as the shelf for fabric bolts.
+    box(5.58,.78,3.18,4.88,1.56,.84,ivy);
+    for(let row=0;row<2;row++)for(let i=0;i<6;i++){
+      const x=3.58+i*.80,y=.41+row*.70,col=cloth[(i+row)%cloth.length];
+      box(x,y,3.62,.73,.57,.065,"#74523b");box(x,y+.03,3.67,.16,.05,.035,brass);
+      if(row===1){box(x,1.68,3.20,.62,.22,.63,col);box(x+.11,1.68,3.21,.07,.23,.65,cream);}
+    }
+    for(const z of [7.9,12.1]){
+      box(5.45,.10,z,.95,.12,.29,dark);box(5.45,.87,z,.065,1.51,.065,brass);
+    }
+    box(5.45,1.61,10,.067,.067,4.45,brass);
+    for(let i=0;i<9;i++)woolCoat(g,8.29+i*.42,i);
+    box(5.88,1.51,11.80,.27,.19,.043,cream);box(5.88,1.53,11.77,.19,.028,.018,rust);
+    // Cutting counter: scalloped paint, inch rule, scissors and an old ticket till.
+    box(18.68,.49,12.55,4.48,.91,1.06,ivy);
+    box(18.68,.97,12.55,4.55,.10,1.18,oak);
+    for(let i=0;i<8;i++)box(16.65+i*.58,.44,12.006,.055,.71,.041,brass);
+    box(18.22,1.03,12.07,2.85,.024,.14,cream);
+    for(let i=0;i<15;i++)box(16.85+i*.19,1.049,12.06,.019,.010,i%3?.05:.099,dark);
+    for(const side of [-1,1])g.pole([18.15,1.053,12.57],[18.37+side*.05,1.055,12.78],.016,dark,5);
+    box(19.99,1.15,12.47,.49,.25,.48,ivy);box(19.99,1.36,12.60,.45,.19,.22,brass);
+    box(19.99,1.36,12.471,.35,.13,.036,"#33392f");
+    for(let i=0;i<3;i++)box(19.87+i*.10,1.281,12.29,.065,.028,.065,cream);
+    box(20.65,.49,14.03,.61,.85,1.92,oak);
+    box(21.93,.85,6.7,.83,1.70,5.70,ivy);
+    for(let i=0;i<6;i++){
+      const z=4.47+i*.89;
+      for(let k=0;k<3;k++)box(21.74,1.77+k*.102,z,.65,.10,.62,cloth[(i+k)%cloth.length]);
+    }
+    // A preserved fare-office window frames Nilo from the foot of the aisle.
+    box(18.6,2.40,17.34,5.75,.85,.16,ivy);
+    fareEmblem(g,18.6,2.40,17.16,.84);
+    for(const [x,z] of [[6.2,10],[14,5.5],[18.4,11.2]]){
+      box(x,2.96,z,1.63,.14,.47,ivy);box(x,2.86,z,1.43,.075,.32,"#fce4ab");
+    }
+  }
+  function reflection(r){
+    if(Math.abs(r.x-mirror.x)>mirror.w*.5+.16||r.z<mirror.z||r.z>mirror.z+7.5)return null;
+    return {x:r.x,z:2*mirror.z-r.z,yaw:Math.PI-r.yaw};
+  }
+  function draw(view,model,r,t,playerModel,clerk){
+    model("turnstile/fare-office",storeMesh);view.draw("turnstile/fare-office");
+    const a=occupants(r,clerk)[0];
+    model("turnstile/nilo",g=>buildBayPerson(g,"#925c46","#7287ba","#ede3ba",0,"local",0));
+    if(!a.down)a.yaw=Math.atan2(r.x-a.x,r.z-a.z);
+    const tilt=a.down?BayStreetAction.tilt(a):0;
+    view.draw("turnstile/nilo",a.x,.13*Math.sin(tilt),a.z,a.yaw,tilt);
+    const twin=playerModel&&reflection(r);
+    if(twin)view.draw(playerModel,twin.x,0,twin.z,twin.yaw);
+  }
+  function map(c,r,look="street",lead="guest",clerk){
+    c.save();c.translate(.5,.5);c.scale(.2,.2);
+    const rect=(x,z,w,d,color)=>{c.fillStyle=color;c.fillRect(x-w/2,z-d/2,w,d);};
+    rect(12.5,10,20,15,floor);rect(10,20,5,5,floor);
+    for(const x of [9.27,10.73])rect(x,14.66,.07,15.3,brass);
+    rect(10,21.32,2.16,1.0,"#755844");
+    rect(14,4.79,2.55,1.54,ivy);rect(14,4.83,2.28,1.30,"#9e8b72");
+    rect(14,2.7,mirror.w+.10,.19,brass);rect(14,2.82,mirror.w-.13,.09,glass);
+    for(const b of walls)rect(b.x,b.z,b.w,b.d,ivy);
+    rect(10.03,3.33,1.7,.67,oak);rect(18.68,12.55,4.45,1.09,oak);
+    rect(18.22,12.07,2.85,.14,cream);rect(19.99,12.50,.49,.48,brass);
+    for(let i=0;i<6;i++){
+      rect(3.58+i*.80,3.18,.62,.63,cloth[(i+1)%cloth.length]);
+      rect(21.75,4.47+i*.89,.65,.62,cloth[(i+2)%cloth.length]);
+    }
+    for(let i=0;i<9;i++)rect(5.45,8.29+i*.42,i%3===1?.65:.54,.16,cloth[i%cloth.length]);
+    const a=occupants(r,clerk)[0];
+    const lean=a.down?Math.sin(BayStreetAction.tilt(a)):0;
+    c.save();c.translate(a.x,a.z);c.rotate(-a.yaw);
+    for(const side of [-1,1]){
+      rect(side*.13,.44*lean,.19,.18+.57*lean,"#ede3ba");
+      rect(side*.13,.11*lean,.19,.24,"#504d43");
+    }
+    rect(0,1.16*lean,.53,.35+.27*lean,"#7287ba");
+    rect(0,.06+1.46*lean,.26,.25,"#925c46");rect(0,-.01+1.47*lean,.25,.13,"#473b36");c.restore();
+    const target=goal(r);
+    c.strokeStyle="#e7c77c";c.lineWidth=.075;c.beginPath();c.arc(target.x,target.z,.41,0,Math.PI*2);c.stroke();
+    c.translate(r.x,r.z);c.scale(1,-1);
+    if(BayLowTide.custom(look))BayThreadsArt.map(c,0,0,1.75,{yaw:r.yaw,lead},look);
+    else{
+      c.rotate(r.yaw);rect(0,.04,.73,.40,look==="street"&&lead==="frankie"?BayScoutArt.colors[1]:BayCourtPlayers.kitColors[look]||"#398e86");
+      rect(0,-.11,.30,.29,lead==="frankie"?"#af7659":"#af7353");rect(0,-.04,.29,.13,dark);
+    }
+    c.restore();
+  }
+  // The retired ticket office sits on the boardwalk behind Nilo. Its threshold
+  // faces the beach road and the adjacent camera booth shares the boardwalk.
+  function exteriorBlock(site){
+    return {x:site.x+4.43,z:site.z,w:4.34,d:6.18,bottom:0,top:3.34,streetProp:true};
+  }
+  function shopfront(g){
+    const box=(...v)=>g.box(...v),front=2.26;
+    box(4.43,1.57,0,4.34,3.14,6.18,"#bdb193");
+    box(4.43,.32,0,4.38,.64,6.22,ivy);
+    box(4.43,3.13,0,4.47,.18,6.31,cream);
+    box(4.43,3.24,0,4.56,.09,6.41,ivy);
+    box(4.43,3.30,0,4.30,.06,6.15,"#a09b7f");
+    // West-facing door and two lit display cases with folded stock behind glass.
+    box(front-.04,1.12,-.69,.14,2.24,1.31,ivy);
+    box(front-.124,1.35,-.69,.04,1.10,.94,"#5f8079");
+    box(front-.141,2.00,-.69,.04,.17,.94,"#ffdcb1");
+    box(front-.162,.99,-1.02,.09,.065,.24,brass);
+    box(front-.19,.055,-.69,.47,.092,1.55,oak);
+    for(const [z,width] of [[-2.03,1.18],[1.48,2.05]]){
+      box(front-.04,1.23,z,.14,1.52,width,ivy);
+      box(front-.124,1.24,z,.04,1.28,width-.12,"#81a49b");
+      box(front-.18,.51,z,.36,.11,width+.14,oak);
+      for(let i=0;i<3;i++)box(front-.155,.71+i*.105,z+.09,.038,.105,width*.39,cloth[(i+(z<0?0:3))%cloth.length]);
+      box(front-.16,1.23,z-width*.26,.05,1.31,.036,cream);
+    }
+    // Sloping canvas shades, under its own fascia rather than over the road.
+    for(let i=0;i<12;i++){
+      const z=-3.03+i*.505,c=i%3===0?cream:ivy;
+      g.quad([front-.04,2.61,z],[front-.04,2.61,z+.505],[1.55,2.31,z+.505],[1.55,2.31,z],c);
+      box(1.55,2.25,z+.2525,.06,.12,.505,c);
+    }
+    for(const z of [-2.64,2.64])g.pole([front,1.95,z],[1.57,2.33,z],.035,brass,5);
+    box(front-.06,2.88,0,.16,.48,5.76,ivy);
+    const letters={T:["02 22","12 10"],U:["02 00 20 22"],R:["00 02 22 21 01","11 20"],
+      N:["00 02 20 22"],S:["22 02 01 21 20 00"],I:["02 22","12 10","00 20"],L:["02 00 20"],E:["22 02 00 20","01 21"]};
+    for(const [i,l] of Array.from("TURNSTILE").entries())for(const segment of letters[l]){
+      const p=segment.split(" ").map(a=>[front-.161,2.76+Number(a[1])*.118,1.96-i*.464-Number(a[0])*.136]);
+      for(let k=1;k<p.length;k++)g.pole(p[k-1],p[k],.022,cream,4);
+    }
+    // Brass three-arm trade sign, visible to someone walking along the shore.
+    box(1.85,3.09,2.76,1.01,.06,.08,brass);
+    box(1.46,2.79,2.76,.66,.51,.086,ivy);
+    for(const side of [-1,1])fareEmblem(g,1.46,2.80,2.76+side*.058,.48);
+  }
+  function exterior(model,list,see,site){
+    if(!see(site,72))return;
+    model("turnstile/shopfront",shopfront);list.push(["turnstile/shopfront",site.x,.046,site.z,0]);
+  }
+  function exteriorMap(c,px,py,s,visible,site){
+    if(!visible(px(site.x+4.43),py(site.z),4.7*s+2))return;
+    c.save();c.translate(px(site.x),py(site.z));c.scale(s,-s);
+    const rect=(x,z,w,d,color)=>{c.fillStyle=color;c.fillRect(x,z,w,d);};
+    rect(2.16,-3.22,4.55,6.43,ivy);rect(2.31,-3.07,4.26,6.14,"#aaa58a");
+    rect(2.60,-2.76,3.70,5.52,"#989681");
+    for(let i=0;i<12;i++)rect(1.55,-3.03+i*.505,.72,.505,i%3===0?cream:ivy);
+    rect(1.99,-1.39,.42,1.4,oak);rect(1.14,2.70,1.10,.12,brass);
+    c.restore();
+  }
+  window.BayTurnstileFloor={plan,stations,walls,clerkPos,mirror,clear,goal,occupants,draw,map,reflection,exteriorBlock,exterior,exteriorMap};
+})();
+
+;
+/* turnstile-fitting.js */
+/* A piece taken off the rail belongs to the fitting visit until the till rings it up. */
+(() => {
+  "use strict";
+  class Session{
+    constructor(lead,wornId){
+      this.lead=lead;
+      this.item=BayLowTide.turnstile.find(item=>item.id===wornId)||BayLowTide.turnstile[0];
+    }
+    select(id){
+      const item=BayLowTide.turnstile.find(piece=>piece.id===id);
+      if(!item)return false;
+      this.item=item;return true;
+    }
+    cycle(direction){
+      const rail=BayLowTide.turnstile;
+      const index=rail.indexOf(this.item);
+      this.item=rail[(index+Math.sign(direction)+rail.length)%rail.length]||this.item;
+      return this.item;
+    }
+    quote(save){
+      const {id,price}=this.item;
+      const owned=save.threads.owned.includes(id),wearing=owned&&save.threads.wear[this.lead]===id;
+      const cost=owned?0:price,canAfford=save.wallet>=cost;
+      const label=wearing?"Wearing":owned?"Wear it":canAfford?"Buy · $"+price:"Need $"+(price-save.wallet)+" more";
+      return {label,enabled:!wearing&&canAfford,price:cost,owned,wearing};
+    }
+    take(save,lead){
+      if(lead!==this.lead||!this.quote(save).enabled)return false;
+      return BayLowTide.outfit(save,lead,this.item.id,true);
+    }
+  }
+  window.BayTurnstileFitting={Session};
+})();
+
+;
 /* civic-life.js */
 /* The Blue Room, county custody and Palm Clinic interiors use the same floor plans in both views. */
 (() => {
@@ -80114,7 +80514,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     stops:[[1,3,"Collect Dalia’s ferry ledger"],[5,3,"Meet the keeper in the lighthouse gallery"],[11,5,"Call the relief ferry"],[13,8,"Board the ferry at the seawall"]]};
   const flats={name:sites[1].name,plan:["#####","#...#","#...#","#...#","##.##"],start:[2,3],stops:[]};
   const cottage={name:sites[2].name,plan:["######","#....#","#....#","#....#","##.###"],start:[2,3],stops:[]};
-  const plans={ward,county,island,flats,cottage},tile=5;
+  const plans={ward,county,island,flats,cottage,store:BayTurnstileFloor.plan},tile=5;
   const cast=[
     {id:"turnstile-clerk",name:"Nilo Cruz",style:3,role:"local",x:sites[0].x+.50,z:sites[0].z+.83,yaw:-2.68},
     {id:"pelican-tenant",name:"Leona Bell",style:4,role:"local",x:sites[1].x+.49,z:sites[1].z+.90,yaw:-2.72}
@@ -80151,7 +80551,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(data.chapter==="decide"&&!data.choice)data.chapter="parcel";
     data.cardsFound=["decide","return","closed"].includes(data.chapter)||data.chapter==="parcel"&&raw?.cardsFound===true;
     const pending=raw?.room;
-    if(pending&&Object.hasOwn(plans,pending.place)&&(pending.place==="ward"||["county","island"].includes(pending.place)||data.houses.includes(pending.place))){
+    if(pending&&Object.hasOwn(plans,pending.place)&&(["ward","county","island","store"].includes(pending.place)||data.houses.includes(pending.place))){
       const r=spawn(pending.place),max=plans[r.place].stops.length;
       if(clear(r,pending.x,pending.z,.24)){r.x=pending.x;r.z=pending.z;}
       r.yaw=Number.isFinite(pending.yaw)?pending.yaw:r.yaw;r.step=Math.min(safe(pending.step),Math.max(0,max-1));
@@ -80171,7 +80571,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     return data;
   }
   function spawn(place){
-    const r={kind:"civic",place,...point(plans[place].start),yaw:BayHomeRooms.has(place)?Math.PI:0,pitch:-.06,stride:0,bob:0,step:0,age:0};
+    const r={kind:"civic",place,...point(plans[place].start),yaw:BayHomeRooms.has(place)||place==="store"?Math.PI:0,pitch:-.06,stride:0,bob:0,step:0,age:0};
     if(place==="county"){r.carry="";r.boarded=0;}return r;
   }
   function record(r){
@@ -80182,6 +80582,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function clear(r,x,z,margin){
     if(!Number.isFinite(x)||!Number.isFinite(z))return false;
+    if(r.place==="store"&&!BayTurnstileFloor.clear(x,z,margin))return false;
     if(BayHomeRooms.has(r.place)&&!BayHomeRooms.clear(r.place,x,z,margin))return false;
     if(r.place==="county"&&Math.abs(x-BayFloodWatch.coach.x)<4.16+margin&&Math.abs(z-BayFloodWatch.coach.z)<1.19+margin)return false;
     if(r.place==="ward"&&Math.abs(x-16.6)<.74+margin&&Math.abs(z-10.6)<1.3+margin)return false;
@@ -80189,6 +80590,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     return [-margin,margin].every(dx=>[-margin,margin].every(dz=>rows[grid(z+dz)]?.[grid(x+dx)]==="."));
   }
   function goal(r){
+    if(r.place==="store")return BayTurnstileFloor.goal(r);
     const plan=plans[r.place];
     if(r.place==="county"&&r.step>=3)return BayFloodWatch.goal(r);
     if(plan.stops.length){const step=plan.stops[r.step];return {...point(step),label:step[2]};}
@@ -80203,6 +80605,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const byFish=r.place==="county"&&r.step>=2&&gap(r,BayHighWater.board)<1.85;
     const p=byFish?BayHighWater.board:BayWardEffects.atDesk(r)?BayWardEffects.counter:goal(r),distance=gap(r,p);
     let contact;
+    if(r.place==="store"&&p.id==="counter")contact=cast[0];
     if(p===BayWardEffects.counter||r.place==="county"&&r.step===0)contact=occupants(r)[0];
     if(p.supper)contact=r.supper.guest;
     if(r.place==="island"){
@@ -80242,11 +80645,12 @@ window.buildBayCity = function buildBayCity(g,water) {
       ["Ferry master","Last boat. Take the book. Your stop still exists as long as somebody can point to it."]
     ]
   };
-  function stageName(r){return r.place==="ward"?"Recovery ward":r.place==="county"?"Flood Watch":r.place==="island"?"Last Boat off Alcatraz":"Home";}
+  function stageName(r){return r.place==="store"?"Turnstile Outfitters":r.place==="ward"?"Recovery ward":r.place==="county"?"Flood Watch":r.place==="island"?"Last Boat off Alcatraz":"Home";}
   function actorModel(model,key,colors,role="local"){
     model(key,g=>buildBayPerson(g,...colors,0,role,0));
   }
   function occupants(r){
+    if(r.place==="store")return BayTurnstileFloor.occupants(r,cast[0]);
     if(r.supper)return r.supper.people;
     if(r.place==="county")return BayFloodWatch.actors(r).filter(p=>!p.aboard);
     if(r.place==="island")return BayAnnexGallery.actors(r);
@@ -80261,9 +80665,11 @@ window.buildBayCity = function buildBayCity(g,water) {
     const rows=plans[r.place].plan;
     rows.forEach((row,j)=>[...row].forEach((cell,i)=>{if(cell==="#")boxes.push({x:i*tile,z:j*tile,w:tile,d:tile,top:4});}));
     if(BayHomeRooms.has(r.place))boxes.push(...BayHomeRooms.walls(r.place));
+    if(r.place==="store")boxes.push(...BayTurnstileFloor.walls);
     return r.walls=boxes;
   }
-  function draw(view,model,r,t){
+  function draw(view,model,r,t,playerModel){
+    if(r.place==="store"){BayTurnstileFloor.draw(view,model,r,t,playerModel,cast[0]);return;}
     const loc=plans[r.place],hospital=r.place==="ward",rock=r.place==="island",key="civic/"+r.place;
     if(BayHomeRooms.has(r.place)){
       model(key,g=>BayHomeRooms.draw(g,r.place));view.draw(key);
@@ -80328,11 +80734,12 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
     }
   }
-  function map(c,r){
+  function map(c,r,look,lead){
     if(r.float){BayHighWater.map(c,r.float);return;}
     const plan=plans[r.place].plan,w=c.canvas.width,h=c.canvas.height,scale=Math.min(w/(plan[0].length+1),h/(plan.length+1));
     c.fillStyle="#26373b";c.fillRect(0,0,w,h);c.save();c.translate((w-plan[0].length*scale)/2,(h+plan.length*scale)/2);c.scale(scale,-scale);
     plan.forEach((row,j)=>[...row].forEach((cell,i)=>{if(cell==="."){c.fillStyle=r.place==="ward"?"#a6bebe":r.place==="island"?"#728880":"#b29b81";c.fillRect(i,j,1.01,1.01);}}));
+    if(r.place==="store"){BayTurnstileFloor.map(c,r,look,lead,cast[0]);c.restore();return;}
     const home=BayHomeRooms.has(r.place);
     if(home){BayHomeRooms.map(c,r.place);BayHomeRooms.supperMap(c,r);BayCartFruit.counterMap(c,r);}
     const path=home?[]:route(r);if(path.length>1){c.strokeStyle="#e3cc92";c.lineWidth=.06;c.beginPath();path.forEach((p,i)=>i?c.lineTo(p.x/tile+.5,p.z/tile+.5):c.moveTo(p.x/tile+.5,p.z/tile+.5));c.stroke();}
@@ -80351,11 +80758,12 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function outside(list,model,see){
     BayWardEffects.exterior(list,model,see);
+    BayTurnstileFloor.exterior(model,list,see,sites[0]);
     for(const s of sites){
-      if(!see(s,68))continue;
-      const shop=s.id==="store",token="civic/sign/"+s.id;
+      if(s.id==="store"||!see(s,68))continue;
+      const token="civic/sign/"+s.id;
       model(token,g=>{
-        const paint=shop?"#265e65":s.id==="flats"?"#547a90":"#a76954";
+        const paint=s.id==="flats"?"#547a90":"#a76954";
         g.box(0,.52,0,.075,1.04,.07,"#a78b6b");g.box(0,.95,0,.72,.43,.07,paint);
         g.box(0,1.01,-.044,.43,.052,.015,"#e9d4a5");g.box(-.08,.9,-.044,.27,.030,.015,"#e9d4a5");
       });list.push([token,s.x+.68,.08,s.z,s.yaw]);
@@ -80844,6 +81252,7 @@ window.buildBayCity = function buildBayCity(g,water) {
           if(e.screen()!=="civic-store"||save.civic.chapter!=="closed"||save.threads.owned.includes("firstfloor"))return;
           save.threads.owned.push("firstfloor");save.threads.rev++;e.commit();e.refresh();
         }));
+      if(e.counterOnly)return;
       const shop=spot.id==="store",stock=BayLowTide;
       const clothes=stock.wardrobe.filter(i=>save.threads.owned.includes(i.id)||shop&&stock.turnstile.includes(i));
       for(const item of [...clothes,{id:"street",name:"Street clothes"}]){
@@ -81203,6 +81612,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   const gullSite=BayGullMotors.site,palmSite=BayPalmDiner.site,brisasSite=BayBrisas.site;let gull=null,works=null,sandBeach=null;
   const boatYard=BayButtonwoodYard.site,potJob={id:"pot-run",name:"Pot Run",by:"Alda Santana"};
   const solids=city.solids, sound=window.BaySound,garage=city.garage;
+  solids.push(BayTurnstileFloor.exteriorBlock(BayCivicLife.sites[0]));
   solids.push(...BayMarlinField.buildings);
   solids.push({...carbon.rail,streetProp:true});
   solids.push(...BayEngineHouseArt.blocks(BayEngineSeven.house),...BayEngineSeven.calls.map(BayEngineSeven.block));
@@ -81499,14 +81909,18 @@ window.buildBayCity = function buildBayCity(g,water) {
   const aprons=new BayApronGoal.Game();
   const courtPins=courts.map(g=>({...BayCourtBench.spot(g.site),id:g.site.id,kind:"pickup-court",name:g.site.name}));
   locations.push(...courtPins);
+  function customKit(id){
+    const token="low-tide/"+unit.lead+"/"+id;
+    if(!kits.has(token)){
+      const frank=unit.lead==="frankie",mesh=new BayPlayerMesh(frank?BayScoutArt.colors:personColors[0],frank?"local":"driver");
+      BayThreadsArt.dress(mesh,id,unit.lead);view.add(token,mesh,true);kits.set(token,mesh);
+    }
+    return token;
+  }
   function wearKit(id){
     if(!view.gl)return;
     if(threads.custom(id)){
-      const token="low-tide/"+unit.lead+"/"+id;
-      if(!kits.has(token)){
-        const frank=unit.lead==="frankie",mesh=new BayPlayerMesh(frank?BayScoutArt.colors:personColors[0],frank?"local":"driver");
-        BayThreadsArt.dress(mesh,id,unit.lead);view.add(token,mesh,true);kits.set(token,mesh);
-      }
+      const token=customKit(id);
       playerMesh=kits.get(token);playerModel=token;playerMesh.lastRevision=-1;return;
     }
     if(unit.lead==="frankie"){
@@ -82905,8 +83319,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(save.shore.carried&&!active)waypoint={...BaySurfPatrol.tower};
     try{if(localStorage.getItem("sundownBay.audio")==="on"){radio=sound.setEnabled(true);$("audioKey").querySelector("span").textContent=radio?"Sound on":"Sound off";}}catch{}
     if(save.civic.room){
-      const savedHome=BayHomeRooms.has(save.civic.room.place);
-      if(!savedHome||campaign.book.intro&&!active&&!heat&&!invitedLobby){if(active)dropJob();restoreCivicRoom();return;}
+      const savedVisit=BayHomeRooms.has(save.civic.room.place)||save.civic.room.place==="store";
+      if(!savedVisit||campaign.book.intro&&!active&&!heat&&!invitedLobby){if(active)dropJob();restoreCivicRoom();return;}
       save.civic.room=null;civicSave();
     }
     if(save.civic.launch){startAnnexLaunch(save.civic.launch);return;}
@@ -86218,6 +86632,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   function indoorFalls(act){
     for(const p of act.lastFalls){
       if(!p.down)continue;
+      if(room.place==="store")streetCasualties.add(BayCivicLife.cast[0]);
       if(p.venue){
         venueInjuries.add(p);
         if(p.venue==="cinema"&&p.index===3){
@@ -86236,7 +86651,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   function roomProjectiles(dt){
     const act=room.weapon;
     if(!act&&!room.supper?.guest?.down&&!venueInjuries.size)return;
-    for(const a of roomPeople())if(a.down)recoverIndoorActor(a,dt);
+    if(room.place!=="store")for(const a of roomPeople())if(a.down)recoverIndoorActor(a,dt);
     if(!act)return;
     act.tick(dt);
     if(act.rockets.length)act.advanceRockets(dt,shot=>{
@@ -86317,7 +86732,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   let porchVisit=null,porchView=null,jacketBench=null,jacketView=null;
   function atJacketBench(){
-    return save.civic.chapter==="parcel"&&civicDoor()?.id==="store";
+    return save.civic.chapter==="parcel"&&(atStoreStation("counter")||civicDoor()?.id==="store");
   }
   function useJacket(){
     if(!jacketBench)return;
@@ -86419,6 +86834,49 @@ window.buildBayCity = function buildBayCity(g,water) {
        s?.id==="flats"&&BayCivicLife.cast[1].down&&!save.civic.houses.includes("flats"))return null;
     return s;
   }
+  function atStorefront(){
+    return onStreetFeet()&&!active&&!heat&&!streetAction.slot&&dist(hero,BayCivicLife.sites[0])<1.8;
+  }
+  function atStoreStation(id){
+    if(room?.place!=="store"||room.weapon?.slot)return false;
+    const s=BayCivicLife.brief(room);
+    return s.near&&s.p.id===id;
+  }
+  function enterTurnstile(){
+    if(!atStorefront())return;
+    if(panel)closePanel();
+    openCivicRoom("store");
+  }
+  function chooseTurnstile(id){
+    if(panel!=="turnstile-rail"||!atStoreStation("rack"))return;
+    const fit=new BayTurnstileFitting.Session(unit.lead,worn());
+    if(!fit.select(id))return;
+    room.fitting=fit;closePanel();lastHud=lastMap=-10;
+    note(fit.item.name,"Try the fitting glass or take the tag to Nilo’s counter.",3.6);
+  }
+  function putBackTurnstile(){
+    if(room?.place!=="store"||!room.fitting)return;
+    room.fitting=null;room.inspect=false;closePanel();lastHud=lastMap=-10;
+    note("Turnstile Outfitters","Back on the hanger.",2);
+  }
+  function turnstileRail(b){
+    for(const item of threads.turnstile){
+      const owned=save.threads.owned.includes(item.id);
+      b.append(makeButton(item.name,item.note,owned?"Try on · Owned":"Try on · "+cash(item.price),()=>chooseTurnstile(item.id)));
+    }
+    if(room.fitting)b.append(makeButton("Put it back",room.fitting.item.name,"Return to rail",putBackTurnstile));
+  }
+  function turnstileSale(b){
+    const fit=room.fitting,item=fit.item,quote=fit.quote(save);
+    const row=makeButton(quote.owned?"Wear this outfit":"Buy and wear",item.name,quote.label,()=>exchangeSale(()=>{
+      if(panel!=="civic-store"||!atStoreStation("counter")||room.fitting!==fit||!fit.take(save,unit.lead))return;
+      if(unit.lead==="guest")save.courts.equipped="street";
+      wearKit(item.id);room.fitting=null;civicSave();closePanel();
+      speak("Nilo Cruz",quote.owned?"There you go. I'll hang up the other one.":"Keep the tag inside the pocket. I'll take up the hem if you need it.");
+      note(item.name,quote.owned?"Changed at Turnstile Outfitters":"Turnstile Outfitters · "+cash(item.price),3.5);
+    }));
+    row.disabled=!quote.enabled;b.append(row,makeButton("Put it back",item.name,"Return garment",putBackTurnstile));
+  }
   function floodNeighbor(){
     const group=BayFloodWatch.meeting(save.civic);
     if(!group||!onStreetFeet()||heat||active||streetAction.slot)return null;
@@ -86468,7 +86926,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(s.place==="booking"){room={kind:"booking",x:.65,z:-1.8,yaw:0,pitch:-.08,stride:0,bob:0};note("County booking","Walk to the bars and sign for your belongings.",4);}
     else{
       room=Object.assign(BayCivicLife.spawn(s.place),s);
-      if(save.civic.houses.includes(s.place)){
+      if(s.place==="store"||save.civic.houses.includes(s.place)){
         const entrance=civicBranch(s.place);
         Object.assign(hero,{x:entrance.x,z:entrance.z,yaw:entrance.yaw});resetFeet();
       }
@@ -86482,7 +86940,8 @@ window.buildBayCity = function buildBayCity(g,water) {
         Object.assign(hero,clinicDoor());resetFeet();
       }
       if(save.civic.houses.includes(s.place))refreshHomeSupper();
-      if(room.supper?.hint||room.supper?.phase==="finished"){
+      if(s.place==="store"){note("Turnstile Outfitters","Clothes rail on the left. F at the glass to see the fit. Nilo has the till.",4);}
+      else if(room.supper?.hint||room.supper?.phase==="finished"){
         toastTill=elapsed;$("toast").hidden=true;
       }else note(BayCivicLife.plans[s.place].name,s.place==="ward"?(s.visit?"Nurse Pilar · Come to the green counter.":"Nurse Pilar · The doors are open. Your clothes are at my green counter if you want them."):
         s.place==="county"?"Ada · Water’s coming under the doors. Meet me by the bench.":s.place==="island"?"Dalia · They crossed our stop off the ferry schedule. I saved the old book.":
@@ -86646,6 +87105,17 @@ window.buildBayCity = function buildBayCity(g,water) {
       return;
     }
     if(!goal.near)return;
+    if(r.place==="store"){
+      if(goal.p.id==="door"){leaveRoom();return;}
+      if(r.weapon?.slot)return;
+      if(goal.p.id==="rack")openPanel("turnstile-rail");
+      if(goal.p.id==="counter")openPanel("civic-store");
+      if(goal.p.id==="mirror"){
+        Object.assign(r,{x:goal.p.x,z:goal.p.z,yaw:Math.PI,pitch:-.09,inspect:true});
+        keys.clear();lastHud=lastMap=-10;cameraSnap();
+      }
+      return;
+    }
     if(goal.p.supper){useHomeSupper(r,goal.p.supper);return;}
     if(r.place==="ward"&&goal.p===BayWardEffects.counter){openPanel("ward-effects");return;}
     if(!plan.stops.length){
@@ -86736,6 +87206,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     if(room.place==="county")BayFloodWatch.tick(room,dt);
     if(roomArmed())roomProjectiles(dt);
+    if(room.inspect)return;
     if(room.kind==="civic"&&room.place==="ward"&&room.age<2.05){room.age+=dt;$("game").classList.toggle("clinic-wake",room.age<2);$("game").style.setProperty("--clinic-blink",String(BayCivicLife.blink(room.age)));}
     if(room.kind!=="cinema"){
       if(room.rise>0)room.rise=Math.max(0,room.rise-dt*.84);
@@ -94782,7 +95253,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(top){
         const ratio=Math.min(1,1120/innerWidth,740/innerHeight),w=Math.round(innerWidth*ratio),h=Math.round(innerHeight*ratio);
         if(map.width!==w||map.height!==h){map.width=w;map.height=h;}
-        if(room.kind==="civic")BayCivicLife.map(map.getContext("2d"),room);
+        if(room.kind==="civic")BayCivicLife.map(map.getContext("2d"),room,room.fitting?.item.id||worn(),unit.lead);
         else if(room.kind==="booking")BayLockup.map(map.getContext("2d"),room);
         else if(room.kind==="heels")BayHotHeels.map(map.getContext("2d"),room,t);
         else if(cinema)BayCineRoom.map(map.getContext("2d"),room,t,hours,show.canvas);
@@ -94794,7 +95265,23 @@ window.buildBayCity = function buildBayCity(g,water) {
             const colors=unit.lead==="guest"?personColors[0]:BayExposureArt.palette;
             room.floatLook||=[colors[0],theatreShirt(unit.lead),colors[2]];
             BayHighWater.draw(view,model,room.float,t,room.floatLook);
-          }else BayCivicLife.draw(view,model,room,t);
+          }else{
+            let reflected,mirrorMesh;
+            const twin=room.place==="store"&&view.gl&&BayTurnstileFloor.reflection(room);
+            if(twin){
+              reflected=room.fitting?customKit(room.fitting.item.id):playerModel;
+              mirrorMesh=room.fitting?kits.get(reflected):playerMesh;
+              const pose=room.mirrorPose||(room.mirrorPose=new BayPlayerMotion());
+              pose.step(dt,0,0);
+              if(mirrorMesh.update(pose))view.updateAnimated(reflected);
+            }
+            BayCivicLife.draw(view,model,room,t,reflected);
+            if(twin&&save.barberBook.styles[unit.lead]){
+              const details=room.mirrorHair||(room.mirrorHair=[]);details.length=0;twin.y=0;
+              BayHotHeels.haircut(details,model,mirrorMesh,twin,save.barberBook.styles[unit.lead]);
+              for(const piece of details)view.draw(...piece);
+            }
+          }
           if(view.rasterActive)view.raster.present();
         }
         else if(room.kind==="booking"){view.begin(cam,0);BayLockup.draw(view,model);}
@@ -96339,11 +96826,12 @@ window.buildBayCity = function buildBayCity(g,water) {
       contextHint(...BayHighWater.hint(room.float));
     }else if(room?.kind==="civic"){
       const s=BayCivicLife.brief(room),chapter=BayCivicLife.stageName(room);
-      const duty=room.place==="county"?BayFloodWatch.prompt(room):room.supper?.hint||"";
+      const duty=room.place==="store"&&room.fitting?room.fitting.item.name+(room.inspect?" · Fitting room":" · Take the tag to Nilo at the counter"):room.place==="county"?BayFloodWatch.prompt(room):room.supper?.hint||"";
       $("mode").textContent=chapter;$("speed").textContent="";
       $("objective").hidden=!duty||!$("speech").hidden;
       if(duty){$("objectiveTag").textContent=room.supper?"A Place at the Table":chapter;$("objectiveText").textContent=duty;$("roadTurn").textContent="";}
-      contextHint(s.near?"F":"",s.waiting?"Waiting for "+s.waiting:s.p.label+(s.near?"":" · "+s.metres+" m"));
+      if(room.inspect)contextHint("A / D","Try another outfit · F to step away");
+      else contextHint(s.near?"F":"",s.waiting?"Waiting for "+s.waiting:s.p.label+(s.near?"":" · "+s.metres+" m"));
     }else if(soundings){
       $("mode").textContent="Relief launch · Helm";$("objective").hidden=false;
       $("objectiveTag").textContent=BayIslandSoundings.title;
@@ -96457,6 +96945,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     else if(skateStand()){const c=skateStand();contextHint("F","Talk to "+c.filmer.name+"  ·  "+c.site.name+" skate spot");}
     else if(transit.engaged)transitHud();
     else if(atPelicanPorch()){contextHint("F","Inés Bell · "+(save.civic.choice==="file"?"The rent cards":"The porch radio"));}
+    else if(atStorefront()){contextHint(civicDoor()?"F / G":"G",civicDoor()?"Talk to Nilo / Enter Turnstile Outfitters":"Enter Turnstile Outfitters");}
     else if(civicDoor()){contextHint("F",civicDoor().name);}
     else if(byWardWindow()){contextHint("F","Ring the belongings window · Nurse Pilar");}
     else if(room?.kind==="booking"){
@@ -97889,6 +98378,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     },tab);
   }
   function openPanel(next,redraw=false){
+    if(next==="turnstile-rail"&&!atStoreStation("rack"))return;
+    if(next==="civic-store"&&room?.place==="store"&&!atStoreStation("counter"))return;
     if(next==="cart-fruit"&&!byFruitCart())return;
     if(next==="ward-effects"&&(!BayWardEffects.atDesk(room)||BayCivicLife.occupants(room)[0].down))return;
     if(next==="motor-keys"&&!keyDesk())return;
@@ -98191,10 +98682,19 @@ window.buildBayCity = function buildBayCity(g,water) {
       soundingLedger(b);
       if(BayAnnexLaunch.pilot.down)signedNote(b,"Next crossing when the skipper is back on duty.","Marlin Pier");
       else b.append(makeButton("Ride the crossing again","Join Dalia at the island stop and bring the book back to this pier.","Board launch",()=>{if(atAnnexBook()&&!BayAnnexLaunch.pilot.down)startAnnexLaunch({at:0,rang:false});}));
+    }else if(next==="turnstile-rail"){
+      title="The clothes rail";kicker="Turnstile Outfitters";turnstileRail(b);
     }else if(next.startsWith("civic-")){
       const id=next.slice(6),s=id==="wardrobe"?{id,name:"Your wardrobe"}:civicBranch(id);
       title=s.name;kicker=s.kind==="witness"?"Sixty-Day Notice":id==="store"?"Wardrobe":"Pelican County";
-      BayCivicStory.panel(b,s,{save,day:hours.day,button:makeButton,branch:civicBranch,commit:civicSave,close:closePanel,advance:advanceCivicRoute,track:trackCivicLead,sale:exchangeSale,
+      const counterOnly=id==="store"&&room?.place==="store";
+      if(id==="store"&&!counterOnly&&atStorefront())b.append(makeButton("Step inside Turnstile","Clothes rail and fitting room","Enter shop",enterTurnstile));
+      if(counterOnly){
+        kicker="Turnstile Outfitters · Nilo Cruz";
+        if(room.fitting)turnstileSale(b);
+        else signedNote(b,"Take anything off the rail. There's a mirror round the corner if you want to see how it sits.","Nilo");
+      }
+      BayCivicStory.panel(b,s,{save,day:hours.day,counterOnly,button:makeButton,branch:civicBranch,commit:civicSave,close:closePanel,advance:advanceCivicRoute,track:trackCivicLead,sale:exchangeSale,
         jacket:()=>openPanel("pelican-jacket"),refresh:()=>openPanel("civic-store",true),
         speak,note,worn,wear:wearKit,lead:()=>unit.lead,cash,open:openCivicRoom,screen:()=>panel,film:enterFilm});
     }else if(next==="sols-chair"){
@@ -98637,6 +99137,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     else if(insideSeat()&&!isTop())driverSeat.look(dx,dy,cameraRig.sensitivity);
     else if(room?.kind==="cinema")BayCineRoom.look(room,dx*cameraRig.sensitivity,dy*cameraRig.sensitivity);
     else if(room){
+      if(room.inspect)return;
       room.yaw+=clamp(dx,-240,240)*.00325*cameraRig.sensitivity;
       room.pitch=clamp(room.pitch-clamp(dy,-160,160)*.0027*cameraRig.sensitivity,-.95,.81);
     }else if(listening()){
@@ -98709,6 +99210,16 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(theatre.run?.dub&&!["Escape","KeyM","KeyJ","KeyR"].includes(ev.code)){
       ev.preventDefault();if(!ev.repeat)starliteKey(ev.code);return;
     }
+    if(room?.inspect&&["KeyA","KeyD","ArrowLeft","ArrowRight","KeyF"].includes(ev.code)){
+      ev.preventDefault();if(ev.repeat)return;
+      if(ev.code==="KeyF")room.inspect=false;
+      else{
+        room.fitting||=new BayTurnstileFitting.Session(unit.lead,worn());
+        room.fitting.cycle(ev.code==="KeyA"||ev.code==="ArrowLeft"?-1:1);
+      }
+      keys.clear();lastHud=lastMap=-10;return;
+    }
+    if(ev.code==="KeyG"&&atStorefront()){ev.preventDefault();if(!ev.repeat)enterTurnstile();return;}
     if(apronInput(ev)){ev.preventDefault();return;}
     if(tailgateInput(ev)){ev.preventDefault();return;}
     if(ev.code==="KeyH"&&!ev.repeat&&!heat&&save.bayIceRegular&&atFreightDispatch()===BayCanalTraffic.crew[1]){

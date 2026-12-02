@@ -1242,6 +1242,7 @@
       personSprite(ctx,{...partner,shirt:BayExposureArt.palette[1],skin:BayExposureArt.palette[0]},px(partner.x),py(partner.z),Math.max(2.3,s*1.42),false,rotation);
       BayExposureArt.drawMap(ctx,"mara",px(partner.x),py(partner.z),s,partner.yaw??-1.9);
     }
+    if(street)BayTurnstileFloor.exteriorMap(ctx,px,py,s,visible,BayCivicLife.sites[0]);
     if(street) for(const actor of opt.streetActors||empty) {
       const x=px(actor.x),y=py(actor.z);
       if(visible(x,y,9*s)) streetActor(ctx,actor,x,y,s,streetTime);

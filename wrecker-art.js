@@ -8,6 +8,7 @@
     glass:[-.14,-.045,.915,1.40,1.13,1.96,.949,.855]
   };
   function fit(s){
+    s.mirrorFinish=chrome;
     Object.assign(s,{divider:.055,back:-.055,hingeZ:1.40,hingeX:.973,handleZ:.110,handleY:1.025,
       handleX:.994,grabX:.814,grabY:.971,grabZ:.301,seatX:.450,seatY:.805,seatZ:.211,floorY:.395,halfLength:2.82});
   }
@@ -193,7 +194,7 @@
       door.box(side*.869,.932,.648,.056,.086,.804,"#a6a88c");
       door.box(side*s.grabX,s.grabY,s.grabZ,.041,.036,.151,"#737970");
       door.box(side*.869,.781,.878,.058,.029,.107,chrome);
-      BayDoorGeometry.housing(door,"wrecker",side,chrome);
+      BayDoorGeometry.housing(door,"wrecker",side);
       g.box(side*.921,1.939,.436,.089,.048,1.092,cream);
     }
     const pane=windshield||g;

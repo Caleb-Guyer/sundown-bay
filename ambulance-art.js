@@ -13,6 +13,7 @@
     glass:[-.035,.045,1.10,1.63,1.17,2.015,.95,.834]
   };
   function fit(s){
+    s.mirrorFinish=seal;
     Object.assign(s,{divider:.05,back:.035,hingeZ:1.63,hingeX:.958,handleZ:.215,handleY:1.063,
       handleX:.974,grabX:.803,grabY:1.02,grabZ:.39,seatX:.46,seatY:.785,seatZ:.46,floorY:.39,halfLength:2.93});
   }
@@ -201,7 +202,7 @@
     const q=[side*.928,1.263,1.406],r=[side*.859,1.825,1.151];
     g.quad(q,[side*.937,1.238,1.535],[side*.861,1.835,1.163],r,glass);
     g.pole([side*.946,1.192,1.398],[side*.849,1.920,1.118],.014,seal,4);
-    BayDoorGeometry.housing(g,"ambulance",side,seal);
+    BayDoorGeometry.housing(g,"ambulance",side,color);
   }
   function cab(g,s,color,parts){
     g.box(0,.372,-.061,1.61,.109,4.398,rubber);
@@ -354,7 +355,7 @@
       g.quad(...pane,color);
       g.quad([side*.951,1.221,.092],[side*.951,1.221,1.548],[side*.854,1.938,1.065],[side*.854,1.938,.092],glass);
       rect(g,nose,.216,1.069,.125,.038,seal);
-      BayDoorGeometry.housing(g,"ambulance",side,seal);
+      BayDoorGeometry.housing(g,"ambulance",side,color);
       const rf=(u,y)=>[side*u,y,-2.779];
       rect(g,rf,.930,1.514,.226,.238,teal);rect(g,rf,.930,1.656,.226,.030,gold);
       rect(g,rf,.930,2.289,.123,.140,wine);rect(g,rf,.93,.998,.115,.26,taillamp);

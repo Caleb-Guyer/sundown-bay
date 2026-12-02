@@ -15,6 +15,7 @@
     warmSteel="#b1b3a4",chrome="#d1d2bc",steel="#7a8781",shadeSteel="#566664",ink="#374443",rubber="#292f30",
     glass="#669198",glassDark="#3e6067",glassLight="#86a9a5",redLens="#963f38",whiteLens="#ffefbd",tailLens="#a53a47";
   function fit(s){
+    s.mirrorFinish=shadeSteel;
     Object.assign(s,{back:.858,hingeZ:2.69,hingeX:1.025,handleZ:1.057,handleY:1.335,handleX:1.052,
       grabX:.856,grabZ:1.25,grabY:1.32,seatX:.51,seatY:1.09,seatZ:1.38,floorY:.61,halfLength:3.42});
   }
@@ -102,7 +103,7 @@
     g.pole(p(1.001,1.52,.889),p(.926,2.374,.889),.050,ivory,6);
     g.pole(p(1.002,1.52,2.683),p(.925,2.374,2.592),.042,ivory,6);
     g.pole(p(.926,2.374,.88),p(.925,2.374,2.601),.042,ivory,5);
-    BayDoorGeometry.housing(g,"pumper",k,shadeSteel);
+    BayDoorGeometry.housing(g,"pumper",k,paint);
     // Inside handles, pockets and the two-piece door card follow the moving leaf.
     g.box(k*.987,1.246,1.81,.036,.37,1.60,"#6a604f");g.box(k*.961,1.276,1.47,.080,.065,.34,"#9b8263");
     g.box(k*.958,1.379,1.19,.058,.033,.128,chrome);

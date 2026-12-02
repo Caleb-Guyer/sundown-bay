@@ -55,7 +55,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   civic-care:
-    name: County custody, island crossing and The Sounding Book in ${{ matrix.view }}
+    name: County custody, island crossing and Turnstile Outfitters in ${{ matrix.view }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -68,6 +68,8 @@ jobs:
           persist-credentials: false
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --civic-care
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --annex-launch
+        if: ${{ !cancelled() }}
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --turnstile
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
         if: always()

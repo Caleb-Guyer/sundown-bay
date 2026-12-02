@@ -74,6 +74,7 @@
           if(e.screen()!=="civic-store"||save.civic.chapter!=="closed"||save.threads.owned.includes("firstfloor"))return;
           save.threads.owned.push("firstfloor");save.threads.rev++;e.commit();e.refresh();
         }));
+      if(e.counterOnly)return;
       const shop=spot.id==="store",stock=BayLowTide;
       const clothes=stock.wardrobe.filter(i=>save.threads.owned.includes(i.id)||shop&&stock.turnstile.includes(i));
       for(const item of [...clothes,{id:"street",name:"Street clothes"}]){

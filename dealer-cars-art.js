@@ -65,6 +65,7 @@
   const flank=(g,s,side,points,fill,out=.012)=>face(g,points.map(([z,y])=>sidePoint(s,side,z,y,out)),fill);
   function panelAt(s,g,doors,z,side){return z>s.back&&z<s.hingeZ?doors[side]:g;}
   function fit(s){
+    if(s===shapes.cayo)s.mirrorFinish=alloy;
     s.back=mix(s.glass[0],s.glass[3],s.divider);s.hingeZ=s.glass[3];s.hingeX=section(s,s.hingeZ).w-.041;
     s.handleZ=s.back+.161;s.handleY=s.glass[4]-(s===shapes.cayo?.121:.108);
     s.handleX=surfaceX(s,s.handleY,s.handleZ)+.020;s.grabX=s.hingeX-.148;s.grabY=s.handleY-.035;s.grabZ=s.handleZ+.174;
@@ -280,7 +281,7 @@
     g.quad([-.049,.509,f-.120],[.038,.510,f-.124],[.019,.516,f-.063],[-.033,.517,f-.086],"#d58352");
   }
   function mirror(g,s,k,paint){
-    const classic=s===shapes.cayo;BayDoorGeometry.housing(g,classic?"cayo":"marea",k,classic?alloy:paint);
+    BayDoorGeometry.housing(g,s===shapes.cayo?"cayo":"marea",k,paint);
   }
   function sideTrim(g,s,paint,doors){
     const classic=s===shapes.cayo;

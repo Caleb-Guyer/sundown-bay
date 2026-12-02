@@ -199,7 +199,6 @@
     pane(g,at(-.514,.544),at(.514,.544),at(.514,-.544),at(-.514,-.544),p.edge);
     const pts=a.mirror.map(o=>({...o,z:o.z-.0005}));
     pane(g,pts[0],pts[1],pts[2],pts[3],"#748b8d");
-    for(const side of [-1,1])BayDoorGeometry.housing(g,a.kind,side,p.edge);
     const visor=side=>{const width=cap*.68,x=side*cap*.54;g.box(x,roof-.019,roofFront-.115,width,.029,.16,tint(liner,"#444f4a",.14));
       g.box(x+side*width*.26,roof-.035,roofFront-.123,width*.12,.006,.018,p.edge);};
     visor(-1);visor(1);
@@ -400,6 +399,10 @@
       for(let i=0;i<3;i++)g.pole(at(.010,-.018+i*.013,-.042),at(.021,-.016+i*.013,-.042),.0009,shade,4);
     }
   }
+  const cuffs={
+    tideline:"#417b77",netter:"#705b46",pitlane:"#e1cba4",
+    canary:"#343f4b",garnet:"#e1ab8d",lantern:"#314853",bolero:"#eb8f70"
+  };
   function armTemplate(g,gloved,side,kit){
     const tube=(lo,hi,x0,y0,x1,y1,ink)=>{
       const point=(t,rx,ry,i)=>[rx*Math.cos(tau*i/9),ry*Math.sin(tau*i/9),t];
@@ -410,9 +413,9 @@
     tube(.74,1.00,.034,.027,.026,.022,"#b47d5e");
     if(kit==="street")tube(0,.12,.049,.040,.049,.039,"#438e83");
     if(window.BayThreadsArt?.colors[kit]){
-      const long=kit!=="tideline",end=long?.76:.25;
+      const long=kit!=="tideline",end=kit==="bolero"?.49:long?.76:.25;
       tube(0,end,.051,.043,long?.039:.050,long?.034:.042,BayThreadsArt.colors[kit]);
-      tube(end-.06,end+.01,long?.040:.051,long?.035:.044,long?.039:.051,long?.034:.043,kit==="tideline"?"#417b77":kit==="netter"?"#705b46":kit==="pitlane"?"#e1cba4":"#d89665");
+      tube(end-.06,end+.01,long?.040:.051,long?.035:.044,long?.039:.051,long?.034:.043,cuffs[kit]||"#d89665");
     }
     if(gloved)tube(.84,.985,.034,.027,.030,.024,"#635c4c");
     else if(side<0){tube(.66,.755,.038,.031,.037,.030,"#48524b");tube(.70,.732,.039,.032,.039,.032,"#a9b2a4");}
@@ -549,7 +552,13 @@
       model(body,g=>{cabinWalls(g,a);dashboard(g,a);});model(dials,g=>instrumentFaces(g,a));
       cache.set(body,true);
     }
-    if(!cache.has(skin)){model(skin,g=>paintedHood(g,a,paint));cache.set(skin,true);}
+    if(!cache.has(skin)){
+      model(skin,g=>{
+        paintedHood(g,a,paint);
+        for(const side of [-1,1])BayDoorGeometry.housing(g,a.kind,side,paint);
+      });
+      cache.set(skin,true);
+    }
     const gloved=state.gloves??a.kind==="wrecker",kit=["sol","mercado"].includes(state.kit)||window.BayThreadsArt?.colors[state.kit]?state.kit:"street",pose=key+"/wheel/"+(gloved?"work":"street")+"/"+kit;
     let r=cache.get(pose);
     if(!r){

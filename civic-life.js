@@ -13,7 +13,7 @@
     stops:[[1,3,"Collect Dalia’s ferry ledger"],[5,3,"Meet the keeper in the lighthouse gallery"],[11,5,"Call the relief ferry"],[13,8,"Board the ferry at the seawall"]]};
   const flats={name:sites[1].name,plan:["#####","#...#","#...#","#...#","##.##"],start:[2,3],stops:[]};
   const cottage={name:sites[2].name,plan:["######","#....#","#....#","#....#","##.###"],start:[2,3],stops:[]};
-  const plans={ward,county,island,flats,cottage},tile=5;
+  const plans={ward,county,island,flats,cottage,store:BayTurnstileFloor.plan},tile=5;
   const cast=[
     {id:"turnstile-clerk",name:"Nilo Cruz",style:3,role:"local",x:sites[0].x+.50,z:sites[0].z+.83,yaw:-2.68},
     {id:"pelican-tenant",name:"Leona Bell",style:4,role:"local",x:sites[1].x+.49,z:sites[1].z+.90,yaw:-2.72}
@@ -50,7 +50,7 @@
     if(data.chapter==="decide"&&!data.choice)data.chapter="parcel";
     data.cardsFound=["decide","return","closed"].includes(data.chapter)||data.chapter==="parcel"&&raw?.cardsFound===true;
     const pending=raw?.room;
-    if(pending&&Object.hasOwn(plans,pending.place)&&(pending.place==="ward"||["county","island"].includes(pending.place)||data.houses.includes(pending.place))){
+    if(pending&&Object.hasOwn(plans,pending.place)&&(["ward","county","island","store"].includes(pending.place)||data.houses.includes(pending.place))){
       const r=spawn(pending.place),max=plans[r.place].stops.length;
       if(clear(r,pending.x,pending.z,.24)){r.x=pending.x;r.z=pending.z;}
       r.yaw=Number.isFinite(pending.yaw)?pending.yaw:r.yaw;r.step=Math.min(safe(pending.step),Math.max(0,max-1));
@@ -70,7 +70,7 @@
     return data;
   }
   function spawn(place){
-    const r={kind:"civic",place,...point(plans[place].start),yaw:BayHomeRooms.has(place)?Math.PI:0,pitch:-.06,stride:0,bob:0,step:0,age:0};
+    const r={kind:"civic",place,...point(plans[place].start),yaw:BayHomeRooms.has(place)||place==="store"?Math.PI:0,pitch:-.06,stride:0,bob:0,step:0,age:0};
     if(place==="county"){r.carry="";r.boarded=0;}return r;
   }
   function record(r){
@@ -81,6 +81,7 @@
   }
   function clear(r,x,z,margin){
     if(!Number.isFinite(x)||!Number.isFinite(z))return false;
+    if(r.place==="store"&&!BayTurnstileFloor.clear(x,z,margin))return false;
     if(BayHomeRooms.has(r.place)&&!BayHomeRooms.clear(r.place,x,z,margin))return false;
     if(r.place==="county"&&Math.abs(x-BayFloodWatch.coach.x)<4.16+margin&&Math.abs(z-BayFloodWatch.coach.z)<1.19+margin)return false;
     if(r.place==="ward"&&Math.abs(x-16.6)<.74+margin&&Math.abs(z-10.6)<1.3+margin)return false;
@@ -88,6 +89,7 @@
     return [-margin,margin].every(dx=>[-margin,margin].every(dz=>rows[grid(z+dz)]?.[grid(x+dx)]==="."));
   }
   function goal(r){
+    if(r.place==="store")return BayTurnstileFloor.goal(r);
     const plan=plans[r.place];
     if(r.place==="county"&&r.step>=3)return BayFloodWatch.goal(r);
     if(plan.stops.length){const step=plan.stops[r.step];return {...point(step),label:step[2]};}
@@ -102,6 +104,7 @@
     const byFish=r.place==="county"&&r.step>=2&&gap(r,BayHighWater.board)<1.85;
     const p=byFish?BayHighWater.board:BayWardEffects.atDesk(r)?BayWardEffects.counter:goal(r),distance=gap(r,p);
     let contact;
+    if(r.place==="store"&&p.id==="counter")contact=cast[0];
     if(p===BayWardEffects.counter||r.place==="county"&&r.step===0)contact=occupants(r)[0];
     if(p.supper)contact=r.supper.guest;
     if(r.place==="island"){
@@ -141,11 +144,12 @@
       ["Ferry master","Last boat. Take the book. Your stop still exists as long as somebody can point to it."]
     ]
   };
-  function stageName(r){return r.place==="ward"?"Recovery ward":r.place==="county"?"Flood Watch":r.place==="island"?"Last Boat off Alcatraz":"Home";}
+  function stageName(r){return r.place==="store"?"Turnstile Outfitters":r.place==="ward"?"Recovery ward":r.place==="county"?"Flood Watch":r.place==="island"?"Last Boat off Alcatraz":"Home";}
   function actorModel(model,key,colors,role="local"){
     model(key,g=>buildBayPerson(g,...colors,0,role,0));
   }
   function occupants(r){
+    if(r.place==="store")return BayTurnstileFloor.occupants(r,cast[0]);
     if(r.supper)return r.supper.people;
     if(r.place==="county")return BayFloodWatch.actors(r).filter(p=>!p.aboard);
     if(r.place==="island")return BayAnnexGallery.actors(r);
@@ -160,9 +164,11 @@
     const rows=plans[r.place].plan;
     rows.forEach((row,j)=>[...row].forEach((cell,i)=>{if(cell==="#")boxes.push({x:i*tile,z:j*tile,w:tile,d:tile,top:4});}));
     if(BayHomeRooms.has(r.place))boxes.push(...BayHomeRooms.walls(r.place));
+    if(r.place==="store")boxes.push(...BayTurnstileFloor.walls);
     return r.walls=boxes;
   }
-  function draw(view,model,r,t){
+  function draw(view,model,r,t,playerModel){
+    if(r.place==="store"){BayTurnstileFloor.draw(view,model,r,t,playerModel,cast[0]);return;}
     const loc=plans[r.place],hospital=r.place==="ward",rock=r.place==="island",key="civic/"+r.place;
     if(BayHomeRooms.has(r.place)){
       model(key,g=>BayHomeRooms.draw(g,r.place));view.draw(key);
@@ -227,11 +233,12 @@
       }
     }
   }
-  function map(c,r){
+  function map(c,r,look,lead){
     if(r.float){BayHighWater.map(c,r.float);return;}
     const plan=plans[r.place].plan,w=c.canvas.width,h=c.canvas.height,scale=Math.min(w/(plan[0].length+1),h/(plan.length+1));
     c.fillStyle="#26373b";c.fillRect(0,0,w,h);c.save();c.translate((w-plan[0].length*scale)/2,(h+plan.length*scale)/2);c.scale(scale,-scale);
     plan.forEach((row,j)=>[...row].forEach((cell,i)=>{if(cell==="."){c.fillStyle=r.place==="ward"?"#a6bebe":r.place==="island"?"#728880":"#b29b81";c.fillRect(i,j,1.01,1.01);}}));
+    if(r.place==="store"){BayTurnstileFloor.map(c,r,look,lead,cast[0]);c.restore();return;}
     const home=BayHomeRooms.has(r.place);
     if(home){BayHomeRooms.map(c,r.place);BayHomeRooms.supperMap(c,r);BayCartFruit.counterMap(c,r);}
     const path=home?[]:route(r);if(path.length>1){c.strokeStyle="#e3cc92";c.lineWidth=.06;c.beginPath();path.forEach((p,i)=>i?c.lineTo(p.x/tile+.5,p.z/tile+.5):c.moveTo(p.x/tile+.5,p.z/tile+.5));c.stroke();}
@@ -250,11 +257,12 @@
   }
   function outside(list,model,see){
     BayWardEffects.exterior(list,model,see);
+    BayTurnstileFloor.exterior(model,list,see,sites[0]);
     for(const s of sites){
-      if(!see(s,68))continue;
-      const shop=s.id==="store",token="civic/sign/"+s.id;
+      if(s.id==="store"||!see(s,68))continue;
+      const token="civic/sign/"+s.id;
       model(token,g=>{
-        const paint=shop?"#265e65":s.id==="flats"?"#547a90":"#a76954";
+        const paint=s.id==="flats"?"#547a90":"#a76954";
         g.box(0,.52,0,.075,1.04,.07,"#a78b6b");g.box(0,.95,0,.72,.43,.07,paint);
         g.box(0,1.01,-.044,.43,.052,.015,"#e9d4a5");g.box(-.08,.9,-.044,.27,.030,.015,"#e9d4a5");
       });list.push([token,s.x+.68,.08,s.z,s.yaw]);
