@@ -104,16 +104,21 @@
         const state=i<s.done?"Complete":i===s.done?"Current":"Upcoming",row=el("li","chapter-"+state.toLowerCase());
         row.append(el("span","chapter-number",String(i+1).padStart(2,"0")),el("strong","",name),el("small","",state));list.append(row);
       }
-      if(s.notice){
-        const extra=el("li","chapter-"+s.notice.state.toLowerCase()+" notice-chapter");
-        extra.append(el("span","chapter-number",String(chapters.length+1).padStart(2,"0")),el("strong","","Sixty-Day Notice"),el("small","",s.notice.state),el("p","",s.notice.line));
-        if(data.noticePin){
-          const mark=button("Mark "+data.noticePin.name,"pause-subaction",actions.notice);
-          mark.setAttribute("data-journal","notice-route");extra.append(mark);
+      let count=chapters.length,done=s.done;
+      function sideStory(progress,title,route,routeLabel,action){
+        if(!progress)return;
+        count++;if(progress.state==="Complete")done++;
+        const row=el("li","chapter-"+progress.state.toLowerCase()+" notice-chapter");
+        row.append(el("span","chapter-number",String(count).padStart(2,"0")),el("strong","",title),el("small","",progress.state),el("p","",progress.line));
+        if(routeLabel&&action){
+          const mark=button("Mark "+routeLabel,"pause-subaction",action);
+          mark.setAttribute("data-journal",route);row.append(mark);
         }
-        list.append(extra);
+        list.append(row);
       }
-      article.append(el("h4","chapter-count",(s.done+(s.notice?.state==="Complete"?1:0))+" of "+(chapters.length+(s.notice?1:0))+" chapters complete"),list);
+      sideStory(s.notice,"Sixty-Day Notice","notice-route",data.noticePin?.name,actions.notice);
+      sideStory(s.supper,"A Place at the Table","supper-route",s.supper?.home,actions.supper);
+      article.append(el("h4","chapter-count",done+" of "+count+" chapters complete"),list);
       view.append(article);
     }
     function jobsPage(target){
@@ -144,9 +149,10 @@
       view.append(heading("","Achievements"));const list=el("div","award-list");
       for(const a of data.awards()){
         const row=el("article","award-line");row.append(el("strong","",a.name),el("small","",a.hint));
-        if(a.ready&&!a.claimed)row.append(button("Claim $"+a.pay,"pause-action",()=>{
-          const balance=actions.claim(a.id);if(balance)stats.children[1].textContent=balance;select("achievements");
-        }));else row.append(el("span","award-state",a.claimed?"Paid":"$"+a.pay+" · Locked"));
+        if(a.ready&&!a.claimed)row.append(button("Claim $"+a.pay,"pause-action",()=>actions.claim(a.id,balance=>{
+          stats.children[1].textContent=balance;
+          if(Array.from(view.children).includes(list))select("achievements");
+        })));else row.append(el("span","award-state",a.claimed?"Paid":"$"+a.pay+" · Locked"));
         list.append(row);
       }
       view.append(list);

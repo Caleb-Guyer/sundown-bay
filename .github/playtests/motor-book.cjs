@@ -50,7 +50,7 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
   await click("Respray");await click("Night Orchid");await js("document.querySelector('.paint-buy').click()");
   await waitFor("q.truck.color==='#9860a4'&&document.querySelector('#panel').hidden");
   await tap("KeyJ");await js("document.querySelector('#pause-tab-achievements').click()");
-  await click("Claim $100");assert.equal(await js(saved+".wallet"),770);assert(await js(saved+".motorBook.claims.keys"));
+  await click("Claim $100");await waitFor(saved+".motorBook.claims.keys&&"+saved+".wallet===770");
   await js(`window.tracksReady=Promise.all(BayHotHeels.records.map(async record=>{
     const response=await fetch(record.file);if(!response.ok)throw Error(record.file+" "+response.status);
     const url=URL.createObjectURL(await response.blob());

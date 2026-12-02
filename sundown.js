@@ -1543,41 +1543,76 @@
       gl.drawArrays(gl.TRIANGLES,0,3);
     }
   }
-  function groupsFor(data,indices,tiled){
-    const cells=new Map(),count=indices?.length??data.length/6,lazy=tiled&&!indices;
+  // Static city triangles are consecutive triples. Keep a single starting
+  // offset per triangle in each cell, in original encounter and paint order.
+  function tileGroups(data){
+    const rows=new Map(),groups=[];
+    let row,cell,previousX,previousZ;
+    const {min,max,floor,hypot}=Math;
+    for(let a=0;a+17<data.length;a+=18){
+      const x0=min(data[a],data[a+6],data[a+12]),x1=max(data[a],data[a+6],data[a+12]);
+      const z0=min(data[a+2],data[a+8],data[a+14]),z1=max(data[a+2],data[a+8],data[a+14]);
+      const wide=x1-x0>48||z1-z0>48,tx=wide?Infinity:floor((x0+x1)/48),tz=wide?Infinity:floor((z0+z1)/48);
+      if(tz!==previousZ||tx!==previousX){
+        if(tz!==previousZ){row=rows.get(tz);if(!row){row=new Map();rows.set(tz,row);}}
+        previousZ=tz;previousX=tx;cell=row.get(tx);
+        if(!cell){
+          cell={x0:Infinity,x1:-Infinity,y0:Infinity,y1:-Infinity,z0:Infinity,z1:-Infinity,starts:[]};
+          row.set(tx,cell);groups.push(cell);
+        }
+      }
+      cell.x0=min(cell.x0,x0);cell.x1=max(cell.x1,x1);
+      cell.y0=min(cell.y0,data[a+1],data[a+7],data[a+13]);cell.y1=max(cell.y1,data[a+1],data[a+7],data[a+13]);
+      cell.z0=min(cell.z0,z0);cell.z1=max(cell.z1,z1);
+      cell.starts.push(a);
+    }
+    return groups.map(g=>{
+      const hw=(g.x1-g.x0)*.5,hh=(g.y1-g.y0)*.5,hd=(g.z1-g.z0)*.5,offsets=Uint32Array.from(g.starts);
+      return {x:g.x0+hw,y:g.y0+hh,z:g.z0+hd,hw:hw+.002,hh:hh+.002,hd:hd+.002,r:hypot(hw,hh,hd)+.004,offsets,data,lods:[]};
+    });
+  }
+  function groupsFor(data,indices,tiled,changing){
+    if(tiled&&!indices)return tileGroups(data);
+    const cells=new Map(),count=indices?.length??data.length/6;
+    const ranks=!tiled&&!changing?new Uint8Array(Math.floor(count/3)):null,counts=ranks?new Uint32Array(tiers.length):null;
+    const {min,max,floor,hypot,abs}=Math;
     let previousX,previousZ,cell;
     for(let i=0;i+2<count;i+=3){
       const a=6*(indices?indices[i]:i),b=6*(indices?indices[i+1]:i+1),c=6*(indices?indices[i+2]:i+2);
       const ax=data[a],ay=data[a+1],az=data[a+2],ux=data[b]-ax,uy=data[b+1]-ay,uz=data[b+2]-az;
       const vx=data[c]-ax,vy=data[c+1]-ay,vz=data[c+2]-az;
-      const minX=ax+Math.min(0,ux,vx),maxX=ax+Math.max(0,ux,vx),minZ=az+Math.min(0,uz,vz),maxZ=az+Math.max(0,uz,vz);
+      const minX=ax+min(0,ux,vx),maxX=ax+max(0,ux,vx),minZ=az+min(0,uz,vz),maxZ=az+max(0,uz,vz);
       const wide=tiled&&(maxX-minX>48||maxZ-minZ>48);
-      const tx=wide?Infinity:tiled?Math.floor((minX+maxX)/48):0,tz=wide?Infinity:tiled?Math.floor((minZ+maxZ)/48):0;
+      const tx=wide?Infinity:tiled?floor((minX+maxX)/48):0,tz=wide?Infinity:tiled?floor((minZ+maxZ)/48):0;
       if(tx!==previousX||tz!==previousZ){
         previousX=tx;previousZ=tz;
         const key=tx+","+tz;
         cell=cells.get(key);
         if(!cell){
           cell={x0:Infinity,y0:Infinity,z0:Infinity,x1:-Infinity,y1:-Infinity,z1:-Infinity,
-            offsets:lazy?[]:null,lods:lazy?[]:tiers.map(()=>[])};
+            lods:tiled?tiers.map(()=>[]):[]};
           cells.set(key,cell);
         }
       }
-      cell.x0=Math.min(cell.x0,minX);cell.x1=Math.max(cell.x1,maxX);
-      cell.z0=Math.min(cell.z0,minZ);cell.z1=Math.max(cell.z1,maxZ);
-      cell.y0=Math.min(cell.y0,ay,ay+uy,ay+vy);cell.y1=Math.max(cell.y1,ay,ay+uy,ay+vy);
-      if(lazy){cell.offsets.push(a);continue;}
-      const area=Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx);
+      cell.x0=min(cell.x0,minX);cell.x1=max(cell.x1,maxX);
+      cell.z0=min(cell.z0,minZ);cell.z1=max(cell.z1,maxZ);
+      cell.y0=min(cell.y0,ay,ay+uy,ay+vy);cell.y1=max(cell.y1,ay,ay+uy,ay+vy);
+      if(changing)continue;
+      const area=hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx);
       // Long thin edges include road markings, railings and lamp posts.
-      const importance=Math.max(area,Math.max(maxX-minX,maxZ-minZ,Math.abs(uy),Math.abs(vy))**2*.012);
+      const importance=max(area,max(maxX-minX,maxZ-minZ,abs(uy),abs(vy))**2*.012);
+      if(ranks){
+        let rank=tiers.length-1;while(rank>0&&importance<tiers[rank])rank--;
+        ranks[i/3]=rank;counts[rank]++;continue;
+      }
       for(let level=0;level<tiers.length&&importance>=tiers[level];level++)cell.lods[level].push(a,b,c);
     }
+    if(counts)for(let i=counts.length-2;i>=0;i--)counts[i]+=counts[i+1];
     const result=[];
     for(const c of cells.values()){
       const hw=(c.x1-c.x0)*.5,hh=(c.y1-c.y0)*.5,hd=(c.z1-c.z0)*.5;
       result.push({x:c.x0+hw,y:c.y0+hh,z:c.z0+hd,hw:hw+.002,hh:hh+.002,hd:hd+.002,
-        r:Math.hypot(hw,hh,hd)+.004,lods:c.lods.map(v=>Uint32Array.from(v)),
-        offsets:lazy?Uint32Array.from(c.offsets):null,data:lazy?data:null});
+        r:hypot(hw,hh,hd)+.004,lods:c.lods.map(v=>Uint32Array.from(v)),data:tiled?null:data,ranks,counts,order:indices});
     }
     return result;
   }
@@ -1585,12 +1620,24 @@
   function meshIndices(group,level){
     if(group.lods[level])return group.lods[level];
     const data=group.data,count=data.length/6;
-    if(level===0&&!group.offsets){
+    if(level===0&&group.offsets)return group.lods[0]=group.offsets;
+    if(level===0&&group.order)return group.lods[0]=Uint32Array.from(group.order,i=>i*6);
+    if(level===0&&!group.offsets&&!group.order){
       if(consecutive.length<count){
         const old=consecutive;consecutive=new Uint32Array(Math.max(count,old.length*2));
         consecutive.set(old);for(let i=old.length;i<consecutive.length;i++)consecutive[i]=i*6;
       }
       return group.lods[0]=consecutive.subarray(0,count);
+    }
+    if(group.ranks){
+      // Rank the first pose once. Later animation changes positions while its
+      // original corner order and distance thresholds remain fixed.
+      const list=new Uint32Array(group.counts[level]*3),order=group.order;
+      for(let i=0,j=0;i<group.ranks.length;i++)if(group.ranks[i]>=level){
+        const k=i*3;
+        list[j++]=(order?order[k]:k)*6;list[j++]=(order?order[k+1]:k+1)*6;list[j++]=(order?order[k+2]:k+2)*6;
+      }
+      return group.lods[level]=list;
     }
     const out=[],threshold=tiers[level],areaSquared=threshold*threshold;
     // A city tile retains only its authored triangle offsets until it enters
@@ -1598,7 +1645,6 @@
     const offsets=group.offsets,triangles=offsets?offsets.length:Math.floor(count/3);
     for(let i=0;i<triangles;i++){
       const a=offsets?offsets[i]:i*18,b=a+6,c=a+12;
-      if(level===0){out.push(a,b,c);continue;}
       const ux=data[b]-data[a],uy=data[b+1]-data[a+1],uz=data[b+2]-data[a+2];
       const vx=data[c]-data[a],vy=data[c+1]-data[a+1],vz=data[c+2]-data[a+2];
       const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
@@ -1606,7 +1652,7 @@
         const span=Math.max(Math.abs(ux),Math.abs(vx),Math.abs(ux-vx),Math.abs(uz),Math.abs(vz),Math.abs(uz-vz),Math.abs(uy),Math.abs(vy));
         if(span*span*.012<threshold)continue;
       }
-      out.push(a,b,c);
+      if(offsets)out.push(a);else out.push(a,b,c);
     }
     return group.lods[level]=Uint32Array.from(out);
   }
@@ -1693,6 +1739,7 @@
       let data=view.cpu.get(name);
       if(vehicle?.damage){const damaged=BayBodyworkArt.buffer(view,name,vehicle,door);if(damaged?.data)data=damaged.data;}
       let groups=this.geometry.get(data);
+      const changing=model.dynamic&&!model.actor&&!model.packedPose;
       if(!groups){
         const bounds=model.bounds,order=view.poseIndices?.get(name),tiled=!model.dynamic&&bounds?.r>15;
         // Hulls, street furniture and people are already bounded when registered.
@@ -1700,7 +1747,7 @@
         if(bounds&&!model.dynamic&&!tiled&&!vehicle?.damage&&!order){
           // meshBounds pads its radius by .035 m; raster groups use .004 m.
           groups=[{...bounds,r:bounds.r-.031,data,lods:[]}];
-        }else groups=groupsFor(data,order,tiled);
+        }else groups=groupsFor(data,order,tiled,changing);
         this.geometry.set(data,groups);
       }
       const m=this.matrix;this.transform(x,y,z,yaw,tilt,roll);
@@ -1709,15 +1756,15 @@
       const [a,b,c]=this.p;
       for(const group of groups){
         const {x:u,y:h,z:n}=group,r=group.r+(model.dynamic?2:0),d=m[8]*u+m[9]*h+m[10]*n+m[11];
-        const changing=model.dynamic&&!model.actor&&!model.packedPose;
         if(!changing&&(d+r<near||d-r>600||Math.abs(m[0]*u+m[1]*h+m[2]*n+m[3])>d*basis.horizontal+r*basis.xMargin||
           Math.abs(m[4]*u+m[5]*h+m[6]*n+m[7])>d*basis.vertical+r*basis.yMargin))continue;
         if(groups.length>1&&!view.inFrame(group,x,y,z,yaw,tilt,roll))continue;
         const gap=d-r,detailRange=view.softwareDisplay?gap*1.22:gap;
         const lod=changing||detailRange<7?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
         const indices=group.lods[lod]||meshIndices(group,lod),fog=clamp((gap-58)/400,0,.55),light=1-fog;
-        for(let j=0;j<indices.length;j+=3){
-          const ia=indices[j],ib=indices[j+1],ic=indices[j+2];
+        const packed=!!group.offsets,stride=packed?1:3;
+        for(let j=0;j<indices.length;j+=stride){
+          const ia=indices[j],ib=packed?ia+6:indices[j+1],ic=packed?ia+12:indices[j+2];
           this.vertex(data,ia,a);this.vertex(data,ib,b);this.vertex(data,ic,c);
           if(a[2]<=near&&b[2]<=near&&c[2]<=near)continue;
           if(this.texture){a[3]=data[ia+3];a[4]=data[ia+4];b[3]=data[ib+3];b[4]=data[ib+4];c[3]=data[ic+3];c[4]=data[ic+4];}
@@ -77231,16 +77278,21 @@ window.buildBayCity = function buildBayCity(g,water) {
         const state=i<s.done?"Complete":i===s.done?"Current":"Upcoming",row=el("li","chapter-"+state.toLowerCase());
         row.append(el("span","chapter-number",String(i+1).padStart(2,"0")),el("strong","",name),el("small","",state));list.append(row);
       }
-      if(s.notice){
-        const extra=el("li","chapter-"+s.notice.state.toLowerCase()+" notice-chapter");
-        extra.append(el("span","chapter-number",String(chapters.length+1).padStart(2,"0")),el("strong","","Sixty-Day Notice"),el("small","",s.notice.state),el("p","",s.notice.line));
-        if(data.noticePin){
-          const mark=button("Mark "+data.noticePin.name,"pause-subaction",actions.notice);
-          mark.setAttribute("data-journal","notice-route");extra.append(mark);
+      let count=chapters.length,done=s.done;
+      function sideStory(progress,title,route,routeLabel,action){
+        if(!progress)return;
+        count++;if(progress.state==="Complete")done++;
+        const row=el("li","chapter-"+progress.state.toLowerCase()+" notice-chapter");
+        row.append(el("span","chapter-number",String(count).padStart(2,"0")),el("strong","",title),el("small","",progress.state),el("p","",progress.line));
+        if(routeLabel&&action){
+          const mark=button("Mark "+routeLabel,"pause-subaction",action);
+          mark.setAttribute("data-journal",route);row.append(mark);
         }
-        list.append(extra);
+        list.append(row);
       }
-      article.append(el("h4","chapter-count",(s.done+(s.notice?.state==="Complete"?1:0))+" of "+(chapters.length+(s.notice?1:0))+" chapters complete"),list);
+      sideStory(s.notice,"Sixty-Day Notice","notice-route",data.noticePin?.name,actions.notice);
+      sideStory(s.supper,"A Place at the Table","supper-route",s.supper?.home,actions.supper);
+      article.append(el("h4","chapter-count",done+" of "+count+" chapters complete"),list);
       view.append(article);
     }
     function jobsPage(target){
@@ -77271,9 +77323,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       view.append(heading("","Achievements"));const list=el("div","award-list");
       for(const a of data.awards()){
         const row=el("article","award-line");row.append(el("strong","",a.name),el("small","",a.hint));
-        if(a.ready&&!a.claimed)row.append(button("Claim $"+a.pay,"pause-action",()=>{
-          const balance=actions.claim(a.id);if(balance)stats.children[1].textContent=balance;select("achievements");
-        }));else row.append(el("span","award-state",a.claimed?"Paid":"$"+a.pay+" · Locked"));
+        if(a.ready&&!a.claimed)row.append(button("Claim $"+a.pay,"pause-action",()=>actions.claim(a.id,balance=>{
+          stats.children[1].textContent=balance;
+          if(Array.from(view.children).includes(list))select("achievements");
+        })));else row.append(el("span","award-state",a.claimed?"Paid":"$"+a.pay+" · Locked"));
         list.append(row);
       }
       view.append(list);
@@ -77636,7 +77689,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     {id:"wheel",name:"Beat the clock",hint:"Post a Coastline Circuit time.",pay:150,earned:s=>s.best>0},
     {id:"radio",name:"June on tape",hint:"Bring June her demo.",pay:100,earned:s=>s.juneReturned},
     {id:"three",name:"Three on the drive",hint:"Hold three vehicle registrations.",pay:200,earned:s=>Object.keys(s.motorBook.titles).length>=3},
-    {id:"landing",name:"Public landing",hint:"File the public landing order.",pay:350,earned:(s,story)=>story.done>=6}
+    {id:"landing",name:"Public landing",hint:"File the public landing order.",pay:350,earned:(s,story)=>story.done>=6},
+    {id:"supper",name:"Room for two",hint:"Host supper at home and find what your guest left the next day.",pay:60,earned:s=>s.civic?.supper?.remembered===true}
   ];
   const patrolClasses={patrol:"Bay Patrol",beat:"Bay Patrol",carrier:"County Armored Carrier",tank:"Guard Saltpan Tank"};
   function patrolClass(key,r){
@@ -78867,7 +78921,20 @@ window.buildBayCity = function buildBayCity(g,water) {
     return record.choice==="file"?"Leona pats her apron pocket. “You sent me the crispy bit. Check that tin I left at yours.”":
       "Leona hums a few bars. “Meli stayed for a song when she brought your plantains. I wrote the name down for you.”";
   }
-  window.BayHomeSupper={read,merge,bind,leave,use,porch};
+  function progress(record,day){
+    if(!record)return null;
+    const name=moods[record.choice].first,home=BayCivicLife.plans[record.home].name;
+    let line;
+    if(record.phase==="plates")line=name+" is at "+home+". Find the two enamel plates on the sideboard.";
+    else if(record.phase==="carrying")line="Lay both plates on the table at "+home+". "+name+" brought supper.";
+    else if(record.phase==="served")line="At "+home+", there’s one helping left for "+name+" or Leona.";
+    else{
+      line=record.portion==="leona"?name+" took the last helping from "+home+" to Leona.":"You and "+name+" shared the last helping at "+home+".";
+      if(day>record.day)line+=record.remembered?" "+memory[record.choice][record.portion]:" See what was left by your front door.";
+    }
+    return {state:record.phase==="finished"?"Complete":"Current",line,home};
+  }
+  window.BayHomeSupper={read,merge,bind,leave,use,porch,progress};
 })();
 
 ;
@@ -85551,7 +85618,9 @@ window.buildBayCity = function buildBayCity(g,water) {
         Object.assign(hero,clinicDoor());resetFeet();
       }
       if(save.civic.houses.includes(s.place))refreshHomeSupper();
-      note(BayCivicLife.plans[s.place].name,s.place==="ward"?(s.visit?"Nurse Pilar · Come to the green counter.":"Nurse Pilar · The doors are open. Your clothes are at my green counter if you want them."):
+      if(room.supper?.hint||room.supper?.phase==="finished"){
+        toastTill=elapsed;$("toast").hidden=true;
+      }else note(BayCivicLife.plans[s.place].name,s.place==="ward"?(s.visit?"Nurse Pilar · Come to the green counter.":"Nurse Pilar · The doors are open. Your clothes are at my green counter if you want them."):
         s.place==="county"?"Ada · Water’s coming under the doors. Meet me by the bench.":s.place==="island"?"Dalia · They crossed our stop off the ferry schedule. I saved the old book.":
         room.supper?.phase==="invite"?"Someone slipped a supper invitation under the door.":room.supper?.phase==="morning"?"Somebody left something by the door.":"Car keys hang by the front door. The bed and clothes rail are by the windows.",5);
     }
@@ -85605,7 +85674,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       const line=BayHomeSupper.use(r,save.civic,action,hours.day);
       if(!line)return;
       save.civic.room=BayCivicLife.record(r);saveTime();civicSave();refreshHomeSupper();
-      if(action==="plates"||action==="read")note(...line,7);else speak(...line);
+      if(action==="plates"||action==="read")note(...line,7);
+      else{toastTill=elapsed;$("toast").hidden=true;speak(...line);}
     });
   }
   function useCivicRoom(){
@@ -96112,7 +96182,6 @@ window.buildBayCity = function buildBayCity(g,water) {
   function claimAward(id){
     const a=BayMotorBook.achievements.find(row=>row.id===id);
     if(panel!=="journal"||!a)return false;
-    try{syncProgress(JSON.parse(localStorage.getItem("sundownBay.v1")));}catch{}
     if(save.motorBook.claims[id]||!a.earned(save,BayCityJournal.story(campaign.book)))return false;
     save.motorBook.claims[id]=true;save.wallet+=a.pay;persist();lastHud=-10;return true;
   }
@@ -96596,11 +96665,13 @@ window.buildBayCity = function buildBayCity(g,water) {
   function showJournal(body,tab="map"){
     const p=pos(),book=campaign.book,story=BayCityJournal.story(book);
     story.notice=BayCivicStory.progress(save.civic);
+    story.supper=BayHomeSupper.progress(save.civic.supper,hours.day);
     const working=active?.job.name||(watchCrew.towing?"Lifeguard rescue":cabs.booking?"Bay Cab":windowRide?.brief.title||
       (transit.engaged?"Route 6":luz.rider?"First Crossing":pickup?pickup.site.name:broadcastDesk.mix?"Boardwalk broadcast":
       airLine.aboard||airLine.reserved?"Pelican Air":green.trade||green.run?.accepted?"On Green":""));
     const engaged=working||(heat?"Wanted in "+district(p):"");
     const noticePin=engaged?null:civicLead();
+    const supperHome=story.supper&&!engaged&&!room?civicBranch(save.civic.supper.home):null;
     const target=working?currentTarget():null;
     const activity=engaged?{name:engaged,target:active?.story?active.story.objective(car):target?.name||
       (heat?"Lose the patrol to pick up another job.":"Return to the city to continue.")}:null;
@@ -96635,7 +96706,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       balance:cash(save.wallet),story,storyAction,noticePin,activity,leads,jobGPS:!!(working&&target),
       awards:()=>BayMotorBook.achievements.map(a=>({...a,ready:a.earned(save,story),claimed:!!save.motorBook.claims[a.id]})),
       titles:Object.entries(save.motorBook.titles)},{
-      claim:id=>{const result=claimAward(id);return result?cash(save.wallet):null;},
+      claim:(id,paid)=>exchangeSale(()=>{
+        if(panel!=="journal")return;
+        claimAward(id);paid(cash(save.wallet));
+      }),
       locate:key=>{
         const v=cars.find(v=>v.garageKey===key);
         if(v)clockPin(motorPin(v));
@@ -96643,6 +96717,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       },
       story:()=>{if(story.done===0){closePanel();enterFilm("opening",campaign.book.intro);}else clockPin(storyTarget);},
       resume:closePanel,pin:clockPin,notice:trackCivicLead,settings:drawSettings,controls:drawControls,
+      supper:supperHome?()=>clockPin(supperHome):null,
       friends:friendDrive.phase!=="connected"?null:{
         pin:()=>friendDrive.meetup,connected:()=>friendDrive.phase==="connected"&&friendDrive.remote?.meetups,
         route:()=>{if(routeToMeetup())return waypoint;},waypoint:()=>waypoint,

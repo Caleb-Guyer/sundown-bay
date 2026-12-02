@@ -56,7 +56,8 @@
     {id:"wheel",name:"Beat the clock",hint:"Post a Coastline Circuit time.",pay:150,earned:s=>s.best>0},
     {id:"radio",name:"June on tape",hint:"Bring June her demo.",pay:100,earned:s=>s.juneReturned},
     {id:"three",name:"Three on the drive",hint:"Hold three vehicle registrations.",pay:200,earned:s=>Object.keys(s.motorBook.titles).length>=3},
-    {id:"landing",name:"Public landing",hint:"File the public landing order.",pay:350,earned:(s,story)=>story.done>=6}
+    {id:"landing",name:"Public landing",hint:"File the public landing order.",pay:350,earned:(s,story)=>story.done>=6},
+    {id:"supper",name:"Room for two",hint:"Host supper at home and find what your guest left the next day.",pay:60,earned:s=>s.civic?.supper?.remembered===true}
   ];
   const patrolClasses={patrol:"Bay Patrol",beat:"Bay Patrol",carrier:"County Armored Carrier",tank:"Guard Saltpan Tank"};
   function patrolClass(key,r){

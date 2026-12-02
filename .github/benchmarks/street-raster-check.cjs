@@ -91,7 +91,13 @@ for(const distance of [120,61,26,11,3,40,90]){
   sawStation||=depth.some(z=>z>0);
   const groups=renderer.geometry.get(view.cpu.get("station")),reference=renderer.geometry.get(view.cpu.get("indexed-station"));
   assert(groups.length>1);assert.equal(groups.length,reference.length);
-  for(const [i,g] of groups.entries())g.lods.forEach((indices,lod)=>assert.deepEqual(indices,reference[i].lods[lod]));
+  for(const [i,g] of groups.entries())g.lods.forEach((starts,lod)=>{
+    const corners=reference[i].lods[lod];assert.equal(starts.length*3,corners.length);
+    for(const [n,start] of starts.entries()){
+      assert.equal(start,corners[n*3]);assert.equal(start+6,corners[n*3+1]);assert.equal(start+12,corners[n*3+2]);
+    }
+    if(lod===0)assert.equal(starts,g.offsets,"near tiles reuse their original triangle offsets");
+  });
   if(distance===120)assert(groups.every(g=>g.lods.filter(Boolean).length<=1),"no unused station detail prepared on first sight");
 }
 assert(sawStation);
@@ -112,6 +118,35 @@ for(const role of ["local","courier","runner"])for(const distant of [false,true]
       assert.equal(posed[second.indices[i]*6+k],expected);
     }
   }
+}
+// Look back at a walking courier after their pose has changed. Each distance
+// must use the exact ordered triangles selected on first sight.
+const walker=new BayWalkCycle(outfits[0],"courier",0,false),walking=walker.rest.slice(),expanded=walking.slice();
+walker.pose(walking,.67,.8);
+const firstPose=walking.slice(),order=walker.indices,thresholds=[0,.025,.13,.56,2.4,8];
+view.cpu.set("walking",walking);view.poseIndices.set("walking",order);
+view.models.set("walking",{count:order.length,dynamic:true,packedPose:true});
+view.cpu.set("walker-reference",expanded);view.models.set("walker-reference",{count:order.length,dynamic:true});
+const oldLods=thresholds.map(()=>[]);
+for(let i=0;i<order.length;i+=3){
+  const a=order[i]*6,b=order[i+1]*6,c=order[i+2]*6;
+  const ux=firstPose[b]-firstPose[a],uy=firstPose[b+1]-firstPose[a+1],uz=firstPose[b+2]-firstPose[a+2];
+  const vx=firstPose[c]-firstPose[a],vy=firstPose[c+1]-firstPose[a+1],vz=firstPose[c+2]-firstPose[a+2];
+  const area=Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx);
+  const span=Math.max(Math.abs(ux),Math.abs(vx),Math.abs(ux-vx),Math.abs(uz),Math.abs(vz),Math.abs(uz-vz),Math.abs(uy),Math.abs(vy));
+  for(let j=0;j<thresholds.length&&Math.max(area,span*span*.012)>=thresholds[j];j++)oldLods[j].push(a,b,c);
+}
+for(const [frame,lod] of [1,0,2,3,4,5,0].entries()){
+  if(frame)walker.pose(walking,frame*.92,.85);expanded.set(walking);
+  const range=[4,15,26,45,95,140][lod];
+  begin();renderer.draw("walking",0,0,range);const picture=renderer.pixels.slice(),depth=renderer.depth.slice();
+  const g=renderer.geometry.get(walking)[0];
+  assert.deepEqual(Array.from(g.lods[lod]),oldLods[lod],"walking mesh retains original triangles at detail "+lod);
+  if(!frame)assert.equal(g.lods.filter(Boolean).length,1,"first pedestrian sight builds a single requested detail");
+  renderer.geometry.set(expanded,[{...g,lods:[oldLods[lod]]}]);
+  begin();renderer.draw("walker-reference",0,0,range);
+  assert.deepEqual(renderer.pixels,picture);assert.deepEqual(renderer.depth,depth);
+  if(lod===0)assert(depth.some(z=>z>0),"nearby walking body reaches real pixels");
 }
 // A garment with different geometry needs its own independently built movement.
 const originalPerson=global.buildBayPerson;

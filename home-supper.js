@@ -109,5 +109,18 @@
     return record.choice==="file"?"Leona pats her apron pocket. “You sent me the crispy bit. Check that tin I left at yours.”":
       "Leona hums a few bars. “Meli stayed for a song when she brought your plantains. I wrote the name down for you.”";
   }
-  window.BayHomeSupper={read,merge,bind,leave,use,porch};
+  function progress(record,day){
+    if(!record)return null;
+    const name=moods[record.choice].first,home=BayCivicLife.plans[record.home].name;
+    let line;
+    if(record.phase==="plates")line=name+" is at "+home+". Find the two enamel plates on the sideboard.";
+    else if(record.phase==="carrying")line="Lay both plates on the table at "+home+". "+name+" brought supper.";
+    else if(record.phase==="served")line="At "+home+", there’s one helping left for "+name+" or Leona.";
+    else{
+      line=record.portion==="leona"?name+" took the last helping from "+home+" to Leona.":"You and "+name+" shared the last helping at "+home+".";
+      if(day>record.day)line+=record.remembered?" "+memory[record.choice][record.portion]:" See what was left by your front door.";
+    }
+    return {state:record.phase==="finished"?"Complete":"Current",line,home};
+  }
+  window.BayHomeSupper={read,merge,bind,leave,use,porch,progress};
 })();

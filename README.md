@@ -6,7 +6,7 @@ At six sharp, Dalia Cruz has a ferry to dispatch and a passenger running late. Y
 
 **A place of your own.** Pelican Flats costs $460 and Hibiscus Bungalow costs $780. Press **F** at the front door to buy. Inside, the key hooks let each protagonist choose a home address or call for a registered car. At Beto’s cart on Ocean Drive, **G** buys three oranges for $6. Peel one on foot with **Shift + G**, or take them home and press **G** at the kitchen counter to fill the bowl.
 
-**A Place at the Table.** Finish *Sixty-Day Notice*, then look for an invitation inside a home you own. Your choice about the rent cards determines who comes to supper. Lay the plates, decide who gets the last helping, then come back the next morning to see what your guest left.
+**A Place at the Table.** Finish *Sixty-Day Notice*, then look for an invitation inside a home you own. Your choice about the rent cards determines who comes to supper. Lay the plates, decide who gets the last helping, then come back the next morning to see what your guest left. Once you accept the invitation, **J → Story** tracks the chapter and can mark the house. Finding the keepsake unlocks the $60 **Room for two** reward in Achievements.
 
 **On Ocean Drive.** Say hello to Meli Funes with **N** on foot. If her wallet falls, **F** picks it up. Inside is a photograph she took of two sisters crossing the finish line. Find Meli again to decide what to give back. Five other neighbors carry keepsakes of their own. At Sol’s barber chair, a cut costs $20 when Sol finishes. At Lot 14, if Mara or Dalia is missing, check the ferry timetable and come back for their answer.
 

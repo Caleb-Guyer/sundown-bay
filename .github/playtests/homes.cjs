@@ -174,7 +174,23 @@ module.exports=async function homes({js,key,tap,verify,boot:bootPage,quiet,snap,
   await door(home);await pressLabel("Go inside");await inside(home);
   await supperAt("invitation");await verify(meal+".remembered===true");await snap("morning");
 
-  await leave(home);await boot(`{const s=${data};s.civic.room={place:'county',step:0};localStorage.setItem('sundownBay.v1',JSON.stringify(s));}`);
+  await leave(home);
+  // Check the route away from the front step, where arrival clears a nearby pin.
+  await js("Object.assign(q.h,{x:151,z:-27,y:q.ground(151,-27)});true");
+  await tap("KeyJ");const storyTab="document.querySelector('#pause-tab-story')";
+  await verify(storyTab);await js(storyTab+".click()");
+  const chapter="[...document.querySelectorAll('#panelBody li')].find(row=>row.querySelector('strong')?.textContent==='A Place at the Table')";
+  await verify("!!("+chapter+")");
+  assert.equal(await js(chapter+".querySelector('small')?.textContent"),"Complete");
+  const destination=await js(location(home)),entry=await js(chapter+".querySelector('p').textContent");
+  assert(entry.includes(mode==="street"?"Pilar":"Meli"),entry);
+  assert(entry.includes(destination.name),entry);assert(entry.includes(mode==="street"?"recipe":"guava sweets"),entry);
+  const route=chapter+".querySelector('[data-journal=supper-route]')";
+  await verify("!!("+route+")");assert.equal(await js(route+".textContent"),"Mark "+destination.name);await js(route+".click()");
+  await verify(empty+"&&q.radar?.target&&Math.hypot(q.radar.target.x-("+destination.x+"),q.radar.target.z-("+destination.z+"))<.1");
+  assert.equal(await js(meal+".portion"),portion);assert.equal(await js(meal+".remembered"),true);
+  console.log("PASS",mode,"opened the completed supper chapter in Story and marked",destination.name,"from the Marlin sidewalk.");
+  await boot(`{const s=${data};s.civic.room={place:'county',step:0};localStorage.setItem('sundownBay.v1',JSON.stringify(s));}`);
   await inside("county");assert.equal(await js(address),home);
   await boot(`{const s=${data};s.civic.room=null;localStorage.setItem('sundownBay.v1',JSON.stringify(s));
     localStorage.setItem('sundownBay.publicRecord.v1',JSON.stringify({intro:false,stage:'meet'}));}`);
@@ -182,6 +198,12 @@ module.exports=async function homes({js,key,tap,verify,boot:bootPage,quiet,snap,
   await boot("localStorage.setItem('sundownBay.publicRecord.v1',JSON.stringify({intro:true,stage:'meet'}));");
   await inside(home);await keyHooks();await pressLabel("Return to last location");await verify("!"+address);await dismiss();
   await leave(home);await boot();await verify("q.h&&!q.r");await outside(home);
-  assert.equal(await js(data+".wallet"),balance);await quiet();
+  assert.equal(await js(data+".wallet"),balance);
+  await tap("KeyJ");await js("document.querySelector('#pause-tab-achievements').click()");
+  const claim="[...document.querySelectorAll('.award-line')].find(a=>a.querySelector('strong')?.textContent==='Room for two')";
+  await verify(claim+"?.querySelector('button')?.textContent==='Claim $60'");
+  await js("{const pay="+claim+".querySelector('button');pay.click();pay.click();}");
+  await verify(data+".motorBook.claims.supper&&"+data+".wallet==="+(balance+60));
+  await verify(claim+".textContent.includes('Paid')");await quiet();
   console.log("PASS",mode,"both purchased homes, distinct furnished rooms, wardrobe, private address and later Play; custody and opening precedence; hosted supper, carried plates across reload, chose the portion and received the next-day note.");
 };

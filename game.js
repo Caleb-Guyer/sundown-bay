@@ -5260,7 +5260,9 @@
         Object.assign(hero,clinicDoor());resetFeet();
       }
       if(save.civic.houses.includes(s.place))refreshHomeSupper();
-      note(BayCivicLife.plans[s.place].name,s.place==="ward"?(s.visit?"Nurse Pilar · Come to the green counter.":"Nurse Pilar · The doors are open. Your clothes are at my green counter if you want them."):
+      if(room.supper?.hint||room.supper?.phase==="finished"){
+        toastTill=elapsed;$("toast").hidden=true;
+      }else note(BayCivicLife.plans[s.place].name,s.place==="ward"?(s.visit?"Nurse Pilar · Come to the green counter.":"Nurse Pilar · The doors are open. Your clothes are at my green counter if you want them."):
         s.place==="county"?"Ada · Water’s coming under the doors. Meet me by the bench.":s.place==="island"?"Dalia · They crossed our stop off the ferry schedule. I saved the old book.":
         room.supper?.phase==="invite"?"Someone slipped a supper invitation under the door.":room.supper?.phase==="morning"?"Somebody left something by the door.":"Car keys hang by the front door. The bed and clothes rail are by the windows.",5);
     }
@@ -5314,7 +5316,8 @@
       const line=BayHomeSupper.use(r,save.civic,action,hours.day);
       if(!line)return;
       save.civic.room=BayCivicLife.record(r);saveTime();civicSave();refreshHomeSupper();
-      if(action==="plates"||action==="read")note(...line,7);else speak(...line);
+      if(action==="plates"||action==="read")note(...line,7);
+      else{toastTill=elapsed;$("toast").hidden=true;speak(...line);}
     });
   }
   function useCivicRoom(){
@@ -15821,7 +15824,6 @@
   function claimAward(id){
     const a=BayMotorBook.achievements.find(row=>row.id===id);
     if(panel!=="journal"||!a)return false;
-    try{syncProgress(JSON.parse(localStorage.getItem("sundownBay.v1")));}catch{}
     if(save.motorBook.claims[id]||!a.earned(save,BayCityJournal.story(campaign.book)))return false;
     save.motorBook.claims[id]=true;save.wallet+=a.pay;persist();lastHud=-10;return true;
   }
@@ -16305,11 +16307,13 @@
   function showJournal(body,tab="map"){
     const p=pos(),book=campaign.book,story=BayCityJournal.story(book);
     story.notice=BayCivicStory.progress(save.civic);
+    story.supper=BayHomeSupper.progress(save.civic.supper,hours.day);
     const working=active?.job.name||(watchCrew.towing?"Lifeguard rescue":cabs.booking?"Bay Cab":windowRide?.brief.title||
       (transit.engaged?"Route 6":luz.rider?"First Crossing":pickup?pickup.site.name:broadcastDesk.mix?"Boardwalk broadcast":
       airLine.aboard||airLine.reserved?"Pelican Air":green.trade||green.run?.accepted?"On Green":""));
     const engaged=working||(heat?"Wanted in "+district(p):"");
     const noticePin=engaged?null:civicLead();
+    const supperHome=story.supper&&!engaged&&!room?civicBranch(save.civic.supper.home):null;
     const target=working?currentTarget():null;
     const activity=engaged?{name:engaged,target:active?.story?active.story.objective(car):target?.name||
       (heat?"Lose the patrol to pick up another job.":"Return to the city to continue.")}:null;
@@ -16344,7 +16348,10 @@
       balance:cash(save.wallet),story,storyAction,noticePin,activity,leads,jobGPS:!!(working&&target),
       awards:()=>BayMotorBook.achievements.map(a=>({...a,ready:a.earned(save,story),claimed:!!save.motorBook.claims[a.id]})),
       titles:Object.entries(save.motorBook.titles)},{
-      claim:id=>{const result=claimAward(id);return result?cash(save.wallet):null;},
+      claim:(id,paid)=>exchangeSale(()=>{
+        if(panel!=="journal")return;
+        claimAward(id);paid(cash(save.wallet));
+      }),
       locate:key=>{
         const v=cars.find(v=>v.garageKey===key);
         if(v)clockPin(motorPin(v));
@@ -16352,6 +16359,7 @@
       },
       story:()=>{if(story.done===0){closePanel();enterFilm("opening",campaign.book.intro);}else clockPin(storyTarget);},
       resume:closePanel,pin:clockPin,notice:trackCivicLead,settings:drawSettings,controls:drawControls,
+      supper:supperHome?()=>clockPin(supperHome):null,
       friends:friendDrive.phase!=="connected"?null:{
         pin:()=>friendDrive.meetup,connected:()=>friendDrive.phase==="connected"&&friendDrive.remote?.meetups,
         route:()=>{if(routeToMeetup())return waypoint;},waypoint:()=>waypoint,
