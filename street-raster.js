@@ -350,10 +350,13 @@
           continue;
         }
         if(blend<0){
-          const a=-blend,keep=1-a;
+          // A searchlight span has uniform opacity. The weighted byte
+          // colours already lie between 0 and 255 after blending.
+          const alpha=-blend,keep=1-alpha,beamRed=255*alpha,beamGreen=240*alpha,beamBlue=188*alpha;
           for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
             if(z<depth[i])continue;
-            const old=pixels[i];pixels[i]=rgba((old&255)*keep+255*a,((old>>>8)&255)*keep+240*a,((old>>>16)&255)*keep+188*a);
+            const old=pixels[i],r=(old&255)*keep+beamRed,g=((old>>>8)&255)*keep+beamGreen,b=((old>>>16)&255)*keep+beamBlue;
+            pixels[i]=0xff000000|(b<<16)|(g<<8)|r;
           }
         }else if(blend){
           for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){

@@ -1880,10 +1880,13 @@
           continue;
         }
         if(blend<0){
-          const a=-blend,keep=1-a;
+          // A searchlight span has uniform opacity. The weighted byte
+          // colours already lie between 0 and 255 after blending.
+          const alpha=-blend,keep=1-alpha,beamRed=255*alpha,beamGreen=240*alpha,beamBlue=188*alpha;
           for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
             if(z<depth[i])continue;
-            const old=pixels[i];pixels[i]=rgba((old&255)*keep+255*a,((old>>>8)&255)*keep+240*a,((old>>>16)&255)*keep+188*a);
+            const old=pixels[i],r=(old&255)*keep+beamRed,g=((old>>>8)&255)*keep+beamGreen,b=((old>>>16)&255)*keep+beamBlue;
+            pixels[i]=0xff000000|(b<<16)|(g<<8)|r;
           }
         }else if(blend){
           for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
@@ -5514,10 +5517,12 @@
       this.size=size;this.span=span;this.version=0;this.last=-Infinity;this.enabled=false;
       this.canvasVersion=-1;this.stops=new Float32Array(rays+1);this.glare=new WeakMap();
     }
-    update(t,focus,own,cars,patrol,light,wet,bus){
-      if(t>=this.last&&t-this.last<(Math.abs(own?.speed||0)>8?.045:.075)&&own===this.driver&&!!own?.mainBeam===this.high)return;
+    update(t,focus,own,cars,patrol,light,wet,bus,renderField=true){
+      if(t>=this.last&&t-this.last<(Math.abs(own?.speed||0)>8?.045:.075)&&own===this.driver&&!!own?.mainBeam===this.high&&this.renderField===renderField)return;
       const dt=clamp(t-this.last,0,.16);
-      this.last=t;this.driver=own;this.high=!!own?.mainBeam;
+      this.last=t;this.driver=own;this.high=!!own?.mainBeam;this.renderField=renderField;
+      const checkGlare=this.high&&light>.16;
+      if(!renderField&&!checkGlare){this.enabled=false;return;}
       const nearby=[];
       for(const group of [cars,patrol])for(const v of group){
         if(v===own||v.onDeck||v.stored||Math.abs(v.x-focus.x)>90||Math.abs(v.z-focus.z)>90)continue;
@@ -5525,8 +5530,8 @@
       }
       if(bus&&bus!==own&&Math.abs(bus.x-focus.x)<90&&Math.abs(bus.z-focus.z)<90)nearby.push({v:bus,d:(bus.x-focus.x)**2+(bus.z-focus.z)**2});
       const voluntary=this.high||own&&flashing(own,t)||nearby.some(({v})=>flashing(v,t));
-      this.enabled=light>.045||!!voluntary;
-      if(!this.enabled)return;
+      this.enabled=renderField&&(light>.045||!!voluntary);
+      if(!this.enabled&&!checkGlare)return;
       nearby.sort((a,b)=>a.d-b.d);
       this.left=Math.round(focus.x/metres)*metres-span*.5;
       this.north=Math.round(focus.z/metres)*metres+span*.5;
@@ -5544,10 +5549,14 @@
       };
       if(own)add(own,true);
       for(const {v} of nearby)add(v,lampCount<14&&(v===bus||v.path||Math.abs(v.speed)>.45||v.owner?.phase==="drive"||flashing(v,t)));
-      this.words.fill(this.black);
+      if(renderField)this.words.fill(this.black);
       for(const body of sources){
         const v=body.car,primary=v===own;
+        const approaching=checkGlare&&!primary&&body.lamps&&v.path;
+        if(!renderField&&!approaching)continue;
         const obstacles=blocks.filter(b=>b!==body&&Math.abs(b.x-body.x)<58+b.r&&Math.abs(b.z-body.z)<58+b.r);
+        if(approaching)this.askToDip(v,own,t,dt,obstacles);
+        if(!renderField)continue;
         if(body.signal){
           const side=body.signal,dx=side*body.c,dz=-side*body.s;
           const hue=v.kind==="pumper"?amber:v.kind==="cruiser"&&side>0?blue:red;
@@ -5555,7 +5564,6 @@
             light*(.57+.36*wet),obstacles);
         }
         if(!body.lamps)continue;
-        if(own&&!primary&&v.path&&this.high&&light>.16)this.askToDip(v,own,t,dt,obstacles);
         const flash=flashing(v,t),main=primary&&this.high?!flash:flash,level=Math.max(light,main?.37:0)*(primary?1:.84);
         if(level<.04)continue;
         const length=main?53:27,spread=main?.185:.255;
@@ -5576,7 +5584,7 @@
             reverse?[120,128,122]:[145,22,13],level*(reverse?.91:tailGain),obstacles);
         }
       }
-      this.version++;
+      if(renderField)this.version++;
     }
     intensity(x,z){
       const col=Math.floor((x-this.left)/metres),row=Math.floor((this.north-z)/metres);
@@ -95359,8 +95367,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     const besideTicket=paintPreview&&innerWidth>=900&&innerHeight>=490;
     if(play&&!swim?.underwater){
-      roadLights.update(t,cameraSubject(),run?.subject()||car,cars,patrol,Math.max(cityDusk(),hours.night,.53*hours.rain),hours.wet,transit.bus);
-      view.roadLights=roadLights;
+      const showLightField=top||!view.budgetStreet;
+      roadLights.update(t,cameraSubject(),run?.subject()||car,cars,patrol,Math.max(cityDusk(),hours.night,.53*hours.rain),hours.wet,transit.bus,showLightField);
+      view.roadLights=showLightField?roadLights:null;
     }else{roadLights.enabled=false;view.roadLights=null;}
     if(top){
       const ratio=Math.min(1,1120/innerWidth,740/innerHeight)*overheadQuality.scale,w=Math.max(2,Math.round(innerWidth*ratio)),h=Math.max(2,Math.round(innerHeight*ratio));

@@ -13744,8 +13744,9 @@
     }
     const besideTicket=paintPreview&&innerWidth>=900&&innerHeight>=490;
     if(play&&!swim?.underwater){
-      roadLights.update(t,cameraSubject(),run?.subject()||car,cars,patrol,Math.max(cityDusk(),hours.night,.53*hours.rain),hours.wet,transit.bus);
-      view.roadLights=roadLights;
+      const showLightField=top||!view.budgetStreet;
+      roadLights.update(t,cameraSubject(),run?.subject()||car,cars,patrol,Math.max(cityDusk(),hours.night,.53*hours.rain),hours.wet,transit.bus,showLightField);
+      view.roadLights=showLightField?roadLights:null;
     }else{roadLights.enabled=false;view.roadLights=null;}
     if(top){
       const ratio=Math.min(1,1120/innerWidth,740/innerHeight)*overheadQuality.scale,w=Math.max(2,Math.round(innerWidth*ratio)),h=Math.max(2,Math.round(innerHeight*ratio));
