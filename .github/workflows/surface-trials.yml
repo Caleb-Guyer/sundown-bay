@@ -1,0 +1,59 @@
+name: Compare Street canvas presentation
+on:
+  push:
+    branches: [perf/december-street-surfaces]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        surface: [bounded, canvas2d, combined]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c12f49fdc4dc18dd041d13a23230a3fdeff05fd6
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: baseline-release
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Drive the released and experimental surfaces on this worker
+        env:
+          SURFACE: ${{ matrix.surface }}
+        run: |
+          mv .github/benchmarks/chromebook.cjs .github/benchmarks/street-route.cjs
+          cp baseline-release/.github/benchmarks/street-budget.cjs .github/benchmarks/chromebook.cjs
+          cd baseline-release
+          for file in index.html style.css street-raster.js; do cp "$file" "$RUNNER_TEMP/$file"; done
+          for version in released experiment; do
+            if [ "$version" = released ] || [ "$SURFACE" = canvas2d ]; then
+              git show c929506:index.html > index.html
+              git show c929506:style.css > style.css
+            else
+              cp "$RUNNER_TEMP/index.html" index.html
+              cp "$RUNNER_TEMP/style.css" style.css
+            fi
+            cp "$RUNNER_TEMP/street-raster.js" street-raster.js
+            if [ "$version" = experiment ] && [ "$SURFACE" != bounded ]; then
+              python3 -c 'from pathlib import Path; p=Path("street-raster.js"); s=p.read_text(); a="if(canvas.id==="+chr(34)+"streetRaster"+chr(34)+"){"; assert s.count(a)==1; p.write_text(s.replace(a,"if(false){"))'
+            fi
+            echo "PERF paired surface $version $SURFACE"
+            python3 build_bundle.py
+            cd ..
+            python3 .github/benchmarks/chromebook-runner.py street public | tee "$RUNNER_TEMP/$version.log"
+            grep -q 'PERF painted Street frames' "$RUNNER_TEMP/$version.log"
+            cd baseline-release
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: surface-${{ matrix.surface }}
+          path: |
+            ${{ runner.temp }}/released.log
+            ${{ runner.temp }}/experiment.log
+          retention-days: 2

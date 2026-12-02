@@ -65,8 +65,8 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 @media(max-width:650px){#hud.fm-mixing #speech {top:70px;left:12px;right:auto;max-width:52vw}}
 #sky,#world,#overhead,#vignette,#intro,#hud,#shade {position:absolute;inset:0;width:100%;height:100%}
 #sky {pointer-events:none;background:#b8acac}
-#streetRaster {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}
-#world[hidden]+#streetRaster{display:none}
+#streetRaster {position:absolute;inset:0;z-index:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}
+#game:not(.budget-street)>#streetRaster,#game:has(#world[hidden])>#streetRaster{display:none}
 .budget-street #vignette{display:none}
 .budget-street .location,.budget-street .vehicle{filter:none}
 .budget-street #world{opacity:0}
@@ -85,7 +85,12 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 #panel[data-screen="friend-drive"] label{display:grid;gap:.25rem;font-weight:650}
 #panel[data-screen="friend-drive"] textarea{resize:vertical;background:#fff9e9;border:1px solid #758780;padding:.45rem;font:12px/1.4 monospace}
 .friend-button{justify-self:start;background:#244f51;color:#fff5dc;border:0;border-radius:2px;padding:.45rem .85rem;font-weight:650}
-@media(min-width:1000px) and (min-height:500px){#game.budget-street.street-fitted:has(#world:not([hidden])):not(.in-chapter) #sceneFrame{transform:scale(var(--street-fit));transform-origin:center;will-change:transform}}
+/* Size the changing picture at its final display bounds. Keep the input,
+   projected labels and HUD together in their original coordinate space. */
+@media(min-width:1000px) and (min-height:500px){
+  #game.budget-street.street-fitted:has(#world:not([hidden])):not(.in-chapter)>#streetRaster{width:calc(100% * var(--street-fit));height:calc(100% * var(--street-fit));margin:auto}
+  #game.budget-street.street-fitted:has(#world:not([hidden])):not(.in-chapter)>#sceneFrame{z-index:0;transform:scale(var(--street-fit));transform-origin:center;will-change:transform}
+}
 #scoutFinder{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 #game.scout-framing #objective,#game.scout-framing .vehicle,#game.scout-framing #receiverCard,#game.scout-framing .location,#game.scout-framing .account,#game.scout-framing .radar,#game.scout-framing .shortcuts,#game.scout-framing #targetTag{visibility:hidden}
 .window-order{flex-wrap:wrap}.window-order strong{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.window-slip{display:block;width:min(100%,300px);height:auto;flex:0 0 100%;margin:0 auto 5px}
