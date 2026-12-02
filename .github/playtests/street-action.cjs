@@ -218,8 +218,9 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
   await snap("meter-slip");await tap("Enter");
   await send("Page.reload");await waitFor("!window.impactQA&&document.readyState==='complete'&&typeof BayCab==='object'");
   await js(`window.meterQA={};const m=meterQA;
-    const svc=BayCab.Service.prototype.step;BayCab.Service.prototype.step=function(dt,e){m.service=this;m.h=e.hero;m.floor=e.ground;return svc.apply(this,arguments);};
-    const crowd=BayLocals.animatePeople;BayLocals.animatePeople=function(list,dt,driver,fleet){
+    const svc=BayCab.Service.prototype.step;BayCab.Service.prototype.step=function(dt,e){m.service=this;m.h=e.hero;m.floor=e.ground;m.door=e.door;return svc.apply(this,arguments);};
+    const crowd=BayLocals.animatePeople;BayLocals.animatePeople=function(list,dt,driver,fleet,signals,time){
+      m.streetTime=time;
       m.people=list;m.car=driver;m.lost=fleet.find(v=>v.garageKey===JSON.parse(localStorage.getItem('sundownBay.v1')).meterCopy.key);return crowd.apply(this,arguments);};
     document.querySelector('#play').click();true`);
   const progress="JSON.parse(localStorage.getItem('sundownBay.v1'))";
@@ -259,8 +260,18 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
   await waitFor("m.service.florist?.phase==='wait'",95000);
   await js(`m.bea=m.service.florist;m.park=s=>{BayDriving.settle(m.car);Object.assign(m.car,{x:s.x,z:s.z,yaw:s.yaw});};
     m.park(m.bea.from);true`);
-  await waitFor("document.querySelector('#context').textContent.includes('anniversary flowers')");await tap("KeyH");
-  await waitFor("m.bea.phase==='ride'&&document.querySelector('#objectiveTag').textContent.includes('Extra Chair')",25000);
+  try{
+    // Jumping between curbs can reach Bea while the horn from Ren's wave is still sounding.
+    await waitFor("m.streetTime-m.car.hornAt>=.67&&BayCab.stopped(m.car)&&m.service.nearbyFare(m.car)===m.bea&&m.door(m.car,false,m.bea,1)&&document.querySelector('#context').textContent.includes('anniversary flowers')");
+    await tap("KeyH");
+    await waitFor("m.bea.phase==='ride'&&document.querySelector('#objectiveTag').textContent.includes('Extra Chair')",25000);
+  }catch(error){
+    console.log("Bea pickup",await js(`({phase:m.bea.phase,curb:m.bea.from.id,down:!!m.bea.down,
+      secondsSinceHorn:m.streetTime-m.car.hornAt,speed:m.car.speed,distance:Math.hypot(m.bea.x-m.car.x,m.bea.z-m.car.z),
+      passengerDoorClear:!!m.door(m.car,false,m.bea,1),nearbyFare:m.service.nearbyFare(m.car)?.name,
+      prompt:document.querySelector('#context').textContent,objective:document.querySelector('#objectiveTag').textContent})`));
+    throw error;
+  }
   await tap(markOther);await waitFor("m.bea.to.id==="+JSON.stringify(bouquet==="marlin"?"wheel":"marlin"));
   await js("m.park(BayCab.stops["+JSON.stringify(bouquet)+"]);true");
   await waitFor("document.querySelector('#chapterTitle').textContent==='The Extra Chair'&&!document.querySelector('#chapterFilm').hidden",30000);
