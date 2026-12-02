@@ -6,7 +6,7 @@ module.exports=async({js,waitFor:wait,tap,key,send,mode,errors})=>{
     catch(error){
       const state=await js(`(()=>{const q=window.airQA||{},a=q.air,c=q.car;
         return {heat:q.heat,car:c&&[c.kind,c.x,c.z,c.speed],blocker:q.blocker&&[q.blocker.x,q.blocker.z],
-          air:a&&[a.x,a.z,a.sees,a.lit,a.spotX,a.spotZ],lastSeen:q.chase?.lastSeen,hits:q.hits,encounter:q.encounter,samples:q.reel?.take?.samples?.length,context:document.querySelector('#context')?.textContent,
+          air:a&&[a.x,a.z,a.sees,a.lit,a.spotX,a.spotZ],lastSeen:q.chase?.lastSeen,hits:q.hits,encounter:q.encounter,samples:q.reel?.take?.samples?.length,underRoof:q.underRoof,context:document.querySelector('#context')?.textContent,
           panel:document.querySelector('#panelBody')?.textContent?.slice(0,220),
           roads:typeof roadsQA==="undefined"?null:{car:roadsQA.driver?.kind,hand:roadsQA.crew?.hand,assigned:roadsQA.crew?.assigned,
             cones:roadsQA.crew?.site?.cones.map(c=>c.by),hero:[roadsQA.hero?.x,roadsQA.hero?.z]}};})()`);
@@ -54,11 +54,31 @@ module.exports=async({js,waitFor:wait,tap,key,send,mode,errors})=>{
   try{
     await waitFor("q.heat===5",47000);
     await waitFor("q.reel?.take?.samples.length>=9",30000);
+    assert.equal(await js(book+".air||null"),null);await snap("air-contact");
   }
   finally{await js("q.cruising=false");await key("keyUp","KeyW");}
-  assert.equal(await js(book+".air||null"),null);await snap("air-contact");
-  await js("q.place(q.car,-144,-110);true");
+  // The west avenue can already have a cruiser on it. Start on the open
+  // Portside Tire apron and pull the same coupe into the shop's covered bay.
+  await js(`const bayApproach={x:-109,z:-8.4},escapeCar=q.car;
+    q.place(escapeCar,bayApproach.x,bayApproach.z);escapeCar.yaw=Math.PI;
+    let parked=false;const pedal=new Set();
+    function setPedal(code,down){
+      if(down===pedal.has(code))return;
+      if(down)pedal.add(code);else pedal.delete(code);
+      dispatchEvent(new KeyboardEvent(down?"keydown":"keyup",{code,key:code==="KeyW"?"w":"s"}));
+    }
+    requestAnimationFrame(function intoPortside(){
+      if(q.car!==escapeCar){setPedal("KeyW",false);setPedal("KeyS",false);return;}
+      if(escapeCar.z<=-16.6)parked=true;
+      const braking=parked&&escapeCar.speed>.45;
+      setPedal("KeyW",!parked&&escapeCar.speed<5);
+      setPedal("KeyS",braking);
+      if(parked&&!braking){q.underRoof=Math.abs(escapeCar.x-bayApproach.x)<3&&escapeCar.z>-23;return;}
+      requestAnimationFrame(intoPortside);
+    });true`);
+  await waitFor("q.underRoof&&q.car===escapeCar",15000);
   await waitFor(book+".air?.type==='air'",75000);
+  assert(await js("q.car===escapeCar&&!q.chase.lastSeen"));
   const clip=await js(book+".air");assert(clip.frames.every(f=>f[1][0]>0));
   assert(clip.flight.length===clip.frames.length&&clip.flight.some(p=>p[2]!==clip.flight[0][2]));
   await send("Page.reload");await waitFor("document.readyState==='complete'&&typeof BayCurbWire==='object'&&!window.airQA");

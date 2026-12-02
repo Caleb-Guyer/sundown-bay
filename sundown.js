@@ -88548,6 +88548,11 @@ window.buildBayCity = function buildBayCity(g,water) {
   let absentFerryRider=null;
   function ferryAvailable(){return !ferryContact.down&&!absentFerryRider?.down;}
   function interruptStreetJob(p){
+    const speech=$("speech");
+    if(p.name&&!speech.hidden&&speech.children[0].textContent===p.name){
+      speech.hidden=true;speechTill=elapsed;
+      if(localVoice===p){localVoice=null;$("neighborTag").hidden=true;$("hud").classList.toggle("neighbor-speech",false);}
+    }
     if(p===BaySolsChair.sol&&BaySolsChair.service.current)leaveBarber("Sol’s chair is closed for now.");
     if(pickup&&(p===pickup.keeper||pickup.locals.includes(p)))leavePickup();
     if(!active)return;
@@ -97161,12 +97166,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     view.budgetStreet=true;view.maxScale=softwareDriver?.51:.64;view.scale=Math.min(view.scale,view.maxScale);
     view.softwareDisplay=softwareDriver;
   }
-  if(smallDevice){
-    view.scale=.65;view.shadowSize=512;
-    const driver=view.gl&&BayFrameCheck.device(view.gl,navigator.userAgent||"");
-    if(driver&&/SwiftShader|llvmpipe|softpipe/i.test(driver)){
-      useBudgetStreet(true);BayMapRaster.useCPU();$("mini").getContext("2d",{willReadFrequently:true});
-    }
+  // A many-core desktop can still draw every WebGL triangle in software.
+  const streetDriver=view.gl&&BayFrameCheck.device(view.gl,globalThis.navigator?.userAgent||"");
+  const softwareStreet=!!streetDriver&&/SwiftShader|llvmpipe|softpipe/i.test(streetDriver);
+  if(smallDevice||softwareStreet){view.scale=.65;view.shadowSize=512;}
+  if(softwareStreet){
+    useBudgetStreet(true);BayMapRaster.useCPU();$("mini").getContext("2d",{willReadFrequently:true});
   }
   class SceneResolution {
     constructor(target,floor,adaptiveWidth=false){this.target=target;this.floor=floor;this.adaptiveWidth=adaptiveWidth;this.reset();}

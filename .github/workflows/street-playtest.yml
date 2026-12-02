@@ -135,7 +135,7 @@ jobs:
   ink:
     name: Print the ferry crossing in ${{ matrix.view }} view
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -180,7 +180,7 @@ jobs:
   five-speed:
     name: Race the five-speed in ${{ matrix.view }} view
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 16
     strategy:
       fail-fast: false
       matrix:

@@ -39,12 +39,14 @@ module.exports = async function checkContacts({js,key,tap,verify,boot,quiet,snap
     await tap("KeyF");await verify(panel);await verify(buy);await js(buy+".click()");await verify(haircut);
   }
   await startCut();
-  await verify(haircut+".age>.95");
+  const cuttingLine="document.querySelector('#speech:not([hidden]) strong')?.textContent==='Sol'&&document.querySelector('#speech span').textContent==='Chin up a finger. That’s it.'";
+  await verify(haircut+".age>.95&&"+cuttingLine);
   await js("q.passContact(q,BaySolsChair.sol);true");
   try {await verify("BaySolsChair.sol.down&&!"+haircut,5000);}
   finally {await js("q.clearCrossing();true");}
   await verify(noHeat);await js("q.place(q.chairSide);true");
   await verify("document.querySelector('#context').innerText.includes('Chair closed')");
+  assert.equal(await js(cuttingLine),false,"Sol's interrupted working line must clear as soon as his chair closes");
   await tap("KeyF");assert(!await js("!!"+panel));
   assert.equal(await js(data+".wallet"),120);assert.equal(await js(data+".barberBook.styles.guest"),0);
   await snap("chair-closed");
