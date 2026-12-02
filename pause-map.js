@@ -46,7 +46,7 @@
     }
     const key=BayGullKey.sites[1];c.beginPath();c.ellipse(key.x,key.z,10.6,7.6,.14,0,Math.PI*2);c.fillStyle="#646c66";c.fill();
     for(const d of BayMarina.docks){
-      stroke([[d.footX,d.z],[d.x,d.z]],"#a0a5a0",2.4);
+      stroke([[d.footX-(d.approach||0),d.z],[d.x,d.z]],"#a0a5a0",2.4);
       c.fillStyle="#85918f";c.fillRect(d.x-d.headW/2,d.z-d.headD/2,d.headW,d.headD);
     }
     const crossing=[];

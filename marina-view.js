@@ -125,7 +125,11 @@
         else dot(c,px(v.x),py(v.z),v===water.rival&&race?3.6*ui:1.7*ui,v===water.rival?gold:cream);
       }
     }
-    if(street&&(water.player?.annex||water.annexVisited))BayAnnexLaunch.map(c,px,py,s,water.player?.annex?water.player:null,water.annexVisited||water.player?.annex);
+    if(street&&(water.player?.annex||water.annexVisited)){
+      const v=water.player?.annex?water.player:null,p=BayAnnexLaunch.post,b=BayAnnexLaunch.bell;
+      if(visible(px(p.x),py(p.z),9*s)||v&&(visible(px(v.x),py(v.z),5*s)||visible(px(b.x),py(b.z),2*s)))
+        BayAnnexLaunch.map(c,px,py,s,v,water.annexVisited||!!v);
+    }
   }
   function chart(canvas,course){
     const c=canvas.getContext("2d"),w=canvas.width,h=canvas.height;

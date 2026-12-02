@@ -7,6 +7,8 @@
   const post={x:243.12,y:.37,z:-119.1,name:"Island sailing book",kind:"annex-book"};
   const landing={skiff:berth,skiffFoot:{x:post.x-.56,z:post.z,y:post.y,yaw:Math.PI*.5}};
   const alongside={...berth,y:.12,pitch:0,lean:0,halfWidth:1.13,halfLength:2.8};
+  const helm={...BayDriving.world(alongside,-.36,.42),y:alongside.y+.27,yaw:alongside.yaw};
+  const pilot={...helm,id:"relief-pilot",name:"Dalia Cruz",role:"local",colors:["#a16e54","#517b7a","#454f50"],streetPost:helm};
   const bell={x:348,z:-2,name:"Red No. 6 · answer the bell"};
   const legs=[0];
   for(let i=1;i<route.length;i++)legs.push(legs[i-1]+Math.hypot(route[i][0]-route[i-1][0],route[i][1]-route[i-1][1]));
@@ -59,10 +61,13 @@
     const v=boat||(visited?alongside:null);
     if(v&&see(v,100)){
       model("annex/launch",trim);
-      model("annex/dalia",g=>buildBayPerson(g,"#a16e54","#517b7a","#454f50",0,"local",0));
       if(!boat)list.push(["marina-mako",v.x,v.y,v.z,v.yaw]);
       list.push(["annex/launch",v.x,v.y,v.z,v.yaw,v.pitch,v.lean]);
-      const seat=BayDriving.world(v,-.36,.42);list.push(["annex/dalia",seat.x,v.y+.27,seat.z,v.yaw,v.pitch,v.lean]);
+      if(boat||!pilot.down){
+        model("annex/dalia",g=>buildBayPerson(g,...pilot.colors,0,pilot.role,0));
+        const p=boat?BayDriving.world(v,-.36,.42):pilot;
+        list.push(["annex/dalia",p.x,v.y+.27,p.z,v.yaw,v.pitch,v.lean]);
+      }
     }
     if(boat&&see(bell,115)){
       model("annex/red-six",g=>{g.cyl(0,.15,0,.56,.76,.59,10,oxide);g.cyl(0,.8,0,.17,.43,.89,8,oxide);
@@ -81,10 +86,14 @@
     const v=boat||(visited?alongside:null);
     if(v){
       if(!boat)BayMarinaArt.drawMap(c,"mako",px(v.x),py(v.z),scale,v.yaw);
-      c.translate(px(v.x),py(v.z));c.rotate(v.yaw);c.scale(scale,scale);
-      c.fillStyle=cream;c.fillRect(-.84,-.45,1.68,2.13);c.fillStyle=ink;c.fillRect(-.17,-.45,.34,2.13);
+      c.translate(px(v.x),py(v.z));c.rotate(v.yaw);c.scale(scale,-scale);
+      c.fillStyle=cream;c.fillRect(-.84,-1.67,1.68,2.13);c.fillStyle=ink;c.fillRect(-.17,-1.67,.34,2.13);
+      if(boat||!pilot.down){
+        c.fillStyle=pilot.colors[1];c.fillRect(-.65,.30,.58,.25);
+        c.fillStyle=pilot.colors[0];c.beginPath();c.arc(-.36,.45,.14,0,Math.PI*2);c.fill();
+      }
     }
     c.restore();
   }
-  window.BayAnnexLaunch={berth,post,bell,landing,alongside,duration,bellFrom,bellTo,pose,read,phase,line,step,world,map};
+  window.BayAnnexLaunch={berth,post,bell,landing,alongside,pilot,duration,bellFrom,bellTo,pose,read,phase,line,step,world,map};
 })();

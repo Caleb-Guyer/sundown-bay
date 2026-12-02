@@ -362,7 +362,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     dock.box(0,4.25,0,5,.86,.12,"#3d635b");sign(dock,y.name,0,4.25,.068,.087,"#f1dfb3");
   }
   // A readerboard on each approach sits on the verge, facing arriving traffic.
-  for(const [x,z,nz,label] of [[151,-160,1,"CANAL RD"],[134,181,-1,"PELICAN CUT"]]){
+  for(const [x,z,nz,label] of [[154,-160,1,"CANAL RD"],[134,181,-1,"PELICAN CUT"]]){
     const f=facade(x,z,0,nz);
     for(const u of [-1.35,1.35])f.box(u,1.03,0,.10,2.06,.12,"#899287");
     f.box(0,2.06,0,3.32,.78,.12,"#36645a");
@@ -1028,8 +1028,16 @@ window.buildBayCity = function buildBayCity(g,water) {
     land.box(0,1.81,0,3.8,.81,.15,"#274d4c");land.face(0,2.13,.08,3.72,.055,"#e0ae61");
     sign(land,"OUTBOARD CLUB",0,1.8,.081,.069,"#f9dfae");sign(sea,name,0,1.81,.081,.077,"#f9dfae");
   }
-  rect(215,-119,61,4.5,.37,"#bb9078");
-  rect(241,-119,7.5,13,.371,"#c2977e");
+  const marlinPier=BayMarina.docks[0],headStart=marlinPier.x-marlinPier.headW/2;
+  rect((marlinPier.footX+headStart)/2,marlinPier.z,headStart-marlinPier.footX,marlinPier.walkW,marlinPier.level,"#bb9078");
+  rect(marlinPier.x,marlinPier.z,marlinPier.headW,marlinPier.headD,marlinPier.level+.001,"#c2977e");
+  for(const d of BayMarina.docks.filter(d=>d.approach)){
+    const left=d.footX-d.approach,side=d.walkW/2;
+    for(let i=0;i<8;i++){
+      const a=left+d.approach*i/8,b=left+d.approach*(i+1)/8,ya=BayMarina.landingHeight(d,a),yb=BayMarina.landingHeight(d,b);
+      g.quad([a,ya,d.z-side],[b,yb,d.z-side],[b,yb,d.z+side],[a,ya,d.z+side],i%2?"#b49377":"#c19b79");
+    }
+  }
   for(let x=186;x<=244;x+=6.9) for(const s of [-1,1]) g.box(x,.37,-119+s*2.1,.32,2.0,.32,"#a07767");
   for(const s of [-1,1]) g.box(213.7,1.26,-119+s*2.14,55,.11,.14,"#b38d72");
   function sail(x,z,scale,angle) {

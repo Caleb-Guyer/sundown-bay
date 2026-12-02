@@ -79,7 +79,7 @@
     }
   }
   const outsideActors=Object.fromEntries(Object.entries(curbs).map(([id,c])=>[id,riders.map((a,i)=>({
-    ...a,id:"flood-"+a.id,role:"local",streetPost:true,x:c.x+(id==="clinic"?-1:1)*1.65,z:c.z+(.84-i*1.68),yaw:c.yaw+
+    ...a,id:"flood-"+a.id,role:"local",colors:[a.skin,a.shirt,a.pants],streetPost:true,x:c.x+(id==="clinic"?-1:1)*1.65,z:c.z+(.84-i*1.68),yaw:c.yaw+
       Math.PI+(i?-.35:.35),y:0
   }))]));
   function meeting(book){return outsideActors[book.floodStop];}

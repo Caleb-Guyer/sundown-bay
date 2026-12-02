@@ -992,7 +992,7 @@
       const level=BayCourtPlaces.floor(x,z)??BayCourtBench.floor(x,z);if(level!=null)return level;
     }
     if(x>171&&x<183&&z>109&&z<115){const y=BayCoastWheelArt.floor(x,z);if(y!=null)return y;}
-    const pier=x>=184.3&&bay.landing(x,z);if(pier)return pier.level;
+    const pier=x>=181&&bay.landing(x,z);if(pier)return bay.landingHeight(pier,x);
     if(x>205&&BaySwimming.wetSand(x,z)&&x>BaySwimming.coast(z)-1.2)return Math.max(-.82,BaySwimming.floor(x,z));
     if(z>181)return BayCut.area({x,z})?BayCut.height(x,z):.10;
     if(x>166.45)return .007;
@@ -4945,7 +4945,7 @@
     return nearest;
   }
   let pendingCivicBooking=false;
-  function roomArmed(){return room&&(room.kind==="civic"||room.kind==="heels"||room.kind==="cinema"&&!room.reader&&!room.transition)&&!campaign.scene&&!campaign.table&&!streetRisk.down;}
+  function roomArmed(){return room&&!room.float&&(room.kind==="civic"||room.kind==="heels"||room.kind==="cinema"&&!room.reader&&!room.transition)&&!campaign.scene&&!campaign.table&&!streetRisk.down;}
   function roomPeople(){return room.kind==="cinema"?BayCineRoom.occupants(room):room.kind==="heels"?BayHotHeels.occupants(room,streetTime):BayCivicLife.occupants(room);}
   function roomShotWalls(){return room.kind==="cinema"?BayCineRoom.shotWalls:BayCivicLife.walls(room);}
   function roomProjectiles(dt){
@@ -5226,17 +5226,27 @@
     note("Marlin Pier","F at the brass stand to read the island sailing book.",5);
   }
   function atAnnexBook(){
-    return save.civic.landings>0&&!active&&!heat&&onStreetFeet()&&dist(hero,BayAnnexLaunch.post)<2.1;
+    return save.civic.landings>0&&!active&&!heat&&!streetAction.slot&&onStreetFeet()&&dist(hero,BayAnnexLaunch.post)<2.1;
   }
   function useCivicRoom(){
     const r=room,plan=BayCivicLife.plans[r.place],goal=BayCivicLife.brief(r);
+    if(r.float){
+      if(r.float.z<BayHighWater.end)return;
+      save.civic.floodEscape=true;leaveRoom();
+      note("Salt Creek Ice Landing","Out of county custody. The Red Mullet washed up beside the steps.",5);return;
+    }
+    if(goal.p===BayHighWater.board){
+      r.float=BayHighWater.launch();keys.clear();save.civic.room=BayCivicLife.record(r);civicSave();
+      note("The Red Mullet","The sign broke loose. A and D lean it across the current.",4);return;
+    }
     if(r.place==="county"&&r.step>=3){
       const result=BayFloodWatch.use(r);if(!result)return;
       if(result.stop){
         save.civic.floodStop=result.stop;save.civic.floodVisit=false;
         leaveRoom();note("Flood Watch · Both aboard",BayFloodWatch.curbs[result.stop].name+" · Luz María and Otis are by the curb.",5);
       }else{save.civic.room=BayCivicLife.record(r);civicSave();}
-      speak(...result.line);return;
+      if(result.line[0]!=="Ada Soler"||!BayFloodWatch.actors(r)[0].down)speak(...result.line);
+      return;
     }
     if(!goal.near)return;
     if(r.place==="ward"&&goal.p===BayWardEffects.counter){openPanel("ward-effects");return;}
@@ -5249,7 +5259,7 @@
     const line=BayCivicLife.quotes[r.place]?.[r.step];
     if(++r.step<plan.stops.length){save.civic.room=BayCivicLife.record(r);civicSave();}
     else{const ward=r.place==="ward";leaveRoom();note(ward?(r.visit?"Palm County Clinic":"Discharged"):"Back in Sundown Bay",ward?(save.civic.effects[unit.lead]?"Pilar kept your clothes. Ring at the green window beside the entrance.":"Evening light outside the clinic."):"Someone at Pelican Flats kept the porch light on.",5);}
-    if(line)speak(...line);
+    if(line&&!BayCivicLife.occupants(r).some(a=>a.name===line[0]&&a.down))speak(...line);
   }
   function enterRoom(){
     if(!byRoomDoor())return;
@@ -5300,9 +5310,9 @@
   function leaveRoom(){
     if(!room)return;
     if(room.kind==="civic"){
-      const place=room.place;room=null;save.civic.room=null;
+      const place=room.place,rodeFlood=!!room.float;room=null;save.civic.room=null;
       $("game").style.setProperty("--clinic-blink","0");$("game").classList.toggle("clinic-wake",false);
-      Object.assign(hero,place==="ward"?clinicDoor():place==="county"?(BayFloodWatch.curbs[save.civic.floodStop]||BayLockup.door):place==="island"?threads.counter:civicBranch(place));
+      Object.assign(hero,rodeFlood?BayDrawbridge.iceStep:place==="ward"?clinicDoor():place==="county"?(BayFloodWatch.curbs[save.civic.floodStop]||BayLockup.door):place==="island"?threads.counter:civicBranch(place));
       resetFeet();cameraSnap();keys.clear();resetPointer();resumeCivicNavigation();civicSave();saveCrewPlace();hud();return;
     }
     if(room.kind==="booking"){
@@ -5317,6 +5327,12 @@
     resetFeet();cameraSnap();resetPointer();keys.clear();lastHud=lastMap=-10;hud();
   }
   function walkRoom(dt){
+    if(room.float){
+      const steer=Number(held("KeyD","ArrowRight"))-Number(held("KeyA","ArrowLeft"));
+      const event=BayHighWater.step(room.float,dt,steer);
+      if(event){save.civic.room=BayCivicLife.record(room);civicSave();if(event==="eddy")note("Caught in the eddy","The sign spun back. Aim between the two striped floats.",2.5);}
+      return;
+    }
     if(room.place==="county")BayFloodWatch.tick(room,dt);
     if(roomArmed())roomProjectiles(dt);
     if(room.kind==="civic"&&room.place==="ward"&&room.age<2.05){room.age+=dt;$("game").classList.toggle("clinic-wake",room.age<2);$("game").style.setProperty("--clinic-blink",String(BayCivicLife.blink(room.age)));}
@@ -8783,6 +8799,7 @@
     for(const p of jobContacts)if(visibleContact(p))streetRoster.push(p);
     for(const p of postActors)streetRoster.push(p);
     if(BayPelicanLanding.existing(save.civic))streetRoster.push(BayPelicanLanding.neighbor);
+    if(save.civic.landings&&!annexBoat)streetRoster.push(BayAnnexLaunch.pilot);
     const floodRiders=BayFloodWatch.meeting(save.civic);if(floodRiders)streetRoster.push(...floodRiders);
     for(const p of serviceCast)if(!p.ride&&!p.seat&&p.phase!=="booth"&&p.state!=="street"&&!(p===band.june&&p.state==="motel"))streetRoster.push(p);
     if(ferryScene&&["pickup","approach","pier","water","missed"].includes(ferryScene.phase)){
@@ -10429,7 +10446,8 @@
     BayDriving.settle(v);v.path=null;v.wrecked={age:0};v.impactSlide=null;
     wrecks.set(v,{flooded:true,shore,floor:Math.min(-1.65,BaySwimming.floor(x,z))});
     if(rememberMotor(v,"water"))persist();
-    car=null;transfer=null;Object.assign(hero,{x,z,y:0,yaw});motion.reset();enterSurf(0);cameraSnap();
+    const opening=openToSwim(x,z,0)?v:BaySwimming.nearestOpening(v,0,openToSwim)||v;
+    car=null;transfer=null;Object.assign(hero,{x:opening.x,z:opening.z,y:0,yaw});motion.reset();enterSurf(0);cameraSnap();
     if(personalCar===v)personalCar=null;
     lastMap=lastHud=-10;note("Taking water",save.motorBook.titles[v.garageKey]?.lost?"Swim to shore. Della can recover your registered car at Portside.":"You’re clear of the car. Swim for dry sand or a dock ladder.",3.6);
   }
@@ -10441,7 +10459,7 @@
     if(BayRooftops.near(x,z))for(const o of stairBlocks){
       for(const k of [-1,0,1])if(Math.abs(x+k*dx-o.x)<o.w/2+r&&Math.abs(z+k*dz-o.z)<o.d/2+r)return false;
     }
-    if(v===car&&x>202&&x<280&&z>=-181&&z<=181){
+    if(v===car&&bay.driveShore(x,z)){
       const clear=(px,pz)=>!streetSpace.near(px,pz,r).some(s=>s.top>.24&&Math.abs(px-s.x)<s.w/2+r&&Math.abs(pz-s.z)<s.d/2+r);
       return clear(x,z)&&clear(x+dx,z+dz)&&clear(x-dx,z-dz);
     }
@@ -10739,9 +10757,10 @@
     if(x!==v.x){if(fitsCar(v,x,v.z,v.yaw))v.x=x;else{impact=Math.abs(v.vx);wallX=v.vx;v.vx*=-.10;}}
     if(z!==v.z){if(fitsCar(v,v.x,z,v.yaw))v.z=z;else{impact=Math.max(impact,Math.abs(v.vz));wallZ=v.vz;v.vz*=-.10;}}
     BayStarlite.wheelStop(v,oldZ);
-    if(v.x>199&&v.z>=-181&&v.z<=181){
-      if(!bay.landing(v.x,v.z)&&BaySwimming.water(v.x,v.z)&&v.x>BaySwimming.coast(v.z)+2.8){floodCar(v);return;}
-      if(v.x<203)v.lastDryStreet={x:v.x,z:v.z,yaw:v.yaw};
+    if(bay.driveShore(v.x,v.z)){
+      const wet=BaySwimming.water(v.x,v.z),deck=bay.landing(v.x,v.z);
+      if(!deck&&wet&&(v.x>BaySwimming.coast(v.z)+2.8||BayDrawbridge.channel(v.x,v.z))){floodCar(v);return;}
+      if(!deck&&!wet&&valid(v.x,v.z,1.2))v.lastDryStreet={x:v.x,z:v.z,yaw:v.yaw};
     }else if(!v.lastDryStreet)v.lastDryStreet={x:oldX,z:oldZ,yaw:oldYaw};
     if(impact>5&&bumpLock<=0){
       if(!parking)streetRisk.wreck=Math.max(streetRisk.wreck,impact);
@@ -12300,6 +12319,7 @@
     }
     if(room){
       if(room.kind==="cinema"){Object.assign(cam,BayCineRoom.camera(room,innerWidth/innerHeight));return;}
+      if(room.float){const v=room.float;Object.assign(cam,{x:v.x*.72,z:v.z-4.2,y:2.72,yaw:v.lean*.045,pitch:-.19,focal:1.13});return;}
       const r=room.rise||0,lift=r*r*(3-2*r);
       cam.x=room.x-.98*lift;cam.z=room.z+.18*lift;cam.y=1.53-.58*lift+Math.sin(room.stride)*room.bob;
       if(room.kind==="civic"&&room.place==="ward"&&room.age<2)cam.y-=.51*Math.max(0,1-room.age/2);
@@ -13177,7 +13197,15 @@
         else if(cinema)BayCineRoom.map(map.getContext("2d"),room,t,hours,show.canvas);
         else BayMarlinRoom.map(map.getContext("2d"),room,hours,{...save.courts,equipped:worn(),owned:save.threads.owned},t);
       }else{
-        if(room.kind==="civic"){view.begin(cam,0,null,null,null,null,true);BayCivicLife.draw(view,model,room,t);if(view.rasterActive)view.raster.present();}
+        if(room.kind==="civic"){
+          view.begin(cam,0,null,null,null,null,true);
+          if(room.float){
+            const colors=unit.lead==="guest"?personColors[0]:BayExposureArt.palette;
+            room.floatLook||=[colors[0],theatreShirt(unit.lead),colors[2]];
+            BayHighWater.draw(view,model,room.float,t,room.floatLook);
+          }else BayCivicLife.draw(view,model,room,t);
+          if(view.rasterActive)view.raster.present();
+        }
         else if(room.kind==="booking"){view.begin(cam,0);BayLockup.draw(view,model);}
         else if(room.kind==="heels"){view.begin(cam,0,null,null,null,null,true);BayHotHeels.draw(view,model,t,room);if(view.rasterActive)view.raster.present();}
         else if(cinema){
@@ -13396,6 +13424,10 @@
     const visible=[],owned=transfer?.v||car;
     if(play){
       BayCivicLife.outside(visible,model,see);
+      if(save.civic.floodEscape&&see(BayDrawbridge.iceStep,40)){
+        const p=BayDrawbridge.iceStep;model("county-float/fish",BayHighWater.fish);
+        visible.push(["county-float/fish",p.x+.62,p.y+.08,p.z-.92,p.yaw+.6,0,.19]);
+      }
       BayFloodWatch.outside(visible,model,see,save.civic,footLevel);
       BayPelicanLanding.world(visible,model,see,save.civic,porchVisit,hours.night);
       const neighbor=BayPelicanLanding.neighbor;
@@ -14687,6 +14719,21 @@
       else if(a.phase==="choice")contextHint("F","Choose who gets the photograph");
       else if(a.canFrame())contextHint("F","Raise Mara’s camera"+caption+" · E back to car");
       else contextHint("WASD","Walk around the car to the chalk by the notice"+caption+" · E back to car");
+    }else if(room?.float){
+      $("objective").hidden=true;$("mode").textContent="County flood · Red Mullet";$("speed").textContent="";
+      contextHint(...BayHighWater.hint(room.float));
+    }else if(room?.kind==="civic"){
+      const s=BayCivicLife.brief(room),chapter=BayCivicLife.stageName(room);
+      const duty=room.place==="county"?BayFloodWatch.prompt(room):"";
+      $("mode").textContent=chapter;$("speed").textContent="";$("objective").hidden=!duty;
+      if(duty){$("objectiveTag").textContent=chapter;$("objectiveText").textContent=duty;$("roadTurn").textContent="";}
+      contextHint(s.near?"F":"",s.waiting?"Waiting for "+s.waiting:s.p.label+(s.near?"":" · "+s.metres+" m"));
+    }else if(annexBoat){
+      $("mode").textContent="Relief launch · Passenger";contextHint(...BayAnnexLaunch.line(save.civic.launch));
+    }else if(atAnnexBook()){
+      contextHint("F","Read the island sailing book");
+    }else if(floodNeighbor()){
+      contextHint("F","Talk to "+floodNeighbor().name+" · Flood Watch");
     }else if(luz.rider){
       const r=luz.rider,h=luz.hearing(),route=BayLandingOrder.charter(luz.book);
       $("mode").textContent="M/V Luz · Passenger";
@@ -14783,12 +14830,6 @@
     else if(skate.rider||active?.skate)skateHud();
     else if(skateStand()){const c=skateStand();contextHint("F","Talk to "+c.filmer.name+"  ·  "+c.site.name+" skate spot");}
     else if(transit.engaged)transitHud();
-    else if(room?.kind==="civic"){
-      const s=BayCivicLife.brief(room);$("objective").hidden=true;$("mode").textContent=BayCivicLife.stageName(room);$("speed").textContent=room.place==="county"?BayFloodWatch.prompt(room):"";
-      contextHint(s.near?"F":"",s.p.label+(s.near?"":" · "+s.metres+" m"));
-    }else if(annexBoat){$("mode").textContent="Relief launch · Passenger";contextHint(...BayAnnexLaunch.line(save.civic.launch));}
-    else if(atAnnexBook()){contextHint("F","Read the island sailing book");}
-    else if(floodNeighbor()){contextHint("F","Talk to "+floodNeighbor().name+" · Flood Watch");}
     else if(atPelicanPorch()){contextHint("F","Inés Bell · "+(save.civic.choice==="file"?"The rent cards":"The porch radio"));}
     else if(civicDoor()){contextHint("F",civicDoor().name);}
     else if(byWardWindow()){contextHint("F","Ring the belongings window · Nurse Pilar");}
@@ -16236,7 +16277,8 @@
     }else if(next==="annex-book"){
       title="Island sailing book";kicker="Marlin Pier · Red No. 6";
       signedNote(b,save.civic.lastBell?"Red Six answered. Island launch in. One brass bell returning two.":"Island launch in. No answer entered at Red Six.", "Dalia Cruz · crossing "+save.civic.landings);
-      b.append(makeButton("Ride the crossing again","Join Dalia at the island stop and bring the book back to this pier.","Board launch",()=>{if(atAnnexBook())startAnnexLaunch({at:0,rang:false});}));
+      if(BayAnnexLaunch.pilot.down)signedNote(b,"Next crossing when the skipper is back on duty.","Marlin Pier");
+      else b.append(makeButton("Ride the crossing again","Join Dalia at the island stop and bring the book back to this pier.","Board launch",()=>{if(atAnnexBook()&&!BayAnnexLaunch.pilot.down)startAnnexLaunch({at:0,rang:false});}));
     }else if(next.startsWith("civic-")){
       const id=next.slice(6),s=id==="wardrobe"?{id,name:"Your wardrobe"}:civicBranch(id);
       title=s.name;kicker=s.kind==="witness"?"Sixty-Day Notice":id==="store"?"Wardrobe":"Pelican County";

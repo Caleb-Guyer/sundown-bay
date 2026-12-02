@@ -37,6 +37,8 @@ jobs:
         with:
           persist-credentials: false
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --motor-book
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --shore-drive
+        if: ${{ !cancelled() }}
   civic-care:
     name: Leave Palm Clinic and return from county custody in ${{ matrix.view }}
     runs-on: ubuntu-latest

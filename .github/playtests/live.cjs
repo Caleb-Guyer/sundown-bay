@@ -201,6 +201,9 @@ async function run() {
     assert(await js(`(()=>{const surface=document.querySelector('${mode==="street"?"#world":"#overhead"}');
       const rect=surface.getBoundingClientRect();return rect.x===0&&rect.y===0&&rect.width===innerWidth&&rect.height===innerHeight;})()`),"Play surface fills the viewport");
     const jumps = process.argv.includes("--picture-jumps");
+    if(process.argv.includes("--shore-drive")){
+      await require("./shore-drive.cjs")({js,key,tap,waitFor,mode});assert.deepEqual(errors,[]);return;
+    }
     if(process.argv.includes("--civic-care")||process.argv.includes("--annex-launch")){
       await require("./civic-care.cjs")({js,send,tap,key,waitFor,mode,annex:process.argv.includes("--annex-launch")});
       assert.equal(await js("audioStarts+cursorRequests+careMediaStarts"),0);assert.deepEqual(errors,[]);return;

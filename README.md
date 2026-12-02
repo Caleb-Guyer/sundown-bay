@@ -26,6 +26,8 @@ At **Palm County Clinic**, Nurse Pilar keeps the clothes you arrived in. Walk to
 
 On your **second booking**, find Ada and ring the yard bell. Luz María and Otis need their tagged luggage before they can board the county coach. Hang the destination sign for Palm Clinic or the Marlin Motel, then find them at the curb you chose.
 
+You can also leave custody on your own. The flood knocked a red wooden bait-shop sign into the yard. Press **F** beside the fish at the broken wall, lean with **A / D** through three pairs of striped floats, then step onto Salt Creek Ice Landing. An eddy carries you back to the last pair if you miss.
+
 On your **third booking**, carry Dalia’s sailing ledger through the Alcatraz annex and board the relief launch. Press **H** as the boat passes Red No. 6 if you want the shore watch to answer. At Marlin Pier, press **E** to step ashore and **F** at the brass stand to read what went in the book.
 
 **Trade Keys** starts after your first timed finish against Lena, Mo or Caro. Walk up to the driver’s car in its parking bay and press **E**. They’ll step out and lend it to you. Take it for a drive, or stop at that driver's starting light facing the clock and tap **H**. Wait for green and race your own best time. A mint-colored pace car follows the path you drove in your fastest head-to-head run. Older slips keep their time, and setting a new best records a path. After a timed run, park the car back in its bay, get out and step away from the doors. The driver keeps the two slips under the visor. You can see that first pair again at their roadside clock or under **J → On Green · Timing slips**.

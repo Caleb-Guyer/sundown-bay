@@ -22,6 +22,9 @@ function coastKeys(map,driver){
     if((driver.cruise||(speed<.5&&clock>driver.reverseUntil-.62))&&nearby.some(t=>BayDriving.clearance(t,behind)<1.05))driver.reverseUntil=clock;
     else return ["KeyS",driver.escapeLane>0?"KeyA":"KeyD"];
   }
+  // S also accelerates in reverse. Brake the backing car before the normal
+  // forward following-distance calculation takes over again.
+  if(driver.cruise&&v.speed<-.2)return ["KeyW"];
   const lanes=escaping?[driver.escapeLane,-driver.escapeLane,0]:[1.7,-1.5,3.7,-3.9,.1,5.0,-5.0];
   let goal,highest=-Infinity,room=15;
   for(const lane of lanes){

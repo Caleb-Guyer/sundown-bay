@@ -51,6 +51,8 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex}){
       BayCivicLife[painter]=function(){q.roomDraws++;return paint.apply(this,arguments);};
       const radar=window.drawBayMap;window.drawBayMap=function(ctx,s){if(s.mode==="radar"){q.radar=s;q.boat=s.marina?.player;}return radar.apply(this,arguments);};
       const sail=BayAnnexLaunch.step;BayAnnexLaunch.step=function(trip,boat){q.trip=trip;return sail.apply(this,arguments);};
+      const current=BayHighWater.step;BayHighWater.step=function(board,dt,steer){
+        q.board=board;const event=current.apply(this,arguments);if(event==="eddy")q.eddies=(q.eddies||0)+1;return event;};
       const patrol=BayPursuit.prototype.observe;BayPursuit.prototype.observe=function(units){q.chase=this;q.units=units;return patrol.apply(this,arguments);};
       document.querySelector("#play").click();true`);
     await verify("!document.querySelector('#hud').hidden");
@@ -131,11 +133,15 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex}){
       await verify("q.r.boarded&"+(1<<i));await verify("!q.r.carry");
       const passenger="BayFloodWatch.actors(q.r).find(p=>p.id==="+JSON.stringify(cargo)+")";
       await verify(passenger+".boardTime>0&&"+passenger+".boardTime<2.65");
-      if(i===second){await verify(passenger+".boardTime>.65");await snap("coach");}
+      if(i===second&&mode==="street"){
+        await js("q.r.yaw=Math.atan2(BayFloodWatch.coach.x-q.r.x,BayFloodWatch.coach.z-q.r.z)");
+        await verify(passenger+".boardTime>1.0");await snap("coach");
+      }
       await verify(passenger+".aboard");
       if(i===first){await boot();await verify("q.r?.place==='county'&&q.r.step===3&&q.r.boarded==="+(1<<i));}
     }
     await verify("q.r.step===4");
+    if(mode==="overhead"){await verify("document.querySelector('#speech').hidden");await snap("coach");}
     const stop=mode==="street"?"clinic":"marlin";
     await useAt("BayFloodWatch.signs."+stop);
     await verify(civic+".room===null&&"+civic+".floodStop==="+JSON.stringify(stop));
@@ -145,8 +151,41 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex}){
     assert.equal(await js(civic+".bookings"),2);
     await quiet();console.log("PASS",mode,"second booking, both passengers and their own luggage, mid-boarding reload, relief coach to",stop,"and the reunion after returning.");
   }
+  async function highWater(){
+    await boot(`{const s=${data};s.civic={bookings:2,room:{place:"county",step:2,x:25,z:25,yaw:0}};
+      localStorage.setItem("sundownBay.v1",JSON.stringify(s));}`);
+    await verify("q.r?.place==='county'&&q.r.step===2");
+    await useAt("BayHighWater.board");await verify("q.board?.z>0");
+    await key("keyDown","KeyD");
+    try{await verify("q.eddies===1",22000);}finally{await key("keyUp","KeyD");}
+    assert.equal(await js("q.board.passed"),0);
+    async function through(gate){
+      let held="",last;
+      const until=Date.now()+25000;
+      try{
+        do{
+          last=await js("({x:q.board.x,passed:q.board.passed,target:BayHighWater.gates["+gate+"].x})");
+          if(last.passed>gate)return;
+          const delta=last.target-last.x,next=Math.abs(delta)<.36?"":delta<0?"KeyA":"KeyD";
+          if(next!==held){if(held)await key("keyUp",held);if(next)await key("keyDown",next);held=next;}
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }while(Date.now()<until);
+        throw Error("Steering at float "+gate+" "+JSON.stringify(last));
+      }finally{if(held)await key("keyUp",held);}
+    }
+    await through(0);assert.equal(await js("q.eddies"),1);
+    await verify(civic+".room.float.passed===1");await snap("high-water");
+    await boot();await verify("q.board?.passed===1&&q.board.z>=BayHighWater.gates[0].z");
+    await through(1);await through(2);await verify("q.board.z===BayHighWater.end");
+    assert.equal(await js("q.eddies||0"),0);await tap("KeyF");
+    await verify(civic+".room===null&&"+civic+".floodEscape&&!!q.h");
+    assert(await js("Math.hypot(q.h.x-BayDrawbridge.iceStep.x,q.h.z-BayDrawbridge.iceStep.z)<1"));
+    await boot();await verify("q.h&&"+civic+".floodEscape");
+    assert(await js("Math.hypot(q.h.x-BayDrawbridge.iceStep.x,q.h.z-BayDrawbridge.iceStep.z)<1"));
+    await quiet();console.log("PASS",mode,"second-booking flood escape, missed float, steering through three gates, mid-run reload and saved landing.");
+  }
   try{
     if(annex)await require("./annex-launch.cjs")({js,send,tap,verify,boot,walkAt,quiet,snap,data,civic,mode});
-    else{await ward();await county();}
+    else{await ward();await county();await highWater();}
   }finally{await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:setup.identifier});}
 };

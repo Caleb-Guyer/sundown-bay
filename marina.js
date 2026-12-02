@@ -7,8 +7,8 @@
   const start={x:260,z:-135},beacon={kind:"beacon",name:"Gull Light",x:354,z:26};
   const coast=z=>213+Math.sin(z/26*.82)*1.65+Math.cos(z/26*1.91)*.8;
   const docks=[
-    {kind:"landing",id:"south",name:"Marlin Pier",x:241,z:-119,headW:7.5,headD:13,footX:184.5,walkW:4.5,level:.37},
-    {kind:"landing",id:"north",name:"North Float",x:234,z:92,headW:7,headD:10,footX:200,walkW:3,level:.46},
+    {kind:"landing",id:"south",name:"Marlin Pier",x:241,z:-119,headW:7.5,headD:13,footX:184.5,approach:3.5,walkW:4.5,level:.37},
+    {kind:"landing",id:"north",name:"North Float",x:234,z:92,headW:7,headD:10,footX:200,approach:4,walkW:3,level:.46},
     BayCut.dock
   ];
   const hulls={
@@ -26,9 +26,19 @@
   for(const x of [238,285])perimeter.push({x,z:356});
   function deck(d,x,z,r=0){
     return Math.abs(x-d.x)<=d.headW/2-r&&Math.abs(z-d.z)<=d.headD/2-r||
-      x>=d.footX+r&&x<=d.x&&Math.abs(z-d.z)<=d.walkW/2-r;
+      x>=d.footX-(d.approach||0)+r&&x<=d.x&&Math.abs(z-d.z)<=d.walkW/2-r;
   }
+  function landingHeight(d,x){return d.approach&&x<d.footX?lerp(.008,d.level,clamp(1+(x-d.footX)/d.approach,0,1)):d.level;}
   function landing(x,z,r=0){return docks.find(d=>deck(d,x,z,r))||(z>280&&BayDrawbridge.landingLevel(x,z,r)!=null?BayDrawbridge.iceDock:undefined)||BayGullKey.siteAt(x,z,r);}
+  function driveShore(x,z){
+    if(z>=-181&&z<=181)return x>202&&x<280;
+    const d=BayCut.dock;
+    if(Math.abs(z-d.z)<d.headD/2+5)return x>d.footX-6&&x<d.x+d.headW/2+7;
+    if(x<139||x>162||z<281||z>312)return false;
+    // The ice-house slip bends down to the creek. Keep the allowance local
+    // so it cannot open the nearby drawbridge while the span is raised.
+    return BayDrawbridge.landingLevel(x,z,-1.25)!=null||BayDrawbridge.channel(x,z);
+  }
   function berth(d,side){
     if(d===docks[1]&&side===0)return {x:d.x+d.headW/2+2.75,z:d.z,yaw:Math.PI/2};
     if(d.guest&&side<0)return {...d.guest};
@@ -213,5 +223,5 @@
       if(Number.isFinite(value)&&value>0&&value<86400)result[key]=value;
     }return result;
   }
-  window.BayMarina={docks,beacon,hulls,courses,perimeter,sails,start,deck,landing,berth,moor,vessel,pose,helm,disturb,separate,clearWorkingHull,navigable,fits,follow,crossing,Race,readRecords,setChannelGate(fn){gateOpen=fn;}};
+  window.BayMarina={docks,beacon,hulls,courses,perimeter,sails,start,deck,landing,landingHeight,driveShore,berth,moor,vessel,pose,helm,disturb,separate,clearWorkingHull,navigable,fits,follow,crossing,Race,readRecords,setChannelGate(fn){gateOpen=fn;}};
 })();
