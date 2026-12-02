@@ -72,7 +72,11 @@ module.exports=async function visit({js,key,tap,verify,boot,quiet,snap,data,civi
   if(mode==="street"){
     await tap("KeyF");await verify(activePanel("civic-store"));await verify(button("Inspect the racing jacket"));
     await choose("Step inside Turnstile");
-  }else await tap("KeyG");
+  }else{
+    await walk("BayTurnstileFloor.doorstep(BayCivicLife.sites[0])",false,.36);
+    assert(await js("Math.hypot(q.h.x-BayCivicLife.sites[0].x,q.h.z-BayCivicLife.sites[0].z)>1.8"));
+    await tap("KeyG");
+  }
   await verify("q.fitDraw?.room?.place==='store'&&q.r?.place==='store'");
   await snap("turnstile-floor");
   const middle={x:10,z:8},cross={x:17,z:7};

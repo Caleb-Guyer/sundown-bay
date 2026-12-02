@@ -44,6 +44,7 @@
   const gullSite=BayGullMotors.site,palmSite=BayPalmDiner.site,brisasSite=BayBrisas.site;let gull=null,works=null,sandBeach=null;
   const boatYard=BayButtonwoodYard.site,potJob={id:"pot-run",name:"Pot Run",by:"Alda Santana"};
   const solids=city.solids, sound=window.BaySound,garage=city.garage;
+  const turnstileDoor=BayTurnstileFloor.doorstep(BayCivicLife.sites[0]);
   solids.push(BayTurnstileFloor.exteriorBlock(BayCivicLife.sites[0]));
   solids.push(...BayMarlinField.buildings);
   solids.push({...carbon.rail,streetProp:true});
@@ -5267,7 +5268,7 @@
     return s;
   }
   function atStorefront(){
-    return onStreetFeet()&&!active&&!heat&&!streetAction.slot&&dist(hero,BayCivicLife.sites[0])<1.8;
+    return onStreetFeet()&&!active&&!heat&&!streetAction.slot&&(dist(hero,BayCivicLife.sites[0])<1.8||dist(hero,turnstileDoor)<1.8);
   }
   function atStoreStation(id){
     if(room?.place!=="store"||room.weapon?.slot)return false;
@@ -5301,11 +5302,13 @@
   function turnstileSale(b){
     const fit=room.fitting,item=fit.item,quote=fit.quote(save);
     const row=makeButton(quote.owned?"Wear this outfit":"Buy and wear",item.name,quote.label,()=>exchangeSale(()=>{
-      if(panel!=="civic-store"||!atStoreStation("counter")||room.fitting!==fit||!fit.take(save,unit.lead))return;
+      if(panel!=="civic-store"||!atStoreStation("counter")||room.fitting!==fit)return;
+      const receipt=fit.quote(save);
+      if(!fit.take(save,unit.lead)){openPanel("civic-store",true);return;}
       if(unit.lead==="guest")save.courts.equipped="street";
       wearKit(item.id);room.fitting=null;civicSave();closePanel();
-      speak("Nilo Cruz",quote.owned?"There you go. I'll hang up the other one.":"Keep the tag inside the pocket. I'll take up the hem if you need it.");
-      note(item.name,quote.owned?"Changed at Turnstile Outfitters":"Turnstile Outfitters · "+cash(item.price),3.5);
+      speak("Nilo Cruz",receipt.owned?"There you go. I'll hang up the other one.":"Keep the tag inside the pocket. I'll take up the hem if you need it.");
+      note(item.name,receipt.owned?"Changed at Turnstile Outfitters":"Turnstile Outfitters · "+cash(receipt.price),3.5);
     }));
     row.disabled=!quote.enabled;b.append(row,makeButton("Put it back",item.name,"Return garment",putBackTurnstile));
   }

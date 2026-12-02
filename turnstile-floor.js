@@ -190,18 +190,19 @@
     }
     c.restore();
   }
-  // The retired ticket office sits on the boardwalk behind Nilo. Its threshold
-  // faces the beach road and the adjacent camera booth shares the boardwalk.
+  // The façade lines up with Coast Camera, between the sidewalk and jogging path.
+  const frontageOffset=2.10,front=2.26,buildingDepth=2.96,middle=front+buildingDepth/2;
+  function doorstep(site){return {x:site.x+frontageOffset+front-.68,z:site.z-.69};}
   function exteriorBlock(site){
-    return {x:site.x+4.43,z:site.z,w:4.34,d:6.18,bottom:0,top:3.34,streetProp:true};
+    return {x:site.x+frontageOffset+middle,z:site.z,w:buildingDepth,d:6.18,bottom:0,top:3.34,streetProp:true};
   }
   function shopfront(g){
-    const box=(...v)=>g.box(...v),front=2.26;
-    box(4.43,1.57,0,4.34,3.14,6.18,"#bdb193");
-    box(4.43,.32,0,4.38,.64,6.22,ivy);
-    box(4.43,3.13,0,4.47,.18,6.31,cream);
-    box(4.43,3.24,0,4.56,.09,6.41,ivy);
-    box(4.43,3.30,0,4.30,.06,6.15,"#a09b7f");
+    const box=(...v)=>g.box(...v);
+    box(middle,1.57,0,buildingDepth,3.14,6.18,"#bdb193");
+    box(middle,.32,0,buildingDepth+.04,.64,6.22,ivy);
+    box(middle,3.13,0,buildingDepth+.13,.18,6.31,cream);
+    box(middle,3.24,0,buildingDepth+.22,.09,6.41,ivy);
+    box(middle,3.30,0,buildingDepth-.04,.06,6.15,"#a09b7f");
     // West-facing door and two lit display cases with folded stock behind glass.
     box(front-.04,1.12,-.69,.14,2.24,1.31,ivy);
     box(front-.124,1.35,-.69,.04,1.10,.94,"#5f8079");
@@ -236,17 +237,17 @@
   }
   function exterior(model,list,see,site){
     if(!see(site,72))return;
-    model("turnstile/shopfront",shopfront);list.push(["turnstile/shopfront",site.x,.046,site.z,0]);
+    model("turnstile/shopfront",shopfront);list.push(["turnstile/shopfront",site.x+frontageOffset,.076,site.z,0]);
   }
   function exteriorMap(c,px,py,s,visible,site){
-    if(!visible(px(site.x+4.43),py(site.z),4.7*s+2))return;
-    c.save();c.translate(px(site.x),py(site.z));c.scale(s,-s);
+    if(!visible(px(site.x+frontageOffset+middle),py(site.z),4.7*s+2))return;
+    c.save();c.translate(px(site.x+frontageOffset),py(site.z));c.scale(s,-s);
     const rect=(x,z,w,d,color)=>{c.fillStyle=color;c.fillRect(x,z,w,d);};
-    rect(2.16,-3.22,4.55,6.43,ivy);rect(2.31,-3.07,4.26,6.14,"#aaa58a");
-    rect(2.60,-2.76,3.70,5.52,"#989681");
+    rect(front-.11,-3.22,buildingDepth+.22,6.43,ivy);rect(front+.05,-3.07,buildingDepth-.10,6.14,"#aaa58a");
+    rect(front+.34,-2.76,buildingDepth-.68,5.52,"#989681");
     for(let i=0;i<12;i++)rect(1.55,-3.03+i*.505,.72,.505,i%3===0?cream:ivy);
     rect(1.99,-1.39,.42,1.4,oak);rect(1.14,2.70,1.10,.12,brass);
     c.restore();
   }
-  window.BayTurnstileFloor={plan,stations,walls,clerkPos,mirror,clear,goal,occupants,draw,map,reflection,exteriorBlock,exterior,exteriorMap};
+  window.BayTurnstileFloor={plan,stations,walls,clerkPos,mirror,clear,goal,occupants,draw,map,reflection,doorstep,exteriorBlock,exterior,exteriorMap};
 })();
