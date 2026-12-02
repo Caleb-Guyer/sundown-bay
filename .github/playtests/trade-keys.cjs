@@ -49,7 +49,7 @@ module.exports=async function tradeKeys({js,send,waitFor,tap,snap,mode}){
     const advance=BayOnGreen.Club.prototype.stepTrade;
     BayOnGreen.Club.prototype.stepTrade=function(...args){
       const event=advance.apply(this,args),a=this.trade;
-      if(event==='go')stageCourse();
+      if(event==='go'){stageCourse();window.stageOceanGrid(a.s.v,r);}
       const driving=a.phase==='running'&&(!event||event==='go');
       const next=driving?steer(a.s.v,'race',0,traffic,memory):[];
       for(const code of held)if(!next.includes(code)){dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true}));held.delete(code);}

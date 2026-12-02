@@ -1,6 +1,7 @@
 const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const oceanDriver=require("./ocean-driver.cjs");
+const stageOceanGrid=require("./ocean-grid.cjs");
 module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
   const delay=ms=>new Promise(r=>setTimeout(r,ms)),held=new Set();
   async function controls(...next){
@@ -17,6 +18,12 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
   const observer=`
     window.driverSeen=window.finishSeen=window.onGreen=false;
     const shiftPilot=(${oceanDriver.toString()}),pilotState={raceSpeed:17},pressed=new Set();
+    const placeGrid=(${stageOceanGrid.toString()});
+    const attendants=BayPavement.Street.prototype.attendants;
+    BayPavement.Street.prototype.attendants=function(dt,focus,env){
+      window.oceanWalkable=env.safe;return attendants.call(this,dt,focus,env);
+    };
+    window.stageOceanGrid=(p,r)=>placeGrid(p,r,window.oceanPedestrians,window.oceanWalkable);
     window.oceanPedestrians=[];
     const wheels=BayDriving.step;BayDriving.step=function(v,dt,gas,brake,steer,hand,surface,engine,parking){
       if(v===window.ride&&window.club?.run?.phase==="running")window.racePedals={gas,brake,steer,hand,parking};
@@ -41,6 +48,7 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
       const event=pass.call(this,dt,t,...rest);
       if(${manual}&&this.run?.phase==="running"&&(!event||event==="go")){
         const p=rest[0];
+        if(event==="go")window.stageOceanGrid(p,this.run.s.route);
         sendRaceKeys(shiftPilot(p,"race",0,window.traffic,pilotState,window.oceanPedestrians));
         if(this.run.clock>2&&p.z< -10&&Math.abs(p.speed)<.1&&!window.gridWait){
           window.gridWait={keys:[...pressed],pedals:window.racePedals,people:window.oceanPedestrians
