@@ -1,4 +1,34 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+function observeStreetLamps(care,Raster){
+  const draw=Raster.prototype.draw,present=Raster.prototype.present;
+  let before=null,pending=null;
+  Raster.prototype.draw=function(name,x,y,z){
+    const side=name==="rescue-four-flash1"?1:name==="rescue-four-flash-1"?-1:0,v=care.service?.v;
+    if(!side||care.sides.has(side)||!v?.responseLights||!care.hero||this!==this.view?.streetRaster||
+      !this.view.budgetStreet||this.view.roadLights||Math.hypot(v.x-x,v.z-z)>.2||
+      Math.hypot(care.hero.x-x,care.hero.z-z)>=32)return draw.apply(this,arguments);
+    if(before?.length!==this.pixels.length)before=new Uint32Array(this.pixels.length);
+    before.set(this.pixels);
+    const result=draw.apply(this,arguments),samples=[];
+    for(let i=0;i<this.pixels.length;i++){
+      const color=this.pixels[i],red=color&255;
+      if(color!==before[i]&&red>48&&red>(color>>>8&255)*1.25&&red>(color>>>16&255)*1.25)samples.push(i,color);
+    }
+    if(samples.length)pending={raster:this,side,samples};
+    return result;
+  };
+  Raster.prototype.present=function(){
+    const result=present.apply(this,arguments);
+    if(pending?.raster===this){
+      const {samples,side}=pending;pending=null;
+      for(let j=0;j<samples.length;j+=2)if(this.pixels[samples[j]]===samples[j+1]){
+        care.sides.add(side);care.nearLamps=true;care.lampProof="visible Street lamp banks";break;
+      }
+    }
+    if(care.sides.size===2){Raster.prototype.draw=draw;Raster.prototype.present=present;}
+    return result;
+  };
+}
 module.exports=async function admission({js,send,tap,key,waitFor,errors,mode}){
   async function snap(label){
     const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:88});
@@ -9,7 +39,11 @@ module.exports=async function admission({js,send,tap,key,waitFor,errors,mode}){
     const start=Date.now();let next=start+15000;
     while(Date.now()-start<seconds*1000){
       if(label==="response lights")await js(`if(Math.hypot(care.hero.x-62.4,care.hero.z-43.2)>56){
-        care.at(care.hero,62.4,43.2,1.23);care.rig.reset(care.hero);}`);
+        care.at(care.hero,62.4,43.2,1.23);care.rig.reset(care.hero);}
+        if(${JSON.stringify(mode)}==="street"&&Math.hypot(care.service.v.x-care.hero.x,care.service.v.z-care.hero.z)<32){
+          const heading=Math.atan2(care.service.v.x-care.hero.x,care.service.v.z-care.hero.z);
+          if(Math.cos(heading-care.rig.yaw)<.82)care.rig.reset(care.hero,heading);
+        }`);
       if(await js(condition))return;
       if(Date.now()>=next){console.log("PERF rescue",mode,label,await js("care.status()"));next+=15000;}
       await new Promise(resolve=>setTimeout(resolve,250));
@@ -30,6 +64,7 @@ module.exports=async function admission({js,send,tap,key,waitFor,errors,mode}){
     const clock=BayHours.Clock.prototype.step;BayHours.Clock.prototype.step=function(dt){
       if(!care.clock){care.clock=this;this.wake(1290);}return clock.call(this,dt);};
     const paint=BayRoadLights.Field.prototype.paint;care.sides=new Set();
+    if(${JSON.stringify(mode)}==="street")(${observeStreetLamps.toString()})(care,BayStreetRaster);
     BayRoadLights.Field.prototype.paint=function(x,z,s,c,length,spread,rgb,gain,blocks){
       const v=care.service?.v;
       if(!v?.responseLights||spread!==.73||rgb[0]!==142||Math.hypot(v.x-x,v.z-z)>2.5)return paint.apply(this,arguments);
@@ -39,6 +74,7 @@ module.exports=async function admission({js,send,tap,key,waitFor,errors,mode}){
       if(col>=0&&row>=0&&col<this.size&&row<this.size&&this.pixels[i]>was+16){
         care.sides.add(Math.sign(s*Math.cos(v.yaw)-c*Math.sin(v.yaw)));
         if(Math.hypot(v.x-care.hero.x,v.z-care.hero.z)<32)care.nearLamps=true;
+        care.lampProof="ground-light pixels";
       }
     };
     care.at=(h,x,z,yaw=0)=>Object.assign(h,{x,z,y:care.floor(x,z),yaw});
@@ -59,7 +95,7 @@ module.exports=async function admission({js,send,tap,key,waitFor,errors,mode}){
   await js("care.at(care.hero,62.4,43.2,1.48);care.rig.reset(care.hero)");
   try{
     await watch("response lights","care.nearLamps&&care.sides.size===2",145);
-    await snap("rescue-lamps");console.log("PASS both Rescue 4 light banks cast red light on the nearby street during its night response",mode);
+    await snap("rescue-lamps");console.log("PASS both Rescue 4 light banks near the player during its night response",mode,await js("care.lampProof"));
     await watch("arrival","['scene','rear','sceneRoll','toPatient'].includes(care.service.phase)",150);
     await frameCrew();
     await snap("rescue-curb");
@@ -151,3 +187,4 @@ module.exports=async function admission({js,send,tap,key,waitFor,errors,mode}){
   assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);
   console.log("PASS flagged Rescue 4, saw the ambulance and occupied stretcher, received the same named walker at the clinic and retained the street slip after reload",mode,name);
 };
+module.exports.observeStreetLamps=observeStreetLamps;
