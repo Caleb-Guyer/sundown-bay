@@ -6,7 +6,7 @@ module.exports=async({js,waitFor:wait,tap,key,send,mode,errors})=>{
     catch(error){
       const state=await js(`(()=>{const q=window.airQA||{},a=q.air,c=q.car;
         return {heat:q.heat,car:c&&[c.kind,c.x,c.z,c.speed],blocker:q.blocker&&[q.blocker.x,q.blocker.z],
-          air:a&&[a.x,a.z,a.sees,a.lit],hits:q.hits,encounter:q.encounter,samples:q.reel?.take?.samples?.length,context:document.querySelector('#context')?.textContent,
+          air:a&&[a.x,a.z,a.sees,a.lit,a.spotX,a.spotZ],lastSeen:q.chase?.lastSeen,hits:q.hits,encounter:q.encounter,samples:q.reel?.take?.samples?.length,context:document.querySelector('#context')?.textContent,
           panel:document.querySelector('#panelBody')?.textContent?.slice(0,220),
           roads:typeof roadsQA==="undefined"?null:{car:roadsQA.driver?.kind,hand:roadsQA.crew?.hand,assigned:roadsQA.crew?.assigned,
             cones:roadsQA.crew?.site?.cones.map(c=>c.by),hero:[roadsQA.hero?.x,roadsQA.hero?.z]}};})()`);
@@ -21,9 +21,9 @@ module.exports=async({js,waitFor:wait,tap,key,send,mode,errors})=>{
   await js(`window.airQA={};const q=airQA;
     const rescue=BayRescue.Service.prototype.step;BayRescue.Service.prototype.step=function(dt,e){q.h=e.hero;return rescue.apply(this,arguments);};
     const crowd=BayLocals.animatePeople;BayLocals.animatePeople=function(p,dt,driver,all){q.car=driver;q.cars=all;return crowd.apply(this,arguments);};
-    const fly=BayBackup.prototype.fly;BayBackup.prototype.fly=function(level){q.heat=level;const r=fly.apply(this,arguments);q.air=this.air;return r;};
+    const fly=BayBackup.prototype.fly;BayBackup.prototype.fly=function(level){q.heat=level;q.chase=this.chase;const r=fly.apply(this,arguments);q.air=this.air;return r;};
     const bump=BayCurbWire.Column.prototype.bump;q.hits=0;
-    BayCurbWire.Column.prototype.bump=function(){q.hits++;return bump.apply(this,arguments);};
+    BayCurbWire.Column.prototype.bump=function(){q.hits++;q.hitAt=performance.now();return bump.apply(this,arguments);};
     const tape=BayCurbWire.AirReel.prototype.step;BayCurbWire.AirReel.prototype.step=function(){q.reel=this;return tape.apply(this,arguments);};
     q.place=(v,x,z)=>{BayDriving.settle(v);Object.assign(v,{x,z,yaw:0});};true`);
   await waitFor("q.h&&q.cars?.length");await js("Object.assign(q.h,{x:151,z:-27});true");await tap("KeyE");
@@ -31,7 +31,7 @@ module.exports=async({js,waitFor:wait,tap,key,send,mode,errors})=>{
   await js("q.parked=q.cars.filter(v=>v!==q.car&&!v.path&&!v.serviceCar&&!v.meetCar&&!v.guestId&&['coupe','hatch','cab','van'].includes(v.kind));q.home=q.parked.map(v=>({x:v.x,z:v.z,yaw:v.yaw}));true");
   // Finish on the coastal road. Live traffic can move the staged car before
   // contact; a missed car does not count toward the county's incident threshold.
-  await js(`const blocks=[[72,74],[0,-55],[-72,65],[144,32],[144,52],[144,74],[144,95],[144,110]];
+  await js(`const blocks=[[72,74],[0,-55],[-72,65],[144,68],[144,70],[144,72],[144,74],[144,76]];
     q.encounter=0;q.cruising=true;let before=-1,dispatched=false,attemptStart=0;
     function throttle(on){if(on===!!q.throttle)return;q.throttle=on;dispatchEvent(new KeyboardEvent(on?'keydown':'keyup',{code:'KeyW',key:'w'}));}
     requestAnimationFrame(function driveRoute(){
@@ -40,7 +40,7 @@ module.exports=async({js,waitFor:wait,tap,key,send,mode,errors})=>{
       else if(q.heat===5){
         q.parked.forEach((v,i)=>{BayDriving.settle(v);Object.assign(v,q.home[i]);});
         q.place(q.car,q.car.x,q.car.z);q.car.speed=q.car.vz=8;dispatched=true;throttle(false);
-      }else if(q.encounter<24&&(q.hits!==before||performance.now()-attemptStart>3200)){
+      }else if(q.encounter<24&&((q.hits!==before&&performance.now()-(q.hitAt??-Infinity)>200)||performance.now()-attemptStart>3200)){
         before=q.hits;attemptStart=performance.now();
         const i=q.encounter++,[x,z]=blocks[i<blocks.length?i:3+(i-3)%(blocks.length-3)];
         const available=q.parked.filter(v=>!v.wrecked);q.blocker=available[i%available.length];
