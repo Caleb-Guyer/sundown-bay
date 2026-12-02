@@ -515,7 +515,7 @@
   }
   const owners=new WeakMap();
   function actors(view,w,t){
-    const o=w?.owner;if(!o?.motion||!view.gl||view.lost)return;
+    const o=w?.owner;if(!o?.motion||!view.gl&&!view.canvasOnly||view.lost)return;
     const eye=view.basis?.camera;if(eye&&Math.hypot(o.x-eye.x,o.z-eye.z)>95)return;
     let a=owners.get(view);
     if(!a){
@@ -603,7 +603,7 @@
     view.updateAnimated(s.key);
   }
   function water(view,w,t){
-    if(!w?.operator||!view.gl||view.lost)return;
+    if(!w?.operator||!view.gl&&!view.canvasOnly||view.lost)return;
     const eye=view.basis?.camera,a=w.operator;
     if(eye&&Math.hypot(a.x-eye.x,a.z-eye.z)>69)return;
     let buffers=streams.get(view);

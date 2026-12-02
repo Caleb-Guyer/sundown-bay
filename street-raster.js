@@ -256,7 +256,7 @@
       p[0]=m[0]*x+m[1]*y+m[2]*z+m[3];p[1]=m[4]*x+m[5]*y+m[6]*z+m[7];p[2]=m[8]*x+m[9]*y+m[10]*z+m[11];
     }
     draw(name,x=0,y=0,z=0,yaw=0,tilt=0,roll=0,glow=0,vehicle=null,door=0,vapor=0){
-      const view=this.view,model=view.models.get(name);
+      const view=this.view,model=view.models.get(name)||view.loadModel?.(name);
       if(!model?.count||!view.inFrame(model.bounds,x,y,z,yaw,tilt,roll,model.dynamic?2:0))return;
       let data=view.cpu.get(name);
       if(vehicle?.damage){const damaged=BayBodyworkArt.buffer(view,name,vehicle,door);if(damaged?.data)data=damaged.data;}
@@ -370,7 +370,7 @@
       }
     }
     print(name,canvas,revision,x,y,z,yaw,tilt){
-      const model=this.view.models.get(name);
+      const model=this.view.models.get(name)||this.view.loadModel?.(name);
       if(!model||!this.view.inFrame(model.bounds,x,y,z,yaw,tilt,0))return;
       let slot=this.prints.get(canvas);
       if(!slot||slot.revision!==revision){

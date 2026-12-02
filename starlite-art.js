@@ -228,7 +228,7 @@
     return Math.max(pixels(a,b),pixels(c,d),Math.max(pixels(a,c),pixels(b,d))*screenWidth/screenHeight);
   }
   function screen(view,site,canvas,revision){
-    if(canvas?.width&&view.gl&&!view.lost)view.drawPrint("starlite-film",canvas,revision,site.x,site.y??ground,site.z,site.yaw||0);
+    if(canvas?.width&&(view.gl||view.canvasOnly)&&!view.lost)view.drawPrint("starlite-film",canvas,revision,site.x,site.y??ground,site.z,site.yaw||0);
   }
   function block(site,x,z,w,d,top){
     const a=site.yaw||0,c=Math.cos(a),s=Math.sin(a);

@@ -242,7 +242,7 @@
     Object.assign(rec,{soil,rinse,cells,kind:v.kind,color,used:parts.map(a=>a.length>0)});return rec;
   }
   function world(list,view,v,ground,t,distance=0){
-    if(distance>58||!view?.gl||view.lost||!v.soil&&!v.rinse)return;
+    if(distance>58||!view?.gl&&!view?.canvasOnly||view.lost||!v.soil&&!v.rinse)return;
     const soil=stamp(v.soil),rinse=stamp(v.rinse);if(!soil&&!rinse)return;
     const rec=surfaceRecord(view,v,soil,rinse),s=bayCarLayout(v.kind),pitch=v.pitch||0,roll=v.lean||0;
     if(rec.used[0])list.push([rec.keys[0],v.x,ground,v.z,v.yaw,pitch,roll,0,v]);
@@ -254,7 +254,7 @@
     }
   }
   function hood(view,v,ground){
-    if(!view?.gl||view.lost||!window.BayDriversSeat?.hood||!v.soil)return;
+    if(!view?.gl&&!view?.canvasOnly||view.lost||!window.BayDriversSeat?.hood||!v.soil)return;
     const dirt=Math.round(clamp(v.soil[2])*15),wet=Math.round(clamp(v.rinse?.[2]||0)*15);
     if(!dirt&&!wet)return;
     const cache=cacheFor(view),row=v.washCells?.[2],cells=row?row.map(q=>Math.round(clamp(q)*15)).join("/"):"";

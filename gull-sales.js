@@ -295,12 +295,14 @@
     }
     ambientStep(dt,env){
       const a=this.assessor,c=this.ambient,s=this.site;
-      const ids=kinds.filter(k=>gap(this.stock[k],s.display[k])<6),choices=[s.assessor||s.approach,...ids.map(k=>env.showSpot(this.stock[k])).filter(Boolean),s.desk];
-      const target=choices[c.stop%choices.length];
+      const display=kinds.map(k=>this.stock[k]).filter(v=>gap(v,s.display[v.kind])<6);
+      const stops=display.length+2,stop=c.stop%stops;
+      // Only the current display car needs a clear place to stand among the parked vehicles.
+      const target=stop===0?s.assessor||s.approach:stop===stops-1?s.desk:env.showSpot(display[stop-1]);
       if(this.move(a,target,null,dt,env,1.23)){
-        const vehicle=ids.map(k=>this.stock[k]).find(v=>gap(v,a)<4);
+        const vehicle=display.find(v=>gap(v,a)<4);
         a.action=vehicle?"inspect":"idle";this.face(a,vehicle||this.keeper,dt);a.motion.step(dt,0,0);c.age+=dt;
-        if(c.age>(vehicle?9:5)){c.age=0;c.stop=(c.stop+1)%choices.length;a.path=[];}
+        if(c.age>(vehicle?9:5)){c.age=0;c.stop=(c.stop+1)%stops;a.path=[];}
       }
     }
     step(dt,env){

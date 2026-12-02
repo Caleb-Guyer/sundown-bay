@@ -15,6 +15,15 @@ permissions:
   contents: read
 
 jobs:
+  canvas-street:
+    name: Play the opening and drive in Street with WebGL blocked
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs street --canvas-street
   distribution:
     name: Rebuild the published files from source
     runs-on: ubuntu-latest

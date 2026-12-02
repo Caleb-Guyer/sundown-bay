@@ -852,21 +852,40 @@
   const SUNVERT=LIGHT+`attribute vec3 pos;void main(){gl_Position=vec4(lightClip(pos),1.);}`;
   const SUNFRAG=PRECISION+`void main(){vec2 rg=fract(gl_FragCoord.z*vec2(1.,255.));rg.x-=rg.y/255.;gl_FragColor=vec4(rg,0.,1.);}`;
   class View {
-    constructor(canvas) {
+    constructor(canvas,smallDevice=false) {
       this.canvas=canvas; this.gl=null; this.models=new Map(); this.cpu=new Map(); this.animated=new Set();this.actors=new Map();this.surfaces=new Set();
-      this.scale=1; this.maxWidth=1180; this.maxHeight=760; this.lost=false;
+      this.scale=1; this.maxWidth=1180; this.maxHeight=760; this.lost=false;this.smallDevice=smallDevice;
       try {
         this.gl=canvas.getContext("webgl",{alpha:true,depth:true,stencil:true,antialias:false,powerPreference:"low-power",preserveDrawingBuffer:false});
         if(this.gl)this.openSceneContext();
       } catch { this.gl=null; }
-      canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();this.lost=true;});
-      canvas.addEventListener("webglcontextrestored",()=>{this.lost=false;this.models.clear();try{this.openSceneContext();for(const [name,data] of this.cpu)this.upload(name,data);}catch{this.gl=null;}});
+      if(!this.gl)this.useCanvasScene();
+      canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();this.useCanvasScene();});
+      canvas.addEventListener("webglcontextrestored",()=>{
+        try{
+          this.gl=canvas.getContext("webgl");this.models.clear();this.rasterActive=false;
+          this.openSceneContext();this.canvasOnly=this.lost=false;
+          for(const [name,data] of this.cpu)this.upload(name,data);
+        }catch{this.useCanvasScene();}
+      });
+    }
+    useCanvasScene(){
+      this.gl=this.program=this.u=null;this.deferScene=true;this.rasterActive=false;
+      try{this.streetRaster??=new BayStreetRaster(document.getElementById("streetRaster"),true);}catch{}
+      this.canvasOnly=!!(this.streetRaster?.ctx||this.streetRaster?.presenter);
+      this.lost=!this.canvasOnly;
+      if(this.canvasOnly){
+        this.budgetStreet=this.softwareDisplay=true;this.maxScale=.51;this.scale=Math.min(this.scale,this.maxScale);
+        this.models.clear();for(const [name,data] of this.cpu)this.upload(name,data);
+      }
+      return this.canvasOnly;
     }
     openSceneContext(){
       // Street can use its own rasterizer on software drivers. Keep the real
       // context for effects such as the underwater pass and cinema projection.
       const device=window.BayFrameCheck?.device(this.gl,globalThis.navigator?.userAgent||"");
-      this.deferScene=/SwiftShader|llvmpipe|softpipe/i.test(device||"");
+      this.maskedBudget=!!(this.smallDevice&&device?.endsWith(" · WebGL"));
+      this.deferScene=this.maskedBudget||/SwiftShader|llvmpipe|softpipe/i.test(device||"");
       this.program=null;
       if(!this.deferScene)this.setup();
     }
@@ -944,7 +963,7 @@
       gl.uniform4f(this.u.tilt,1,0,1,0);gl.activeTexture(gl.TEXTURE0);
     }
     add(name,mesh,animated=false){
-      if(!this.gl)return;
+      if(!this.gl&&!this.canvasOnly)return;
       const data=mesh.vertices instanceof Float32Array?mesh.vertices:new Float32Array(mesh.vertices);
       if(name==="city")tagMaterials(data,builtMaterials);
       else if(name==="cut-guides")tagMaterials(data,new Map([[0xe7e0bf,7],[0xc8965a,7]]));
@@ -1139,7 +1158,7 @@
       gl.uniform3f(u.sunDir,x,y,z);gl.uniform3f(u.sunAcross,z/h,0,-x/h);gl.uniform3f(u.sunUp,-x*y/h,h,-z*y/h);
     }
     updateSun(weather,dusk){
-      if(this.models.get("city")?.rasterOnly)this.upload("city",this.cpu.get("city"));
+      if((this.models.get("city")||this.loadModel?.("city"))?.rasterOnly)this.upload("city",this.cpu.get("city"));
       const gl=this.gl,city=this.models.get("city");
       const ray=weather?.sun||BayHours.sunlight(weather?.minute??990);
       this.sunStrength=ray.strength*(1-.88*(weather?.rain||0))*(1-dusk);
@@ -1172,16 +1191,15 @@
       gl.uniform1f(this.u.hasShadow,target.ok?this.sunStrength:0);
     }
     begin(camera,dusk=0,weather=null,headlights=null,seaTime=null,inset=null,allowRaster=false){
-      if(!this.gl||this.lost)return;
+      if(this.lost||!this.gl&&!this.canvasOnly)return;
       this.streetWalls=null;
       const gl=this.gl,c=this.canvas, factor=Math.min(this.maxWidth/innerWidth,this.maxHeight/innerHeight,devicePixelRatio||1)*this.scale;
-      let software=!!(allowRaster&&this.budgetStreet);
+      let software=!!(this.canvasOnly||allowRaster&&this.budgetStreet);
       if(!software&&this.deferScene){
         try{this.setup();this.deferScene=false;}
         catch{
-          // Finish this frame on the CPU. The normal lost-view fallback will
-          // take over next frame; a restored context can try the shaders again.
-          this.program=null;this.u=null;this.lost=true;software=true;
+          if(!this.useCanvasScene())return;
+          software=true;
         }
       }
       if(software){
@@ -1347,6 +1365,7 @@
       const nested=this.inStreetList;this.inStreetList=true;
       try{
         for(const item of list){
+          if(this.loadModel&&!this.models.has(item[0]))this.loadModel(item[0]);
           if(this.hasRasterMeshes&&this.models.get(item[0])?.rasterOnly)this.upload(item[0],this.cpu.get(item[0]));
           batch.append(item);
         }
@@ -1385,7 +1404,7 @@
     }
     drawPrint(name,canvas,revision,x,y,z,yaw,tiltX=0){
       if(this.rasterActive){this.raster.print(name,canvas,revision,x,y,z,yaw,tiltX);return;}
-      const model=this.models.get(name);
+      const model=this.models.get(name)||this.loadModel?.(name);
       if(!this.gl||this.lost||!model)return;
       const gl=this.gl;
       // A window print and the moving curb television can share one street view.
@@ -1425,7 +1444,7 @@
     draw(name,x=0,y=0,z=0,yaw=0,tiltX=0,tiltZ=0,glow=0,vehicle=null,doorSide=0,vapor=0){
       if(this.rasterActive){this.raster.draw(name,x,y,z,yaw,tiltX,tiltZ,glow,vehicle,doorSide,vapor);return;}
       if(vapor&&this.casting)return;
-      let base=this.models.get(name);
+      let base=this.models.get(name)||this.loadModel?.(name);
       if(base?.rasterOnly){this.upload(name,this.cpu.get(name));base=this.models.get(name);}
       if(!base?.count)return;
       if(base.poseChanged){base.bounds=meshBounds(this.cpu.get(name),0,base.count);base.poseChanged=false;}

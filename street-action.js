@@ -128,7 +128,7 @@
       this.lastFalls.length=0;
       const body=bayCarLayout(v.kind),reach=body.halfLength+1;let hits=0;
       for(const p of people){
-        if(!eligible(p)||Math.abs(v.x-p.x)>reach||Math.abs(v.z-p.z)>reach)continue;
+        if(Math.abs(v.x-p.x)>reach||Math.abs(v.z-p.z)>reach||!eligible(p))continue;
         const q=BayDriving.local(v,p.x,p.z);
         if(Math.abs(q.x)>body.track+.27||Math.abs(q.z)>body.halfLength+.18||Math.abs(ground(p.x,p.z)-ground(v.x,v.z))>1.15)continue;
         if(this.fall(p,v.yaw+(v.speed<0?Math.PI:0),Math.abs(v.speed)>=14))hits++;

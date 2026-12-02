@@ -112,11 +112,12 @@
     }
     for(const v of [...water.boats,water.rival,...water.patrol]){
       if(street){
-        c.save();c.lineWidth=Math.max(.9,.17*s);c.strokeStyle="#bce0d9";c.beginPath();
+        let drawingWake=false;
         for(const w of v.wake){const age=opt.time-w.at;if(age>3.25||!visible(px(w.x),py(w.z),7*s))continue;
+          if(!drawingWake){c.save();c.lineWidth=Math.max(.9,.17*s);c.strokeStyle="#bce0d9";c.beginPath();drawingWake=true;}
           const span=.7+age*(1.3+w.pace*.66),cs=Math.cos(w.yaw),sn=Math.sin(w.yaw);
           for(const side of [-1,1]){const x=w.x+side*cs*span,z=w.z-side*sn*span;c.moveTo(px(x),py(z));c.lineTo(px(x-sn*1.1+side*.33*cs),py(z-cs*1.1-side*.33*sn));}}
-        c.stroke();c.restore();
+        if(drawingWake){c.stroke();c.restore();}
         if(v.kind==="manta"){
           if(visible(px(v.x),py(v.z),5*s))BayMantaArt.drawMap(c,px(v.x),py(v.z),s,v.yaw,water.player===v&&opt.aboard?water.lead:null,water.mantaRide.air?"air":Math.abs(v.steer)>.4?"carve":"cruise",water.mantaRide.height);
         }else if(v.kind!=="pip")art(v.kind,v,v.yaw,v.kind==="patrol"?lightPhase(v,opt.time):0);

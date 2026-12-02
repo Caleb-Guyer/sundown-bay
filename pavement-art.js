@@ -165,7 +165,7 @@
     return entry;
   }
   function world(view,visible,see,state){
-    if(!view?.gl||view.lost||!state)return;
+    if(!view?.gl&&!view?.canvasOnly||view.lost||!state)return;
     const push=(p,range)=>{
       if(!see(p,range))return;
       const {key,mesh}=asset(p);if(!view.models.has(key))view.add(key,mesh);

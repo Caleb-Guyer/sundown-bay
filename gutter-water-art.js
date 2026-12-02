@@ -166,7 +166,7 @@
     if(n){view.models.get(lightKey).count=n/6;view.updateAnimated(lightKey);view.draw(lightKey,0,0,0,0,0,0,.34);}
   }
   function world(view,list,see,state,t=0){
-    if(!state||!view?.gl||view.lost)return;
+    if(!state||!view?.gl&&!view?.canvasOnly||view.lost)return;
     for(let i=0;i<state.pools.length;i++){
       const p=state.pools[i],v=variant(p),level=depth(p);
       if(p.grate&&see(p.grate,61)){

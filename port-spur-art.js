@@ -3,6 +3,22 @@
   "use strict";
   const R=BayPortSpur,green="#416d65",deep="#264b49",gold="#d9aa58",cream="#e6debd",iron="#43494a",rubber="#343c3c",rust="#8d654f",red="#b45243";
   const mapTracks=[-.74,0,.74].map(offset=>Array.from({length:140},(_,i)=>BayDriving.world(R.pose(i-181),offset,0)));
+  const railPaths=[];
+  function rails(c,index,px,py,s,width){
+    const points=mapTracks[index];
+    if(typeof Path2D==="undefined"){
+      c.lineWidth=width;c.beginPath();c.moveTo(px(points[0].x),py(points[0].z));
+      for(let i=1;i<points.length;i++)c.lineTo(px(points[i].x),py(points[i].z));
+      c.stroke();return;
+    }
+    let path=railPaths[index];
+    if(!path){
+      path=new Path2D();path.moveTo(points[0].x,points[0].z);
+      for(let i=1;i<points.length;i++)path.lineTo(points[i].x,points[i].z);
+      railPaths[index]=path;
+    }
+    c.save();c.translate(px(0),py(0));c.scale(s,-s);c.lineWidth=width/s;c.stroke(path);c.restore();
+  }
   function movingLoad(r){
     const h=r.handling,raw=Math.min(1,h.time/3.8),u=h.station===R.east?raw:1-raw;
     const f=Math.max(0,Math.min(1,(u-.25)*2)),k=f*f*(3-2*f),lift=Math.min(1,u*4,(1-u)*4);
@@ -150,26 +166,33 @@
     const r=opt.portSpur;if(!r||!visible(px(-111),py(-132),80*s))return;
     const detailed=opt.mode==="street";c.save();
     for(const index of detailed?[0,2]:[1]){
-      c.strokeStyle=detailed?"#626f6b":"#b99769";c.lineWidth=detailed?Math.max(.8,.11*s):1.7;
-      c.beginPath();const points=mapTracks[index];c.moveTo(px(points[0].x),py(points[0].z));for(let i=1;i<points.length;i++)c.lineTo(px(points[i].x),py(points[i].z));c.stroke();
+      c.strokeStyle=detailed?"#626f6b":"#b99769";rails(c,index,px,py,s,detailed?Math.max(.8,.11*s):1.7);
     }
     if(detailed){
-      for(const st of [R.west,R.east]){c.fillStyle="#a48a63";c.fillRect(px(st.berth.x-2.6),py(st.berth.z+1.07),5.22*s,1.18*s);c.fillStyle=deep;c.fillRect(px(st.desk.x-.50),py(st.desk.z+.74),s,.20*s);}
+      for(const st of [R.west,R.east]){
+        if(visible(px(st.berth.x),py(st.berth.z),3*s+1)){c.fillStyle="#a48a63";c.fillRect(px(st.berth.x-2.6),py(st.berth.z+1.07),5.22*s,1.18*s);}
+        if(visible(px(st.desk.x),py(st.desk.z),s+1)){c.fillStyle=deep;c.fillRect(px(st.desk.x-.50),py(st.desk.z+.74),s,.20*s);}
+      }
       for(const g of r.gates)for(const sign of [-1,1]){
         const x=px(g.x+sign*6.45),y=py(g.z-sign*5.05),span=Math.cos((1-g.angle)*1.44)*5.72*s;
+        if(!visible(x-sign*span*.5,y,span*.5+Math.max(2,.23*s)+1))continue;
         c.strokeStyle=cream;c.lineWidth=Math.max(1,.16*s);c.beginPath();c.moveTo(x,y);c.lineTo(x-sign*span,y);c.stroke();
         c.fillStyle=g.warning?"#e25b45":green;c.beginPath();c.arc(x,y,Math.max(2,.23*s),0,Math.PI*2);c.fill();
       }
     }
     for(const [p,onEngine] of [[r.van,false],[r.engine,true]]){
+      const n=detailed?s:Math.max(s,1.25);
+      if(!visible(px(p.x),py(p.z),3.2*n+1))continue;
       c.save();c.translate(px(p.x),py(p.z));c.rotate(p.yaw);
-      const n=detailed?s:Math.max(s,1.25);c.scale(n,n);c.fillStyle=onEngine?gold:rust;c.fillRect(-1.08,-3,2.16,6);
+      c.scale(n,n);c.fillStyle=onEngine?gold:rust;c.fillRect(-1.08,-3,2.16,6);
       if(onEngine){c.fillStyle=green;c.fillRect(-.76,-2.64,1.52,3.22);c.fillStyle=cream;c.fillRect(-1.08,.55,2.16,1.88);}
       else for(const x of [-.86,.04])for(const z of [-2.36,-.73,.91]){c.fillStyle=!r.handling&&r.cargo===R.west.freight?"#bdd2cd":"#725d47";c.fillRect(x,z,.82,1.43);}
       c.restore();
     }
     if(detailed&&r.handling){
-      const p=movingLoad(r);c.save();c.translate(px(p.x),py(p.z));c.rotate(r.van.yaw);c.scale(s,s);
+      const p=movingLoad(r);
+      if(!visible(px(p.x),py(p.z),2.6*s+1)){c.restore();return;}
+      c.save();c.translate(px(p.x),py(p.z));c.rotate(r.van.yaw);c.scale(s,s);
       for(const x of [-.82,.05])for(const z of [-2.33,-.71,.90]){c.fillStyle="#c4dddb";c.fillRect(x,z,.77,1.36);}
       c.fillStyle=gold;c.fillRect(-.075,-2.14,.15,4.28);for(const z of [-1.61,1.61])c.fillRect(-.88,z,1.76,.11);c.restore();
     }

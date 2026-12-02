@@ -177,6 +177,28 @@ module.exports=async function({js,send,tap,site}){
     assert.equal(await js('driveObservation.phase'),"connected");
     assert.equal(await guest('driveObservation.phase'),"connected");
     await require("./meetup.cjs")({js,guest,sessionId,send,tap,guestMenu,until,click});
+    const personalRoute=await guest("({x:observedTarget.x,z:observedTarget.z,name:observedTarget.name})");
+    const restored="window.observedTarget?.name==="+JSON.stringify(personalRoute.name);
+    await settings(js,()=>tap("KeyJ"));await click(js,"Meet me here");
+    const curb=await js("({x:drivingHero.x,z:drivingHero.z})");
+    for(const read of [js,guest])await until(read,`driveObservation.meetup?.x===${curb.x}&&driveObservation.meetup?.z===${curb.z}`);
+    await settings(guest,guestMenu);await click(guest,"Route to meetup");
+    await until(guest,"window.observedTarget?.kind==='friend-meetup'");
+    await click(js,"Cancel meetup");await click(js,"Return to city");await until(guest,restored);
+    await settings(guest,guestMenu);await click(guest,"Mark friend on GPS");
+    await until(guest,"window.observedTarget?.kind==='friend'");
+    await guestMenu();await until(guest,'!!document.querySelector(".pause-canvas")');
+    const friendMarker="mapObservation.marks.find(m=>m.type==='friend')?.pin";
+    const mark=await guest("({x:("+friendMarker+").x,z:("+friendMarker+").z})");
+    const forward={code:"KeyW",key:"w",windowsVirtualKeyCode:87};
+    try{
+      await send("Input.dispatchKeyEvent",{type:"keyDown",...forward});
+      await until(guest,`Math.hypot((${friendMarker}).x-(${mark.x}),(${friendMarker}).z-(${mark.z}))>5`);
+      await until(guest,`window.drawnRoute?.length&&Math.hypot(drawnRoute.at(-1).x-(${mark.x}),drawnRoute.at(-1).z-(${mark.z}))>5`);
+    }finally{await send("Input.dispatchKeyEvent",{type:"keyUp",...forward});}
+    await guestMenu();await settings(guest,guestMenu);await click(guest,"Stop following");await until(guest,restored);
+    assert.deepEqual(await guest("({x:observedTarget.x,z:observedTarget.z,name:observedTarget.name})"),personalRoute);
+    console.log("PASS the host shared its physical curb from the lobby. The guest followed its moving marker on the open map, then got the personal GPS route back.");
     await settings(guest,guestMenu);await click(guest,"Leave drive");
     await until(js,'driveObservation.phase==="idle"');assert.equal(await guest("unwantedInputs"),0);
     await guest('document.querySelector("#closePanel").click()');await guestMenu();
@@ -231,5 +253,27 @@ module.exports=async function({js,send,tap,site}){
     assert.deepEqual(await guest(book+".morning"),departure);
     assert.equal(await guest("unwantedInputs"),0);assert.equal(await js("audioStarts+cursorRequests"),0);
     console.log("PASS keyboard room-code selection, host reopening its code and one-key guest rejoin in two muted profiles.");
+    const homeSave=await send("Page.addScriptToEvaluateOnNewDocument",{source:`
+      const saved=JSON.parse(localStorage.getItem("sundownBay.v1")||"{}");
+      saved.civic={...saved.civic,houses:["flats"],addresses:{guest:"flats"},room:{place:"flats",x:10,z:19.5,yaw:0,step:0}};
+      localStorage.setItem("sundownBay.v1",JSON.stringify(saved));
+    `},sessionId);
+    await guest("window.leavingRacePage=true");
+    await send("Page.navigate",{url:site+"?home="+Date.now()+"#drive="+freshCode},sessionId);
+    await until(guest,'!window.leavingRacePage&&document.readyState==="complete"&&typeof BayFriendDrive==="object"');
+    await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:homeSave.identifier},sessionId);
+    await guest(observe);await guest('document.querySelector("#play").click()');
+    await until(guest,'document.querySelector("#panelBody [role=status]")?.textContent.includes("closed")');
+    const savedRoom='JSON.parse(localStorage.getItem("sundownBay.v1")).civic.room';
+    assert.deepEqual(await guest(savedRoom),{place:"flats",x:10,z:19.5,yaw:0,step:0});
+    assert.deepEqual(await guest(book+".morning"),departure);
+    await click(js,"Reopen room "+freshCode);await until(js,'document.querySelector(".lobby-code")?.textContent==='+JSON.stringify(freshCode));
+    await click(guest,"Rejoin room "+freshCode);await click(guest,"Return to room");
+    await until(js,'driveObservation.remote?.kind==="away"&&!driveObservation.drawable()');
+    await guestTap("KeyF","f",70);
+    await until(js,'driveObservation.remote?.kind==="foot"&&Math.hypot(driveObservation.remote.x-79.2,driveObservation.remote.z-11.4)<1');
+    assert.equal(await guest(savedRoom),null);assert.deepEqual(await guest(book+".morning"),departure);
+    assert.equal(await guest("unwantedInputs"),0);assert.equal(await js("audioStarts+cursorRequests"),0);
+    console.log("PASS a returning guest kept their Pelican Flats room and position after an expired invite, rejoined indoors, then appeared at the actual street entrance after F.");
   }finally{await send("Target.disposeBrowserContext",{browserContextId},"");}
 };

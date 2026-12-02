@@ -192,7 +192,7 @@
   }
   const textures=new WeakMap();
   function print(view,site,canvas,revision){
-    if(!canvas?.width||!view.gl||view.lost)return;
+    if(!canvas?.width||!view.gl&&!view.canvasOnly||view.lost)return;
     let copy=textures.get(view);
     if(!copy){const image=document.createElement("canvas");image.width=256;image.height=512;
       copy={image,ctx:image.getContext("2d"),serial:0};textures.set(view,copy);}
@@ -287,8 +287,13 @@
     for(let i=1;i<pts.length;i++)c.lineTo(...pts[i]);c.closePath();c.fill();
   }
   function rectMap(c,x,z,w,d,col){c.fillStyle=col;c.fillRect(x,z,w,d);}
-  function map(c,px,py,s,site,t=0,canvas=null){
-    c.save();c.translate(px(site.x),py(site.z));c.scale(s,-s);c.rotate(-turn);
+  function mapSwatch(c,x,z,angle,kind){
+    c.save();c.translate(x,z);c.rotate(-angle);
+    fillMap(c,[[-.232,-.010],[-.141,-.065],[-.094,-.083],[.078,-.079],[.211,-.025],[.236,.018],[.189,.058],[-.163,.061]],styles[kind].body);
+    fillMap(c,[[-.132,-.015],[-.020,.028],[.042,-.006],[.092,-.033],[.027,.050],[-.028,.056]],styles[kind].shade);
+    rectMap(c,-.18,.025,.044,.021,P.canvas);c.restore();
+  }
+  function mapFloor(c){
     // Cut the cover away over the face-out rail, much like the interiors in the street atlas.
     rectMap(c,-1.51,-.816,3.09,1.57,"rgba(39,57,52,.27)");
     rectMap(c,-1.443,-.264,.664,.698,P.edge);rectMap(c,-1.418,-.242,.619,.642,P.warm);
@@ -297,14 +302,9 @@
     rectMap(c,.863,-.31,.515,.62,P.edge);rectMap(c,.897,-.272,.444,.514,P.glass);
     fillMap(c,[[.925,-.25],[1.001,-.25],[1.301,.024],[1.301,.099]],P.silver);
     rectMap(c,-.812,.34,1.71,.055,P.zinc);
-    const swatch=(x,z,angle,kind)=>{
-      c.save();c.translate(x,z);c.rotate(-angle);
-      fillMap(c,[[-.232,-.010],[-.141,-.065],[-.094,-.083],[.078,-.079],[.211,-.025],[.236,.018],[.189,.058],[-.163,.061]],styles[kind].body);
-      fillMap(c,[[-.132,-.015],[-.020,.028],[.042,-.006],[.092,-.033],[.027,.050],[-.028,.056]],styles[kind].shade);
-      rectMap(c,-.18,.025,.044,.021,P.canvas);c.restore();
-    };
-    for(const row of hanging)swatch(...row);
-    swatch(.318,.649,-.105+.036*Math.sin(t*.82),"jacket");
+    for(const row of hanging)mapSwatch(c,...row);
+  }
+  function mapCover(c){
     for(let j=0;j<2;j++)for(let i=0;i<panels.length-1;i++){
       const a=panels[i],b=panels[i+1],z=depths[j],h=j===1?.23:depths[j+1]-z;
       rectMap(c,a,z,b-a,h,cloth[j][i]);
@@ -315,6 +315,18 @@
     rectMap(c,-.837,.016,1.674,.095,P.dark);
     rectMap(c,-.397,.049,.705,.017,P.canvas);rectMap(c,.355,.049,.113,.017,P.coral);
     rectMap(c,-1.33,.417,.44,.292,P.pine);
+  }
+  let floorPrint,coverPrint;
+  function map(c,px,py,s,site,t=0,canvas=null,lowDetail=false){
+    c.save();c.translate(px(site.x),py(site.z));c.scale(s,-s);c.rotate(-turn);
+    const usePrint=lowDetail&&s<=16;
+    if(usePrint){
+      floorPrint??=BayMapSheet(-1.65,-.90,3.30,1.74,56,mapFloor);
+      coverPrint??=BayMapSheet(-1.65,-.90,3.30,1.74,56,mapCover);
+      floorPrint(c);
+    }else mapFloor(c);
+    mapSwatch(c,.318,.649,-.105+.036*Math.sin(t*.82),"jacket");
+    if(usePrint)coverPrint(c);else mapCover(c);
     if(canvas?.width){
       c.save();c.translate(-.940,.442);c.scale(-1,1);c.drawImage(canvas,0,0,printW,.234);c.restore();
     }else{

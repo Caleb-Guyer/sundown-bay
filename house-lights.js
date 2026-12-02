@@ -103,9 +103,13 @@
       c.fillStyle=lit(clock.minute)&&i%3!==Math.floor(t*3)%3?"#fff1a9":"#9d8266";
       c.fillRect(px(front.x)-.08*s,py(front.z+(i-21)*.39),Math.max(1,.16*s),Math.max(1,.16*s));
     }
-    if(mark){c.translate(px(mark.x),py(mark.z));c.rotate(mark.yaw);c.strokeStyle="#f3d59c";c.lineWidth=Math.max(1,s*.045);
-      for(const side of [-1,1]){c.beginPath();c.moveTo(side*.27*s,.2*s);c.lineTo(side*.27*s,-.2*s);c.lineTo(side*.12*s,-.2*s);c.stroke();}}
+    c.restore();
+    if(mark)cameraMark(c,px,py,s,mark);
+  }
+  function cameraMark(c,px,py,s,mark){
+    c.save();c.translate(px(mark.x),py(mark.z));c.rotate(mark.yaw);c.strokeStyle="#f3d59c";c.lineWidth=Math.max(1,s*.045);
+    for(const side of [-1,1]){c.beginPath();c.moveTo(side*.27*s,.2*s);c.lineTo(side*.27*s,-.2*s);c.lineTo(side*.12*s,-.2*s);c.stroke();}
     c.restore();
   }
-  window.BayHouseLights={key,title,fee,period,label,Book,paint,world,overhead,front,get revision(){return revision;}};
+  window.BayHouseLights={key,title,fee,period,label,Book,paint,world,overhead,cameraMark,front,get revision(){return revision;}};
 })();

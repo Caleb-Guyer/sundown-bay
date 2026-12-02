@@ -82,6 +82,8 @@ async function run() {
   }
   assert(["overhead", "street"].includes(mode));
   const compare=process.argv.includes("--compare-drive");
+  const canvasStreet=process.argv.includes("--canvas-street");
+  const chromebook=process.argv.includes("--chromebook");
   const root=path.resolve(__dirname,"../..",(pierCheck||compare)&&process.argv.includes("--baseline")?"baseline-release":".");
   const html = fs.readFileSync(path.join(root,"index.html"), "utf8");
   const asset = html.match(/<script src="(sundown\.js\?v=[a-f0-9]+)"/)[1];
@@ -91,11 +93,11 @@ async function run() {
   console.log("Playtesting " + (server ? "runner checkout" : "GitHub Pages") + " · " + asset);
   const profile = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, "bay-wire-"));
   const chrome = spawn("google-chrome", [
-    "--headless", "--mute-audio", pierCheck?"--window-size=1366,768":"--window-size=1024,640", "--no-first-run",
+    "--headless", "--mute-audio", pierCheck||chromebook?"--window-size=1366,768":"--window-size=1024,640", "--no-first-run",
     ...(process.argv.includes("--friend-drive")?["--disable-background-timer-throttling","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows"]:[]),
     "--disable-sync", "--disable-extensions", "--disable-background-networking",
     "--remote-debugging-pipe", "--user-data-dir=" + profile,
-    ...(mode === "street" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--disable-webgl"]),
+    ...(mode === "street"&&!canvasStreet ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--disable-webgl"]),
     "about:blank"
   ], { stdio: ["ignore", "ignore", "inherit", "pipe", "pipe"] });
   const pending = new Map(), errors = [];
@@ -165,14 +167,15 @@ async function run() {
         gl.getExtension=function(name){return name==="WEBGL_debug_renderer_info"?null:extension.call(this,name);};
       }`});
     }
-    if(pierCheck||process.env.BAY_SMALL_STREET==="1"){
+    if(pierCheck||canvasStreet||chromebook||process.env.BAY_SMALL_STREET==="1"){
       await send("Emulation.setHardwareConcurrencyOverride",{hardwareConcurrency:2});
       await send("Page.addScriptToEvaluateOnNewDocument",{source:"Object.defineProperty(navigator,'deviceMemory',{get:()=>4})"});
     }
     await send("Page.addScriptToEvaluateOnNewDocument", { source: `
       window.audioStarts = window.cursorRequests = 0;
       localStorage.setItem("sundownBay.audio", "off");
-      if(${!twoInks&&!pierCheck&&!process.argv.includes("--public-record")}&&!localStorage.getItem("sundownBay.publicRecord.v1"))localStorage.setItem("sundownBay.publicRecord.v1",JSON.stringify({intro:true,stage:"meet",morning:${halfMoon||pickupShot?JSON.stringify({luis:mode==="street"?"aboard":"ashore",second:21604}):"null"}}));
+      if(${mode==="overhead"}&&!localStorage.getItem("sundownBay.camera"))localStorage.setItem("sundownBay.camera",JSON.stringify({overhead:true}));
+      if(${!twoInks&&!pierCheck&&!canvasStreet&&!process.argv.includes("--public-record")}&&!localStorage.getItem("sundownBay.publicRecord.v1"))localStorage.setItem("sundownBay.publicRecord.v1",JSON.stringify({intro:true,stage:"meet",morning:${halfMoon||pickupShot?JSON.stringify({luis:mode==="street"?"aboard":"ashore",second:21604}):"null"}}));
       if(${beatWake}&&!localStorage.getItem("sundownBay.wakeClock.v1"))localStorage.setItem("sundownBay.publicRecord.v1",JSON.stringify({intro:true,stage:"filed",pass:true,trips:1,berth:0}));
       for (const name of ["requestPointerLock", "webkitRequestPointerLock", "mozRequestPointerLock"]) {
         const native=Element.prototype[name];
@@ -194,8 +197,13 @@ async function run() {
       await require("../benchmarks/pier-frames.cjs")({js,send,waitFor,key,tap,mode,asset});
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
     }
-    if (mode === "overhead") await send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    if (mode === "overhead"&&!chromebook) await send("Emulation.setCPUThrottlingRate", { rate: 4 });
     assert.equal(await js("document.querySelectorAll('#intro button').length"), 1);
+    if(canvasStreet){
+      assert.equal(mode,"street");
+      await require("./canvas-street.cjs")({js,send,tap,waitFor,mode});
+      assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);return;
+    }
     if(process.argv.includes("--soundcheck")){
       try{await require("./soundcheck.cjs")({js,send,key,tap,waitFor,mode});}
       catch(error){
@@ -221,6 +229,10 @@ async function run() {
     await js("document.querySelector('#play').click()");
     await waitFor("!document.querySelector('#hud').hidden");
     assert.equal(await js("document.querySelector('#world').hidden"), mode === "overhead");
+    if(chromebook){
+      await require("../benchmarks/chromebook.cjs")({js,send,tap,waitFor,mode,asset});
+      assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
+    }
     if(compare){
       const drive=await require("../benchmarks/drive.cjs")({js,send,tap,waitFor,mode});
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);
