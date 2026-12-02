@@ -1176,8 +1176,15 @@
       if(!this.gl||this.lost)return;
       this.streetWalls=null;
       const gl=this.gl,c=this.canvas, factor=Math.min(this.maxWidth/innerWidth,this.maxHeight/innerHeight,devicePixelRatio||1)*this.scale;
-      const software=!!(allowRaster&&this.budgetStreet);
-      if(!software&&this.deferScene){this.setup();this.deferScene=false;}
+      let software=!!(allowRaster&&this.budgetStreet);
+      if(!software&&this.deferScene){
+        try{this.setup();this.deferScene=false;}
+        catch{
+          // Finish this frame on the CPU. The normal lost-view fallback will
+          // take over next frame; a restored context can try the shaders again.
+          this.program=null;this.u=null;this.lost=true;software=true;
+        }
+      }
       if(software){
         this.streetRaster??=new BayStreetRaster(document.getElementById("streetRaster"),this.softwareDisplay);
         if(inset&&!this.mirrorRaster){
