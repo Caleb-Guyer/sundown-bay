@@ -1589,9 +1589,10 @@
       const leona=a.id==="pelican-tenant";
       personSprite(ctx,{...a,skin:leona?"#a57b62":"#a27558",shirt:leona?"#af7763":"#5c979b"},px(a.x),py(a.z),Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
     }
-    if(street&&BayPelicanLanding.existing(opt.pelicanLanding)){
+    if(street&&BayPelicanLanding.existing(opt.pelicanLanding)&&
+      Math.abs(opt.cx-BayPelicanLanding.site.x)<38&&Math.abs(opt.cz-BayPelicanLanding.site.z)<38){
       const art=BayPelicanLanding,p=art.neighbor;
-      art.map(ctx,px,py,s,visible,opt.pelicanLanding,opt.porchVisit,opt.weather?.night);
+      art.map(ctx,px,py,s,visible,opt.pelicanLanding,opt.porchVisit,opt.weather?.night,player);
       if(!p.down&&visible(px(p.x),py(p.z),9)){
         personSprite(ctx,p,px(p.x),py(p.z),Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
       }

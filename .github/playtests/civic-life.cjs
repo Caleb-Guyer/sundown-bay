@@ -71,8 +71,10 @@ module.exports=async({js,send,waitFor,tap,mode,errors})=>{
   async function porchVisit(replay){
     const balance=await js(data+".wallet"),paid=await js(data+".paid");
     await js(`(()=>{const p=BayPelicanLanding.approach,board=BayPelicanLanding.site,h=civicQA.h;
-      const x=p.x-.85,z=p.z+.35;
-      Object.assign(h,{x,z,y:civicQA.ground(x,z),yaw:Math.atan2(board.x-x,board.z-z)});
+      const streetPhoto=${file&&!replay};
+      const x=p.x-(streetPhoto ? .4 : .85),z=p.z+(streetPhoto ? -1.2 : .35);
+      const aimX=streetPhoto ? (p.x+board.x)/2 : board.x,aimZ=streetPhoto ? (p.z+board.z)/2 : board.z;
+      Object.assign(h,{x,z,y:civicQA.ground(x,z),yaw:Math.atan2(aimX-x,aimZ-z)});
       civicQA.rig?.reset(h);civicQA.framed=false;
       requestAnimationFrame(()=>requestAnimationFrame(()=>civicQA.framed=true));})()`);
     await waitFor("document.querySelector('#context').textContent.includes('Inés Bell')");

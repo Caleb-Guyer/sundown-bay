@@ -18219,9 +18219,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       const leona=a.id==="pelican-tenant";
       personSprite(ctx,{...a,skin:leona?"#a57b62":"#a27558",shirt:leona?"#af7763":"#5c979b"},px(a.x),py(a.z),Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
     }
-    if(street&&BayPelicanLanding.existing(opt.pelicanLanding)){
+    if(street&&BayPelicanLanding.existing(opt.pelicanLanding)&&
+      Math.abs(opt.cx-BayPelicanLanding.site.x)<38&&Math.abs(opt.cz-BayPelicanLanding.site.z)<38){
       const art=BayPelicanLanding,p=art.neighbor;
-      art.map(ctx,px,py,s,visible,opt.pelicanLanding,opt.porchVisit,opt.weather?.night);
+      art.map(ctx,px,py,s,visible,opt.pelicanLanding,opt.porchVisit,opt.weather?.night,player);
       if(!p.down&&visible(px(p.x),py(p.z),9)){
         personSprite(ctx,p,px(p.x),py(p.z),Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
       }
@@ -78300,7 +78301,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function lamp(g){g.box(0,2.31,-.088,.44,.077,.20,"#49655e");g.box(0,2.255,-.014,.36,.042,.095,ivory);}
   const models={file:board,broadcast:receiver,lamp,leaf:g=>card(g,1,0,0,0),
-    tack:g=>g.box(0,0,.015,.034,.027,.017,brass),needle:g=>g.box(0,0,0,.011,.054,.009,"#ba5e50")};
+    tack:g=>g.box(0,0,.015,.034,.027,.017,brass),needle:g=>g.box(0,0,0,.024,.058,.009,"#ba5e50")};
   const existing=b=>b?.chapter==="closed"&&(b.choice==="file"||b.choice==="broadcast");
   const untouched={};
   function pieces(book,session,draw){
@@ -78332,9 +78333,17 @@ window.buildBayCity = function buildBayCity(g,water) {
     const art=BayDealerCars.sprite(mesh,0,0,(x,h,z,out)=>{out[0]=x+.037*h;out[1]=h;out[2]=z-.80*h;});
     prints.set(id,art);return art;
   }
-  function map(c,px,py,s,visible,book,session,night=0){
+  function map(c,px,py,s,visible,book,session,night=0,visitor=null){
     if(!existing(book)||s<2||!visible(px(site.x),py(site.z),s*4))return;
-    c.save();c.translate(px(site.x),py(site.z));c.rotate(site.yaw);c.scale(s,s);
+    let scale=s;
+    if(visitor&&!visitor.driving&&s<16){
+      const distance=Math.hypot(visitor.x-approach.x,visitor.z-approach.z);
+      const close=Math.max(0,Math.min(1,(3.25-distance)/1.8));
+      scale+=(Math.min(16,s*1.75)-s)*close;
+    }
+    c.save();c.translate(px(site.x),py(site.z));c.rotate(site.yaw);c.scale(scale,scale);
+    // Rest the projected lamp against the west wall so the tilted face opens over the landing.
+    c.translate(0,-1.55);
     pieces(book,session,(id,x,h,z,tilt)=>{
       const p=print(id);c.save();c.translate(x,-z+.691*h);if(tilt)c.rotate(tilt*.72);
       c.drawImage(p.canvas,p.left,p.top,p.w,p.h);

@@ -115,9 +115,17 @@
     const art=BayDealerCars.sprite(mesh,0,0,(x,h,z,out)=>{out[0]=x+.037*h;out[1]=h;out[2]=z-.80*h;});
     prints.set(id,art);return art;
   }
-  function map(c,px,py,s,visible,book,session,night=0){
+  function map(c,px,py,s,visible,book,session,night=0,visitor=null){
     if(!existing(book)||s<2||!visible(px(site.x),py(site.z),s*4))return;
-    c.save();c.translate(px(site.x),py(site.z));c.rotate(site.yaw);c.scale(s,s);
+    let scale=s;
+    if(visitor&&!visitor.driving&&s<16){
+      const distance=Math.hypot(visitor.x-approach.x,visitor.z-approach.z);
+      const close=Math.max(0,Math.min(1,(3.25-distance)/1.8));
+      scale+=(Math.min(16,s*1.75)-s)*close;
+    }
+    c.save();c.translate(px(site.x),py(site.z));c.rotate(site.yaw);c.scale(scale,scale);
+    // Rest the projected lamp against the west wall so the tilted face opens over the landing.
+    c.translate(0,-1.55);
     pieces(book,session,(id,x,h,z,tilt)=>{
       const p=print(id);c.save();c.translate(x,-z+.691*h);if(tilt)c.rotate(tilt*.72);
       c.drawImage(p.canvas,p.left,p.top,p.w,p.h);
