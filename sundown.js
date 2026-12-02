@@ -95245,7 +95245,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   function firstControls(){
     const label=$("firstControls");
     let next="",bit=0;
-    if(play&&!panel&&!transfer&&!tailgateSet&&!campaign.scene&&!campaign.table&&!streetRisk.down&&$("speech").hidden){
+    if(play&&!panel&&!transfer&&!tailgateSet&&!campaign.scene&&!campaign.table&&!streetRisk.down){
       if(!car&&actionFeet()&&!(learned&1)){next="WASD move · E take a car · B punch";bit=1;}
       if(car&&!serviceVehicle&&!active?.take){
         if(!(learned&2)&&Math.abs(car.speed)<6){next="W accelerate · A/D steer · S brake";bit=2;}
