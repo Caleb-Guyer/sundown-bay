@@ -362,18 +362,23 @@
     g.cyl(-.005,1.683,.004,.091,.111,.084,8,p.hair);
     g.pole([-.117,1.604,.009],[.117,1.604,.009],.042,p.headset,6);
   }
-  function install(installModel,models){
+  function counter(g,detailed){
+    caseShell(g,detailed);decks.forEach(x=>deckBase(g,x,detailed));mixer(g,detailed);clockPanel(g);
+  }
+  function install(installModel,models,tier){
     // The host normally provides its lazy model builder. A plain BayView also works for isolated previews.
     const add=typeof installModel==="function"?installModel:(id,build)=>{
       if(!installModel?.gl||models?.has(id)||installModel.models?.has(id))return;
       const g=new BayMesh();build(g);installModel.add(id,g);models?.add(id);
     };
-    add(name("horizon"),horizon);
-    for(const detailed of [false,true])add(name(detailed?"desk":"roadside"),g=>{
-      caseShell(g,detailed);decks.forEach(x=>deckBase(g,x,detailed));mixer(g,detailed);clockPanel(g);
-    });
+    if(!tier||tier==="horizon")add(name("horizon"),horizon);
+    if(!tier||tier==="roadside"){
+      add(name("roadside"),g=>counter(g,false));add(name("ivo-roadside"),distantIvo);
+    }
+    if(tier&&tier!=="desk")return;
+    add(name("desk"),g=>counter(g,true));
     Object.entries(labelColors).forEach(([station,col])=>add(name("record-"+station),g=>recordLabel(g,col)));
-    add(name("tonearm"),tonearm);add(name("ivo-roadside"),distantIvo);
+    add(name("tonearm"),tonearm);
     add(name("fader"),g=>{g.box(0,.004,0,.034,.026,.043,p.black);g.box(0,.018,0,.006,.004,.035,p.paper);});
     add(name("pitch-cap"),g=>{g.box(0,0,0,.045,.016,.026,p.paper);g.box(0,.009,0,.033,.002,.004,p.slate);});
     add(name("needle"),g=>stroke(g,topPlane(0),[0,.010],[0,-.047],.0037,p.clay));
@@ -461,10 +466,17 @@
       bone("thigh",hip,knee);bone("shin",knee,ankle);enqueue(list,"shoe",...yawPoint(a,ankle),a.yaw+(i-.5)*.18);
     }
   }
-  function world(list,see,t=0,state={}){
+  const registered=new WeakMap();
+  function world(list,see,t=0,state={},register){
     if(!see(site,100))return;
-    if(!see(site,54)){enqueue(list,"horizon",0,0,0);return;}
-    const near=see(site,27),s=presentation(t,state||{});
+    const tier=!see(site,54)?"horizon":see(site,27)?"desk":"roadside";
+    if(register){
+      let ready=registered.get(register);
+      if(!ready){ready=new Set();registered.set(register,ready);}
+      if(!ready.has(tier)){install(register,null,tier);ready.add(tier);}
+    }
+    if(tier==="horizon"){enqueue(list,"horizon",0,0,0);return;}
+    const near=tier==="desk",s=presentation(t,state||{});
     enqueue(list,near?"desk":"roadside",0,0,0);
     if(near){
       for(let i=0;i<decks.length;i++){

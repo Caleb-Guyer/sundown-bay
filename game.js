@@ -3845,7 +3845,7 @@
       b.append(makeButton(name,p===pip?(w.floating?"On the water":"On the trailer"):district(p),"Map",()=>clockPin({...p,name})));
     }
   }
-  let buttonwoodModels=false,radioArtReady=false;
+  let buttonwoodModels=false;
   function drawButtonwood(list,see,t,under=false){
     if(!see(boatYard.center,170)&&!see(boatYard.slip,165)&&!see(works.trailer,134)&&!see(pip,135)&&!works.pots.some(p=>see(p,98)))return;
     if(!buttonwoodModels){BayButtonwoodYard.install(model);BayButtonwoodRig.install(model);BayButtonwoodPots.install(model);buttonwoodModels=true;}
@@ -13871,7 +13871,7 @@
     if(annexBoat||save.civic.landings)BayAnnexLaunch.world(view,model,visible,see,annexBoat,save.civic.landings||annexBoat);
     if(mantaRide.last&&see(mantaRide.last,70))mantaRide.spray(t,(x,y,z,yaw)=>view.draw("marina-foam",x,y,z,yaw));
     drawFerry(visible,see,t);if(play){drawAir(visible,see,t);drawRescue(visible,see,t);drawMoto(visible,see,t);drawGullMotors(visible,see,t);drawPalmScene(visible,see,t);drawBrisas(visible,see,t);drawButtonwood(visible,see,t);
-      if(see(radioSite,105)){if(!radioArtReady){BayAirwavesBooth.install(model);radioArtReady=true;}BayAirwavesBooth.world(visible,see,t,broadcastDesk.state);}}
+      BayAirwavesBooth.world(visible,see,t,broadcastDesk.state,model);}
     else if(see(palmSite.center,650)){model("palm-roof",BayPalmDiner.roof);visible.push(["palm-roof",0,0,0]);}
     const hideActor=!!afternoon.photo||!!airLine.player&&!airLine.transfer||busCameras()||cabWindow()||listening()||!curbEye&&cameraRig.hideActor&&!(coffeeFrame.mix>.45&&dist(eye,hero)>.7)&&!broadcastDesk.mix&&!works.line?.close&&!works.rearView&&!club.show?.wide&&!skate.run?.lens&&!transit.aboard&&!paintPreview&&!insideSeat()&&!neon.testing;
     const story=active?.story;
