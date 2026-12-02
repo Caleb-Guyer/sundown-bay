@@ -26,6 +26,11 @@
       chapter:["parcel","decide","return","closed"].includes(raw?.chapter)?raw.chapter:"",choice:["file","broadcast"].includes(raw?.choice)?raw.choice:"",
       guest:raw?.guest===true,returning:raw?.returning===true,room:null,discharges:safe(raw?.discharges)};
     data.porch=data.chapter==="closed"&&raw?.porch===data.choice?data.choice:"";
+    const nav=raw?.nav;
+    data.nav=nav==="case"||nav==="off"?nav:
+      Number.isFinite(nav?.x)&&Number.isFinite(nav?.z)&&typeof nav?.name==="string"&&nav.name.trim()?{x:nav.x,z:nav.z,name:nav.name.slice(0,160)}:null;
+    if(data.chapter==="decide"&&!data.choice)data.chapter="parcel";
+    data.cardsFound=["decide","return","closed"].includes(data.chapter)||data.chapter==="parcel"&&raw?.cardsFound===true;
     const pending=raw?.room;
     if(pending&&Object.hasOwn(plans,pending.place)&&(pending.place==="ward"||["county","island"].includes(pending.place)||data.houses.includes(pending.place))){
       const r=spawn(pending.place),max=plans[r.place].stops.length;

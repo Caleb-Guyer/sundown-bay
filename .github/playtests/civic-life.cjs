@@ -12,9 +12,16 @@ module.exports=async({js,send,waitFor,tap,mode,errors})=>{
     if(!localStorage.getItem("civicQASeeded")){
       const s=JSON.parse(localStorage.getItem("sundownBay.v1")||"{}");s.wallet=860;
       localStorage.setItem("sundownBay.v1",JSON.stringify(s));localStorage.setItem("civicQASeeded","yes");
+    }
+    if(localStorage.getItem("legacyCivicJacket")){
+      const s=JSON.parse(localStorage.getItem("sundownBay.v1"));
+      delete s.civic.cardsFound;delete s.civic.nav;
+      localStorage.setItem("sundownBay.v1",JSON.stringify(s));localStorage.removeItem("legacyCivicJacket");
+      window.bootedLegacyCase=s.civic.chapter==="closed"&&!s.threads.owned.includes("firstfloor");
     }`});
-  const begin=async()=>{
+  const begin=async(legacy=false)=>{
     await quiet();
+    if(legacy)await js("localStorage.setItem('legacyCivicJacket','1')");
     await js("window.leavingCivicPage=true");await send("Page.reload");
     await waitFor("!window.leavingCivicPage&&document.readyState==='complete'&&!!window.BayPorchVisit");
     await js(`window.civicQA={};const q=civicQA,service=BayRescue.Service.prototype.step;
@@ -22,6 +29,10 @@ module.exports=async({js,send,waitFor,tap,mode,errors})=>{
       const brief=BayCivicLife.brief;BayCivicLife.brief=function(r){q.room=r;return brief(r);};
       const porch=window.BayPorchVisit;window.BayPorchVisit={...porch,begin(c){q.porch=porch.begin(c);return q.porch;}};
       const camera=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;return camera.apply(this,arguments);};
+      const map=window.drawBayMap;window.drawBayMap=function(ctx,state){
+        if(state.mode==="radar")q.target=state.target;
+        return map.apply(this,arguments);
+      };
       document.querySelector('#play').click();true`);
     await waitFor("!document.querySelector('#hud').hidden");
   };
@@ -40,6 +51,55 @@ module.exports=async({js,send,waitFor,tap,mode,errors})=>{
     await waitFor('!document.querySelector("#chapterInsert").hidden');await tap("Enter");
     await waitFor('document.querySelector("#chapterFilm").hidden');
   };
+  const click=async selector=>{
+    const node="document.querySelector("+JSON.stringify(selector)+")";
+    await waitFor(node+"&&!"+node+".hidden");await js(node+".click()");
+  };
+  async function caseRoute(id){
+    await waitFor("civicQA.target?.kind==='rent-case'&&civicQA.target.id==="+JSON.stringify(id));
+    const actual=await js("({x:civicQA.target.x,z:civicQA.target.z})");
+    const expected=await js(id==="porch"?"BayPelicanLanding.approach":
+      "BayCivicStory.pin(null,"+JSON.stringify(id)+",BayPalmClinic.site.door,BayCab.cinema)");
+    assert(Math.hypot(actual.x-expected.x,actual.z-expected.z)<.05,"Case route misses "+id);
+    await waitFor("!document.querySelector('#objective').hidden&&document.querySelector('#objectiveTag').textContent==='Sixty-Day Notice'");
+  }
+  async function trackCase(source,id){
+    await tap("KeyJ");
+    if(source==="story"){
+      await click("#pause-tab-story");await click('[data-journal="notice-route"]');
+    }else{
+      await click("#map-jobs");
+      if(source==="directory"){
+        await click('[data-journal="directory"]');
+        await js("document.querySelector('.directory-search input').focus()");await send("Input.insertText",{text:"Sixty-Day Notice"});
+        await click('[data-journal="notice-directory"]');
+      }else await click('[data-journal="notice-lead"]');
+    }
+    await waitFor("document.querySelector('#panel').hidden");await caseRoute(id);
+  }
+  async function detour(){
+    await tap("KeyJ");await click("#map-jobs");await click(".pause-lead:not([data-journal=notice-lead])");
+    await waitFor("document.querySelector('#panel').hidden&&civicQA.target&&civicQA.target.kind!=='rent-case'");
+    const selection=await js("({name:civicQA.target.name,x:civicQA.target.x,z:civicQA.target.z})");
+    await begin();await waitFor("!!civicQA.h&&civicQA.target?.name==="+JSON.stringify(selection.name));
+    assert.deepEqual(await js("({name:civicQA.target.name,x:civicQA.target.x,z:civicQA.target.z})"),selection);
+    assert.equal(await js(data+".civic.chapter"),"parcel");
+  }
+  async function findCards(){
+    await choose("Inspect the racing jacket");
+    const panel="document.querySelector('#panel[data-screen=pelican-jacket]:not([hidden])')";
+    const words="document.querySelector('.jacket-caption')?.textContent";
+    await waitFor("!!"+panel);await tap("KeyF");await waitFor(words+"?.includes('1B')");
+    await tap("ArrowRight");await tap("KeyF");
+    assert(!(await js(data+".civic.cardsFound")));
+    await tap("ArrowRight");await tap("KeyF");
+    if(file)await photo("jacket");
+    await send("Input.dispatchKeyEvent",{type:"keyDown",code:"Space",key:" ",windowsVirtualKeyCode:32});
+    try{await waitFor(data+".civic.cardsFound===true");}
+    finally{await send("Input.dispatchKeyEvent",{type:"keyUp",code:"Space",key:" ",windowsVirtualKeyCode:32});}
+    if(!file)await photo("jacket");
+    await tap("KeyF");await waitFor("document.querySelector('#panel').dataset.screen==='civic-store'");
+  }
   async function photo(subject){
     const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:90});
     const dir=path.join(__dirname,"curb-wire-proof");fs.mkdirSync(dir,{recursive:true});
@@ -110,25 +170,38 @@ module.exports=async({js,send,waitFor,tap,mode,errors})=>{
     await quiet();
   }
   try{
-    await begin();await waitFor("!!civicQA.h");await visit("flats");await choose("Sixty-Day Notice");await film();
-    await visit("store");
+    await begin();await waitFor("!!civicQA.h");await trackCase(file?"story":"directory","flats");
+    assert.equal(await js(data+".civic?.chapter||''"),"","Setting GPS must leave the first conversation to Leona");
+    await visit("flats");await choose("Sixty-Day Notice");await film();await caseRoute("store");
+    await begin();await waitFor("!!civicQA.h");await caseRoute("store");
+    if(file)await detour();
+    await trackCase("leads","store");await visit("store");await findCards();
+    await begin();await waitFor("!!civicQA.h");await caseRoute("store");await visit("store");
     await choose(file?"Take the cards to Palm Clinic":"Take them to Cine Luna");
+    await caseRoute(choice);
     await visit(file?"file":"broadcast");await choose(file?"Enter the households":"Broadcast the interview");
     await visit("flats");await choose("Return the brass number");await film();
     assert.equal(await js(data+".wallet"),995);assert.equal(await js(data+".civic.choice"),file?"file":"broadcast");
-    await porchVisit(false);
+    await trackCase("story","porch");await porchVisit(false);
     await visit("flats");await choose("Buy the property");await waitFor('civicQA.room?.place==="flats"');
-    assert.equal(await js(data+".wallet"),535);await begin();await waitFor('civicQA.room?.place==="flats"');
+    assert.equal(await js(data+".wallet"),535);await begin(true);await waitFor('civicQA.room?.place==="flats"');
+    assert(await js("bootedLegacyCase"),"The saved deed and chapter predate the jacket reward");
     await js('civicQA.room.yaw=0;true');await send("Input.dispatchKeyEvent",{type:"keyDown",code:"KeyW",key:"w",windowsVirtualKeyCode:87});
     try{await waitFor('civicQA.room.z>=19');}finally{await send("Input.dispatchKeyEvent",{type:"keyUp",code:"KeyW",key:"w",windowsVirtualKeyCode:87});}
     await tap("KeyF");await waitFor(data+".civic.room===null");await waitFor("!!civicQA.h");
     assert.equal(await js(data+".civic.porch"),choice);assert((await js(data+".civic.houses")).includes("flats"));
     await porchVisit(true);
-    await visit("store");await choose("Garnet stage suit");await waitFor(data+".threads.wear.guest==='garnet'");
+    await visit("store");await choose("Pick up the 1B pit jacket");await choose("1B pit jacket");
+    await waitFor(data+".threads.wear.guest==='firstfloor'");
+    assert.equal(await js(data+".threads.owned.filter(id=>id==='firstfloor').length"),1);
+    assert.equal(await js(data+".wallet"),535);
+    await visit("store");assert(!(await js("document.querySelector('#panelBody').textContent.includes('Pick up the 1B pit jacket')")));
+    await choose("Garnet stage suit");await waitFor(data+".threads.wear.guest==='garnet'");
     assert.equal(await js(data+".wallet"),415);await tap("KeyJ");
     await js('document.querySelector("#pause-tab-story").click()');
     assert(await js('document.querySelector("#panelBody").innerText.includes("Sixty-Day Notice")'));
     assert(await js('document.querySelector("#panelBody").innerText.includes('+JSON.stringify(file?"county roll":"testimony")+')'));
+    assert.equal(await js("!!document.querySelector('[data-journal=notice-route]')"),false);
     await quiet();assert.deepEqual(errors,[]);
     console.log("PASS Sixty-Day Notice "+(file?"county records":"radio")+" ending, two directed scenes, lasting deed, interior reload, walk out, wardrobe and journal in "+mode+".");
   }finally{await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:setup.identifier});}

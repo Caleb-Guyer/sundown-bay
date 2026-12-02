@@ -316,6 +316,10 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
 .pause-chapters li,.pause-lead,.pause-current {padding:12px 14px;background:#272e34;color:#e6e9e7}
 .pause-chapters li {border-left:3px solid #454d51}.pause-chapters .chapter-current {border-color:var(--accent)}.pause-chapters .chapter-complete {border-color:#8aac96}
 .chapter-number {font:700 .72rem Consolas,monospace;margin-right:7px;color:#adb7b8}.pause-chapters strong {font-size:.9rem}.pause-chapters small {display:block;margin-top:4px;color:#acb5b6}
+.pause-chapters .notice-chapter {grid-column:1/-1}
+.pause-chapters .notice-chapter small {display:inline;margin-left:.65rem}
+.panel .notice-chapter p {margin:.4rem 0;color:#c5cfd0}
+.notice-chapter button {margin-top:.25rem}
 .pause-leads {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:15px;max-width:960px}
 .pause-lead {text-align:left;border:0;border-top:3px solid #e3c17d;border-radius:0;padding:18px}
 .pause-lead:hover,.pause-directory button:hover,.pause-options button:hover {background:#344049}
@@ -726,6 +730,13 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
 .porch-caption p {margin:.22rem 0;color:#fff3dc;font:1.12rem/1.35 Georgia,serif}
 .porch-controls {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.65rem;border-top:1px solid #698074;padding-top:.65rem}
 .porch-controls span {color:#efe5c8;flex:1 1 13rem;font-size:.87rem}
+.panel[data-screen="pelican-jacket"] {width:min(38rem,95vw);background:#292f2c;color:#f6ead0}
+.panel[data-screen="pelican-jacket"] .eyebrow {color:#c8c2a6}
+.panel[data-screen="pelican-jacket"] canvas {display:block;width:100%;height:auto;max-height:34vh;object-fit:contain;background:#766352}
+.jacket-parts {display:flex;gap:.35rem;margin:.6rem 0}
+.jacket-parts button,.jacket-pull {border:1px solid #a49778;background:transparent;color:#f2e7cf;border-radius:2px;padding:.4rem .7rem;font:600 .84rem system-ui}
+.jacket-parts button[aria-pressed="true"] {background:#e1bf7e;color:#2e352f}
+.jacket-caption {margin:.7rem 0;min-height:2.6em;font:1.08rem/1.3 Georgia,serif;color:#fff2d8}
 </style>
 </head>
 <body>
@@ -1215,11 +1226,12 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   "county-lockup.js",
   "civic-life.js",
   "porch-visit.js",
+  "rent-jacket.js",
   "pelican-landing.js",
   "civic-story.js",
   "curb-stock.js",
   "game.js"
 ]</script>
-  <script src="sundown.js?v=18e1752add11ff3b"></script>
+  <script src="sundown.js?v=a4ca2308de791223"></script>
 </body>
 </html>

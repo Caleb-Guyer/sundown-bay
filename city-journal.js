@@ -26,13 +26,17 @@
     {id:"one-good-take",name:"One Good Take",detail:"Romy needs a second driver at the meet."},
     {id:"ferry",name:"Last Ferry Out",detail:"Pick up Inez at the Marlin Motel."}
   ];
-  function recommend(p,pins,pickup,paidCollection){
+  function recommend(p,pins,pickup,paidCollection,notice,caseInProgress){
     const nearby=[];
     for(const lead of leads){
       const pin=pins.find(site=>site.id===lead.id);
       if(!pin||lead.id==="collection"&&paidCollection)continue;
       const metres=Math.round(Math.hypot(p.x-pin.x,p.z-pin.z));
       nearby.push({...lead,pin,metres,rank:metres-(pickup&&lead.id==="canal-haul"?300:0)});
+    }
+    if(notice){
+      const metres=Math.round(Math.hypot(p.x-notice.x,p.z-notice.z));
+      nearby.push({name:"Sixty-Day Notice",detail:notice.objective,pin:notice,metres,rank:caseInProgress?-Infinity:metres});
     }
     nearby.sort((a,b)=>a.rank-b.rank);
     const first=nearby[0];
@@ -100,10 +104,17 @@
         const state=i<s.done?"Complete":i===s.done?"Current":"Upcoming",row=el("li","chapter-"+state.toLowerCase());
         row.append(el("span","chapter-number",String(i+1).padStart(2,"0")),el("strong","",name),el("small","",state));list.append(row);
       }
-      if(s.notice){const extra=el("li","chapter-"+s.notice.state.toLowerCase());
-        extra.append(el("span","chapter-number",String(chapters.length+1).padStart(2,"0")),el("strong","","Sixty-Day Notice"),el("small","",s.notice.state));list.append(extra);}
+      if(s.notice){
+        const extra=el("li","chapter-"+s.notice.state.toLowerCase()+" notice-chapter");
+        extra.append(el("span","chapter-number",String(chapters.length+1).padStart(2,"0")),el("strong","","Sixty-Day Notice"),el("small","",s.notice.state),el("p","",s.notice.line));
+        if(data.noticePin){
+          const mark=button("Mark "+data.noticePin.name,"pause-subaction",actions.notice);
+          mark.setAttribute("data-journal","notice-route");extra.append(mark);
+        }
+        list.append(extra);
+      }
       article.append(el("h4","chapter-count",(s.done+(s.notice?.state==="Complete"?1:0))+" of "+(chapters.length+(s.notice?1:0))+" chapters complete"),list);
-      if(s.notice)article.append(el("p","",s.notice.line));view.append(article);
+      view.append(article);
     }
     function jobsPage(target){
       if(data.activity){
@@ -112,7 +123,9 @@
       }else{
         const list=el("div","pause-leads");
         for(const lead of data.leads){
-          const b=button(null,"pause-lead",()=>actions.pin(lead.pin));
+          const notice=lead.pin===data.noticePin;
+          const b=button(null,"pause-lead",notice?actions.notice:()=>actions.pin(lead.pin));
+          if(notice)b.setAttribute("data-journal","notice-lead");
           b.append(el("strong","",lead.name),el("span","",lead.detail),el("small","",(lead.pay?"$"+lead.pay+" · ":"")+lead.metres+" m   /   Mark location"));list.append(b);
         }
         target.append(list);
@@ -158,8 +171,9 @@
     if(rows.length<8)return;
     const bar=el("div","directory-search"),input=el("input",""),count=el("output","");
     input.type="search";input.placeholder="Search jobs, places and records";input.setAttribute("aria-label",input.placeholder);count.setAttribute("aria-live","polite");
-    const entries=rows.map(row=>({row,words:row.textContent.toLocaleLowerCase()}));
-    function filter(){const terms=input.value.trim().toLocaleLowerCase().split(/\s+/);let matches=0;
+    const words=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+    const entries=rows.map(row=>({row,words:words(row.textContent)}));
+    function filter(){const terms=words(input.value.trim()).split(/\s+/);let matches=0;
       for(const item of entries){item.row.hidden=!terms.every(term=>item.words.includes(term));if(!item.row.hidden)matches++;}
       count.textContent=matches?matches+" of "+rows.length:"No matches";
     }

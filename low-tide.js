@@ -13,7 +13,8 @@
     {id:"canary",name:"Canary sideline jacket",price:95,note:"Saffron sleeves, midnight checks and a stitched club badge."},
     {id:"garnet",name:"Garnet stage suit",price:120,note:"Burgundy cotton with brass piping from the Hot Heels wardrobe."}
   ];
-  const wardrobe=[...stock,...turnstile,{id:"clinicgown",name:"Palm Clinic apron"},{id:"roadcrew",name:"County Roads vest"}];
+  const wardrobe=[...stock,...turnstile,{id:"clinicgown",name:"Palm Clinic apron"},{id:"roadcrew",name:"County Roads vest"},
+    {id:"firstfloor",name:"1B pit jacket",note:"Honey twill, petrol-blue lining and Leona’s white number patch."}];
   const briefs=[
     {id:"marlin",name:"Postcard from the Marlin",pay:65,detail:"Wear the Tideline polo at the Marlin Motel booth. Give me three different poses."},
     {id:"luna",name:"After the early show",pay:110,detail:"Wear the Blue Hour jumpsuit at Cine Luna. Lean in for the middle exposure."},

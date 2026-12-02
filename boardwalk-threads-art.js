@@ -3,6 +3,7 @@
   "use strict";
   const tau=2*Math.PI;
   const fabrics={
+    firstfloor:{shirt:"#d0a64b",edge:"#294f54",pants:"#405356",thread:"#72a9b4",light:"#e4d5ae",shoe:"#5e4f43"},
     clinicgown:{shirt:"#b7d7cb",edge:"#82aaa3",pants:"#d4d9c7",thread:"#4b8c87",light:"#e2ecdd",shoe:"#92aaa6"},
     canary:{shirt:"#d7ad47",edge:"#343f4b",pants:"#3e4e5d",thread:"#e8dfb8",light:"#f1c76b",shoe:"#53615c"},
     garnet:{shirt:"#894457",edge:"#643245",pants:"#893b50",thread:"#edc17a",light:"#e1ab8d",shoe:"#493c48"},
@@ -68,7 +69,7 @@
     for(let i=1;i<rows.length;i++){
       let col=f.shirt;
       if(id==="tideline"){if([5,7,9].includes(i))col=i===7?f.thread:"#7aa398";else if(i===1)col=f.edge;}
-      if(id==="pitlane"&&(i===1||i===11))col=i===1?f.edge:"#be7363";
+      if(id==="pitlane"&&(i===1||i===11))col=i===1||f===fabrics.firstfloor?f.edge:"#be7363";
       if(id==="marquee"&&i===2)col=f.edge;
       if(id==="roadcrew"&&(i===3||i===7))col=f.thread;
       facets(g,rings[i-1],rings[i],col);
@@ -92,7 +93,10 @@
       stitch(g,1,[[0,.999],[.008,1.372],[.028,1.416]],.011,"#d2b38c");
       label(g,1,.008,1.336,.010,.030,"#dfbf83",.007);
       for(const s of [-1,1]){stitch(g,1,[[s*.089,1.093],[s*.132,1.137]],.010,f.edge);stitch(g,-1,[[s*.130,1.366],[s*.070,1.330],[0,1.330]],.005,f.thread);}
-      thirteen(g,1,.108,1.249,.055,f.thread);thirteen(g,-1,.094,1.106,.140,f.thread);
+      if(f===fabrics.firstfloor){
+        stitch(g,-1,[[-.080,1.228],[-.059,1.251],[-.059,1.131],[-.077,1.131],[-.039,1.131]],.012,f.light,.009);
+        stitch(g,-1,[[-.014,1.131],[-.014,1.251],[.037,1.251],[.056,1.225],[.040,1.194],[-.014,1.194],[.043,1.194],[.062,1.16],[.042,1.131],[-.014,1.131]],.011,f.light,.009);
+      }else{thirteen(g,1,.108,1.249,.055,f.thread);thirteen(g,-1,.094,1.106,.140,f.thread);}
       label(g,-1,-.065,1.078,.131,.007,f.light);label(g,1,-.121,1.273,.059,.020,f.thread);label(g,1,-.113,1.279,.043,.005,f.edge,.006);
     }else if(id==="marquee"){
       for(const s of [-1,1]){stitch(g,1,[[s*.094,1.422],[s*.057,1.377],[0,1.311]],.008,f.light);stitch(g,-1,[[s*.115,1.414],[s*.086,1.385],[0,1.359]],.0045,f.thread);}
@@ -189,7 +193,7 @@
   function dress(mesh,id,lead="guest"){
     if(!mesh||!fabrics[id]||mesh.threadOutfit===id&&mesh.threadLead===lead)return mesh;
     const frank=lead==="frankie",f=fabrics[id],skin=frank?BayScoutArt.colors[0]:"#af7353";
-    const cut=id==="clinicgown"?"tideline":id==="canary"?"pitlane":id==="garnet"?"marquee":id;
+    const cut=id==="clinicgown"?"tideline":id==="canary"||id==="firstfloor"?"pitlane":id==="garnet"?"marquee":id;
     if(frank&&!mesh.scoutDressed)BayScoutArt.dress(mesh);
     const base=new BayMesh(),parts=[];
     buildBayPerson(base,skin,f.shirt,f.pants,0,"runner",0,(part,side)=>parts.push({part,side,at:base.vertices.length}));
@@ -204,6 +208,11 @@
       if(part==="arm")sleeve(all,side,cut,f);else trousers(all,side,cut,f);
     }
     mark("body");torso(all,cut,f);all.cyl(0,1.487,0,.053,.059,.139,9,skin);
+    if(id==="firstfloor"){
+      label(all,1,-.128,1.293,.077,.055,f.light,.024);
+      stitch(all,1,[[-.114,1.33],[-.106,1.338],[-.106,1.301]],.005,f.edge,.030);
+      stitch(all,1,[[-.09,1.301],[-.09,1.338],[-.074,1.338],[-.068,1.327],[-.079,1.319],[-.068,1.312],[-.073,1.301],[-.09,1.301]],.005,f.edge,.030);
+    }
     if(id==="clinicgown"){
       facets(all,ring(.775,.196,.142),ring(1.15,.186,.141),f.shirt);
       for(const side of [-1,1])stitch(all,-1,[[0,1.34],[side*.10,1.38],[side*.10,1.30],[0,1.34]],.014,f.edge,.02);
@@ -319,6 +328,7 @@
     ctx.rotate(-.13*swing);ellipse(0,.015,.259,.152,f.shirt);
     if(id==="tideline"){stroke(-.210,.074,.210,.074,f.thread,.032);stroke(-.167,.105,.167,.105,"#80a59b",.016);}
     if(id==="pitlane"){stroke(-.216,.045,-.135,.093,f.thread,.020);stroke(.216,.045,.135,.093,f.thread,.020);ctx.fillStyle=f.thread;ctx.fillRect(.179,-.055,.037,.034);}
+    if(id==="firstfloor"){stroke(-.211,.048,-.128,.091,f.edge,.029);stroke(.211,.048,.128,.091,f.edge,.029);ctx.fillStyle=f.light;ctx.fillRect(-.147,.045,.066,.046);}
     if(id==="marquee")for(let i=0;i<5;i++){const a=(i+1)*Math.PI/6;stroke(.032*Math.cos(a),.067+.018*Math.sin(a),.133*Math.cos(a),.058+.071*Math.sin(a),f.thread,.016);}
     if(id==="roadcrew")for(const side of [-1,1])stroke(side*.18,-.04,side*.09,.11,f.thread,.037);
     if(id==="netter"){stroke(-.103,-.052,.083,.114,f.pants,.045);stroke(.103,-.052,-.083,.114,f.pants,.045);}
