@@ -31,8 +31,8 @@ module.exports = function oceanDriver(car, leg, endZ, traffic = [], memory = {},
         if(distance<0||distance>26)continue;
         const blend=Math.min(1,Math.max(0,(distance-nose)/11));
         const x=car.x+(lane-car.x)*blend;
-        if(Math.abs(x-person.x)<width+.83){
-          allowed=Math.min(allowed,Math.sqrt(9*Math.max(0,distance-nose-3)));
+        if(Math.abs(x-person.x)<width+1.3){
+          allowed=Math.min(allowed,Math.sqrt(8*Math.max(0,distance-nose-3.6)));
         }
       }
       return allowed;
@@ -63,6 +63,18 @@ module.exports = function oceanDriver(car, leg, endZ, traffic = [], memory = {},
     // Ease over while the wheels keep pulling, as a driver would at the grid.
     const limit=pace>=16?.34:.57;
     heading = Math.max(-limit, Math.min(limit, (lane - car.x) * .19));
+    // The wheels take time to reach the chosen lane. Yield to walkers in the
+    // actual path, including someone stepping across while the car steers.
+    for(const p of people){
+      const ahead=p.z-car.z;
+      if(ahead< -nose||ahead>22)continue;
+      const predictedX=car.x+Math.sin(car.yaw)*Math.min(11,Math.max(0,ahead));
+      const lateral=Math.abs(predictedX-p.x);
+      if(lateral>width+2.7)continue;
+      const stoppingRoom=Math.max(0,ahead-nose-4);
+      const limit=lateral<width+.7?0:4.2;
+      speed=Math.min(speed,Math.sqrt(limit*limit+8*stoppingRoom));
+    }
   } else {
     const dx = 155.4 - car.x, dz = endZ - car.z;
     const distance = Math.hypot(dx, dz);

@@ -20,8 +20,10 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
     window.oceanPedestrians=[];
     const bumper=BayStreetAction.Action.prototype.bumper;
     BayStreetAction.Action.prototype.bumper=function(v,people,ground){
-      window.oceanPedestrians=people.filter(p=>!p.onTour&&!p.palmManaged&&!p.palmPassenger&&!p.down);
-      return bumper.call(this,v,people,ground);
+      if(v===window.ride)window.oceanPedestrians=people.filter(p=>!p.onTour&&!p.palmManaged&&!p.palmPassenger&&!p.down);
+      const hits=bumper.call(this,v,people,ground);
+      if(hits&&v===window.ride)window.oceanContacts=this.lastFalls.map(p=>[p.name,p.x,p.z]);
+      return hits;
     };
     function sendRaceKeys(next){
       for(const k of pressed)if(!next.includes(k)){dispatchEvent(new KeyboardEvent("keyup",{code:k,bubbles:true}));pressed.delete(k);}
@@ -169,6 +171,7 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
     console.log("PASS live",mode,"drove from the Marlin, staged alongside the numbered hatch, launched on the working green, crossed the timing clock and recovered the printed slip after reload.",card.slip.result,card.slip.time.toFixed(2));
   }catch(error){
     const state=await js("window.site&&({stage:club.run?.phase,heat:document.querySelector('#stars').getAttribute('aria-label'),driver:ride&&[ride.x,ride.z,ride.yaw,ride.speed,ride.gear],driverTraffic:ride&&traffic.filter(o=>o!==ride&&Math.hypot(o.x-ride.x,o.z-ride.z)<13).map(o=>[o.kind,o.x,o.z,o.speed]),rival:[site.v.x,site.v.z,site.v.speed,site.v.corner,site.v.blocked],returning:site.out,through:!!site.runOut,waiting:site.v.leftWait&&[site.v.leftWait.held,site.v.leftWait.committed,site.v.leftWait.turn.junction],near:traffic.filter(v=>v!==site.v&&Math.hypot(v.x-site.v.x,v.z-site.v.z)<28).map(v=>[v.id,v.kind,v.x,v.z,v.yaw,v.speed,v.blocked,v.leftWait?.held,v.leftWait?.committed])})").catch(()=>null);
+    if(state)state.contacts=await js("window.oceanContacts||[]").catch(()=>[]);
     throw Error(error.message+" · timing camera state "+JSON.stringify(state),{cause:error});
   }finally{await controls();}
 };
