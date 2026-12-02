@@ -147,6 +147,15 @@ async function run() {
       || await send("Target.createTarget", { url: "about:blank" }, "", 75000);
     session = (await send("Target.attachToTarget", { targetId: page.targetId, flatten: true }, "", 75000)).sessionId;
     await send("Page.enable"); await send("Runtime.enable");
+    if(process.argv.includes("--webgl-geometry")){
+      assert(mode==="street"&&["--public-record","--clean-through","--foot-pursuit"].some(flag=>process.argv.includes(flag)));
+      // Exercise Chrome's renderer-name privacy case. Every submission, texture
+      // and pixel readback still goes through the runner's real WebGL context.
+      await send("Page.addScriptToEvaluateOnNewDocument",{source:`{
+        const gl=WebGLRenderingContext.prototype,extension=gl.getExtension;
+        gl.getExtension=function(name){return name==="WEBGL_debug_renderer_info"?null:extension.call(this,name);};
+      }`});
+    }
     if(pierCheck||process.env.BAY_SMALL_STREET==="1"){
       await send("Emulation.setHardwareConcurrencyOverride",{hardwareConcurrency:2});
       await send("Page.addScriptToEvaluateOnNewDocument",{source:"Object.defineProperty(navigator,'deviceMemory',{get:()=>4})"});

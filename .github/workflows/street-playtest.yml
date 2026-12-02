@@ -218,7 +218,7 @@ jobs:
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --two-aprons --frames
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --half-moon --frames
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --admission --frames
-      - run: node .github/playtests/live.cjs ${{ matrix.view }} --clean-through --frames
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --clean-through --frames ${{ matrix.view == 'street' && '--webgl-geometry' || '' }}
       - if: ${{ !cancelled() }}
         run: node .github/playtests/live.cjs ${{ matrix.view }} --partner-drive --cheap-seats --frames
       - uses: actions/upload-artifact@v4
@@ -246,7 +246,7 @@ jobs:
           node .github/playtests/contact.cjs
           node .github/playtests/stream-update.cjs
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --street-action --frames
-      - run: node .github/playtests/live.cjs ${{ matrix.view }} --foot-pursuit --frames
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --foot-pursuit --frames ${{ matrix.view == 'street' && '--webgl-geometry' || '' }}
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --last-seen --frames
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --walk-home --frames
       - uses: actions/upload-artifact@v4
@@ -257,20 +257,23 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   play:
-    name: Play Public Record in ${{ matrix.view }} view
+    name: Play Public Record in ${{ matrix.view }} view${{ matrix.profile == 'webgl' && ' (WebGL geometry)' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
-        view: [street, overhead]
+        include:
+          - { view: street, profile: default }
+          - { view: overhead, profile: default }
+          - { view: street, profile: webgl }
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: node .github/playtests/live.cjs ${{ matrix.view }} --public-record --frames
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --public-record ${{ matrix.profile == 'webgl' && '--webgl-geometry' || '--frames' }}
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.profile == 'default'
         with:
           name: street-playtest-${{ matrix.view }}
           path: .github/playtests/curb-wire-proof/*.jpg

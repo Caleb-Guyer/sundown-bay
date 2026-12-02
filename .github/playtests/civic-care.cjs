@@ -30,7 +30,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex}){
     catch(error){
       const status=await js(`(()=>{const r=window.q?.r,c=${civic},a=window.q?.chase;
         return {room:r&&[r.place,r.x,r.z,r.step,r.carry,r.boarded],civic:c,hero:window.q?.h&&[q.h.x,q.h.z],
-          officer:a?.foot?.phase,stars:document.querySelector("#stars")?.getAttribute("aria-label"),
+          officer:a?.foot?.phase,approached:window.q?.officerReached,stars:document.querySelector("#stars")?.getAttribute("aria-label"),
           objective:document.querySelector("#objective")?.innerText,context:document.querySelector("#context")?.innerText,
           dialog:document.querySelector("#panel:not([hidden])")?.innerText.slice(0,580)};})()`);
       throw Error(error.message+"\n"+JSON.stringify(status));
@@ -113,12 +113,20 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex}){
     await boot(`{const s=${data};s.civic={...s.civic,bookings:1,room:null};s.wallet=400;
       s.releaseCopy={kind:"release",number:1,stars:3,fine:65,street:"Ocean Drive",minute:420,day:1};
       localStorage.setItem("sundownBay.v1",JSON.stringify(s));localStorage.setItem("sundownBay.countyWarrant.v1","issued");}`);
-    await verify("q.h&&q.units?.some(v=>!v.beatCar&&v.role!=='roadblock')",30000);
-    // Bring the first dispatched patrol to a clear roadside encounter. Its AI
-    // dismounts, approaches the player and completes the booking unaided.
-    await js(`{const v=q.units.find(v=>!v.beatCar&&v.role!=="roadblock");Object.assign(v,{x:146,z:-38,yaw:0,speed:0});
-      Object.assign(q.h,{x:144.15,z:-37.3,y:q.ground(144.15,-37.3)});}`);
+    const priorAdmissions=await js(civic+".discharges");
+    // Meet the patrol inside Portside Tire's open service bay, off the traffic
+    // lanes. Only observe the dismount and approach; custody still runs normally.
+    await verify(`(()=>{const v=q.units?.find(v=>!v.beatCar&&!v.footUnit&&v.role!=="roadblock");
+      if(!q.h||!v)return false;
+      BayDriving.settle(v);Object.assign(v,{x:-109,z:-14,yaw:0});
+      Object.assign(q.h,{x:-111,z:-18,y:q.ground(-111,-18)});
+      const step=BayPursuit.prototype.stepFoot;
+      BayPursuit.prototype.stepFoot=function(){const result=step.apply(this,arguments),f=this.foot;
+        if(f?.v===v&&f.phase==="follow"&&Math.hypot(f.actor.x-q.h.x,f.actor.z-q.h.z)<1.7)q.officerReached=true;
+        return result;};return true;})()`,30000);
     await verify(civic+".bookings===2&&q.r?.place==='county'&&q.roomDraws>0",65000);
+    assert(await js("q.officerReached"));assert.equal(await js(civic+".discharges"),priorAdmissions);
+    assert.equal(await js(data+".wallet"),335);
     for(let step=0;step<3;step++){
       await useAt("BayCivicLife.goal(q.r)");await verify("q.r.step==="+(step+1));
     }

@@ -2,6 +2,7 @@ const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
   const route=mode==="street"?"print":"live",credit=mode==="street"?"crew":"signed";
+  const webglGeometry=process.argv.includes("--webgl-geometry");
   async function snap(label){
     if(!process.argv.includes("--frames"))return;
     const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:90}),dir=path.join(__dirname,"curb-wire-proof");
@@ -176,6 +177,9 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     assert.equal(perf.base.sum,perf.indexed.sum);assert(perf.indexed.candidates<perf.base.candidates*.18);
     console.log("PERF",mode,JSON.stringify(perf));
     if(mode==="street"){
+      const surface=await js("({software:!!recQA.view.softwareDisplay,raster:!!recQA.view.rasterDisplayed,gl:!!recQA.view.gl})");
+      assert.deepEqual(surface,{software:!webglGeometry,raster:!webglGeometry,gl:true});
+      console.log("PASS Street campaign renderer",webglGeometry?"WebGL scene submissions":"automatic software Street raster");
       const pose=await js("("+require("./crowd-motion.cjs").toString()+")()");
       console.log("PERF citizen joint poses",JSON.stringify(pose));
       assert(pose.compared>1000000&&pose.worst<.000002);
@@ -236,7 +240,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
         assert(p.overlap>.99&&p.meanChannelError<3);
       }
     }
-    if(mode==="street"){
+    if(webglGeometry){
       const film=await js("("+require("./street-projection.cjs").toString()+")(recQA.view)");
       console.log("PERF street drive-in screen",JSON.stringify(film));
       assert(film.away===0&&film.rear===0&&film.noUpload&&film.uploaded);
@@ -489,7 +493,12 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     assert(timing.seconds>45&&Math.abs(timing.trafficSeconds-timing.seconds)<.00001);
     assert(timing.physics<=timing.oldPhysics&&timing.traffic<=timing.oldTraffic);
     assert(minute.device.startsWith("Linux · "+(mode==="street"?"WebGL":"Canvas 2D"))&&Number.isInteger(minute.slowestSecond));
-    if(mode==="street")await checkCity("after drive");
+    if(webglGeometry){
+      await checkCity("after drive");
+      assert.deepEqual(errors,[]);
+      console.log("PASS WebGL geometry, camera and submissions at the motel and after the one-minute drive");
+      return;
+    }
     await snap("drive");await tap("Escape");await waitFor("document.querySelector('#panelBody').innerText.includes('95th percentile')");await tap("Escape");
     async function parkAt(point){
       await js(`(()=>{const v=recQA.map.streetCar;Object.assign(v,{x:${point.x},z:${point.z},yaw:0,path:null});BayDriving.settle(v);})()`);
