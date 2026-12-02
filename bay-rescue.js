@@ -26,7 +26,21 @@
     const streetSlip=slip&&typeof slip.name==="string"&&typeof slip.place==="string"&&["traffic","shots","fight"].includes(slip.reason)?
       {name:slip.name.slice(0,56),place:slip.place.slice(0,64),reason:slip.reason,assisted:slip.assisted===true}:null;
     const laundry=BayClinicLaundry.read(raw?.laundry);
-    return {...(streetSlip?{streetSlip}:{}),...(laundry?{laundry}:{}),count,best,next:Number.isInteger(raw?.next)?limit(raw.next,0,cases.length-1):0,last:cases.some(c=>c.id===raw?.last)?raw.last:null};
+    const careRev=Number.isSafeInteger(raw?.careRev)&&raw.careRev>0?raw.careRev:0;
+    const care=Array.isArray(raw?.care)?raw.care.slice(0,3).filter(c=>c&&typeof c.name==="string"&&typeof c.place==="string"&&
+      ["curb","aboard","bed"].includes(c.stage)&&["fight","traffic"].includes(c.reason)&&
+      [c.home,c.wait,c.berth].every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&Math.abs(p.x)<1024&&Math.abs(p.z)<1024)&&
+      Number.isFinite(c.wait.yaw)&&Number.isFinite(c.berth.yaw)&&Number.isInteger(c.berth.dir)&&c.berth.dir>=0&&c.berth.dir<=3).map(c=>({
+        ticket:Number.isSafeInteger(c.ticket)&&c.ticket>0?c.ticket:1,name:c.name.slice(0,72),place:c.place.slice(0,64),reason:c.reason,stage:c.stage,home:{x:c.home.x,z:c.home.z},
+        wait:{x:c.wait.x,z:c.wait.z,yaw:c.wait.yaw},berth:{x:c.berth.x,z:c.berth.z,yaw:c.berth.yaw,dir:c.berth.dir}})):[];
+    return {...(careRev||care.length?{careRev:Math.max(careRev,...care.map(c=>c.ticket))}:{}),...(care.length?{care}:{}),...(streetSlip?{streetSlip}:{}),...(laundry?{laundry}:{}),count,best,next:Number.isInteger(raw?.next)?limit(raw.next,0,cases.length-1):0,last:cases.some(c=>c.id===raw?.last)?raw.last:null};
+  }
+  function syncCare(saved,raw){
+    if(!(raw?.careRev>(saved.careRev||0)))return;
+    const next=read(raw);if(!(next.careRev>(saved.careRev||0)))return;
+    saved.careRev=next.careRev;
+    if(next.care)saved.care=next.care;else delete saved.care;
+    if(next.streetSlip)saved.streetSlip=next.streetSlip;
   }
   const track=BayCab.track;
   const actor=(role,name,p)=>Object.assign(BayMotorCourt.actor(role,p,"out"),{role,name,y:p.y??.077,action:"idle",seat:0,seatMode:null});
@@ -184,22 +198,66 @@
       this.grade=100;this.previousSpeed=0;this.talked=false;this.cot.patient=this.patient;this.cot.patientRole=this.call.role;this.cot.occupied=false;
       this.cot.fold=1;this.rail=null;this.holding=false;this.rolling=0;this.v.rearOpen=0;this.v.responseLights=false;this.go("ready");
     }
-    requestStreet(person,reason,place,berth,palette){
+    requestStreet(person,reason,place,berth,palette,look=null){
       if(!berth||!person.down||person.down.assigned||this.pendingStreet||this.call.source===person||gap(person,berth)>24)return false;
       const name=person.name||person.curbName||place+" "+(person.role==="runner"?"runner":person.role==="courier"?"courier":"local");
       // Park with the rear doors facing the pickup. The cot stays alongside the patient's body.
       const yaw=berth.yaw,side=BayDriving.local(berth,person.x,person.z).x<0?1:-1;
       const pickup={...BayDriving.world({...person,yaw},side*.65,.40),yaw};
       const call={...berth,berth,wait:{x:person.x,z:person.z,yaw:person.yaw},pickup,id:"street",name,role:"street",
-        source:person,palette,style:person.style,place,reason,ask:"I can hear the siren. Would you stay until they get here?",
+        source:person,palette,look,homePost:!!look,style:person.style,place,reason,ask:"I can hear the siren. Would you stay until they get here?",
         road:"The window rattles every time we take a corner. How much farther is the clinic?",
         thanks:reason==="traffic"?"Somebody brought my shoe in. It was still in the road when they closed the doors.":"I remember Gil asking my name. That was the first quiet minute I'd had all night."};
       person.down.assigned=true;this.pendingStreet=call;this.streetAge=0;return true;
     }
+    recordCare(call,stage,receipt,expected){
+      if(!call?.homePost)return false;
+      this.refreshCare?.();
+      const home=call.source.streetPost;
+      const rows=this.saved.care||[],row=rows.find(r=>r.name===call.name&&r.home.x===home.x&&r.home.z===home.z);
+      if(!call.ticket&&stage==="curb")call.ticket=row?.ticket||(this.saved.careRev||0)+1;
+      else if(!row||row.ticket!==call.ticket)return false;
+      if(expected&&row.stage!==expected)return false;
+      if(row&&stage){
+        const stages=["curb","aboard","bed"];
+        if(stages.indexOf(stage)<=stages.indexOf(row.stage))return stage===row.stage;
+      }
+      const records=rows.filter(r=>r!==row);
+      if(stage)records.push({ticket:call.ticket,name:call.name,home:{x:home.x,z:home.z},place:call.place,reason:call.reason,wait:call.wait,
+        berth:{x:call.berth.x,z:call.berth.z,yaw:call.berth.yaw,dir:call.berth.dir},stage});
+      if(records.length)this.saved.care=records;else delete this.saved.care;
+      this.saved.careRev=(this.saved.careRev||0)+1;
+      if(receipt)this.saved.streetSlip=receipt;
+      this.careChanged?.();return true;
+    }
+    restoreCare(records,people,appearance,casualties,env){
+      const order={bed:0,aboard:1,curb:2};
+      for(const r of [...records].sort((a,b)=>order[a.stage]-order[b.stage])){
+        const p=people.find(p=>p.name===r.name&&p.streetPost.x===r.home.x&&p.streetPost.z===r.home.z);
+        if(!p||p.down)continue;
+        const look=appearance(p);Object.assign(p,r.wait);
+        p.down={age:12,duration:12,dead:false,slide:0,appearance:look};casualties.add(p);
+        if(!this.requestStreet(p,r.reason,r.place,r.berth,look.colors,look))continue;
+        const c=this.pendingStreet;c.ticket=r.ticket;
+        if(r.stage==="bed"){
+          this.pendingStreet=null;p.down.inCare=p.down.atClinic=true;
+          this.recovering=actor("street",c.name,this.site.cot);
+          Object.assign(this.recovering,{y:env.ground(this.site.cot.x,this.site.cot.z),action:"sit",source:p,look,palette:c.palette,style:p.style,careThanks:c.thanks,careCall:c});
+          this.recovering.seatHeight=this.site.cot.y-this.recovering.y;this.discharge=0;
+        }else if(this.phase==="ready"){
+          this.takeStreet(0,env);
+          if(r.stage==="aboard"){
+            const berth=env.carClear(this.v,{...c.berth,kind:this.v.kind})?c.berth:streetBerth(this.v,c.berth,p,null,env);
+            if(berth){Object.assign(this.v,{x:berth.x,z:berth.z,yaw:berth.yaw});this.v.speed=0;
+              this.cot.occupied=true;p.down.inCare=true;this.dispatch(false);this.placeLoaded(env);}
+          }
+        }
+      }
+    }
     takeStreet(dt,env){
       const next=this.pendingStreet;if(!next)return;
       this.streetAge+=dt;
-      if(!next.source.down||this.streetAge>150){if(next.source.down)next.source.down.assigned=false;this.pendingStreet=null;return;}
+      if(!next.source.down||this.streetAge>150){if(next.source.down)next.source.down.assigned=false;this.pendingStreet=null;this.recordCare(next,null,null,"curb");return;}
       if(this.joined||this.manual||this.reclaim||this.queued)return;
       let from=null,lead=null;
       if(this.phase==="outbound"&&!this.call.source&&gap(this.v,this.call)>22){
@@ -209,8 +267,8 @@
         from={...q,dir};lead={x:this.v.x,z:this.v.z};
       }else if(this.phase!=="rest"&&this.phase!=="ready")return;
       if(!this.call.source&&this.phase!=="rest")this.deferredPerson=this.patient;
-      this.pendingStreet=null;this.startCase(next);this.patient.palette=next.palette;this.patient.style=next.style;
-      this.patient.careThanks=next.thanks;this.patient.source=next.source;this.patient.seatHeight=.03;
+      this.pendingStreet=null;this.startCase(next);this.patient.palette=next.palette;this.patient.style=next.style;this.patient.look=next.look;
+      this.patient.careThanks=next.thanks;this.patient.source=next.source;this.patient.seatHeight=.03;this.patient.careCall=next;
       this.dispatch(true);
       if(from)this.line=track([lead,...BayCab.route(from,next.berth).pts]);
     }
@@ -361,9 +419,10 @@
       const from={x:a.x,z:a.z,y:a.y,yaw:a.yaw};this.holding=false;this.rolling=0;
       this.snap={from,to:{...dest,y:env.ground(dest.x,dest.z)+.94}};env.motion.handTarget=null;
       if(this.phase==="toTruck"){this.beginRail(true,env);return true;}
-      if(this.phase==="toPatient"){if(this.call.source?.down)this.call.source.down.inCare=true;this.go("transfer");this.patient.action="transfer";}
+      if(this.phase==="toPatient"){if(this.call.source?.down)this.call.source.down.inCare=true;this.recordCare(this.call,"aboard");this.go("transfer");this.patient.action="transfer";}
       else{
         this.go("handoff");this.cot.occupied=false;this.releaseStreet(this.recovering);this.recovering=null;
+        if(this.call.homePost&&this.call.source.down)this.call.source.down.atClinic=true;
         Object.assign(this.patient,this.site.cot,{y:env.ground(this.site.cot.x,this.site.cot.z)});this.patient.seatHeight=this.site.cot.y-this.patient.y;this.patient.action="transfer";
       }return true;
     }
@@ -398,7 +457,8 @@
       this.discharge=0;
       const participated=this.joined;
       if(c.source){
-        this.saved.streetSlip={name:c.name,place:c.place,reason:c.reason,assisted:participated};
+        const receipt={name:c.name,place:c.place,reason:c.reason,assisted:participated};
+        if(c.homePost)this.recordCare(c,"bed",receipt);else this.saved.streetSlip=receipt;
         env.admitted(c,participated);
       }else if(participated){
         const grade=Math.round(this.grade),pay=c.base+Math.round(grade*.55);
@@ -552,7 +612,11 @@
       if(p==="rest"&&this.age>this.wait){if(!this.call.source)this.index=(this.index+1)%cases.length;this.startCase();this.wait=4;}
     }
     releaseStreet(a){
-      if(a?.source?.down){a.source.down=null;a.source.wait=1;a.source.moving=false;}
+      if(!a?.source?.down)return;
+      const p=a.source;
+      if(a.look){Object.assign(p,p.streetPost);p.motion?.reset?.();}
+      p.down=null;p.wait=1;p.moving=false;
+      this.recordCare(a.careCall,null,null,"bed");
     }
     dischargePatient(dt,env){
       const a=this.recovering;this.discharge+=dt;
@@ -561,7 +625,9 @@
       if(!a.dischargePath)a.dischargePath=dischargeWalk.slice();
       const stop=a.dischargePath[0];if(!this.walk(a,stop,dt,env,1.2))return;
       a.dischargePath.shift();if(a.dischargePath.length)return;
-      Object.assign(a,waitingSeat,{seatHeight:.51,action:"sit"});this.releaseStreet(this.waiting);this.waiting=a;this.recovering=null;
+      if(a.look)this.releaseStreet(a);
+      else{Object.assign(a,waitingSeat,{seatHeight:.51,action:"sit"});this.releaseStreet(this.waiting);this.waiting=a;}
+      this.recovering=null;
     }
     map(c,opt,px,py,s,visible,t){
       const v=this.v,isStreet=opt.mode==="street",cot=this.cot;
@@ -582,5 +648,5 @@
     }
     yielding(v,ux,uz,remaining,offset,time){return yieldTo(this.v,"rescueYield",v,ux,uz,remaining,offset,time);}
   }
-  window.BayRescue={Service,streetBerth,followResponse,yieldTo,yieldToPatrol,read,cases,apron,track,instructions};
+  window.BayRescue={Service,streetBerth,followResponse,yieldTo,yieldToPatrol,read,syncCare,cases,apron,track,instructions};
 })();

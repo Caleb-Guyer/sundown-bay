@@ -512,13 +512,13 @@
       rod(g,[s*.32,.071,-.35],[s*.32,.071,.43],.02,graphite,4);
     }
   }
-  function modelPatient(g,role,palette=colors[role]){
-    const m=new BayPlayerMesh(palette,"local");dress(m,role);
+  function modelPatient(g,role,palette=colors[role],look=null){
+    const m=new BayPlayerMesh(palette,look?.role||"local");if(look)look.dress?.(m);else dress(m,role);
     const a={x:0,y:0,z:0,yaw:0},c={...a,patientRole:role};
     pose(m,a,0,role,"lying",c);
     for(const n of m.vertices)g.vertices.push(n);
   }
-  function lowRider(g,role,palette=colors[role]){
+  function lowRider(g,role,palette=colors[role],look=null){
     const [skin,shirt,pants]=palette;
     const sections=[[-.70,.19,.17],[-.39,.24,.34],[-.08,.22,.263],[.18,.210,.301]];
     const cloth=sections.map(([z,w,h])=>[[-w,.048,z],[-w+.050,h,z],[w-.052,h+.006,z],[w,.048,z]]);
@@ -526,7 +526,7 @@
     for(const [z,y] of [[-.52,.286],[-.05,.275]])box(g,0,y,z,.370,.014,.030,belt);
     for(const s of sides)box(g,s*.104,.129,-.786,.115,.100,.216,pants);
     box(g,0,.200,.351,.378,.139,.368,shirt);box(g,0,.284,.669,.182,.169,.171,skin);
-    box(g,0,.262,.752,.184,.151,.080,role==="skater"?"#a97160":role==="fishmonger"?"#b88668":"#5b4940");
+    box(g,0,.262,.752,.184,.151,.080,look?.cap||look?.hair||(role==="skater"?"#a97160":role==="fishmonger"?"#b88668":"#5b4940"));
     if(role==="gardener"){g.cyl(.012,.361,-.361,.190,.190,.013,8,"#bba172");g.cyl(.012,.397,-.361,.073,.099,.060,8,"#c8aa75");}
   }
   function install(model){
@@ -537,13 +537,13 @@
   }
   function item(list,id,p,yaw=0,pitch=0,roll=0){list.push([key(id),p.x,p.y,p.z,yaw,pitch,roll]);}
   function streetCot(model,a){
-    const id="street-"+a.style;
-    model(key("patient-"+id),g=>modelPatient(g,"street",a.palette));
-    model(key("rider-"+id),g=>lowRider(g,"street",a.palette));
+    const id="street-"+(a.look?.id||a.style);
+    model(key("patient-"+id),g=>modelPatient(g,"street",a.palette,a.look));
+    model(key("rider-"+id),g=>lowRider(g,"street",a.palette,a.look));
   }
   function cotWorld(list,c,t=0,near=true){
     if(!c||c.hidden)return;
-    const rider=c.patient?.palette?"street-"+c.patient.style:roleOf(c);
+    const rider=c.patient?.palette?"street-"+(c.patient.look?.id||c.patient.style):roleOf(c);
     const y=c.yaw||0,g=geometry(c),put=(n,x,h,z,rot=0,tilt=0)=>item(list,n,point(c,x,h,z),y+rot,tilt);
     if(near===false){
       put(c.fold>.5?"low-folded":"low-open",0,0,0);
@@ -656,9 +656,10 @@
       I.line(shoulder,elbow,.099,skin);I.line(shoulder,sleeve,.139,shirt);I.line(elbow,palm,.068,skin);I.disk(palm,.043,.042,skin);
     }
     I.disk(head(0,1.643,.016),.107,.118,skin);
-    const hair=role==="medic"?"#493d37":role==="driver"?"#576e72":role==="gardener"?"#66544b":
-      role==="fishmonger"?"#ba8867":role==="skater"?"#a57563":"#53483f";
+    const hair=a.look?.hair||(role==="medic"?"#493d37":role==="driver"?"#576e72":role==="gardener"?"#66544b":
+      role==="fishmonger"?"#ba8867":role==="skater"?"#a57563":"#53483f");
     I.disk(head(0,1.697,-.023),.110,.095,hair);
+    if(a.look?.cap){I.disk(head(0,1.722,0),.114,.085,a.look.cap);I.disk(head(0,1.71,.09),.105,.046,a.look.cap);}
     if(role==="gardener"){
       const pos=mesh.rescueMapHat?world(mesh.rescueMapHat):head(...hatCenter);
       I.disk(pos,.190,.163,"#bba172");I.disk({...pos,y:pos.y+.042},.107,.094,"#d0b482");
@@ -688,7 +689,7 @@
         I.line(p(side*.157,.052,z),p(side*.257,.052,z),.047,rubber);}
     }
     if(c.occupied){
-      const a={x:c.x,y:c.y,z:c.z,yaw:c.yaw||0,ground,palette:c.patient?.palette};
+      const a={x:c.x,y:c.y,z:c.z,yaw:c.yaw||0,ground,palette:c.patient?.palette,look:c.patient?.look};
       personMap(ctx,opt,px,py,s,a,t,roleOf(c),"lying",c,1);
       const rings=coverSections.map(row=>clothRing(row[0]));
       I.polygon([...rings.map(r=>p(...r[0])),...rings.slice().reverse().map(r=>p(...r[8]))],blanket);

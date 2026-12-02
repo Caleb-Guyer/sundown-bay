@@ -1148,9 +1148,11 @@
     for(const site of opt.jobPins||empty){
       const x=px(site.x),y=py(site.z);if(!visible(x,y))continue;
       const r=(radar?4.0:3.55)*ui;
-      disc(ctx,x,y,r+.8*ui,ink);disc(ctx,x,y,r,"#efbc6d");
+      disc(ctx,x,y,r+.8*ui,ink);disc(ctx,x,y,r,site.away?"#a2a9ac":"#efbc6d");
       ctx.save();ctx.translate(x,y);ctx.rotate(rotation);
-      rect(ctx,-.18*r,-.68*r,.36*r,.83*r,ink);disc(ctx,0,.49*r,.19*r,ink);ctx.restore();
+      if(site.away)rect(ctx,-.6*r,-.15*r,1.2*r,.3*r,ink);
+      else{rect(ctx,-.18*r,-.68*r,.36*r,.83*r,ink);disc(ctx,0,.49*r,.19*r,ink);}
+      ctx.restore();
     }
     if(!street&&opt.personal&&!opt.marina?.bayChart){
       const x=px(opt.personal.x),y=py(opt.personal.z);
@@ -1180,6 +1182,11 @@
       }
     }
     const passedPop=street&&opt.campana?.passing();if(passedPop)BayCampanaArt.treatMap(ctx,px,py,s,passedPop,passedPop.flavor,streetTime,true);
+    if(street&&opt.pierRadio&&visible(px(opt.pierRadio.x),py(opt.pierRadio.z))){
+      ctx.save();ctx.translate(px(opt.pierRadio.x),py(opt.pierRadio.z));ctx.rotate(opt.pierRadio.yaw);ctx.scale(s,s);
+      rect(ctx,-.44,-.21,.88,.42,"#967959");rect(ctx,-.34,-.15,.68,.26,"#39464a");
+      rect(ctx,-.075,.018,.15,.059,"#dbbd7e");ctx.restore();
+    }
     if(street&&opt.coffee&&visible(px(BayPalmCoffee.site.x),py(BayPalmCoffee.site.z),3*s))BayPalmCoffeeArt.map(ctx,px,py,s,BayPalmCoffee.site,opt.coffee.lifts);
     if(street&&opt.threads&&visible(px(opt.threads.site.x),py(opt.threads.site.z),4*s))BayThreadsStall.map(ctx,px,py,s,opt.threads.site,streetTime,opt.threads.strip);
     if(street&&opt.luggage){
@@ -1415,7 +1422,7 @@
       const x=px(opt.target.x),y=py(opt.target.z);
       const pt=edgePoint(screenX(x,y),screenY(x,y),w,h,radar,(radar?11:15)*ui);
       ctx.save();ctx.setTransform(1,0,0,1,0,0);
-      targetIcon(ctx,pt[0],pt[1],(street?6.2:radar?6.5:7.15)*ui,t,street,opt.route?waypointInk.line:undefined);
+      targetIcon(ctx,pt[0],pt[1],(street?6.2:radar?6.5:7.15)*ui,t,street,opt.target.away||opt.target.kind==="handoff-away"?"#a2a9ac":opt.route?waypointInk.line:undefined);
       ctx.restore();
     }
     if(street&&opt.crew){
@@ -1496,6 +1503,10 @@
           else if(opt.crew?.lead==="frankie")BayScoutArt.mapPerson(ctx,px,py,s,player,streetTime);
           else personSprite(ctx,player,x,y,Math.max(3,s*1.8),true,rotation);
           if(opt.fruitBag)BayCartFruit.carryMap(ctx,x,y,s,player.yaw);
+          if(opt.masterInHand){
+            ctx.save();ctx.translate(x,y);ctx.rotate(player.yaw);ctx.scale(s,s);
+            rect(ctx,.25,-.16,.14,.09,"#cfab69");rect(ctx,.27,-.15,.10,.045,"#f5e5be");ctx.restore();
+          }
           if(opt.haircut){
             const size=Math.max(3,s*1.8);
             ctx.save();ctx.translate(x,y);ctx.rotate(player.yaw);ctx.scale(size,size);
@@ -1631,7 +1642,8 @@
       const p=opt.friend,x=px(p.x),y=py(p.z);
       if(radar||visible(x,y,14)){
         const at=radar?edgePoint(x,y,w,h,true,7*ui):[x,y];
-        if(street&&BayFriendDrive.cars.includes(p.kind)){
+        if(street&&p.countyArmor)BayPursuit.armorMap(ctx,p,x,y,s);
+        else if(street&&BayFriendDrive.cars.includes(p.kind)){
           carSprite(ctx,p,x,y,s,streetTime);BayStreetCars.map(ctx,p,x,y,s,streetTime);
         }
         else if(street&&BayMarlinField.remoteGate(p))BayMarlinField.planeMap(ctx,x,y,s,{...BayMarlinField.remoteGate(p),...p,prop:streetTime*40},false,true);

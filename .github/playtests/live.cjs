@@ -235,8 +235,8 @@ async function run() {
     if(process.argv.includes("--shore-drive")){
       await require("./shore-drive.cjs")({js,key,tap,waitFor,mode});assert.deepEqual(errors,[]);return;
     }
-    if(["--civic-care","--annex-launch","--homes","--turnstile","--freight-counter"].some(flag=>process.argv.includes(flag))){
-      await require("./civic-care.cjs")({js,send,tap,key,waitFor,mode,annex:process.argv.includes("--annex-launch"),housing:process.argv.includes("--homes"),shop:process.argv.includes("--turnstile"),freightCounter:process.argv.includes("--freight-counter")});
+    if(["--civic-care","--annex-launch","--homes","--turnstile","--freight-counter","--dead-air"].some(flag=>process.argv.includes(flag))){
+      await require("./civic-care.cjs")({js,send,tap,key,waitFor,mode,annex:process.argv.includes("--annex-launch"),housing:process.argv.includes("--homes"),shop:process.argv.includes("--turnstile"),freightCounter:process.argv.includes("--freight-counter"),deadAir:process.argv.includes("--dead-air")});
       assert.equal(await js("audioStarts+cursorRequests+careMediaStarts"),0);assert.deepEqual(errors,[]);return;
     }
     if(process.argv.includes("--motor-book")){

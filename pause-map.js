@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-  const colors={player:"#74e6db",friend:"#63c4ff",meetup:"#63c4ff",job:"#ffd87d",story:"#fa93b3",place:"#cbd5db",waypoint:BayStreetNames.waypointInk.line};
+  const colors={player:"#74e6db",friend:"#63c4ff",meetup:"#63c4ff",job:"#ffd87d",away:"#a2a9ac",story:"#fa93b3",place:"#cbd5db",waypoint:BayStreetNames.waypointInk.line};
   const districts=[
     [-111,104,"OLD PALMS"],[-121,-97,"PORT SOL"],[-43,-164,"EL MERCADO"],
     [27,32,"NEON MILE"],[107,165,"BOARDWALK"],[169,57,"SOL BEACH"],
@@ -68,6 +68,7 @@
     legend.setAttribute("aria-label","Map legend");
     const keys=[["player","Player"],["place","Place"],["waypoint",data.jobGPS?"Job GPS":"Waypoint"]];
     if(!data.activity)keys.splice(1,0,["story","Story"],["job","Job"]);
+    if(data.marks.some(mark=>mark.type==="away")||data.pin?.kind==="handoff-away")keys.push(["away","Contact away"]);
     function legendKey(type,words){
       const l=el("span","atlas-key "+type);l.append(el("i",""),el("span","",words));legend.append(l);return l;
     }
@@ -141,14 +142,14 @@
         const x=X(p.x),y=Y(p.z);ctx.save();ctx.translate(x,y);ctx.fillStyle=colors[type];ctx.strokeStyle="#0c1015";ctx.lineWidth=2;ctx.beginPath();
         if(type==="player"){ctx.rotate(position.yaw||0);ctx.moveTo(0,-10);ctx.lineTo(8,8);ctx.lineTo(0,4);ctx.lineTo(-8,8);}
         else if(type==="waypoint"||type==="story"){const r=type==="waypoint"?10:7;ctx.moveTo(0,-r);ctx.lineTo(r,0);ctx.lineTo(0,r);ctx.lineTo(-r,0);}
-        else if(type==="job"){ctx.roundRect(-7,-6,14,12,2);}
+        else if(type==="job"||type==="away"){ctx.roundRect(-7,-6,14,12,2);}
         else if(type==="meetup"){
           ctx.arc(0,0,12,0,Math.PI*2);ctx.strokeStyle="#152432";ctx.lineWidth=5;ctx.stroke();
           ctx.strokeStyle=colors.meetup;ctx.lineWidth=2.5;ctx.stroke();ctx.restore();return;
         }
         else ctx.arc(0,0,4,0,Math.PI*2);
         ctx.closePath();ctx.fill();ctx.stroke();
-        if(type==="job"){ctx.fillStyle="#392f20";ctx.fillRect(-4,-1,8,1.5);}
+        if(type==="job"||type==="away"){ctx.fillStyle="#392f20";ctx.fillRect(-4,-1,8,1.5);}
         if(type==="waypoint"){ctx.fillStyle="#292239";ctx.fillRect(-2,-2,4,4);}
         ctx.restore();
       }
@@ -160,7 +161,7 @@
         ctx.lineJoin="round";ctx.strokeStyle=BayStreetNames.waypointInk.edge;ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle=colors.waypoint;ctx.lineWidth=3;ctx.stroke();
       }
       for(const mark of data.marks)if(mark.pin!==data.pin)icon(mark.pin,mark.type);
-      if(data.pin)icon(data.pin,"waypoint");
+      if(data.pin)icon(data.pin,data.pin.away||data.pin.kind==="handoff-away"?"away":"waypoint");
       const meetup=friends?.pin();if(meetup)icon(meetup,"meetup");
       icon(position,"player");
       const metres=scale>2?25:scale<.7?100:50;

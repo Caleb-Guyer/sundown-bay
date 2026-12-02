@@ -196,7 +196,10 @@
         this.previous=this.remote;this.remote={x:m.x,y:m.y,z:m.z,yaw:m.yaw,kind:m.kind,paint:m.paint,paused:m.paused,at:t,meetups};
         if(cars.includes(m.kind)){
           this.remote.color=knownCoats.has(m.coat)?m.coat:paints[m.paint];
-          this.remote.clubBuild=m.build?BayMotorBook.fleet.find(v=>v.id===m.build&&v.kind===m.kind):null;
+          if(m.kind==="cruiser"&&(m.armor==="tank"||m.armor==="carrier")){
+            this.remote.countyArmor=m.armor;
+            if(!knownCoats.has(m.coat))this.remote.color="#293e52";
+          }else this.remote.clubBuild=m.build?BayMotorBook.fleet.find(v=>v.id===m.build&&v.kind===m.kind):null;
           if(m.bass===true&&m.kind==="stepside")this.remote.upgrades={subwoofer:true};
         }
         if(!!wasVisible!==(m.kind!=="away")||this.previous?.meetups!==meetups)this.change();

@@ -50,6 +50,15 @@ module.exports=async function({js,send,tap,site}){
       }
       return result;
     };
+    const model=BayPursuit.armorModel;BayPursuit.armorModel=function(build,type,v){
+      const key=model.apply(this,arguments);
+      if(Number.isFinite(v?.at)&&typeof v.paused==="boolean")window.friendArmorMesh=key;
+      return key;
+    };
+    const armorMap=BayPursuit.armorMap;BayPursuit.armorMap=function(ctx,v){
+      if(Number.isFinite(v.at)&&typeof v.paused==="boolean")window.friendArmorSprite=v.countyArmor;
+      return armorMap.apply(this,arguments);
+    };
   })()`;
   const code='document.querySelector("#panelBody textarea[readonly]")?.value';
   const paste=(read,label,value)=>read("document.querySelector("+JSON.stringify('textarea[aria-label="'+label+'"]')+").value="+JSON.stringify(value));
@@ -80,7 +89,13 @@ module.exports=async function({js,send,tap,site}){
       for(const name of ["AudioContext","webkitAudioContext"])if(window[name])window[name]=class{constructor(){++window.unwantedInputs;throw Error("Audio started");}};
       HTMLMediaElement.prototype.play=function(){++window.unwantedInputs;throw Error("Media playback");};
     `},sessionId);
-    const seed=await send("Page.addScriptToEvaluateOnNewDocument",{source:`localStorage.setItem("sundownBay.publicRecord.v1",JSON.stringify({intro:true,stage:"meet"}));`},sessionId);
+    const seed=await send("Page.addScriptToEvaluateOnNewDocument",{source:`
+      localStorage.setItem("sundownBay.publicRecord.v1",JSON.stringify({intro:true,stage:"meet"}));
+      localStorage.setItem("sundownBay.v1",JSON.stringify({motorBook:{titles:{
+        "cruiser@12.34,45.67":{name:"County Armored Carrier",plate:"BAY 718",park:{x:139,z:29,yaw:0}},
+        "cruiser@14.75,39.16":{name:"Guard Saltpan Tank",plate:"BAY 490",park:{x:72,z:29,yaw:0}}
+      }}}));
+    `},sessionId);
     await send("Page.navigate",{url:site+"?guest="+Date.now()},sessionId);
     await until(guest,'document.readyState==="complete"&&typeof BayFriendDrive==="object"');
     await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:seed.identifier},sessionId);
@@ -104,8 +119,21 @@ module.exports=async function({js,send,tap,site}){
     await guestTap("KeyE","e",69);
     await until(js,"driveObservation.remote?.clubBuild?.id==='nine'&&driveObservation.remote?.color===BayMotorBook.fleet.find(v=>v.id==='nine').paint&&window.friendCupWing");
     await guestTap("KeyE","e",69);await until(js,"driveObservation.remote?.kind==='foot'");
+    for(const [type,model] of [["carrier","guard/armored-carrier"],["tank","guard/saltpan-tank"]]){
+      const named="friendFleet.find(v=>v.countyArmor==="+JSON.stringify(type)+")";
+      await until(guest,named);
+      const spot=await guest(`(()=>{const v=${named};Object.assign(drivingHero,BayDriving.world(v,-1.85,0),{yaw:v.yaw});return {x:v.x,z:v.z};})()`);
+      await js(`Object.assign(drivingHero,{x:${spot.x}+2,z:${spot.z}-7,yaw:0});true`);await tap("KeyX");
+      await guestTap("KeyE","e",69);
+      await until(js,`driveObservation.remote?.countyArmor===${JSON.stringify(type)} && window.friendArmorMesh===${JSON.stringify(model)}`);
+      // Echo the real driver's pose to exercise the other profile's overhead renderer.
+      await js("window.courseCar={...driveObservation.remote,armor:driveObservation.remote.countyArmor,x:drivingHero.x,z:drivingHero.z};true");
+      await until(guest,"window.friendArmorSprite==="+JSON.stringify(type));
+      await js("delete window.courseCar");await guestTap("KeyE","e",69);
+      await until(js,"driveObservation.remote?.kind==='foot'");
+    }
     await js("Object.assign(drivingHero,cupLookout)");
-    console.log("PASS guest entered the GT Cup with E; the Street host received its exact paint and rendered the No. 9 racing bodywork.");
+    console.log("PASS guest entered the GT Cup and both registered county vehicles with E. Street drew the racing bodywork, the carrier and the tank. Overhead drew both armored hulls.");
     // Stage a reproducible pair of cars, then let the game's clocks, route, renderers and wire run the sprint.
     for(const read of [js,guest]){
       await read('window.courseCar={kind:"hatch",paint:2,x:BayFriendDrive.grid.x,z:BayFriendDrive.grid.z,y:0,yaw:0,paused:false};true');

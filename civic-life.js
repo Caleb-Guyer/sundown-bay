@@ -47,6 +47,9 @@
     if(data.nav&&nav.kind==="registered-car"&&typeof nav.key==="string"&&/^[a-z]+@-?\d{1,3}\.\d\d,-?\d{1,3}\.\d\d$/.test(nav.key)){
       data.nav.kind="registered-car";data.nav.key=nav.key;
     }
+    if(data.nav&&nav.kind==="job-post"&&typeof nav.id==="string"&&/^[a-z][a-z-]{0,35}$/.test(nav.id)){
+      data.nav.kind="job-post";data.nav.id=nav.id;
+    }
     if(data.chapter==="decide"&&!data.choice)data.chapter="parcel";
     data.cardsFound=["decide","return","closed"].includes(data.chapter)||data.chapter==="parcel"&&raw?.cardsFound===true;
     const pending=raw?.room;
