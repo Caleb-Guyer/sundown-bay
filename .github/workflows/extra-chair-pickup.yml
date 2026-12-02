@@ -1,0 +1,30 @@
+name: Verify Bea's pickup
+
+on:
+  push:
+    branches: [qa/extra-chair-pickup]
+
+permissions:
+  contents: read
+
+jobs:
+  pickup:
+    name: Play Last Collection in ${{ matrix.view }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [street, overhead]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --street-action --frames
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flower-card-${{ matrix.view }}
+          path: .github/playtests/curb-wire-proof/*-record-flower-*.jpg
+          if-no-files-found: ignore
+          retention-days: 3
