@@ -1,0 +1,51 @@
+name: Compare opaque Street uploads
+on:
+  push:
+    branches: [perf/homes-street-upload]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        surface: [blit, flush, stage]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c12f49fdc4dc18dd041d13a23230a3fdeff05fd6
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: baseline-release
+          persist-credentials: false
+      - name: Run the same muted Street route on each surface
+        env:
+          SURFACE: ${{ matrix.surface }}
+        run: |
+          lscpu | grep 'Model name'
+          mv .github/benchmarks/chromebook.cjs .github/benchmarks/street-route.cjs
+          cp baseline-release/.github/benchmarks/street-budget.cjs .github/benchmarks/chromebook.cjs
+          cp baseline-release/.github/benchmarks/drive.cjs .github/benchmarks/drive.cjs
+          cp baseline-release/.github/playtests/coast-driver.cjs .github/playtests/coast-driver.cjs
+          for version in released experiment; do
+            if [ "$version" = experiment ]; then
+              cd baseline-release
+              python3 .github/benchmarks/homes-upload.py "$SURFACE"
+              python3 build_bundle.py
+              cd ..
+            fi
+            echo "PERF paired display $version $SURFACE"
+            python3 .github/benchmarks/chromebook-runner.py street public | tee "$RUNNER_TEMP/$version.log"
+            grep -q 'PERF painted Street frames' "$RUNNER_TEMP/$version.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: homes-upload-${{ matrix.surface }}
+          path: |
+            ${{ runner.temp }}/released.log
+            ${{ runner.temp }}/experiment.log
+          retention-days: 3
