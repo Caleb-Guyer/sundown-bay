@@ -135,13 +135,13 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex}){
       await verify(passenger+".boardTime>0&&"+passenger+".boardTime<2.65");
       if(i===second&&mode==="street"){
         await js("q.r.yaw=Math.atan2(BayFloodWatch.coach.x-q.r.x,BayFloodWatch.coach.z-q.r.z)");
-        await verify(passenger+".boardTime>1.0");await snap("coach");
+        await verify(passenger+".boardTime>1.0&&document.querySelector('#objective').hidden&&!document.querySelector('#speech').hidden");await snap("coach");
       }
       await verify(passenger+".aboard");
       if(i===first){await boot();await verify("q.r?.place==='county'&&q.r.step===3&&q.r.boarded==="+(1<<i));}
     }
     await verify("q.r.step===4");
-    if(mode==="overhead"){await verify("document.querySelector('#speech').hidden");await snap("coach");}
+    if(mode==="overhead"){await verify("document.querySelector('#speech').hidden&&!document.querySelector('#objective').hidden");await snap("coach");}
     const stop=mode==="street"?"clinic":"marlin";
     await useAt("BayFloodWatch.signs."+stop);
     await verify(civic+".room===null&&"+civic+".floodStop==="+JSON.stringify(stop));

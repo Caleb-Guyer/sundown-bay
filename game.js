@@ -14725,7 +14725,8 @@
     }else if(room?.kind==="civic"){
       const s=BayCivicLife.brief(room),chapter=BayCivicLife.stageName(room);
       const duty=room.place==="county"?BayFloodWatch.prompt(room):"";
-      $("mode").textContent=chapter;$("speed").textContent="";$("objective").hidden=!duty;
+      $("mode").textContent=chapter;$("speed").textContent="";
+      $("objective").hidden=!duty||!$("speech").hidden;
       if(duty){$("objectiveTag").textContent=chapter;$("objectiveText").textContent=duty;$("roadTurn").textContent="";}
       contextHint(s.near?"F":"",s.waiting?"Waiting for "+s.waiting:s.p.label+(s.near?"":" · "+s.metres+" m"));
     }else if(annexBoat){
