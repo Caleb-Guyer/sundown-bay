@@ -80,11 +80,17 @@
       const id=host?Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>alphabet[b%alphabet.length]).join(""):guestId;
       if(!host)this.lobbyId=id;
       const fail=m=>{if(this.epoch===epoch){this.lastFailedLobby=guestId;this.close(m);}};
+      this.timer=setTimeout(()=>fail("Lobby service timed out. Try a fresh code or the manual invitation."),25000);
       try{
         const Peer=await loadBroker();if(this.epoch!==epoch)return;
-        const peer=new Peer(host?"sb-drive-"+id:undefined,{debug:0,config:{iceServers:[{urls:"stun:stun.l.google.com:19302"}]}});
+        const config={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
+        // A guest may send an offer as soon as the code appears. Give the answerer a ready DTLS identity.
+        if(globalThis.RTCPeerConnection?.generateCertificate){
+          config.certificates=[await RTCPeerConnection.generateCertificate({name:"ECDSA",namedCurve:"P-256"})];
+          if(this.epoch!==epoch)return;
+        }
+        const peer=new Peer(host?"sb-drive-"+id:undefined,{debug:0,config});
         this.broker=peer;
-        this.timer=setTimeout(()=>fail("Lobby service timed out. Try a fresh code or the manual invitation."),25000);
         const attach=conn=>{
           if(this.epoch!==epoch||this.channel||conn.label!=="sundown-drive-v1"){conn.close();return;}
           const ch={get readyState(){return conn.open?"open":"connecting";},get bufferedAmount(){return conn.dataChannel?.bufferedAmount||0;},

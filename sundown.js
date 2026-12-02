@@ -77393,11 +77393,17 @@ window.buildBayCity = function buildBayCity(g,water) {
       const id=host?Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>alphabet[b%alphabet.length]).join(""):guestId;
       if(!host)this.lobbyId=id;
       const fail=m=>{if(this.epoch===epoch){this.lastFailedLobby=guestId;this.close(m);}};
+      this.timer=setTimeout(()=>fail("Lobby service timed out. Try a fresh code or the manual invitation."),25000);
       try{
         const Peer=await loadBroker();if(this.epoch!==epoch)return;
-        const peer=new Peer(host?"sb-drive-"+id:undefined,{debug:0,config:{iceServers:[{urls:"stun:stun.l.google.com:19302"}]}});
+        const config={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
+        // A guest may send an offer as soon as the code appears. Give the answerer a ready DTLS identity.
+        if(globalThis.RTCPeerConnection?.generateCertificate){
+          config.certificates=[await RTCPeerConnection.generateCertificate({name:"ECDSA",namedCurve:"P-256"})];
+          if(this.epoch!==epoch)return;
+        }
+        const peer=new Peer(host?"sb-drive-"+id:undefined,{debug:0,config});
         this.broker=peer;
-        this.timer=setTimeout(()=>fail("Lobby service timed out. Try a fresh code or the manual invitation."),25000);
         const attach=conn=>{
           if(this.epoch!==epoch||this.channel||conn.label!=="sundown-drive-v1"){conn.close();return;}
           const ch={get readyState(){return conn.open?"open":"connecting";},get bufferedAmount(){return conn.dataChannel?.bufferedAmount||0;},
@@ -89490,8 +89496,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(!play||active||transfer||deckStep||campaign.scene||campaign.table||cabs.booking||green.run?.accepted||
       (!car&&!onStreetFeet())||car&&Math.abs(car.speed)>2)return false;
     const p=pos(),[len,nell]=BayCanalTraffic.crew;
-    if(Math.abs(p.x-BayCanalTraffic.dispatch.x)<11&&p.z>=-134&&p.z<=-104)return len;
-    if(save.bayIceRegular&&dist(p,nell)<(car?6.8:3.3))return nell;
+    if(!len.down&&Math.abs(p.x-BayCanalTraffic.dispatch.x)<11&&p.z>=-134&&p.z<=-104)return len;
+    if(!nell.down&&save.bayIceRegular&&dist(p,nell)<(car?6.8:3.3))return nell;
     return null;
   }
   function receivingBusy(i,driver){
@@ -89512,7 +89518,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     active.stops[0]=run.target(freightDriver());
     if(event==="loaded"){
       note("Six Blue Bottles","Palm Diner · $90 for the rack, $15 for each whole siphon.",5);
-      speak("Nell Corso","Hear that little clink? Ease off before the turn and they’ll settle.");
+      if(!BayCanalTraffic.crew[1].down)speak("Nell Corso","Hear that little clink? Ease off before the turn and they’ll settle.");
     }else if(event==="broken")note("Glass in the rack",run.rack.bottles+" of 6 whole · Ease into the turns.",3);
     if(event)lastHud=lastMap=-10;
   }
@@ -89538,7 +89544,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const n=run.rack.bottles,pay=90+15*n;
     save.bottles=run.receipt(save.bottles);palm.bottleTill=elapsed+9;active=null;save.wallet+=pay;save.paid++;persist();lastHud=lastMap=-10;
     note("Palm Diner · Deposit signed",n+"/6 whole · +"+cash(pay)+(n===6?" · "+run.seconds.toFixed(1)+" s":""),6);
-    if(dist(palm.luz,BayBlueBottles.receiver)<3)speak("Luz",n===6?"All six. My dad used to make a lime rickey with one of those. He'd let me work the lever.":n?"Leave the whole ones on the counter. I owe Nell a call about the others.":"Even an empty rack goes back. I’ll settle the glass with Nell.");
+    if(!palm.outdoor(palm.luz).down&&dist(palm.luz,BayBlueBottles.receiver)<3)speak("Luz",n===6?"All six. My dad used to make a lime rickey with one of those. He'd let me work the lever.":n?"Leave the whole ones on the counter. I owe Nell a call about the others.":"Even an empty rack goes back. I’ll settle the glass with Nell.");
   }
   function startCanalHaul(desk){
     const [len,nell]=BayCanalTraffic.crew,fromIce=desk===nell;
@@ -89554,7 +89560,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }else if(event==="delivered"){
       const pay=active.job.pay;active=null;save.wallet+=pay;save.paid++;save.bayIceRegular=true;persist();lastHud=lastMap=-10;
       sound.cue("paid");note("Bay Ice · Delivery signed","Two crates received  ·  +"+cash(pay),5);
-      speak(BayCanalTraffic.crew[1].name,"Both signed. I’ve got another load, or come see the press by the north gate.");
+      if(!BayCanalTraffic.crew[1].down)speak(BayCanalTraffic.crew[1].name,"Both signed. I’ve got another load, or come see the press by the north gate.");
     }
   }
   function atLaundry(){

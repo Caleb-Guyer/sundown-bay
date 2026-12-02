@@ -9205,8 +9205,8 @@
     if(!play||active||transfer||deckStep||campaign.scene||campaign.table||cabs.booking||green.run?.accepted||
       (!car&&!onStreetFeet())||car&&Math.abs(car.speed)>2)return false;
     const p=pos(),[len,nell]=BayCanalTraffic.crew;
-    if(Math.abs(p.x-BayCanalTraffic.dispatch.x)<11&&p.z>=-134&&p.z<=-104)return len;
-    if(save.bayIceRegular&&dist(p,nell)<(car?6.8:3.3))return nell;
+    if(!len.down&&Math.abs(p.x-BayCanalTraffic.dispatch.x)<11&&p.z>=-134&&p.z<=-104)return len;
+    if(!nell.down&&save.bayIceRegular&&dist(p,nell)<(car?6.8:3.3))return nell;
     return null;
   }
   function receivingBusy(i,driver){
@@ -9227,7 +9227,7 @@
     active.stops[0]=run.target(freightDriver());
     if(event==="loaded"){
       note("Six Blue Bottles","Palm Diner · $90 for the rack, $15 for each whole siphon.",5);
-      speak("Nell Corso","Hear that little clink? Ease off before the turn and they’ll settle.");
+      if(!BayCanalTraffic.crew[1].down)speak("Nell Corso","Hear that little clink? Ease off before the turn and they’ll settle.");
     }else if(event==="broken")note("Glass in the rack",run.rack.bottles+" of 6 whole · Ease into the turns.",3);
     if(event)lastHud=lastMap=-10;
   }
@@ -9253,7 +9253,7 @@
     const n=run.rack.bottles,pay=90+15*n;
     save.bottles=run.receipt(save.bottles);palm.bottleTill=elapsed+9;active=null;save.wallet+=pay;save.paid++;persist();lastHud=lastMap=-10;
     note("Palm Diner · Deposit signed",n+"/6 whole · +"+cash(pay)+(n===6?" · "+run.seconds.toFixed(1)+" s":""),6);
-    if(dist(palm.luz,BayBlueBottles.receiver)<3)speak("Luz",n===6?"All six. My dad used to make a lime rickey with one of those. He'd let me work the lever.":n?"Leave the whole ones on the counter. I owe Nell a call about the others.":"Even an empty rack goes back. I’ll settle the glass with Nell.");
+    if(!palm.outdoor(palm.luz).down&&dist(palm.luz,BayBlueBottles.receiver)<3)speak("Luz",n===6?"All six. My dad used to make a lime rickey with one of those. He'd let me work the lever.":n?"Leave the whole ones on the counter. I owe Nell a call about the others.":"Even an empty rack goes back. I’ll settle the glass with Nell.");
   }
   function startCanalHaul(desk){
     const [len,nell]=BayCanalTraffic.crew,fromIce=desk===nell;
@@ -9269,7 +9269,7 @@
     }else if(event==="delivered"){
       const pay=active.job.pay;active=null;save.wallet+=pay;save.paid++;save.bayIceRegular=true;persist();lastHud=lastMap=-10;
       sound.cue("paid");note("Bay Ice · Delivery signed","Two crates received  ·  +"+cash(pay),5);
-      speak(BayCanalTraffic.crew[1].name,"Both signed. I’ve got another load, or come see the press by the north gate.");
+      if(!BayCanalTraffic.crew[1].down)speak(BayCanalTraffic.crew[1].name,"Both signed. I’ve got another load, or come see the press by the north gate.");
     }
   }
   function atLaundry(){

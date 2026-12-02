@@ -49,7 +49,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing})
       const blink=BayCivicLife.blink;BayCivicLife.blink=function(age){q.blink=blink(age);q.firstBlink.push([age,q.blink]);return q.blink;};
       const painter=${JSON.stringify(mode==="street"?"draw":"map")},paint=BayCivicLife[painter];
       BayCivicLife[painter]=function(){q.roomDraws++;const result=paint.apply(this,arguments);
-        q.paintedRoom=arguments[painter==="draw"?2:1].place;return result;};
+        q.paintedRoom=arguments[painter==="draw"?2:1];return result;};
       const radar=window.drawBayMap;window.drawBayMap=function(ctx,s){if(s.mode==="radar"){q.radar=s;q.boat=s.marina?.player;}return radar.apply(this,arguments);};
       const sail=BayAnnexLaunch.step;BayAnnexLaunch.step=function(trip,boat){q.trip=trip;return sail.apply(this,arguments);};
       const current=BayHighWater.step;BayHighWater.step=function(board,dt,steer){

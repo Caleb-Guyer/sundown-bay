@@ -125,6 +125,11 @@ module.exports=async function({js,send,tap,site}){
     await guest(observe);await guest('document.querySelector("#play").click()');
     await click(guest,"Return to city");await click(js,"Return to city");
     for(const read of [js,guest])await until(read,'window.driveObservation?.phase==="connected"&&driveObservation.drawable()?.kind==="foot"&&!driveObservation.remote.paused');
+    for(const read of [js,guest]){
+      assert(await read(`Object.values(driveObservation.broker.connections).flat().some(c=>
+        c.open&&c.peerConnection?.getConfiguration().certificates?.some(cert=>cert.expires>Date.now()))`),
+        "Each connected browser must negotiate with its own prepared DTLS certificate");
+    }
     assert.equal(await guest("!!"+book+".intro||!!"+book+".morning"),false,"Joining a friend must preserve the first departure");
     assert.equal(await guest('location.hash'),"");
     const pending=await guest("location.href")+'#drive='+(new URL(url).hash.slice(7)==="ABCDEFGH"?"JKLMNPQR":"ABCDEFGH");

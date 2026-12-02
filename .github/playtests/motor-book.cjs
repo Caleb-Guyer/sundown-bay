@@ -78,7 +78,8 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
   await tap("KeyF");await click("Buy the property");
   await waitFor("q.room?.place==='flats'&&"+saved+".civic.houses.includes('flats')");
   assert.equal(await js(saved+".wallet"),310);
-  await holdUntil("D","q.room.x>13.6&&BayCivicLife.brief(q.room).near&&BayCivicLife.brief(q.room).p.label==='Check your car keys'");
+  await js("q.room.yaw=Math.atan2(15-q.room.x,15-q.room.z);true");
+  await holdUntil("W","q.room.x>13.6&&BayCivicLife.brief(q.room).near&&BayCivicLife.brief(q.room).p.label==='Check your car keys'");
   await tap("KeyF");
   await waitFor('!!document.querySelector("#panel[data-screen=motor-keys]:not([hidden])")');
   assert(await js(button(plate)+".textContent.includes('Water recovery')"));

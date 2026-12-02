@@ -15,10 +15,19 @@ function observeHomes(q,mode){
   }
   rooms[paint]=function(surface,place){
     if(q.homeArt[place])return base.apply(this,arguments);
-    let count=0,hash=2166136261;
-    const result=record(surface,street?["box","cyl"]:["fillRect","arc"],()=>base.call(this,surface,place),(name,a)=>{
-      count++;for(const ch of name+a.join(",")+(street?"":surface.fillStyle))hash=Math.imul(hash^ch.charCodeAt(0),16777619);
-    });q.homeArt[place]={count,hash};return result;
+    let count=0,hash=2166136261;const colors=new Set();
+    const result=record(surface,street?["box","cyl"]:["drawImage"],()=>base.call(this,surface,place),(name,a)=>{
+      if(street){
+        count++;colors.add(a.at(-1));for(const ch of name+a.join(","))hash=Math.imul(hash^ch.charCodeAt(0),16777619);
+      }else{
+        // The furnished plan is painted once on its own canvas, then blitted.
+        const sheet=a[0],rgba=sheet.getContext("2d").getImageData(0,0,sheet.width,sheet.height).data;
+        for(let i=0;i<rgba.length;i+=4*17){
+          if(!rgba[i+3])continue;
+          const rgb=rgba[i]<<16|rgba[i+1]<<8|rgba[i+2];colors.add(rgb);hash=Math.imul(hash^rgb,16777619);count++;
+        }
+      }
+    });q.homeArt[place]={count,hash,colors:colors.size};return result;
   };
   rooms[supper]=function(surface,...args){
     const r=args.at(-1);if(r.supper?.phase!=="served"||q.servedPlates===2)return food.call(this,surface,...args);
@@ -74,9 +83,12 @@ module.exports=async function homes({js,key,tap,verify,boot:bootPage,quiet,snap,
   }
   async function outside(id){
     await verify(civic+".room===null&&q.h&&Math.hypot(q.h.x-"+location(id)+".x,q.h.z-"+location(id)+".z)<2");
+    // A later visit to the same address instantiates a new room at the entrance.
+    // Drop the departed object's doorway pose before watching its replacement.
+    await js("q.r=null;q.paintedRoom=null");
   }
   async function inside(id){
-    await verify("q.r?.place==="+JSON.stringify(id)+"&&q.paintedRoom==="+JSON.stringify(id)+"&&"+civic+".room?.place==="+JSON.stringify(id));
+    await verify("q.r?.place==="+JSON.stringify(id)+"&&q.paintedRoom===q.r&&"+civic+".room?.place==="+JSON.stringify(id));
   }
   async function door(id){
     await js("{const p="+location(id)+";Object.assign(q.h,{x:p.x,z:p.z,y:q.ground(p.x,p.z)});}");
@@ -112,7 +124,7 @@ module.exports=async function homes({js,key,tap,verify,boot:bootPage,quiet,snap,
   for(const [id,balance] of [["flats",940],["cottage",160]]){
     await door(id);await pressLabel("Buy the property");await inside(id);
     assert.equal(await js(data+".wallet"),balance);assert(await js(owns(id)));
-    await verify("q.homeArt."+id+"?.count>40");art[id]=await js("q.homeArt."+id);
+    await verify("q.homeArt."+id+"?.count>40&&q.homeArt."+id+".colors>=8");art[id]=await js("q.homeArt."+id);
     await snap(id);
     await boot();await inside(id);
     if(id===home){
