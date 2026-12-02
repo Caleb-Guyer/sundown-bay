@@ -1,0 +1,31 @@
+name: Trace Overhead driving phases
+on:
+  push:
+    branches: [perf/overhead-phase-trace]
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check released asset and replay the one-minute drive
+        run: |
+          echo "6876e6e836c31485e643d82c15173b0c803ec3a04b2f88268db22f4cb2ee541a  sundown.js" | sha256sum -c
+          google-chrome --version
+          node .github/playtests/live.cjs overhead --compare-drive
+      - name: Summarize frame phases and browser tracks
+        run: python3 .github/benchmarks/overhead-summary.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: overhead-phase-trace
+          path: |
+            ${{ runner.temp }}/overhead-trace.json.gz
+            ${{ runner.temp }}/overhead-frames.json
+            ${{ runner.temp }}/overhead-summary.json
+            ${{ runner.temp }}/bay-drives.jsonl
+          retention-days: 3

@@ -120,6 +120,7 @@ async function run() {
         const error = message.params.exceptionDetails;
         errors.push(error.exception?.description || error.text);
       }
+      globalThis.overheadTraceEvent?.(message);
       pending.get(message.id)?.(message);
     }
   });
@@ -234,7 +235,8 @@ async function run() {
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
     }
     if(compare){
-      const drive=await require("../benchmarks/drive.cjs")({js,send,tap,waitFor,mode});
+      const replay=require("../benchmarks/drive.cjs");
+      const drive=await require("../benchmarks/overhead-trace.cjs")({js,send,tap,waitFor,mode},replay);
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);
       assert(!await js("!!document.pointerLockElement"));
       console.log("Paired release drive",asset,JSON.stringify(drive));
