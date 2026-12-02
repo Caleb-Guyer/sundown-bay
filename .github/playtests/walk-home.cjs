@@ -102,7 +102,11 @@ module.exports=async function walkHome({js,send,waitFor,tap,key,mode,errors}){
     return result;
   };true`);
   await key("keyDown","KeyW");try{await wait("q.w.z>=-59.8",12000);}finally{await key("keyUp","KeyW");}
-  await js("BayDriving.settle(q.w);true");await wait("BayStarlite.bay(q.w)===2");await tap("KeyF");
+  await js("BayDriving.settle(q.w);true");await wait("BayStarlite.bay(q.w)===2");
+  // The focused parking check reproduces the save with the doors alongside the two speaker posts.
+  const besideSpeaker=process.argv.includes("--beside-speaker");
+  if(besideSpeaker)await js("q.w.z=BayStarlite.site.z;true");
+  await tap("KeyF");
   await wait("q.reelTime>2.5&&q.reelTime<6.5",22000);await shot("rabbit");
   await wait("q.reelTime>=7.2",22000);await shot("hands");
   if(!port){
@@ -114,7 +118,21 @@ module.exports=async function walkHome({js,send,waitFor,tap,key,mode,errors}){
   await launch();await wait("q.h");
   assert.equal(await js("BayWalkHome.reelState()"),port?"luna":"family");
   assert(await js("JSON.parse(localStorage.getItem('sundownBay.v1')).starlite.tickets.some(t=>t.id==='rabbit'&&t.bay===2&&t.plate)"));
-  if(await js("!!q.car")){await tap("KeyE");await wait("!q.car&&document.querySelector('#mode').textContent==='On foot'");}
+  const onFoot="!q.car&&document.querySelector('#mode').textContent==='On foot'";
+  const blocked="!document.querySelector('#toast').hidden&&document.querySelector('#toast').textContent.includes('Both doors need more room.')";
+  let backedOut=false;
+  if(await js("!!q.car")){
+    await tap("KeyE");await wait("("+onFoot+")||("+blocked+")");
+    if(await js(blocked)){
+      await key("keyDown","KeyS");
+      try{await wait("q.car.z<BayStarlite.site.z-1.5");}finally{await key("keyUp","KeyS");}
+      await key("keyDown","Space");
+      try{await wait("Math.hypot(q.car.vx,q.car.vz)<.08");}finally{await key("keyUp","Space");}
+      await tap("KeyE");await wait(onFoot);backedOut=true;
+      console.log("PASS backed the restored estate clear of the drive-in speaker posts and stepped out",mode);
+    }
+  }
+  if(besideSpeaker)assert(backedOut,"The saved parking position must exercise the blocked-door recovery");
   await js(`const moving=BayCineRoom.move;BayCineRoom.move=function(r,...a){q.room=r;return moving(r,...a);};
     const program=BayCineProgram;window.BayCineProgram={...program,frame(...a){const f=program.frame(...a);q.show=f.id;return f;}};
     q.at(q.h,BayCab.cinema.x,BayCab.cinema.z);true`);
