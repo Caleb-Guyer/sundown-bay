@@ -1,0 +1,42 @@
+name: Trace Ocean Drive startup
+on:
+  push:
+    branches: [perf/ocean-drive-trace]
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c12f49fdc4dc18dd041d13a23230a3fdeff05fd6
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5481856bdc3e4c16388d5bc2f5eb3102bc622bef
+          path: baseline-release
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: diagnostic
+          persist-credentials: false
+      - name: Replay the published drive in an isolated profile
+        run: |
+          mv .github/benchmarks/chromebook.cjs .github/benchmarks/street-route.cjs
+          cp baseline-release/.github/benchmarks/street-budget.cjs .github/benchmarks/chromebook.cjs
+          cp diagnostic/.github/benchmarks/ocean-trace.cjs .github/benchmarks/
+          node .github/benchmarks/ocean-trace.cjs --install
+          python3 .github/benchmarks/chromebook-runner.py street public
+      - name: Summarize frame intervals and trim trace data
+        if: always()
+        run: python3 diagnostic/.github/benchmarks/ocean-trace-summary.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ocean-drive-12s
+          path: |
+            ${{ runner.temp }}/ocean-timing.json.gz
+            ${{ runner.temp }}/ocean-summary.json
+          retention-days: 3
