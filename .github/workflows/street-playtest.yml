@@ -24,6 +24,9 @@ jobs:
           persist-credentials: false
       - run: python3 build_bundle.py
       - run: git diff --exit-code -- sundown.js index.html
+      - name: Wait for this release on Pages
+        if: github.ref == 'refs/heads/main'
+        run: node .github/playtests/live.cjs --wait-for-pages
   motor-book:
     name: Portside truck, soundcheck and homes in ${{ matrix.view }}
     runs-on: ubuntu-latest
@@ -70,6 +73,8 @@ jobs:
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --annex-launch
         if: ${{ !cancelled() }}
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --turnstile
+        if: ${{ !cancelled() }}
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --freight-counter
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -195,6 +200,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   five-speed:
+    needs: distribution
     name: Race the five-speed in ${{ matrix.view }} view
     runs-on: ubuntu-latest
     timeout-minutes: 16
@@ -221,6 +227,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   rescue:
+    needs: distribution
     name: Follow Rescue 4 in ${{ matrix.view }} view
     runs-on: ubuntu-latest
     timeout-minutes: 10

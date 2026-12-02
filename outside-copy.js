@@ -103,15 +103,22 @@
     ctx.fillStyle=mounted?site.paper:"#858975";ctx.fillRect(-.27*s,-.91*s,.12*s,1.82*s);
     ctx.restore();
   }
+  const readers=new WeakMap();
   // A reader walks up the pavement, looks into the glass, and retraces their steps.
   function reader(site,time){
+    let actor=readers.get(site);
+    if(!actor){
+      actor={name:site.reader,style:site.style,role:"local",streetPost:true};
+      readers.set(site,actor);
+    }
+    if(actor.down)return actor;
     const t=(time+(site.route==="live"?8:0))%28;
     const ease=f=>f*f*(3-2*f);
     const offset=t<6?4.2*(1-ease(t/6)):t<16?0:t<22?4.2*ease((t-16)/6):4.2;
     const heading=t<6?Math.PI:t<7?Math.PI-ease(t-6)*Math.PI/2:t<15?Math.PI/2:t<16?(1-ease(t-15))*Math.PI/2:
       t<26?0:ease((t-26)/2)*Math.PI;
     const moving=t>.25&&t<5.75||t>16.25&&t<21.75;
-    return {x:site.x-1.3,z:site.z+offset,yaw:heading,pose:moving?1+Math.floor(time*4)%4:0,reading:t>=7&&t<15};
+    return Object.assign(actor,{x:site.x-1.3,z:site.z+offset,yaw:heading,pose:moving?1+Math.floor(time*4)%4:0,reading:t>=7&&t<15});
   }
   function line(site,copy){
     if(copy.frame==="14B")return site.route==="print"?

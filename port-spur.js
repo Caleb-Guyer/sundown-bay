@@ -9,8 +9,10 @@
   }
   function pose(x){return {x,z:track(x),yaw:Math.atan2(1,(track(x+.03)-track(x-.03))/.06)};}
   const west={id:"shed",name:"Port Sol cold store",x:-170,freight:"Block ice"},east={id:"market",name:"Mercado team track",x:-49,freight:"Empty ice boxes"};
-  for(const s of [west,east]){
+  const stations=[west,east];
+  for(const s of stations){
     s.desk={x:s.x+.3,z:track(s.x)+2.75,name:s.name+" · Port Sol Belt",kind:"freight-desk"};
+    s.clerk={name:s===west?"Emi Soto":"Teo Barral",style:s===west?4:2,role:"local",x:s.desk.x-1.16,y:.14,z:s.desk.z,yaw:-2.68};
     s.berth={x:s.x-6.50,z:track(s.x-6.50)+1.85};
   }
   const engineShape={track:1.14,halfLength:3.26},vanShape={track:1.06,halfLength:2.88};
@@ -39,7 +41,7 @@
       const p=this.engine,s=Math.sin(p.yaw),c=Math.cos(p.yaw);return {x:p.x-s*1.19-c*.46,z:p.z-c*1.19+s*.46,y:1.09,yaw:p.yaw};
     }
     order(s){
-      if(this.trip||this.aboard)return false;
+      if(this.trip||this.aboard||s.clerk.down)return false;
       this.trip={start:s,target:s===west?east:west,phase:"board",bumps:0,seconds:0,reverse:false,unload:0};
       return true;
     }
@@ -57,7 +59,7 @@
     tripBrake(){if(this.trip&&this.trip.phase==="drive"&&this.speed<.18){this.dir*=-1;return true;}return false;}
     handOver(){
       const r=this.trip;
-      if(!r||r.phase!=="drive"||!this.aboard||this.speed>.18||Math.abs(this.x-r.target.x)>1.0)return false;
+      if(!r||r.phase!=="drive"||!this.aboard||this.speed>.18||Math.abs(this.x-r.target.x)>1.0||r.target.clerk.down)return false;
       r.error=Math.abs(this.x-r.target.x);r.phase="unload";this.at=r.target;this.speed=0;
       this.handling={station:r.target,time:0};return true;
     }
@@ -160,5 +162,5 @@
       }
     }
   }
-  window.BayPortSpur={west,east,station,pose,track,crosses,saved,Line};
+  window.BayPortSpur={west,east,stations,station,pose,track,crosses,saved,Line};
 })();

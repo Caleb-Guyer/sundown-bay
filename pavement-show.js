@@ -14,7 +14,10 @@
     return {print:BayOutsideCopy.readCopy(data?.print),live:BayOutsideCopy.readCopy(data?.live)};
   }
   class Shows{
-    constructor(){this.prints=records();this.began={};}
+    constructor(){
+      this.prints=records();this.began={};
+      this.audience=new Map(venues.map(v=>[v,v.neighbors.map((name,i)=>({name,style:v.styles[i],role:"local",streetPost:true}))]));
+    }
     open(v,copy,time){
       const print=BayOutsideCopy.readCopy(copy);if(!print)return false;
       try{const all=records();all[v.route]=print;localStorage.setItem(key,JSON.stringify(all));this.prints=all;}
@@ -24,12 +27,15 @@
     crowd(v,time){
       if(!this.prints[v.route])return [];
       const age=Math.max(0,time-(this.began[v.route]??(time-12)));
-      return v.styles.map((style,i)=>{
+      const people=this.audience.get(v);
+      for(const [i,person] of people.entries()){
+        if(person.down)continue;
         const t=Math.min(1,Math.max(0,(age-i*1.2)/3.9)),f=t*t*(3-2*t);
         const side=i?1:-1,x=v.x+v.dir*side*(1.12+(1-f)*.44);
-        return {x,z:v.z+v.dir*((i?2.6:1.65)-(1-f)*3.95),yaw:v.yaw-side*.27*f,
-          pose:t>0&&t<1?1+Math.floor(t*19)%4:0,style,gesture:t===1&&i===0?1:0};
-      });
+        Object.assign(person,{x,z:v.z+v.dir*((i?2.6:1.65)-(1-f)*3.95),yaw:v.yaw-side*.27*f,
+          pose:t>0&&t<1?1+Math.floor(t*19)%4:0,gesture:t===1&&i===0?1:0});
+      }
+      return people;
     }
   }
   const clamp=n=>Math.max(-1,Math.min(1,n));

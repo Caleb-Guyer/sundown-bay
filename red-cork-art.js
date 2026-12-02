@@ -1,8 +1,19 @@
 /* Pier tackle, a cane rod with a live line, and the fish on Cal's measuring board. */
 (() => {
   "use strict";
-  const C=BayRedCork,cal={x:243.05,y:.37,z:-120.4,yaw:Math.PI/2+.38};
+  const C=BayRedCork,cal={id:"cal-bennett",name:"Cal Bennett",style:3,role:"local",cap:"#c1a17a",x:243.05,y:.37,z:-120.4,yaw:Math.PI/2+.38};
   const brass="#a87e46",wood="#8a6048",green="#647f70",ivory="#e0d9ac",red="#b94d38";
+  function dressCal(rig){
+    const hat=new BayMesh();
+    hat.cyl(0,1.73,0,.218,.222,.024,12,cal.cap);
+    hat.cyl(0,1.797,-.012,.136,.153,.121,10,"#b29571");
+    hat.cyl(0,1.759,-.012,.151,.154,.026,10,green);
+    const rest=new Float32Array(rig.rest.length+hat.vertices.length);
+    rest.set(rig.rest);rest.set(hat.vertices,rig.rest.length);
+    const onHead=rig.binding("head",rig.sides[0],1.73);
+    for(let i=0;i<hat.vertices.length;i+=6)rig.bindings.push(onHead);
+    rig.rest=rest;rig.vertices=rest.slice();rig.lastRevision=-1;
+  }
   function box(g){
     for(const x of [-.39,.39])for(const z of [-.22,.22])g.box(x,.255,z,.072,.51,.072,wood);
     g.box(0,.52,0,.97,.09,.58,green);
@@ -99,15 +110,13 @@
       model("cork/baitfish",g=>fishMesh(g,"pin",25));
       for(let i=0;i<5;i++){const p=schoolPoint(s,t,i);list.push(["cork/baitfish",p.x,p.y+BaySwimming.surfaceY(p,t),p.z,p.yaw,.19*Math.cos(t*2+i)]);}
     }
-    if(!r&&!see(cal,50))return;
+    if(!r&&(cal.down||!see(cal,50)))return;
     model("cork/float",g=>{g.cyl(0,.03,0,.074,.105,.20,10,ivory);g.cyl(0,.19,0,.020,.074,.13,10,red);g.cyl(0,.27,0,.014,.014,.08,7,red);});
-    if(see(cal,50)){
+    if(!cal.down&&see(cal,50)){
       const a=(t%19)/19,d=2.2+Math.min(1,a*16,Math.max(0,(1-a)*5))*8.8;
       const p=C.point(cal,d,0);p.y=BaySwimming.surfaceY(p,t)+.075;
       tackle(list,view,"cork/cal-rod",cal,cal.yaw,hand(null,t),p,.43+.26*Math.cos(a*Math.PI*2),.055,.10);
       reel(list,model,cal,cal.yaw,hand(null,t));
-      model("cork/cal-hat",g=>{g.cyl(0,.0,0,.218,.222,.024,12,"#c1a17a");g.cyl(0,.067,-.012,.136,.153,.121,10,"#b29571");g.cyl(0,.029,-.012,.151,.154,.026,10,green);});
-      list.push(["cork/cal-hat",cal.x,cal.y+1.73,cal.z,cal.yaw,.04]);
       list.push(["cork/float",p.x,p.y,p.z,0]);
     }
     if(!r)return;
@@ -150,7 +159,7 @@
         if(s>12){c.fillStyle="#46564c";for(let i=0;i<18;i++)c.fillRect(x+(-.43+i*.05)*s,y-.17*s,.009*s,(i%2?.042:.08)*s);
           c.fillStyle="#3f655d";c.fillRect(x+.02*s,y+.09*s,.41*s,.18*s);}
         for(let i=0;i<5;i++){const q=schoolPoint(site,t,i);c.fillStyle=i%2?ivory:"#8cbcb4";c.fillRect(px(q.x),py(q.z),Math.max(1,.24*s),Math.max(1,.068*s));}
-        if(site===C.sites[0]){c.fillStyle=green;c.beginPath();c.arc(px(cal.x),py(cal.z),.28*s,0,Math.PI*2);c.fill();c.fillStyle=ivory;c.fillRect(px(cal.x),py(cal.z)-.06*s,1.58*s,.055*s);}
+        if(site===C.sites[0]&&!cal.down){c.fillStyle=cal.cap;c.beginPath();c.arc(px(cal.x),py(cal.z),.28*s,0,Math.PI*2);c.fill();c.fillStyle=ivory;c.fillRect(px(cal.x),py(cal.z)-.06*s,1.58*s,.055*s);}
       }else{c.fillStyle=red;c.strokeStyle=ivory;c.lineWidth=1.3;c.beginPath();c.arc(x,y,3.7,0,Math.PI*2);c.fill();c.stroke();}
       c.restore();
     }
@@ -194,5 +203,5 @@
     c.font="bold 24px Georgia,serif";c.fillText(f.name,200,52);c.font="13px monospace";c.fillText("TAG & RELEASE",201,77);
     c.textAlign="right";c.fillStyle="#a34c39";c.font="bold 33px Georgia,serif";c.fillText(cm+" cm",542,63);return canvas;
   }
-  window.BayRedCorkArt={cal,grip,measure,world,map,card};
+  window.BayRedCorkArt={cal,dressCal,grip,measure,world,map,card};
 })();

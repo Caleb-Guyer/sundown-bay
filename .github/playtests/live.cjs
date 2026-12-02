@@ -71,6 +71,15 @@ async function serveCheckout(html, root) {
 async function run() {
   assert.equal(process.platform, "linux", "Browser playtests run on GitHub's Linux machines");
   assert.equal(process.env.GITHUB_ACTIONS, "true", "Use a hosted runner for browser tests");
+  if(mode==="--wait-for-pages"){
+    const root=path.resolve(__dirname,"../..");
+    const html=fs.readFileSync(path.join(root,"index.html"),"utf8");
+    assert(await liveRelease(html,600000),"Pages did not serve this release within ten minutes");
+    const asset=html.match(/<script src="(sundown\.js\?v=[a-f0-9]+)"/)[1];
+    const response=await fetch(publicSite+asset,{signal:AbortSignal.timeout(20000)});
+    assert(response.ok&&fs.readFileSync(path.join(root,"sundown.js")).equals(Buffer.from(await response.arrayBuffer())),"Published game differs from checkout");
+    console.log("Pages is serving "+asset);return;
+  }
   assert(["overhead", "street"].includes(mode));
   const compare=process.argv.includes("--compare-drive");
   const root=path.resolve(__dirname,"../..",(pierCheck||compare)&&process.argv.includes("--baseline")?"baseline-release":".");
@@ -226,8 +235,8 @@ async function run() {
     if(process.argv.includes("--shore-drive")){
       await require("./shore-drive.cjs")({js,key,tap,waitFor,mode});assert.deepEqual(errors,[]);return;
     }
-    if(["--civic-care","--annex-launch","--homes","--turnstile"].some(flag=>process.argv.includes(flag))){
-      await require("./civic-care.cjs")({js,send,tap,key,waitFor,mode,annex:process.argv.includes("--annex-launch"),housing:process.argv.includes("--homes"),shop:process.argv.includes("--turnstile")});
+    if(["--civic-care","--annex-launch","--homes","--turnstile","--freight-counter"].some(flag=>process.argv.includes(flag))){
+      await require("./civic-care.cjs")({js,send,tap,key,waitFor,mode,annex:process.argv.includes("--annex-launch"),housing:process.argv.includes("--homes"),shop:process.argv.includes("--turnstile"),freightCounter:process.argv.includes("--freight-counter")});
       assert.equal(await js("audioStarts+cursorRequests+careMediaStarts"),0);assert.deepEqual(errors,[]);return;
     }
     if(process.argv.includes("--motor-book")){
