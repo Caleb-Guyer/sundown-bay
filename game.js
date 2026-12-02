@@ -436,7 +436,12 @@
     lastHud=lastMap=-10;
   }
   function syncProgress(latest){
-    if(latest?.civic?.rev>save.civic.rev){save.civic=BayCivicLife.read(latest.civic);if(Number.isSafeInteger(latest.wallet))save.wallet=latest.wallet;}
+    if(latest?.civic){
+      const oldVisit=save.civic.porch;
+      if(latest.civic.rev>save.civic.rev){save.civic=BayCivicLife.read(latest.civic);if(Number.isSafeInteger(latest.wallet))save.wallet=latest.wallet;}
+      if(save.civic.chapter==="closed"&&save.civic.choice&&
+        (oldVisit===save.civic.choice||latest.civic.chapter==="closed"&&latest.civic.choice===save.civic.choice&&latest.civic.porch===save.civic.choice))save.civic.porch=save.civic.choice;
+    }
     if(latest?.motorBook){
       const saved=BayMotorBook.read(latest.motorBook);
       for(const key of Object.keys(saved.titles))if(!save.motorBook.titles[key])save.wallet=Math.max(0,save.wallet-60);
@@ -4944,6 +4949,49 @@
     if(out){if(!act.report||out.hits){incidentHeat(out.hits?5:2);act.report=3;}sound.cue(act.slot===1?"street-sidearm":"street-scatter");lastHud=-10;}return true;
   }
   const civicBranch=id=>BayCivicStory.pin(save,id,clinic.door,BayCab.cinema);
+  let porchVisit=null,porchView=null;
+  function atPelicanPorch(){
+    return BayPelicanLanding.existing(save.civic)&&onStreetFeet()&&!active&&!heat&&!streetAction.slot&&
+      !BayPelicanLanding.neighbor.down&&dist(hero,BayPelicanLanding.approach)<1.45;
+  }
+  function leavePorch(){
+    BayPorchVisit.audio(null,false);
+    porchVisit=porchView=null;
+  }
+  function porchAction(){
+    if(!porchVisit)return;
+    if(porchVisit.done){closePanel();return;}
+    BayPorchVisit.use(porchVisit);
+    stepPorch(0);
+  }
+  function stepPorch(dt){
+    if(!porchVisit||!porchView||document.hidden)return;
+    if(porchVisit.choice!==save.civic.choice||!atPelicanPorch()){closePanel();return;}
+    const turn=Number(held("KeyD","ArrowRight"))-Number(held("KeyA","ArrowLeft"));
+    const lift=Number(held("KeyW","ArrowUp"))-Number(held("KeyS","ArrowDown"));
+    BayPorchVisit.step(porchVisit,dt,{turn,lift});
+    BayPorchVisit.audio(porchVisit,radio);
+    if(porchVisit.done&&save.civic.porch!==porchVisit.choice){
+      syncProgress(readSave());
+      if(save.civic.chapter==="closed"&&save.civic.choice===porchVisit.choice&&save.civic.porch!==porchVisit.choice){
+        save.civic.porch=porchVisit.choice;civicSave();
+      }
+    }
+    const p=BayPorchVisit.prompt(porchVisit),v=porchView;
+    for(const key of ["speaker","line","hint"])if(v[key].textContent!==p[key])v[key].textContent=p[key];
+    const action=porchVisit.done?"Back to the landing":({place:"Pin the first corner",level:"Set the last tack",tune:"Check the station"})[porchVisit.phase];
+    v.use.hidden=!action;
+    if(action&&v.use.textContent!==action+" · F")v.use.textContent=action+" · F";
+    BayPorchVisit.draw(v.canvas,porchVisit);
+  }
+  function showPorch(body){
+    const el=tag=>document.createElement(tag),canvas=el("canvas"),speaker=el("strong"),line=el("p"),hint=el("span"),use=el("button");
+    const caption=el("div"),controls=el("div");
+    canvas.width=600;canvas.height=240;canvas.setAttribute("aria-label",porchVisit.choice==="file"?"The last rent card and pencil guides":"The porch radio tuning dial");
+    caption.className="porch-caption";caption.setAttribute("aria-live","polite");caption.append(speaker,line);
+    controls.className="porch-controls";use.type="button";use.onclick=porchAction;controls.append(hint,use);body.append(canvas,caption,controls);
+    porchView={canvas,speaker,line,hint,use};stepPorch(0);
+  }
   function civicDoor(){
     if(!onStreetFeet()||active||heat||streetAction.slot)return null;
     const s=BayCivicStory.at(hero,save.civic,civicBranch);
@@ -8501,6 +8549,7 @@
     for(const p of walkers)if(!p.palmManaged&&(p!==band.local||band.june.state==="motel"))streetRoster.push(p);
     for(const p of jobContacts)if(visibleContact(p))streetRoster.push(p);
     for(const p of postActors)streetRoster.push(p);
+    if(BayPelicanLanding.existing(save.civic))streetRoster.push(BayPelicanLanding.neighbor);
     for(const p of serviceCast)if(!p.ride&&!p.seat&&p.phase!=="booth"&&p.state!=="street"&&!(p===band.june&&p.state==="motel"))streetRoster.push(p);
     if(ferryScene&&["pickup","approach","pier","water","missed"].includes(ferryScene.phase)){
       ferryScene.rider.streetPost=true;streetRoster.push(ferryScene.rider);
@@ -12207,6 +12256,7 @@
       green:play?green:null,photograph:shooting(),take,stuntRecord:save.stunt,
       searchPoint:heat&&chase.searching?chase.lastSeen:null,
       civicCast:modeName==="street"&&play?BayCivicLife.cast:null,friend:friendDrive.phase==="connected"?friendDrive.drawable():null,
+      pelicanLanding:modeName==="street"&&play?save.civic:null,porchVisit:modeName==="street"&&play?porchVisit:null,
       parachuting:parachute?.deployed||0,
       cabinActor,cabinAppearance:streetAppearance,maraDown:!!namedStreet.mara.down,companionDown:!!namedStreet.companion.down,marshalDown:!!jobContacts.find(p=>p.id==="race").down,
       roadblock:skiff?null:backup.roadblock,air:backup.air,ferry:ferryScene,ferryActive:!!active?.ferry,inez:play&&ferryAvailable()?ferryScene?.rider||BayFerry.pickup:null,
@@ -13097,6 +13147,12 @@
     const visible=[],owned=transfer?.v||car;
     if(play){
       BayCivicLife.outside(visible,model,see);
+      BayPelicanLanding.world(visible,model,see,save.civic,porchVisit,hours.night);
+      const neighbor=BayPelicanLanding.neighbor;
+      if(BayPelicanLanding.existing(save.civic)&&!neighbor.down&&see(neighbor,38)){
+        const key="pelican-porch/ines";model(key,g=>buildBayPerson(g,...neighbor.colors,0,neighbor.role,0));
+        visible.push([key,neighbor.x,footLevel(neighbor.x,neighbor.z),neighbor.z,neighbor.yaw]);
+      }
       for(const a of BayCivicLife.cast)if(!a.down&&see(a,70))visible.push([personSkin(a.style,a.role,0),a.x,footLevel(a.x,a.z),a.z,a.yaw]);
     }
     if(friendDrive.phase==="connected"){
@@ -14471,7 +14527,8 @@
     else if(room?.kind==="civic"){
       const s=BayCivicLife.brief(room);$("objective").hidden=true;$("mode").textContent=BayCivicLife.stageName(room);$("speed").textContent="";
       contextHint(s.near?"F":"",s.p.label+(s.near?"":" · "+s.metres+" m"));
-    }else if(civicDoor()){contextHint("F",civicDoor().name);}
+    }else if(atPelicanPorch()){contextHint("F","Inés Bell · "+(save.civic.choice==="file"?"The rent cards":"The porch radio"));}
+    else if(civicDoor()){contextHint("F",civicDoor().name);}
     else if(room?.kind==="booking"){
       $("objective").hidden=true;$("mode").textContent="County lockup";$("speed").textContent="";contextHint(roomAction()?"F":"",roomAction()?"Sign the release and collect your belongings":"Walk to the booking window");
     }else if(room?.kind==="heels"){
@@ -14689,6 +14746,7 @@
     if(!$("speech").hidden&&elapsed>speechTill)$("speech").hidden=true;
   }
   function closePanel(){
+    if(porchVisit)leavePorch();
     disposePauseMenu?.();disposePauseMenu=null;
     keyLamp=null;
     if(seatSearch)closeSeat();
@@ -15487,6 +15545,7 @@
     },tab);
   }
   function openPanel(next,redraw=false){
+    if(next==="pelican-porch"&&!atPelicanPorch())return;
     if((next==="key-lamp"||next==="key-clinic")&&!atPrintRail("clinic"))return;
     if(next==="key-laundry"&&!atPrintRail("laundry"))return;
     if(aprons.round?.charging){aprons.round.charging=false;aprons.round.power=0;aprons.round.commit=null;}
@@ -15542,6 +15601,7 @@
     if(pickup?.human.shot?.stage==="wind"){const p=pickup.human;p.shot=null;p.wind=0;p.action="dribble";courtMeter();}
     onAir=null;paintPreview=null;$("shade").className=shop?"paint-shade":next==="journal"?"journal-shade":"";
     if(seatSearch&&next!=="under-seat")closeSeat();
+    if(porchVisit&&next!=="pelican-porch")leavePorch();
     keyLamp=null;releaseMouse();panel=next;keys.clear();resetPointer();sound.pause(true);$("hud").hidden=true;$("shade").hidden=false;$("panel").hidden=false;$("panel").setAttribute("data-screen",shop?"garage":next);
     disposePauseMenu?.();disposePauseMenu=null;
     const b=$("panelBody");b.replaceChildren();$("panel").scrollTop=0;$("closePanel").focus({preventScroll:true});
@@ -15549,6 +15609,10 @@
     if(skate.rider){skate.rider.charging=false;skate.rider.charge=0;}
     skateProof=null;
     if(next==="journal"){title="Sundown Bay";kicker="Paused";showJournal(b);}
+    else if(next==="pelican-porch"){
+      porchVisit=BayPorchVisit.begin(save.civic);title=BayPorchVisit.prompt(porchVisit).title;
+      kicker="Pelican Flats  /  Apartment 1B";showPorch(b);
+    }
     else if(next==="weapon-wheel"){title="Weapons";kicker="Select a slot · 0–4";drawWeaponWheel(b);}
     else if(next==="friend-drive"){title="Play with a friend";kicker="Two-player free roam";drawFriendPanel(b);}
     else if(next==="half-moon"&&halfMoon.stage===5){
@@ -16226,6 +16290,10 @@
     if(!play){if(ev.code==="Enter"&&!ev.repeat){ev.preventDefault();playStart();}return;}
     if(panel){
       if((ev.target?.type==="search"||ev.target?.tagName==="TEXTAREA")&&ev.code!=="Escape"&&ev.code!=="Tab")return;
+      if(porchVisit){
+        if(["KeyA","KeyD","KeyW","KeyS","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(ev.code)){ev.preventDefault();keys.add(ev.code);return;}
+        if(ev.code==="KeyF"){ev.preventDefault();if(!ev.repeat)porchAction();return;}
+      }
       if(panel==="weapon-wheel"&&/^(Digit|Numpad)[0-4]$/.test(ev.code)){ev.preventDefault();if(!ev.repeat)chooseStreetWeapon(Number(ev.code.at(-1)));return;}
       if(panel==="coach-interview"&&/^(Digit|Numpad)[12]$/.test(ev.code)){ev.preventDefault();if(!ev.repeat)fileCoachInterview(ev.code.endsWith("1")?"count":"memory");return;}
       if(keyLamp&&["KeyA","KeyD","KeyL","KeyR"].includes(ev.code)){ev.preventDefault();if(!ev.repeat)lampAction(ev.code);return;}
@@ -16333,6 +16401,7 @@
     if(!handled.has(ev.code)&&!((bell.open||active?.campana||afternoon.photo||neighbors.chat||rankPhones.lifted)&&/^(Digit|Numpad)[1-3]$/.test(ev.code))&&!(palm.match&&/^Digit[1-6]$/.test(ev.code))&&!(car?.hydraulic&&/^(Digit|Numpad)[1-4]$/.test(ev.code)))return;
     if((ev.code==="Enter"||ev.code==="Space")&&document.activeElement?.matches("button"))return;
     if(ev.code==="KeyF"&&!ev.repeat&&streetRob()){ev.preventDefault();return;}
+    if(ev.code==="KeyF"&&atPelicanPorch()){ev.preventDefault();if(!ev.repeat)openPanel("pelican-porch");return;}
     if(ev.code==="KeyF"&&!room&&civicDoor()){ev.preventDefault();if(!ev.repeat)openPanel("civic-"+civicDoor().id);return;}
     if(ev.code==="KeyF"&&!room&&!streetAction.slot&&onStreetFeet()&&!heat&&dist(hero,BayHotHeels.barber)<2.2){ev.preventDefault();if(!ev.repeat)openPanel("sols-chair");return;}
     if(ev.code==="KeyF"&&!room&&!streetAction.slot&&onStreetFeet()&&!heat&&dist(hero,BayHotHeels.door)<2.3){
@@ -16574,8 +16643,8 @@
     if(ev.code==="Space"&&skate.rider&&!panel)skate.pop(skateEvent);
     if(ev.code==="Space"&&pickup&&!panel)pickup.releaseHuman(cameraRig.yaw);
   });
-  addEventListener("blur",()=>{keys.clear();resetPointer();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");});
-  document.addEventListener("visibilitychange",()=>{if(document.hidden){BayHotHeels.music(false);keys.clear();sound.reel(null);if(play)saveTime();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");}});
+  addEventListener("blur",()=>{keys.clear();resetPointer();if(porchVisit)closePanel();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){BayHotHeels.music(false);if(porchVisit)closePanel();keys.clear();sound.reel(null);if(play)saveTime();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");}});
   let last=performance.now(),lastIntroPaint=0,lastMenuPaint=0;
   const cpuCount=globalThis.navigator?.hardwareConcurrency,ramGiB=globalThis.navigator?.deviceMemory;
   const smallDevice=cpuCount>0&&cpuCount<=2&&(ramGiB==null||ramGiB<=4);
@@ -16794,6 +16863,7 @@
     }
     const raw=Math.max(0,(now-last)/1000),dt=clamp(raw,0,.10)*(transit.waitFast&&!panel?4:1);last=now;
     if(seatSearch)stepSeat(dt);
+    if(porchVisit)stepPorch(dt);
     if(!panel)streetTime+=dt;
     if(play&&streetRisk.down&&!panel){
       const d=streetRisk.down;d.age+=dt;traffic(dt);motion.step(dt,0,0);

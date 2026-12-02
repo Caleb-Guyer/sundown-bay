@@ -87,5 +87,31 @@ module.exports=async function({js,send,tap,site}){
     await settings(guest,guestMenu);await click(guest,"Leave drive");
     await until(js,'driveObservation.phase==="idle"');assert.equal(await guest("unwantedInputs"),0);
     console.log("PASS one shared lobby link joined the two actual browsers after Play.");
+
+    await settings(js,()=>tap("KeyJ"));await click(js,"Create lobby");
+    await until(js,'document.querySelector(".lobby-code")?.textContent.length===8');
+    const freshCode=await js('document.querySelector(".lobby-code").textContent');
+    assert.match(freshCode,/^[A-HJ-NP-Z2-9]{8}$/);assert.notEqual(freshCode,new URL(url).hash.slice(7));
+    await guest("window.leavingRacePage=true");
+    await send("Page.navigate",{url:site+"?typed="+Date.now()},sessionId);
+    await until(guest,'!window.leavingRacePage&&!location.hash&&document.readyState==="complete"&&typeof BayFriendDrive==="object"');
+    await guest(observe);await guest('document.querySelector("#play").click()');
+    await until(guest,'!document.querySelector("#hud").hidden');await settings(guest,guestMenu);
+    const codeField='document.querySelector("textarea[aria-label=\'Lobby code\']")';
+    await until(guest,codeField+'?.maxLength===8');await guest(codeField+".focus()");
+    await send("Input.insertText",{text:freshCode},sessionId);
+    assert.equal(await guest(codeField+".value"),freshCode);await click(guest,"Join lobby");
+    await click(guest,"Return to city");await click(js,"Return to city");
+    for(const read of [js,guest])await until(read,'driveObservation?.phase==="connected"&&driveObservation.drawable()?.kind==="foot"&&!driveObservation.remote.paused');
+    const before=await js("driveObservation.remote.x+','+driveObservation.remote.z");
+    const walk={code:"KeyW",key:"w",windowsVirtualKeyCode:87};
+    try{
+      await send("Input.dispatchKeyEvent",{type:"keyDown",...walk},sessionId);
+      await until(js,"driveObservation.remote.x+','+driveObservation.remote.z!=="+JSON.stringify(before));
+    }finally{await send("Input.dispatchKeyEvent",{type:"keyUp",...walk},sessionId);}
+    await settings(guest,guestMenu);await click(guest,"Leave drive");
+    for(const read of [js,guest])await until(read,'driveObservation.phase==="idle"&&!driveObservation.drawable()');
+    assert.equal(await guest("unwantedInputs"),0);assert.equal(await js("audioStarts+cursorRequests"),0);
+    console.log("PASS typed a fresh eight-character code through Join lobby, saw the guest walk on the host, then disconnected both muted profiles.");
   }finally{await send("Target.disposeBrowserContext",{browserContextId},"");}
 };

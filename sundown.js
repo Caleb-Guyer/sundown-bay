@@ -17148,11 +17148,11 @@ window.buildBayCity = function buildBayCity(g,water) {
     // At this scale one step between neighbouring drawings moves the shoe less than half a pixel.
     // Keep the hands tucked for the brief neutral part of the gait.
     const pose=Math.abs(stride)<=.03?0:Math.sign(stride)*Math.max(1,Math.round(Math.abs(stride)*12));
-    const key=(p.skin||"#c58b68")+"/"+(p.shirt||"#cb8a78")+"/"+pose;
+    const key=(p.skin||"#c58b68")+"/"+(p.shirt||"#cb8a78")+"/"+(p.cap||p.hair||"")+"/"+pose;
     let print=peoplePrints.get(key);
     if(!print){
       const surface=mapSurface(56,56),ink=surface?.getContext("2d");if(!ink)return false;
-      ink.lineJoin="round";personSprite(ink,{skin:p.skin,shirt:p.shirt,stride:pose/12},28,28,38,false);
+      ink.lineJoin="round";personSprite(ink,{skin:p.skin,shirt:p.shirt,hair:p.cap||p.hair,stride:pose/12},28,28,38,false);
       print=freezeSurface(surface);
       if(peoplePrints.size>=256){const first=peoplePrints.keys().next().value;peoplePrints.get(first).close?.();peoplePrints.delete(first);}
       peoplePrints.set(key,print);
@@ -17224,7 +17224,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
     }
     c.fillStyle=p.shirt || (hero?"#41a797":"#cb8a78");c.beginPath();c.ellipse(0,.015,.355,.19,0,0,Math.PI*2);c.fill();
-    disc(c,0,-.074,.154,p.skin||"#c58b68");disc(c,0,-.041,.127,p.cap||"#53443e");
+    disc(c,0,-.074,.154,p.skin||"#c58b68");disc(c,0,-.041,.127,p.cap||p.hair||"#53443e");
     c.restore();
   }
   function streetActor(c,a,x,y,s,t) {
@@ -18218,6 +18218,13 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(a.down||!visible(px(a.x),py(a.z),9))continue;
       const leona=a.id==="pelican-tenant";
       personSprite(ctx,{...a,skin:leona?"#a57b62":"#a27558",shirt:leona?"#af7763":"#5c979b"},px(a.x),py(a.z),Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
+    }
+    if(street&&BayPelicanLanding.existing(opt.pelicanLanding)){
+      const art=BayPelicanLanding,p=art.neighbor;
+      art.map(ctx,px,py,s,visible,opt.pelicanLanding,opt.porchVisit,opt.weather?.night);
+      if(!p.down&&visible(px(p.x),py(p.z),9)){
+        personSprite(ctx,p,px(p.x),py(p.z),Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
+      }
     }
     if(opt.friend){
       const p=opt.friend,x=px(p.x),y=py(p.z);
@@ -77875,6 +77882,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const data={rev:safe(raw?.rev),bookings:safe(raw?.bookings),houses:sites.filter(s=>s.price&&raw?.houses?.includes?.(s.id)).map(s=>s.id),
       chapter:["parcel","decide","return","closed"].includes(raw?.chapter)?raw.chapter:"",choice:["file","broadcast"].includes(raw?.choice)?raw.choice:"",
       guest:raw?.guest===true,returning:raw?.returning===true,room:null,discharges:safe(raw?.discharges)};
+    data.porch=data.chapter==="closed"&&raw?.porch===data.choice?data.choice:"";
     const pending=raw?.room;
     if(pending&&Object.hasOwn(plans,pending.place)&&(pending.place==="ward"||["county","island"].includes(pending.place)||data.houses.includes(pending.place))){
       const r=spawn(pending.place),max=plans[r.place].stops.length;
@@ -78043,6 +78051,301 @@ window.buildBayCity = function buildBayCity(g,water) {
 })();
 
 ;
+/* porch-visit.js */
+/* The last rent card and the little portable set outside Pelican Flats, apartment 1B. */
+(() => {
+  "use strict";
+  const targets=Object.freeze({card:.26,level:0,radio:-.4});
+  const filed=[
+    [0,"The landlord asked why my signature runs uphill."],
+    [3.15,"I signed it on my dad’s knee. He kept getting up to check the score."]
+  ];
+  const onAir=[
+    [0,"This is Inés, downstairs in 1B. When Leona runs her tap, my pipes knock twice."],
+    [6.23,"That’s how I know my sister’s home. They wrote “vacant” on both our doors."],
+    [10.53,"Hear that?"],[11.38,"[Two knocks in the pipe.]"],[12.12,"She’s washing the supper dishes."]
+  ];
+  const clamp=n=>Math.max(-1,Math.min(1,Number.isFinite(n)?n:0));
+  const read=value=>value==="file"||value==="broadcast"?value:"";
+  function begin(civic){
+    const choice=read(civic?.choice);if(!choice||civic.chapter!=="closed")return null;
+    return {choice,phase:choice==="file"?"place":"tune",position:choice==="file"?-.67:.66,
+      tilt:.53,pinned:false,fastened:false,tuned:false,stable:0,time:0,done:false,retry:0};
+  }
+  function ready(s){
+    if(s.phase==="place")return Math.abs(s.position-targets.card)<=.065;
+    if(s.phase==="level")return Math.abs(s.tilt-targets.level)<=.07;
+    return s.phase==="tune"&&s.stable>=.32;
+  }
+  function step(s,seconds,controls={}){
+    if(!s||s.done||!Number.isFinite(seconds)||seconds<=0)return;
+    const dt=Math.min(.12,seconds),turn=clamp(controls.turn),lift=clamp(controls.lift);
+    s.retry=Math.max(0,s.retry-dt);
+    if(s.phase==="place")s.position=clamp(s.position+turn*dt*.77);
+    else if(s.phase==="level")s.tilt=clamp(s.tilt+lift*dt*.74);
+    else if(s.phase==="tune"){
+      s.position=clamp(s.position+turn*dt*.51);
+      s.stable=Math.abs(s.position-targets.radio)<=.042&&Math.abs(turn)<.10?Math.min(1,s.stable+dt):0;
+    }else if(s.phase==="listen"){
+      s.time+=dt;
+      if(s.time>=(s.choice==="file"?8.4:14)){s.done=true;s.phase="done";}
+    }
+  }
+  function use(s){
+    if(!s||s.phase==="listen")return false;
+    if(s.done)return true;
+    if(!ready(s)){s.retry=1.7;return false;}
+    if(s.phase==="place"){s.position=targets.card;s.pinned=true;s.phase="level";return true;}
+    if(s.phase==="level"){s.tilt=0;s.fastened=true;}
+    else{s.position=targets.radio;s.tuned=true;}
+    s.phase="listen";s.time=0;return true;
+  }
+  const frequency=position=>(88.7+position).toFixed(1);
+  function prompt(s){
+    const card=s.choice==="file",title=card?"The ninth rent card":"The call from 1B";
+    const speaker=card||!s.tuned?"Inés Bell":"Inés Bell · Sol FM, 88.3";
+    let hint,line;
+    if(s.phase==="place"){
+      hint=ready(s)?"F · Set the left tack":"A / D · Slide "+(s.position<targets.card?"right":"left")+" to the pencil mark";
+      line=s.retry>0?"The little cross. See it just above my thumb?":"Left corner goes on the pencil mark. I’ll hold the board.";
+    }else if(s.phase==="level"){
+      hint=ready(s)?"F · Fasten the right corner":(s.tilt>0?"S · Lower":"W · Raise")+" the right corner to the pencil line";
+      line=s.retry>0?"Give it another little turn. Match the top to that line.":"Good. My dad drew that line with a carpenter’s level.";
+    }else if(s.phase==="tune"){
+      const near=Math.abs(s.position-targets.radio)<=.042;
+      hint=ready(s)?"F · Listen to the caller":near?"Let go of the dial to hold 88.3":frequency(s.position)+" FM · A / D tune "+(s.position<targets.radio?"up":"down")+" to 88.3";
+      line=s.retry>0?"Between the little black marks. Easy does it.":"Eighty-eight point three. My sister hasn’t heard this bit.";
+    }else{
+      const script=card?filed:onAir;
+      line=script[0][1];for(const [at,words] of script){if(s.time<at)break;line=words;}
+      hint=s.done?"F · Step away":card?"Both corners fastened":"On air · apartment 1B";
+    }
+    return {title,hint,speaker,line};
+  }
+  let player=null,playing=null;
+  function audio(s,enabled){
+    if(!s||!enabled||s.choice!=="broadcast"||s.phase!=="listen"){
+      if(player){player.pause();player=null;playing=null;}return;
+    }
+    if(playing===s||typeof window.Audio!=="function")return;
+    const a=new window.Audio("pelican-1b.wav");player=a;playing=s;a.volume=.70;
+    const start=()=>{
+      if(player!==a||s.phase!=="listen")return;
+      try{a.currentTime=s.time;a.play()?.catch(()=>{});}catch{}
+    };
+    if(a.readyState>=2)start();else a.addEventListener("loadeddata",start,{once:true});
+  }
+  const cache=new WeakMap(),W=600,H=240;
+  function line(g,x,z,xx,zz,color,width=1){
+    g.strokeStyle=color;g.lineWidth=width;g.beginPath();g.moveTo(x,z);g.lineTo(xx,zz);g.stroke();
+  }
+  function rect(g,x,y,w,h,color){g.fillStyle=color;g.fillRect(x,y,w,h);}
+  function circle(g,x,y,r,color){g.fillStyle=color;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();}
+  function text(g,words,x,y,size,color,face="Georgia"){
+    g.fillStyle=color;g.font=size+"px "+face;g.fillText(words,x,y);
+  }
+  function screw(g,x,y){
+    circle(g,x+1,y+1,4,"#605a45");circle(g,x,y,3.5,"#aca58e");line(g,x-2,y+1,x+2,y-1,"#5f5c51",1);
+  }
+  function drawCard(g,s){
+    rect(g,0,0,W,H,"#706657");
+    for(let y=0;y<H;y+=19){line(g,0,y,W,y+2,"#746a59",1);line(g,5,y+6,119,y+5,"#665e50",.7);}
+    rect(g,34,12,532,216,"#4f453a");rect(g,40,18,519,202,"#b69b70");
+    rect(g,45,23,509,192,"#c8b48e");
+    for(const x of [52,547])for(const y of [29,209])screw(g,x,y);
+    const tx=167+targets.card*59,y=51;
+    line(g,tx-17,y,461,y-1,"#7d7562",1.3);
+    line(g,tx,y-11,tx,y+10,"#625b4d",1.5);line(g,tx-7,y,tx+7,y,"#625b4d",1.5);
+    g.save();g.translate(167+s.position*59,y);g.rotate(-s.tilt*.175);
+    rect(g,-9,-5,285,149,"#9d8968");rect(g,-11,-8,285,148,"#f0e3bc");
+    rect(g,-11,-8,285,7,"#d9bc90");rect(g,-2,1,2,132,"#c88b7c");
+    for(let y=50;y<=128;y+=19)line(g,-7,y,267,y,"#a2b4aa",.8);
+    text(g,"PELICAN FLATS",11,22,18,"#3d4640");
+    text(g,"RENT RECEIPT",11,39,10,"#555c51","monospace");
+    text(g,"NO. 009",195,19,12,"#9d5844","monospace");
+    text(g,"1B",216,39,16,"#4f5a50","Georgia");
+    text(g,"Received from",12,66,11,"#686751");text(g,"Inés Bell",98,67,14,"#344f5c","Georgia");
+    text(g,"Tenant signature",12,106,10,"#686751");
+    g.strokeStyle="#375164";g.lineWidth=1.75;g.beginPath();g.moveTo(103,107);
+    g.bezierCurveTo(101,119,121,76,118,96);g.bezierCurveTo(111,119,123,96,127,102);
+    g.bezierCurveTo(131,111,136,98,142,99);g.bezierCurveTo(154,101,163,82,160,90);
+    g.bezierCurveTo(153,113,159,92,171,93);g.bezierCurveTo(176,99,157,103,173,102);
+    g.bezierCurveTo(182,97,187,89,183,97);g.lineTo(198,96);g.stroke();
+    g.strokeStyle="#d6bd93";g.lineWidth=2.5;g.beginPath();g.arc(239,110,23,-1.7,2.15);g.stroke();
+    circle(g,0,0,2.3,"#786e55");circle(g,260,0,2.3,"#786e55");
+    if(s.pinned)screw(g,0,0);if(s.fastened)screw(g,260,0);g.restore();
+  }
+  function drawRadio(g,s){
+    rect(g,0,0,W,H,"#70685b");rect(g,0,183,W,57,"#88765e");
+    line(g,0,201,W,198,"#6d604f",2);line(g,10,221,302,216,"#786851",1);
+    rect(g,74,184,36,14,"#35352e");rect(g,474,184,36,14,"#35352e");
+    rect(g,228,17,147,6,"#afa793");rect(g,228,23,7,17,"#827e70");rect(g,368,23,7,17,"#827e70");
+    rect(g,54,37,488,151,"#4e4034");rect(g,58,38,479,141,"#9f7650");rect(g,63,43,469,131,"#644c3b");
+    rect(g,73,52,296,81,"#b19a73");rect(g,77,56,288,73,"#e4cf9f");
+    const left=91,width=259;
+    for(let i=0;i<=20;i++){
+      const x=left+width*i/20,big=i%5===0;
+      line(g,x,75,x,big?98:89,"#4c4a3c",big?1.7:1);
+      if(big)text(g,(87.7+i/10).toFixed(1),x-10,113,11,"#4c4a38","monospace");
+    }
+    const fx=left+(s.position+1)*width/2;
+    line(g,fx,59,fx,121,"#ae493b",2.8);circle(g,fx,120,2.9,"#ae493b");
+    text(g,"FM",323,70,9,"#746e54","monospace");
+    rect(g,385,53,131,103,"#4b4236");
+    for(let y=57;y<155;y+=5)line(g,388,y,513,y,"#a38e68",1.5);
+    for(let x=392;x<516;x+=8)line(g,x,56,x,153,"#746447",1.6);
+    rect(g,176,144,111,19,"#cebf92");text(g,"SOL   88.3",187,158,13,"#51564d","monospace");
+    const ax=108,ay=154,angle=s.position*2.4-Math.PI/2;
+    circle(g,ax,ay,17,"#3a322a");circle(g,ax,ay,14,"#ab9672");circle(g,ax,ay,11,"#6f6553");
+    line(g,ax+5*Math.cos(angle),ay+5*Math.sin(angle),ax+12*Math.cos(angle),ay+12*Math.sin(angle),"#e6d7ad",2.2);
+    circle(g,341,152,6,"#413e31");circle(g,341,152,3.1,s.tuned?"#dbab64":s.stable>0?"#a89059":"#6e644c");
+  }
+  function draw(canvas,s){
+    if(!canvas||!s)return;
+    const scale=Math.min(2,Math.max(1,window.devicePixelRatio||1)),width=Math.round(W*scale),height=Math.round(H*scale);
+    const key=[s.choice,Math.round(s.position*500),Math.round(s.tilt*400),s.pinned,s.fastened,s.tuned,s.stable>0,width].join("/");
+    if(cache.get(canvas)===key&&canvas.width===width&&canvas.height===height)return;
+    const g=canvas.getContext("2d");if(!g)return;
+    if(canvas.width!==width)canvas.width=width;if(canvas.height!==height)canvas.height=height;
+    g.setTransform(scale,0,0,scale,0,0);g.save();if(s.choice==="file")drawCard(g,s);else drawRadio(g,s);g.restore();
+    cache.set(canvas,key);
+  }
+  window.BayPorchVisit=Object.freeze({targets,read,begin,step,use,ready,prompt,audio,draw});
+})();
+
+;
+/* pelican-landing.js */
+/* The keepsakes face Neon Mile, between the south sash and the door of the flats. */
+(() => {
+  "use strict";
+  const site={x:83.24,z:12.10,yaw:-Math.PI/2};
+  const approach={x:81.15,z:13.10,yaw:-2.29};
+  const colors=["#a66c53","#698d83","#374650"];
+  const neighbor={id:"pelican-ines",name:"Inés Bell",role:"local",colors,skin:colors[0],shirt:colors[1],hair:"#543a36",...approach};
+  neighbor.streetPost={...approach};
+  const ivory="#e5d3ac",ink="#4b5654",brass="#b49a65",bottle="#426c69",wood="#745a46",black="#384645";
+  const paper=["#dfc699","#e8cfaa","#dbbf95","#e9d2a1","#e4d3ad","#dec6ad","#dfc79f","#e7d5b3","#e4c79c"];
+  const signatures=[
+    [[0,0],[.05,.9],[.02,.2],[.10,.6],[.14,.15],[.24,.32]],
+    [[0,.35],[.045,.9],[.08,.0],[.10,.78],[.135,.2],[.23,.55]],
+    [[0,.1],[.04,.8],[.095,.75],[.04,.15],[.14,.50],[.23,.34]],
+    [[0,.25],[.07,.94],[.07,.04],[.135,.77],[.16,.18],[.24,.31]],
+    [[0,.1],[.02,.8],[.07,.3],[.09,.78],[.15,.18],[.24,.28]],
+    [[0,.2],[.07,.9],[.095,.82],[.03,.20],[.18,.4],[.24,.30]],
+    [[0,.0],[.04,.76],[.04,.22],[.105,.88],[.16,.22],[.22,.38]],
+    [[0,.28],[.06,.86],[.046,.16],[.12,.64],[.16,.24],[.24,.42]],
+    [[0,.2],[.03,.86],[.075,.64],[.03,.30],[.14,.5],[.24,.29]]
+  ];
+  const slot=i=>({x:(i%3-1)*.46,y:1.92-Math.floor(i/3)*.285});
+  const front=h=>-.155+(2.11-h)*.40;
+  function card(g,i,cx,cy,depth){
+    const at=(x,y,d=0)=>[cx+x,cy+y,depth-.4*y+d];
+    const quad=(x,y,w,h,col,d=0)=>g.quad(at(x,y,d),at(x+w,y,d),at(x+w,y+h,d),at(x,y+h,d),col);
+    quad(-.195,-.109,.39,.218,paper[i]);quad(-.183,-.094,.021,.186,i%3===1?"#a9846a":"#bc9e74",.002);
+    quad(-.139,.055,.160,.012,ink,.002);quad(-.139,.024,.241,.008,"#a09b84",.002);
+    quad(.105,.047,.044,.028,"#ad8270",.003);quad(-.133,-.067,.266,.006,"#9b9983",.002);
+    const points=signatures[i];
+    for(let k=1;k<points.length;k++){
+      const [ax,ay]=points[k-1],[bx,by]=points[k],u=-.13,v=-.065;
+      g.quad(at(u+ax,v+ay*.078,.005),at(u+bx,v+by*.078,.005),at(u+bx+.006,v+by*.078+.006,.005),at(u+ax+.006,v+ay*.078+.006,.005),"#3f6466");
+    }
+  }
+  function rail(g,x0,y0,x1,y1,w,col,z=.012){
+    const at=(x,y)=>[x,y,front(y)+z],dx=x1-x0,dy=y1-y0,length=Math.hypot(dx,dy),a=dy*w/(2*length),b=-dx*w/(2*length);
+    g.quad(at(x0+a,y0+b),at(x1+a,y1+b),at(x1-a,y1-b),at(x0-a,y0-b),col);
+  }
+  function board(g){
+    const at=(x,y,d=0)=>[x,y,front(y)+d];
+    g.quad(at(-.78,1.17),at(.78,1.17),at(.78,2.12),at(-.78,2.12),"#466761");
+    for(const side of [-1,1]){
+      g.quad(at(side*.78,1.17),at(side*.78,2.12),[side*.78,2.12,-.24],[side*.78,1.17,-.24],wood);
+      rail(g,side*.762,1.16,side*.762,2.13,.056,wood,.026);
+      rail(g,side*.729,1.17,side*.729,2.11,.016,brass,.035);
+      rail(g,side*.786,1.54,side*.786,1.68,.034,brass,.046);
+    }
+    rail(g,-.79,2.14,.79,2.14,.071,wood,.033);rail(g,-.79,1.15,.79,1.15,.080,wood,.034);
+    for(let i=0;i<9;i++)if(i!==1){const a=slot(i);card(g,i,a.x,a.y,front(a.y)+.012);}
+    for(const x of [-.20,.20])rail(g,x,1.99,x,2.043,.014,"#a6ac96",.011);
+    // Glass is legible from the two bright cut edges and broken diagonal reflections.
+    rail(g,-.69,2.092,-.19,2.092,.012,"#c7d6c2",.047);
+    rail(g,-.67,1.30,-.50,1.45,.014,"#b3c8b6",.044);
+    rail(g,.39,1.91,.64,2.10,.017,"#c5d5c2",.044);
+    rail(g,-.60,2.037,.60,2.037,.009,"#9fae96",.041);
+  }
+  function spray(g,x,y,z,paint,lean){
+    g.pole([x,y,z],[x+lean,y+.33,z+.055],.012,"#58745c",4);
+    g.tri([x+lean*.4,y+.15,z+.024],[x-.08,y+.25,z+.08],[x+lean*.6,y+.21,z+.035],"#82966d");
+    const cx=x+lean,cy=y+.34,cz=z+.06;
+    for(let i=0;i<5;i++){const a=i*2*Math.PI/5,b=a+.62;
+      g.tri([cx,cy,cz],[cx+.103*Math.cos(a),cy+.035+.055*Math.sin(a),cz+.07*Math.sin(a)],[cx+.080*Math.cos(b),cy+.036+.05*Math.sin(b),cz+.07*Math.sin(b)],paint);}
+    g.box(cx,cy+.012,cz+.023,.048,.045,.046,"#d5ad55");
+  }
+  function receiver(g){
+    // The sill screws into the existing west wall.
+    g.box(0,.94,.024,1.54,.112,.52,wood);g.box(0,.922,.282,1.54,.105,.029,"#ac8c64");
+    for(const x of [-.51,.51])g.pole([x,.68,-.213],[x,.89,.204],.028,"#697a73",5);
+    g.box(-.24,1.222,.012,.68,.437,.258,"#9e7455");g.box(-.24,1.23,.150,.632,.365,.025,black);
+    g.box(-.36,1.221,.168,.359,.295,.018,"#af9873");
+    for(let i=0;i<7;i++)g.box(-.360,1.108+i*.038,.180,.316,.013,.008,"#766b58");
+    for(let i=0;i<4;i++)g.box(-.475+i*.081,1.220,.186,.008,.257,.008,"#c1a983");
+    g.box(-.001,1.327,.17,.229,.072,.018,"#cbd2ae");
+    for(let i=0;i<7;i++)g.box(-.095+i*.031,1.317,.181,.006,i%2?.012:.024,.004,ink);
+    for(const x of [-.064,.055]){g.box(x,1.172,.178,.074,.073,.046,brass);g.box(x,1.186,.204,.008,.022,.006,black);}
+    for(const x of [-.446,-.047])g.box(x,1.473,-.016,.034,.086,.043,black);
+    g.box(-.247,1.510,-.015,.431,.034,.046,black);
+    g.pole([.034,1.45,-.072],[.205,1.901,-.15],.011,"#c5cab7",5);
+    g.cyl(.471,1.08,.034,.117,.087,.18,9,bottle);g.cyl(.471,1.196,.034,.078,.115,.074,9,bottle);
+    spray(g,.45,1.22,.03,"#d5918d",-.14);spray(g,.47,1.22,0,"#e2cc87",.002);spray(g,.52,1.21,.06,"#c77c61",.11);
+    g.box(.24,1.015,.175,.18,.014,.112,"#e6d5b5",-.28);
+  }
+  function lamp(g){g.box(0,2.31,-.088,.44,.077,.20,"#49655e");g.box(0,2.255,-.014,.36,.042,.095,ivory);}
+  const models={file:board,broadcast:receiver,lamp,leaf:g=>card(g,1,0,0,0),
+    tack:g=>g.box(0,0,.015,.034,.027,.017,brass),needle:g=>g.box(0,0,0,.011,.054,.009,"#ba5e50")};
+  const existing=b=>b?.chapter==="closed"&&(b.choice==="file"||b.choice==="broadcast");
+  const untouched={};
+  function pieces(book,session,draw){
+    if(!existing(book))return;
+    draw(book.choice,0,0,0,0);draw("lamp",0,0,0,0);
+    const visited=book.porch===book.choice,targets=BayPorchVisit.targets;
+    const active=session?.choice===book.choice?session:null;
+    const state=active||(!visited?(untouched[book.choice]??=BayPorchVisit.begin(book)):null);
+    if(book.choice==="broadcast"){
+      const dial=Number.isFinite(state?.position)?state.position:targets.radio;
+      draw("needle",.002+dial*.096,1.329,.188,0);return;
+    }
+    const p=slot(1),u=Number.isFinite(state?.position)?(state.position-targets.card)*.29:0;
+    const rotation=(state?.tilt||0)*.18,h=p.y,z=front(h)+.020;
+    draw("leaf",p.x+u,h,z,rotation);
+    if(!state||state.pinned||state.fastened)draw("tack",p.x+u-.153,h+.078,z-.031,0);
+    if(!state||state.fastened)draw("tack",p.x+u+.153,h+.078,z-.031,0);
+  }
+  function world(list,model,see,book,session,night=0){
+    if(!existing(book)||!see(site,38))return;
+    pieces(book,session,(id,x,y,z,tilt)=>{
+      const key="pelican-porch/"+id;model(key,models[id]);list.push([key,site.x-z,y,site.z+x,site.yaw,0,tilt,id==="lamp"?night*.62:0]);
+    });
+  }
+  const prints=new Map();
+  function print(id){
+    if(prints.has(id))return prints.get(id);
+    const mesh=new BayMesh();models[id](mesh);
+    const art=BayDealerCars.sprite(mesh,0,0,(x,h,z,out)=>{out[0]=x+.037*h;out[1]=h;out[2]=z-.80*h;});
+    prints.set(id,art);return art;
+  }
+  function map(c,px,py,s,visible,book,session,night=0){
+    if(!existing(book)||s<2||!visible(px(site.x),py(site.z),s*4))return;
+    c.save();c.translate(px(site.x),py(site.z));c.rotate(site.yaw);c.scale(s,s);
+    pieces(book,session,(id,x,h,z,tilt)=>{
+      const p=print(id);c.save();c.translate(x,-z+.691*h);if(tilt)c.rotate(tilt*.72);
+      c.drawImage(p.canvas,p.left,p.top,p.w,p.h);
+      if(id==="lamp"&&night>.25){c.fillStyle="#edd6a0";c.globalAlpha*=night*.6;c.fillRect(-.15,1.56,.30,.046);}
+      c.restore();
+    });c.restore();
+  }
+  window.BayPelicanLanding={site,approach,neighbor,existing,world,map};
+})();
+
+;
 /* civic-story.js */
 /* Sixty-Day Notice. Read from the active save at each transaction, including after a cross-tab merge. */
 (() => {
@@ -78054,7 +78357,11 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function nextId(b){return b.chapter==="parcel"?"store":b.chapter==="decide"?b.choice:b.chapter==="return"?"flats":null;}
   function progress(b){
-    if(b.chapter==="closed")return {state:"Complete",line:b.choice==="file"?"Nine households entered on the county roll. The signed rent cards hang at Pelican Flats.":"Leona’s testimony aired from Cine Luna. The sale is on hold and flowers are arriving at her door."};
+    if(b.chapter==="closed"){
+      const filed=b.choice==="file",visited=b.porch===b.choice;
+      return {state:"Complete",line:filed?"Nine households entered on the county roll. "+(visited?"You helped Inés put up the last card.":"Inés has one card left to hang on the Pelican Flats landing."):
+        "Leona’s testimony aired from Cine Luna. "+(visited?"You heard the family’s reply on the porch set.":"Inés is trying to get the station on her porch radio at Pelican Flats.")};
+    }
     return {state:b.chapter?"Current":"Available",line:b.chapter==="parcel"?"Collect the yellow jacket at Turnstile Outfitters.":b.chapter==="decide"?
       (b.choice==="file"?"Pilar is waiting for the cards at Palm Clinic.":"Meli has the microphone ready at Cine Luna."):b.chapter==="return"?"Bring the brass number home to Leona.":"Meet Leona on the landing of Pelican Flats."};
   }
@@ -78081,7 +78388,8 @@ window.buildBayCity = function buildBayCity(g,water) {
           e.speak("Leona Bell",filed?"They want all nine signatures. They can climb the stairs like everybody else.":"Somebody rang the station asking which room was mine. They wanted to send flowers.");
           e.note("Sixty-Day Notice","Nine households on record · $135",5);e.film(filed?"rentFiled":"rentOnAir");
         }));
-      }else if(b.chapter==="closed")para(b.choice==="file"?"Nine signed rent cards hang under glass by the door.":"A radio on the sill plays Leona’s interview. Somebody left flowers by the dial.");
+      }else if(b.chapter==="closed")para(b.choice==="file"?(b.porch?"All nine signed rent cards hang under glass by the door.":"Inés is on the landing with a loose rent card and two brass tacks."):
+        (b.porch?"Inés keeps the radio set to the station that took the families’ calls.":"A radio sits on the sill beside a bunch of flowers. Inés motions you over to help find the station."));
       else{const target=e.branch(nextId(b));button("Follow Leona’s case",target.name,"Mark on map",()=>e.pin(target));}
     }
     if(spot.id==="store"||spot.id==="wardrobe"){
@@ -78598,7 +78906,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     lastHud=lastMap=-10;
   }
   function syncProgress(latest){
-    if(latest?.civic?.rev>save.civic.rev){save.civic=BayCivicLife.read(latest.civic);if(Number.isSafeInteger(latest.wallet))save.wallet=latest.wallet;}
+    if(latest?.civic){
+      const oldVisit=save.civic.porch;
+      if(latest.civic.rev>save.civic.rev){save.civic=BayCivicLife.read(latest.civic);if(Number.isSafeInteger(latest.wallet))save.wallet=latest.wallet;}
+      if(save.civic.chapter==="closed"&&save.civic.choice&&
+        (oldVisit===save.civic.choice||latest.civic.chapter==="closed"&&latest.civic.choice===save.civic.choice&&latest.civic.porch===save.civic.choice))save.civic.porch=save.civic.choice;
+    }
     if(latest?.motorBook){
       const saved=BayMotorBook.read(latest.motorBook);
       for(const key of Object.keys(saved.titles))if(!save.motorBook.titles[key])save.wallet=Math.max(0,save.wallet-60);
@@ -83106,6 +83419,49 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(out){if(!act.report||out.hits){incidentHeat(out.hits?5:2);act.report=3;}sound.cue(act.slot===1?"street-sidearm":"street-scatter");lastHud=-10;}return true;
   }
   const civicBranch=id=>BayCivicStory.pin(save,id,clinic.door,BayCab.cinema);
+  let porchVisit=null,porchView=null;
+  function atPelicanPorch(){
+    return BayPelicanLanding.existing(save.civic)&&onStreetFeet()&&!active&&!heat&&!streetAction.slot&&
+      !BayPelicanLanding.neighbor.down&&dist(hero,BayPelicanLanding.approach)<1.45;
+  }
+  function leavePorch(){
+    BayPorchVisit.audio(null,false);
+    porchVisit=porchView=null;
+  }
+  function porchAction(){
+    if(!porchVisit)return;
+    if(porchVisit.done){closePanel();return;}
+    BayPorchVisit.use(porchVisit);
+    stepPorch(0);
+  }
+  function stepPorch(dt){
+    if(!porchVisit||!porchView||document.hidden)return;
+    if(porchVisit.choice!==save.civic.choice||!atPelicanPorch()){closePanel();return;}
+    const turn=Number(held("KeyD","ArrowRight"))-Number(held("KeyA","ArrowLeft"));
+    const lift=Number(held("KeyW","ArrowUp"))-Number(held("KeyS","ArrowDown"));
+    BayPorchVisit.step(porchVisit,dt,{turn,lift});
+    BayPorchVisit.audio(porchVisit,radio);
+    if(porchVisit.done&&save.civic.porch!==porchVisit.choice){
+      syncProgress(readSave());
+      if(save.civic.chapter==="closed"&&save.civic.choice===porchVisit.choice&&save.civic.porch!==porchVisit.choice){
+        save.civic.porch=porchVisit.choice;civicSave();
+      }
+    }
+    const p=BayPorchVisit.prompt(porchVisit),v=porchView;
+    for(const key of ["speaker","line","hint"])if(v[key].textContent!==p[key])v[key].textContent=p[key];
+    const action=porchVisit.done?"Back to the landing":({place:"Pin the first corner",level:"Set the last tack",tune:"Check the station"})[porchVisit.phase];
+    v.use.hidden=!action;
+    if(action&&v.use.textContent!==action+" · F")v.use.textContent=action+" · F";
+    BayPorchVisit.draw(v.canvas,porchVisit);
+  }
+  function showPorch(body){
+    const el=tag=>document.createElement(tag),canvas=el("canvas"),speaker=el("strong"),line=el("p"),hint=el("span"),use=el("button");
+    const caption=el("div"),controls=el("div");
+    canvas.width=600;canvas.height=240;canvas.setAttribute("aria-label",porchVisit.choice==="file"?"The last rent card and pencil guides":"The porch radio tuning dial");
+    caption.className="porch-caption";caption.setAttribute("aria-live","polite");caption.append(speaker,line);
+    controls.className="porch-controls";use.type="button";use.onclick=porchAction;controls.append(hint,use);body.append(canvas,caption,controls);
+    porchView={canvas,speaker,line,hint,use};stepPorch(0);
+  }
   function civicDoor(){
     if(!onStreetFeet()||active||heat||streetAction.slot)return null;
     const s=BayCivicStory.at(hero,save.civic,civicBranch);
@@ -86663,6 +87019,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     for(const p of walkers)if(!p.palmManaged&&(p!==band.local||band.june.state==="motel"))streetRoster.push(p);
     for(const p of jobContacts)if(visibleContact(p))streetRoster.push(p);
     for(const p of postActors)streetRoster.push(p);
+    if(BayPelicanLanding.existing(save.civic))streetRoster.push(BayPelicanLanding.neighbor);
     for(const p of serviceCast)if(!p.ride&&!p.seat&&p.phase!=="booth"&&p.state!=="street"&&!(p===band.june&&p.state==="motel"))streetRoster.push(p);
     if(ferryScene&&["pickup","approach","pier","water","missed"].includes(ferryScene.phase)){
       ferryScene.rider.streetPost=true;streetRoster.push(ferryScene.rider);
@@ -90369,6 +90726,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       green:play?green:null,photograph:shooting(),take,stuntRecord:save.stunt,
       searchPoint:heat&&chase.searching?chase.lastSeen:null,
       civicCast:modeName==="street"&&play?BayCivicLife.cast:null,friend:friendDrive.phase==="connected"?friendDrive.drawable():null,
+      pelicanLanding:modeName==="street"&&play?save.civic:null,porchVisit:modeName==="street"&&play?porchVisit:null,
       parachuting:parachute?.deployed||0,
       cabinActor,cabinAppearance:streetAppearance,maraDown:!!namedStreet.mara.down,companionDown:!!namedStreet.companion.down,marshalDown:!!jobContacts.find(p=>p.id==="race").down,
       roadblock:skiff?null:backup.roadblock,air:backup.air,ferry:ferryScene,ferryActive:!!active?.ferry,inez:play&&ferryAvailable()?ferryScene?.rider||BayFerry.pickup:null,
@@ -91259,6 +91617,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     const visible=[],owned=transfer?.v||car;
     if(play){
       BayCivicLife.outside(visible,model,see);
+      BayPelicanLanding.world(visible,model,see,save.civic,porchVisit,hours.night);
+      const neighbor=BayPelicanLanding.neighbor;
+      if(BayPelicanLanding.existing(save.civic)&&!neighbor.down&&see(neighbor,38)){
+        const key="pelican-porch/ines";model(key,g=>buildBayPerson(g,...neighbor.colors,0,neighbor.role,0));
+        visible.push([key,neighbor.x,footLevel(neighbor.x,neighbor.z),neighbor.z,neighbor.yaw]);
+      }
       for(const a of BayCivicLife.cast)if(!a.down&&see(a,70))visible.push([personSkin(a.style,a.role,0),a.x,footLevel(a.x,a.z),a.z,a.yaw]);
     }
     if(friendDrive.phase==="connected"){
@@ -92633,7 +92997,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     else if(room?.kind==="civic"){
       const s=BayCivicLife.brief(room);$("objective").hidden=true;$("mode").textContent=BayCivicLife.stageName(room);$("speed").textContent="";
       contextHint(s.near?"F":"",s.p.label+(s.near?"":" · "+s.metres+" m"));
-    }else if(civicDoor()){contextHint("F",civicDoor().name);}
+    }else if(atPelicanPorch()){contextHint("F","Inés Bell · "+(save.civic.choice==="file"?"The rent cards":"The porch radio"));}
+    else if(civicDoor()){contextHint("F",civicDoor().name);}
     else if(room?.kind==="booking"){
       $("objective").hidden=true;$("mode").textContent="County lockup";$("speed").textContent="";contextHint(roomAction()?"F":"",roomAction()?"Sign the release and collect your belongings":"Walk to the booking window");
     }else if(room?.kind==="heels"){
@@ -92851,6 +93216,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(!$("speech").hidden&&elapsed>speechTill)$("speech").hidden=true;
   }
   function closePanel(){
+    if(porchVisit)leavePorch();
     disposePauseMenu?.();disposePauseMenu=null;
     keyLamp=null;
     if(seatSearch)closeSeat();
@@ -93649,6 +94015,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     },tab);
   }
   function openPanel(next,redraw=false){
+    if(next==="pelican-porch"&&!atPelicanPorch())return;
     if((next==="key-lamp"||next==="key-clinic")&&!atPrintRail("clinic"))return;
     if(next==="key-laundry"&&!atPrintRail("laundry"))return;
     if(aprons.round?.charging){aprons.round.charging=false;aprons.round.power=0;aprons.round.commit=null;}
@@ -93704,6 +94071,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(pickup?.human.shot?.stage==="wind"){const p=pickup.human;p.shot=null;p.wind=0;p.action="dribble";courtMeter();}
     onAir=null;paintPreview=null;$("shade").className=shop?"paint-shade":next==="journal"?"journal-shade":"";
     if(seatSearch&&next!=="under-seat")closeSeat();
+    if(porchVisit&&next!=="pelican-porch")leavePorch();
     keyLamp=null;releaseMouse();panel=next;keys.clear();resetPointer();sound.pause(true);$("hud").hidden=true;$("shade").hidden=false;$("panel").hidden=false;$("panel").setAttribute("data-screen",shop?"garage":next);
     disposePauseMenu?.();disposePauseMenu=null;
     const b=$("panelBody");b.replaceChildren();$("panel").scrollTop=0;$("closePanel").focus({preventScroll:true});
@@ -93711,6 +94079,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(skate.rider){skate.rider.charging=false;skate.rider.charge=0;}
     skateProof=null;
     if(next==="journal"){title="Sundown Bay";kicker="Paused";showJournal(b);}
+    else if(next==="pelican-porch"){
+      porchVisit=BayPorchVisit.begin(save.civic);title=BayPorchVisit.prompt(porchVisit).title;
+      kicker="Pelican Flats  /  Apartment 1B";showPorch(b);
+    }
     else if(next==="weapon-wheel"){title="Weapons";kicker="Select a slot · 0–4";drawWeaponWheel(b);}
     else if(next==="friend-drive"){title="Play with a friend";kicker="Two-player free roam";drawFriendPanel(b);}
     else if(next==="half-moon"&&halfMoon.stage===5){
@@ -94388,6 +94760,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(!play){if(ev.code==="Enter"&&!ev.repeat){ev.preventDefault();playStart();}return;}
     if(panel){
       if((ev.target?.type==="search"||ev.target?.tagName==="TEXTAREA")&&ev.code!=="Escape"&&ev.code!=="Tab")return;
+      if(porchVisit){
+        if(["KeyA","KeyD","KeyW","KeyS","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(ev.code)){ev.preventDefault();keys.add(ev.code);return;}
+        if(ev.code==="KeyF"){ev.preventDefault();if(!ev.repeat)porchAction();return;}
+      }
       if(panel==="weapon-wheel"&&/^(Digit|Numpad)[0-4]$/.test(ev.code)){ev.preventDefault();if(!ev.repeat)chooseStreetWeapon(Number(ev.code.at(-1)));return;}
       if(panel==="coach-interview"&&/^(Digit|Numpad)[12]$/.test(ev.code)){ev.preventDefault();if(!ev.repeat)fileCoachInterview(ev.code.endsWith("1")?"count":"memory");return;}
       if(keyLamp&&["KeyA","KeyD","KeyL","KeyR"].includes(ev.code)){ev.preventDefault();if(!ev.repeat)lampAction(ev.code);return;}
@@ -94495,6 +94871,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(!handled.has(ev.code)&&!((bell.open||active?.campana||afternoon.photo||neighbors.chat||rankPhones.lifted)&&/^(Digit|Numpad)[1-3]$/.test(ev.code))&&!(palm.match&&/^Digit[1-6]$/.test(ev.code))&&!(car?.hydraulic&&/^(Digit|Numpad)[1-4]$/.test(ev.code)))return;
     if((ev.code==="Enter"||ev.code==="Space")&&document.activeElement?.matches("button"))return;
     if(ev.code==="KeyF"&&!ev.repeat&&streetRob()){ev.preventDefault();return;}
+    if(ev.code==="KeyF"&&atPelicanPorch()){ev.preventDefault();if(!ev.repeat)openPanel("pelican-porch");return;}
     if(ev.code==="KeyF"&&!room&&civicDoor()){ev.preventDefault();if(!ev.repeat)openPanel("civic-"+civicDoor().id);return;}
     if(ev.code==="KeyF"&&!room&&!streetAction.slot&&onStreetFeet()&&!heat&&dist(hero,BayHotHeels.barber)<2.2){ev.preventDefault();if(!ev.repeat)openPanel("sols-chair");return;}
     if(ev.code==="KeyF"&&!room&&!streetAction.slot&&onStreetFeet()&&!heat&&dist(hero,BayHotHeels.door)<2.3){
@@ -94736,8 +95113,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(ev.code==="Space"&&skate.rider&&!panel)skate.pop(skateEvent);
     if(ev.code==="Space"&&pickup&&!panel)pickup.releaseHuman(cameraRig.yaw);
   });
-  addEventListener("blur",()=>{keys.clear();resetPointer();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");});
-  document.addEventListener("visibilitychange",()=>{if(document.hidden){BayHotHeels.music(false);keys.clear();sound.reel(null);if(play)saveTime();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");}});
+  addEventListener("blur",()=>{keys.clear();resetPointer();if(porchVisit)closePanel();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){BayHotHeels.music(false);if(porchVisit)closePanel();keys.clear();sound.reel(null);if(play)saveTime();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");}});
   let last=performance.now(),lastIntroPaint=0,lastMenuPaint=0;
   const cpuCount=globalThis.navigator?.hardwareConcurrency,ramGiB=globalThis.navigator?.deviceMemory;
   const smallDevice=cpuCount>0&&cpuCount<=2&&(ramGiB==null||ramGiB<=4);
@@ -94956,6 +95333,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     const raw=Math.max(0,(now-last)/1000),dt=clamp(raw,0,.10)*(transit.waitFast&&!panel?4:1);last=now;
     if(seatSearch)stepSeat(dt);
+    if(porchVisit)stepPorch(dt);
     if(!panel)streetTime+=dt;
     if(play&&streetRisk.down&&!panel){
       const d=streetRisk.down;d.age+=dt;traffic(dt);motion.step(dt,0,0);

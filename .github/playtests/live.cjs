@@ -42,8 +42,8 @@ async function serveCheckout(html, root) {
     ["style.css","style.css"],["wordmark.svg","wordmark.svg"],["maple-leaf-1906.ogg","maple-leaf-1906.ogg"]]);
   const sources=JSON.parse(html.match(/<script type="application\/json" id="game-sources">([\s\S]*?)<\/script>/)[1]);
   for(const name of sources){assert(/^[\w-]+\.js$/.test(name));files.set(name,name);}
-  for(const name of ["funkorama.mp3","funky-chunk.mp3","vendor/peer.min.js"])files.set(name,name);
-  const types = {".html":"text/html",".js":"application/javascript",".css":"text/css",".svg":"image/svg+xml",".ogg":"audio/ogg",".mp3":"audio/mpeg"};
+  for(const name of ["funkorama.mp3","funky-chunk.mp3","pelican-1b.wav","vendor/peer.min.js"])files.set(name,name);
+  const types = {".html":"text/html",".js":"application/javascript",".css":"text/css",".svg":"image/svg+xml",".ogg":"audio/ogg",".mp3":"audio/mpeg",".wav":"audio/wav"};
   const server = require("node:http").createServer((req,res) => {
     const name = files.get(req.url.split("?")[0].slice(1));
     if (!name) { res.writeHead(404).end(); return; }

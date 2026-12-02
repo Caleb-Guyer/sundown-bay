@@ -25,6 +25,7 @@
     const data={rev:safe(raw?.rev),bookings:safe(raw?.bookings),houses:sites.filter(s=>s.price&&raw?.houses?.includes?.(s.id)).map(s=>s.id),
       chapter:["parcel","decide","return","closed"].includes(raw?.chapter)?raw.chapter:"",choice:["file","broadcast"].includes(raw?.choice)?raw.choice:"",
       guest:raw?.guest===true,returning:raw?.returning===true,room:null,discharges:safe(raw?.discharges)};
+    data.porch=data.chapter==="closed"&&raw?.porch===data.choice?data.choice:"";
     const pending=raw?.room;
     if(pending&&Object.hasOwn(plans,pending.place)&&(pending.place==="ward"||["county","island"].includes(pending.place)||data.houses.includes(pending.place))){
       const r=spawn(pending.place),max=plans[r.place].stops.length;

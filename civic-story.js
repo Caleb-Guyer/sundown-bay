@@ -8,7 +8,11 @@
   }
   function nextId(b){return b.chapter==="parcel"?"store":b.chapter==="decide"?b.choice:b.chapter==="return"?"flats":null;}
   function progress(b){
-    if(b.chapter==="closed")return {state:"Complete",line:b.choice==="file"?"Nine households entered on the county roll. The signed rent cards hang at Pelican Flats.":"Leona’s testimony aired from Cine Luna. The sale is on hold and flowers are arriving at her door."};
+    if(b.chapter==="closed"){
+      const filed=b.choice==="file",visited=b.porch===b.choice;
+      return {state:"Complete",line:filed?"Nine households entered on the county roll. "+(visited?"You helped Inés put up the last card.":"Inés has one card left to hang on the Pelican Flats landing."):
+        "Leona’s testimony aired from Cine Luna. "+(visited?"You heard the family’s reply on the porch set.":"Inés is trying to get the station on her porch radio at Pelican Flats.")};
+    }
     return {state:b.chapter?"Current":"Available",line:b.chapter==="parcel"?"Collect the yellow jacket at Turnstile Outfitters.":b.chapter==="decide"?
       (b.choice==="file"?"Pilar is waiting for the cards at Palm Clinic.":"Meli has the microphone ready at Cine Luna."):b.chapter==="return"?"Bring the brass number home to Leona.":"Meet Leona on the landing of Pelican Flats."};
   }
@@ -35,7 +39,8 @@
           e.speak("Leona Bell",filed?"They want all nine signatures. They can climb the stairs like everybody else.":"Somebody rang the station asking which room was mine. They wanted to send flowers.");
           e.note("Sixty-Day Notice","Nine households on record · $135",5);e.film(filed?"rentFiled":"rentOnAir");
         }));
-      }else if(b.chapter==="closed")para(b.choice==="file"?"Nine signed rent cards hang under glass by the door.":"A radio on the sill plays Leona’s interview. Somebody left flowers by the dial.");
+      }else if(b.chapter==="closed")para(b.choice==="file"?(b.porch?"All nine signed rent cards hang under glass by the door.":"Inés is on the landing with a loose rent card and two brass tacks."):
+        (b.porch?"Inés keeps the radio set to the station that took the families’ calls.":"A radio sits on the sill beside a bunch of flowers. Inés motions you over to help find the station."));
       else{const target=e.branch(nextId(b));button("Follow Leona’s case",target.name,"Mark on map",()=>e.pin(target));}
     }
     if(spot.id==="store"||spot.id==="wardrobe"){

@@ -518,11 +518,11 @@
     // At this scale one step between neighbouring drawings moves the shoe less than half a pixel.
     // Keep the hands tucked for the brief neutral part of the gait.
     const pose=Math.abs(stride)<=.03?0:Math.sign(stride)*Math.max(1,Math.round(Math.abs(stride)*12));
-    const key=(p.skin||"#c58b68")+"/"+(p.shirt||"#cb8a78")+"/"+pose;
+    const key=(p.skin||"#c58b68")+"/"+(p.shirt||"#cb8a78")+"/"+(p.cap||p.hair||"")+"/"+pose;
     let print=peoplePrints.get(key);
     if(!print){
       const surface=mapSurface(56,56),ink=surface?.getContext("2d");if(!ink)return false;
-      ink.lineJoin="round";personSprite(ink,{skin:p.skin,shirt:p.shirt,stride:pose/12},28,28,38,false);
+      ink.lineJoin="round";personSprite(ink,{skin:p.skin,shirt:p.shirt,hair:p.cap||p.hair,stride:pose/12},28,28,38,false);
       print=freezeSurface(surface);
       if(peoplePrints.size>=256){const first=peoplePrints.keys().next().value;peoplePrints.get(first).close?.();peoplePrints.delete(first);}
       peoplePrints.set(key,print);
@@ -594,7 +594,7 @@
       }
     }
     c.fillStyle=p.shirt || (hero?"#41a797":"#cb8a78");c.beginPath();c.ellipse(0,.015,.355,.19,0,0,Math.PI*2);c.fill();
-    disc(c,0,-.074,.154,p.skin||"#c58b68");disc(c,0,-.041,.127,p.cap||"#53443e");
+    disc(c,0,-.074,.154,p.skin||"#c58b68");disc(c,0,-.041,.127,p.cap||p.hair||"#53443e");
     c.restore();
   }
   function streetActor(c,a,x,y,s,t) {
@@ -1588,6 +1588,13 @@
       if(a.down||!visible(px(a.x),py(a.z),9))continue;
       const leona=a.id==="pelican-tenant";
       personSprite(ctx,{...a,skin:leona?"#a57b62":"#a27558",shirt:leona?"#af7763":"#5c979b"},px(a.x),py(a.z),Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
+    }
+    if(street&&BayPelicanLanding.existing(opt.pelicanLanding)){
+      const art=BayPelicanLanding,p=art.neighbor;
+      art.map(ctx,px,py,s,visible,opt.pelicanLanding,opt.porchVisit,opt.weather?.night);
+      if(!p.down&&visible(px(p.x),py(p.z),9)){
+        personSprite(ctx,p,px(p.x),py(p.z),Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
+      }
     }
     if(opt.friend){
       const p=opt.friend,x=px(p.x),y=py(p.z);

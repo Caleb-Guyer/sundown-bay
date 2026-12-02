@@ -709,3 +709,11 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
 .moon-transfer p {margin:.15rem 0 1rem;color:#494e41;font-size:.85rem}
 .moon-transfer span {position:relative;border:1px dashed #666d5d;padding:.65rem .12rem 1.1rem;text-align:center;font:600 .7rem monospace}
 .moon-transfer span.punched::after {content:"";position:absolute;left:calc(50% - 6px);bottom:-1px;width:12px;height:7px;border-radius:9px 9px 0 0;background:#373b32;box-shadow:inset 0 1px 2px #121810}
+.panel[data-screen="pelican-porch"] {width:min(38rem,95vw);color:#f5ebd1;background:#263833;border-top-color:#daa655}
+.panel[data-screen="pelican-porch"] .eyebrow {color:#b6cabc}
+.panel[data-screen="pelican-porch"] canvas {display:block;width:100%;height:auto;max-height:39vh;object-fit:contain;background:#182722}
+.porch-caption {margin:.8rem 0;min-height:3.4em}
+.porch-caption strong {color:#e7c189;font:600 .82rem "DM Sans",sans-serif}
+.porch-caption p {margin:.22rem 0;color:#fff3dc;font:1.12rem/1.35 Georgia,serif}
+.porch-controls {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.65rem;border-top:1px solid #698074;padding-top:.65rem}
+.porch-controls span {color:#efe5c8;flex:1 1 13rem;font-size:.87rem}

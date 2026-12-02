@@ -18,6 +18,10 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
     window.driverSeen=window.finishSeen=window.onGreen=false;
     const shiftPilot=(${oceanDriver.toString()}),pilotState={raceSpeed:17},pressed=new Set();
     window.oceanPedestrians=[];
+    const wheels=BayDriving.step;BayDriving.step=function(v,dt,gas,brake,steer,hand,surface,engine,parking){
+      if(v===window.ride&&window.club?.run?.phase==="running")window.racePedals={gas,brake,steer,hand,parking};
+      return wheels.apply(this,arguments);
+    };
     const bumper=BayStreetAction.Action.prototype.bumper;
     BayStreetAction.Action.prototype.bumper=function(v,people,ground){
       if(v===window.ride)window.oceanPedestrians=people.filter(p=>!p.onTour&&!p.palmManaged&&!p.palmPassenger&&!p.down);
@@ -38,6 +42,10 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
       if(${manual}&&this.run?.phase==="running"&&(!event||event==="go")){
         const p=rest[0];
         sendRaceKeys(shiftPilot(p,"race",0,window.traffic,pilotState,window.oceanPedestrians));
+        if(this.run.clock>2&&p.z< -10&&Math.abs(p.speed)<.1&&!window.gridWait){
+          window.gridWait={keys:[...pressed],pedals:window.racePedals,people:window.oceanPedestrians
+            .filter(a=>Math.hypot(a.x-p.x,a.z-p.z)<10).map(a=>[a.name||a.role,a.x,a.z])};
+        }
         if(p.gear<5&&BayDriving.powerBand(BayDriving.engineRpm(p))){
           dispatchEvent(new KeyboardEvent("keydown",{code:"Quote",bubbles:true,cancelable:true}));
           dispatchEvent(new KeyboardEvent("keyup",{code:"Quote",bubbles:true}));
@@ -171,7 +179,7 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
     console.log("PASS live",mode,"drove from the Marlin, staged alongside the numbered hatch, launched on the working green, crossed the timing clock and recovered the printed slip after reload.",card.slip.result,card.slip.time.toFixed(2));
   }catch(error){
     const state=await js("window.site&&({stage:club.run?.phase,heat:document.querySelector('#stars').getAttribute('aria-label'),driver:ride&&[ride.x,ride.z,ride.yaw,ride.speed,ride.gear],driverTraffic:ride&&traffic.filter(o=>o!==ride&&Math.hypot(o.x-ride.x,o.z-ride.z)<13).map(o=>[o.kind,o.x,o.z,o.speed]),rival:[site.v.x,site.v.z,site.v.speed,site.v.corner,site.v.blocked],returning:site.out,through:!!site.runOut,waiting:site.v.leftWait&&[site.v.leftWait.held,site.v.leftWait.committed,site.v.leftWait.turn.junction],near:traffic.filter(v=>v!==site.v&&Math.hypot(v.x-site.v.x,v.z-site.v.z)<28).map(v=>[v.id,v.kind,v.x,v.z,v.yaw,v.speed,v.blocked,v.leftWait?.held,v.leftWait?.committed])})").catch(()=>null);
-    if(state)state.contacts=await js("window.oceanContacts||[]").catch(()=>[]);
-    throw Error(error.message+" · timing camera state "+JSON.stringify(state),{cause:error});
+    const observations=await js("({grid:window.gridWait,contacts:window.oceanContacts||[]})").catch(()=>null);
+    throw Error(error.message+" · driver inputs "+JSON.stringify(observations)+" · timing camera state "+JSON.stringify(state),{cause:error});
   }finally{await controls();}
 };

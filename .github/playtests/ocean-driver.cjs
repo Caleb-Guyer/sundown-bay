@@ -66,8 +66,8 @@ module.exports = function oceanDriver(car, leg, endZ, traffic = [], memory = {},
     // The wheels take time to reach the chosen lane. Yield to walkers in the
     // actual path, including someone stepping across while the car steers.
     for(const p of people){
-      const ahead=p.z-car.z;
-      if(ahead< -nose||ahead>22)continue;
+      const dx=p.x-car.x,ahead=p.z-car.z;
+      if(!(dx*Math.sin(car.yaw)+ahead*Math.cos(car.yaw)>0)||ahead>22)continue;
       const predictedX=car.x+Math.sin(car.yaw)*Math.min(11,Math.max(0,ahead));
       const lateral=Math.abs(predictedX-p.x);
       if(lateral>width+2.7)continue;
