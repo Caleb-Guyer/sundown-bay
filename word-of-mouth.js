@@ -69,20 +69,21 @@
       if(p.canopy>.12||p.fieldSource==="trawler")p.neighborPose.side=-1;
       p.neighborFace=to?Math.atan2(to.x-p.x,to.z-p.z):bearing;
     }
-    available(p){return !p.palmManaged&&!p.onTour&&!p.crossing?.entered&&!p.curbAim&&!p.startle&&!p.sprayPose&&!p.porch&&!p.coffeePause;}
+    available(p){return !p.down&&!p.flee&&!p.palmManaged&&!p.onTour&&!p.crossing?.entered&&!p.curbAim&&!p.startle&&!p.sprayPose&&!p.porch&&!p.coffeePause;}
     closest(at,r,visible){
       let pick=null,best=r;
       for(const p of this.people){const d=gap(p,at);if(d>=best||!this.available(p)||!visible(p))continue;pick=p;best=d;}
       return pick;
     }
     greet(p,lead,at,car,t){
+      if(!this.available(p))return null;
       const l=p.neighbor,bad=this.slight(p,car,lead),known=this.known(lead,p,"met");
       this.chat={p,lead,until:t+12,bad};
       this.mark(lead,p,"met");this.pose(p,bad?"guard":"wave",t,undefined,at);
       return bad?(bad==="spray"?"I remember that gutter. Wringing salt out of a shirt isn't my idea of an afternoon.":"I remember that car. I had to jump back onto the curb."):this.known(lead,p,"visited")?l.back:known?l.again:l.hello;
     }
     answer(lead,number,t){
-      const c=this.chat;if(!c||c.lead!==lead)return null;
+      const c=this.chat;if(!c||c.lead!==lead||!this.available(c.p))return null;
       const p=c.p,l=p.neighbor,place=this.places[l.id];
       if(c.bad){
         if(number!==1)return null;

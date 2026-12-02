@@ -1086,6 +1086,7 @@
       else if(atlas){disc(ctx,px(site.x),py(site.z),3.1*ui,"#b56247");ctx.save();ctx.textAlign="center";ctx.fillStyle="#533b31";ctx.font="bold "+Math.round(9*ui)+"px sans-serif";ctx.fillText("STARLITE",px(site.x),py(site.z)-5*ui);ctx.restore();}
     }
     if(street&&opt.pavement)BayPavementArt.overhead(ctx,px,py,s,opt.pavement,streetTime,visible);
+    if(street&&opt.pockets)BayPocketFinds.map(ctx,px,py,s,opt.pockets,visible);
     if(street&&opt.copies&&visible(px(BayCarbonCopies.pad.x),py(BayCarbonCopies.pad.z),s*9))BayCarbonCopies.map(ctx,px,py,s,opt.copies);
     if(street)for(const k of opt.skids||empty)if(t-k.time<20&&visible(px(k.x),py(k.z))){
       const dx=Math.sin(k.yaw)*(k.length*.5+.022),dz=Math.cos(k.yaw)*(k.length*.5+.022);
@@ -1242,6 +1243,9 @@
     if(street) for(const actor of opt.streetActors||empty) {
       const x=px(actor.x),y=py(actor.z);
       if(visible(x,y,9*s)) streetActor(ctx,actor,x,y,s,streetTime);
+    }
+    if(street&&opt.barber){
+      const chair=BaySolsChair.chair;if(visible(px(chair.x),py(chair.z),9))BaySolsChair.mapChair(ctx,px(chair.x),py(chair.z),s);
     }
     if(street&&player?.inCabin&&!opt.airLine?.aboard)personSprite(ctx,player,px(player.x),py(player.z),Math.max(3,s*1.8),true,rotation);
     if(street&&opt.cabService)for(const p of opt.cabService.people){
@@ -1444,6 +1448,7 @@
       if(visible(px(p.x),py(p.z),3*s)){
         ctx.fillStyle="#575d50";ctx.fillRect(px(p.x)-.13*s,py(p.z)-.92*s,.26*s,1.84*s);
         ctx.fillStyle=opt.record.stage==="filed"?"#86ada0":"#d9c69a";ctx.fillRect(px(p.x),py(p.z)-.79*s,.22*s,1.58*s);
+        if(opt.record.gateNote){ctx.fillStyle="#eed9a9";ctx.fillRect(px(p.x)+.15*s,py(p.z+.73),.17*s,.34*s);}
       }
     }
     if(player) {
@@ -1487,6 +1492,13 @@
           else if(BayLowTide.custom(player.kit))BayThreadsArt.map(ctx,x,y,Math.max(3,s*1.8),player,player.kit,rotation);
           else if(opt.crew?.lead==="frankie")BayScoutArt.mapPerson(ctx,px,py,s,player,streetTime);
           else personSprite(ctx,player,x,y,Math.max(3,s*1.8),true,rotation);
+          if(opt.haircut){
+            const size=Math.max(3,s*1.8);
+            ctx.save();ctx.translate(x,y);ctx.rotate(player.yaw);ctx.scale(size,size);
+            if(opt.haircut===1)rect(ctx,-.13,-.18,.26,.22,"#413539");
+            else for(let i=0;i<7;i++){const a=i*Math.PI*2/7;disc(ctx,.08*Math.cos(a),-.07+.078*Math.sin(a),.062,i%2?"#a75b39":"#81472e");}
+            ctx.restore();
+          }
           if(opt.streetAction?.slot&&player.motion.handTarget?.streetGun){
             ctx.save();ctx.translate(x,y);ctx.rotate(player.yaw);const long=opt.streetAction.slot===2;
             line(ctx,.22*s,-.44*s,.22*s,-(long?1:.77)*s,"#25313a",.13*s);
@@ -1583,6 +1595,15 @@
       const above=s*(3.8*opt.parachuting);
       line(ctx,-.3*s,0,-2.5*s,-above,"#d0bd9b",.12*s);line(ctx,.3*s,0,2.5*s,-above,"#d0bd9b",.12*s);
       ctx.fillStyle="#e19a5e";ctx.beginPath();ctx.ellipse(0,-above,2.85*s,1.02*s,0,0,Math.PI*2);ctx.fill();ctx.restore();
+    }
+    if(street&&opt.barber&&!opt.barber.down&&visible(px(opt.barber.x),py(opt.barber.z),9)){
+      const a=opt.barber,visit=BaySolsChair.service.current;
+      personSprite(ctx,a,px(a.x),py(a.z),Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
+      if(visit&&visit.age>.65&&visit.age<2.8){
+        const p=BayDriving.world(a,.11+.04*Math.sin(visit.age*22),.54);
+        line(ctx,px(a.x+.12),py(a.z+.12),px(p.x),py(p.z),a.shirt,s*.14);
+        disc(ctx,px(p.x),py(p.z),s*.067,"#b6c8c6");
+      }
     }
     if(street&&opt.civicCast)for(const a of opt.civicCast){
       if(a.down||!visible(px(a.x),py(a.z),9))continue;

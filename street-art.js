@@ -137,7 +137,9 @@
     }
   }
   const stand={x:132.65,z:29,yaw:Math.PI/2};
-  const seller={x:132.10,z:29.19,yaw:Math.PI/2-.14};
+  const seller={id:"orange-cart-beto",name:"Beto",role:"local",x:132.10,z:29.19,yaw:Math.PI/2-.14,
+    type:"vendor",style:2,colors:["#ad765c","#edd9b8","#43545b"],cap:"#e8b98e",spoken:0,external:true,
+    lines:["One cup takes three oranges. That's two for you and one for the shirt.","My sister painted the heron. She says the beak's too short. I like the beak."]};
 
   function gullMesh(g,flap) {
     const white="#f7ebd7",pale="#d4d8c9",charcoal="#48575c";
@@ -262,8 +264,10 @@
     }
     if(near(camera,stand.x,stand.z,103)) {
       view.draw("street-juice-cart",stand.x,.14,stand.z,stand.yaw);
-      const reach=Math.round(Math.max(0,Math.sin(t*.84-.6))*3);
-      view.draw("street-vendor-"+reach,seller.x,.15,seller.z,seller.yaw);
+      if(!seller.down){
+        const reach=Math.round(Math.max(0,Math.sin(t*.84-.6))*3);
+        view.draw("street-vendor-"+reach,seller.x,.15,seller.z,seller.yaw);
+      }
     }
     if(near(camera,185,-12,132))for(let i=0;i<3;i++){
       const gull=gullAt(t,i),gliding=Math.sin(t*.48+i*1.46)>.04;
@@ -281,12 +285,12 @@
   function overview(t) {
     const actors=[
       {...cycleAt(t),type:"cyclist",color:"#e98672"},
-      {...stand,type:"juice-cart",color:"#79c1b0"},
-      {...seller,type:"vendor",color:"#efa874"},
-      {...boatAt(t),type:"skiff",color:"#e78e76"},
+      {...stand,type:"juice-cart",color:"#79c1b0"}
     ];
+    if(!seller.down)actors.push(seller);
+    actors.push({...boatAt(t),type:"skiff",color:"#e78e76"});
     for(let i=0;i<3;i++){const {x,z,yaw}=gullAt(t,i);actors.push({x,z,yaw,type:"gull",color:"#f2e5cf"});}
     return actors;
   }
-  window.BayStreetArt={install,draw,signals,overview};
+  window.BayStreetArt={install,draw,signals,overview,seller};
 })();

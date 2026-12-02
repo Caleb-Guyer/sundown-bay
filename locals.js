@@ -32,8 +32,6 @@
     ["Ren","courier","mercado",1,["Three bags went to the pier. Guess which one's still on my shoulder.","The oranges with the black stamp are for the juice stand."]],
     ["Luz","local","diner",2,["Sit on the end stool. The one by the window spins all by itself.","The boardwalk's quicker on foot when the light's against you.","Those striped hurdles by the surf shack? My kid put a dent in the second one."]]
   ];
-  const shopkeeper={name:"Beto",role:"local",x:132.10,z:29.19,yaw:1.43,style:2,spoken:0,external:true,
-    lines:["One cup takes three oranges. That's two for you and one for the shirt.","My sister painted the heron. She says the beak's too short. I like the beak."]};
   function makeWalkers(){
     const people=[];
     function add(routeName,style,role,start,offset,name,lines){
@@ -187,7 +185,9 @@
   }
   function closestSpeaker(people,hero){
     let found=null,best=3.65;
-    for(const p of [shopkeeper,...people]){if(!p.name||p.palmManaged||p.down||p.flee)continue;const d=Math.hypot(hero.x-p.x,hero.z-p.z);if(d<best){best=d;found=p;}}
+    const seller=BayStreetArt.seller;
+    if(!seller.down&&!seller.flee){const d=Math.hypot(hero.x-seller.x,hero.z-seller.z);if(d<best){best=d;found=seller;}}
+    for(const p of people){if(!p.name||p.palmManaged||p.down||p.flee)continue;const d=Math.hypot(hero.x-p.x,hero.z-p.z);if(d<best){best=d;found=p;}}
     return found;
   }
   window.BayLocals={makeWalkers,animatePeople,closestSpeaker,hearHorn};

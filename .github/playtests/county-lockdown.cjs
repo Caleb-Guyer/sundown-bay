@@ -29,13 +29,19 @@ module.exports=async function countyLockdown({js,tap,send,waitFor,mode}){
   }
   // Resume a saved countywide warrant. The in-memory street suite earns it through incidents.
   await js("localStorage.setItem('sundownBay.countyWarrant.v1','issued')");
+  const funds=await send("Page.addScriptToEvaluateOnNewDocument",{source:`{
+    const s=JSON.parse(localStorage.getItem("sundownBay.v1")||"{}");s.wallet=500;
+    s.releaseCopy={kind:"release",number:1,stars:2,street:"Ocean Drive",fine:65,minute:420,day:1};
+    localStorage.setItem("sundownBay.v1",JSON.stringify(s));}`});
   await send("Page.reload");await waitFor("!window.lockdownTest&&document.readyState==='complete'&&typeof BayPursuit==='function'");
+  await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:funds.identifier});
   await js(`window.lockdownTest={units:new Set()};const oldMove=BayPursuit.prototype.move;
     BayPursuit.prototype.move=function(v,heat,dt){
       if(heat===6&&v.countyArmor)lockdownTest.units.add(v.countyArmor);
       return oldMove.apply(this,arguments);
     };document.querySelector('#play').click();true`);
   await waitFor("document.querySelector('#stars').getAttribute('aria-label')==='6 of 6 heat'&&lockdownTest.units.has('tank')",35000);
+  await require("./carrier-title.cjs")({js,tap,send,waitFor,mode});
   assert.equal(await js("audioStarts+cursorRequests"),0);
   console.log("PASS "+mode+" weapon wheel, scoped rifle, moving rocket and impact, saved six-star warrant and dispatched tank, muted and cursor-free.");
 };

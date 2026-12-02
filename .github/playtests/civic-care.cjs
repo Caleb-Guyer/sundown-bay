@@ -186,6 +186,9 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex}){
   }
   try{
     if(annex)await require("./annex-launch.cjs")({js,send,tap,verify,boot,walkAt,quiet,snap,data,civic,mode});
-    else{await ward();await county();await highWater();}
+    else{
+      await ward();await county();await highWater();
+      await require("./city-contacts.cjs")({js,key,tap,verify,boot,quiet,snap,mode,data});
+    }
   }finally{await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:setup.identifier});}
 };

@@ -58,17 +58,29 @@
     {id:"three",name:"Three on the drive",hint:"Hold three vehicle registrations.",pay:200,earned:s=>Object.keys(s.motorBook.titles).length>=3},
     {id:"landing",name:"Public landing",hint:"File the public landing order.",pay:350,earned:(s,story)=>story.done>=6}
   ];
+  const patrolClasses={patrol:"Bay Patrol",beat:"Bay Patrol",carrier:"County Armored Carrier",tank:"Guard Saltpan Tank"};
+  function patrolClass(key,r){
+    if(!/^cruiser@-?\d{1,3}\.\d\d,-?\d{1,3}\.\d\d$/.test(key))return null;
+    if(typeof r.unit==="string"&&Object.hasOwn(patrolClasses,r.unit))return r.unit;
+    // Older receipts only kept a printed name and plate.
+    if(r.name===patrolClasses.patrol)return r.plate==="OCEAN 12"?"beat":"patrol";
+    if(r.name===patrolClasses.carrier)return "carrier";
+    if(r.name===patrolClasses.tank)return "tank";
+    return null;
+  }
+  function strength(armor){return armor==="tank"?280:armor==="carrier"?175:100;}
   function read(raw){
     const titles=Object.create(null),claims=Object.create(null);
     for(const [key,r] of Object.entries(raw?.titles||{})){
       if(!/^[a-z]+@-?[\d.]+,-?[\d.]+$/.test(key)||typeof r?.plate!=="string"||typeof r.name!=="string")continue;
       const title=titles[key]={plate:r.plate.slice(0,8),name:r.name.slice(0,50)};
+      const unit=patrolClass(key,r);if(unit)title.unit=unit;
       if(Number.isSafeInteger(r.rev)&&r.rev>0)title.rev=r.rev;
       if(r.lost==="fire"||r.lost==="water")title.lost=r.lost;
       const p=r.park;
       if(p&&[p.x,p.z,p.yaw].every(Number.isFinite)&&Math.abs(p.x)<1500&&Math.abs(p.z)<1500){
         title.park={x:p.x,z:p.z,yaw:p.yaw,flat:[-1,1].includes(p.flat)?p.flat:0,front:p.front===true};
-        if(Number.isFinite(p.integrity))title.park.integrity=Math.max(0,Math.min(100,p.integrity));
+        if(Number.isFinite(p.integrity))title.park.integrity=Math.max(0,Math.min(strength(unit),p.integrity));
       }
     }
     for(const a of achievements)if(raw?.claims?.[a.id]===true)claims[a.id]=true;
@@ -94,10 +106,10 @@
     return null;
   }
   function record(title,v,lost){
-    const previous=title.park,park={x:v.x,z:v.z,yaw:v.yaw,flat:v.flatSide||0,front:(v.flatAxle||0)>0,integrity:lost?0:v.integrity??100};
+    const previous=title.park,park={x:v.x,z:v.z,yaw:v.yaw,flat:v.flatSide||0,front:(v.flatAxle||0)>0,integrity:lost?0:v.integrity??strength(v.countyArmor)};
     if(previous&&previous.x===park.x&&previous.z===park.z&&previous.yaw===park.yaw&&previous.flat===park.flat&&previous.front===park.front&&previous.integrity===park.integrity&&title.lost===lost)return false;
     title.park=park;if(lost)title.lost=lost;else delete title.lost;
     title.rev=(title.rev||0)+1;return true;
   }
-  window.BayMotorBook={fleet,fit,world,achievements,read,loss,record,space};
+  window.BayMotorBook={fleet,fit,world,achievements,read,loss,record,space,strength,patrolClasses};
 })();

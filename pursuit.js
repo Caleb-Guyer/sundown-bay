@@ -50,11 +50,25 @@
     }
   }
 
+  const carrierHinge={x:.82,z:1.1};
+  function countyPaint(tank,v){return v?.color&&v.color!=="#293e52"?v.color:tank?"#747b60":"#4d6261";}
+  function carrierDoor(g,side,ox,oz,hull){
+    const box=(x,y,z,w,h,d,color)=>g.box(ox+side*x,y,oz+z,w,h,d,color);
+    box(0,1.47,-.56,.085,.57,1.09,hull);
+    box(0,1.84,-.99,.085,.22,.24,hull);box(0,1.84,-.12,.085,.22,.20,hull);
+    box(0,1.96,-.55,.085,.09,1.09,hull);
+    box(0,1.83,-.56,.027,.17,.66,"#2c4041");
+    box(.058,1.51,-.89,.065,.055,.18,"#b5b4a3");
+    box(.15,1.78,-.09,.27,.053,.055,"#404b48");
+    box(.29,1.82,-.10,.13,.252,.105,hull);
+    box(.29,1.82,-.159,.098,.204,.014,"#b5c9c6");
+  }
   class BayPursuit {
-    static armorModel(model,type){
-      const tank=type==="tank",key=tank?"guard/saltpan-tank":"guard/armored-carrier";
+    static armorModel(model,type,v,split=false){
+      const tank=type==="tank",hull=countyPaint(tank,v),painted=hull!==countyPaint(tank);
+      const key=(tank?"guard/saltpan-tank":"guard/armored-carrier")+(painted?"/"+hull:"")+(!tank&&v?.windshieldBroken?"/glass-out":"")+(!tank&&split?"/body":"");
       model(key,g=>{
-        const hull=tank?"#747b60":"#4d6261",trim=tank?"#98947a":"#748888";
+        const trim=tank?"#98947a":"#748888";
         g.box(0,.77,0,1.82,.73,4.25,hull);g.box(0,1.15,-.12,1.62,.23,3.74,trim);
         if(tank){
           for(const side of [-1,1]){
@@ -64,22 +78,49 @@
           g.cyl(0,1.43,.04,.73,.65,.45,8,hull);g.box(0,1.55,1.12,.19,.19,1.66,"#545e4c");
           g.cyl(.18,1.72,-.14,.25,.25,.08,8,"#52594d");
         }else{
-          g.box(0,1.63,-.17,1.62,.74,3.11,hull);g.box(0,1.80,1.40,1.3,.22,.06,"#263e43");
+          g.box(0,1.63,-.87,1.62,.74,1.71,hull);
+          g.box(0,1.26,.66,1.62,.16,1.41,hull);g.box(0,1.98,.68,1.63,.085,1.42,hull);
+          g.box(0,1.48,1.38,1.61,.35,.08,hull);
+          if(!v?.windshieldBroken)g.box(0,1.80,1.40,1.32,.23,.043,"#465a59");
           for(const side of [-1,1]){
             for(const z of [-1.32,1.32])g.box(side*.91,.40,z,.29,.70,.66,"#333c3e");
-            for(const z of [-1.05,-.47,.62])g.box(side*.819,1.77,z,.024,.18,.36,"#253b40");
+            for(const z of [-1.05,-.47])g.box(side*.819,1.77,z,.024,.18,.36,"#253b40");
+            g.box(side*.766,1.80,1.29,.078,.4,.19,hull);
+            if(!split)carrierDoor(g,side,side*carrierHinge.x,carrierHinge.z,hull);
           }
           g.box(0,2.04,.71,.69,.095,.20,"#566771");g.box(-.19,2.10,.72,.25,.07,.16,"#83acbf");
         }
         for(const side of [-1,1]){g.box(side*.65,.87,2.14,.21,.12,.04,"#e7dba8");g.box(side*.72,.80,-2.14,.18,.11,.05,"#ac6357");}
       });return key;
     }
+    static armorRig(list,model,v,ground,point){
+      const open=v.countyArmor!=="tank"&&((v.doorAngle||0)>.002||(v.passengerDoor||0)>.002);
+      list.push([this.armorModel(model,v.countyArmor,v,open),v.x,ground,v.z,v.yaw,v.pitch||0,v.lean||0]);
+      if(!open)return;
+      const hull=countyPaint(false,v);
+      for(const side of [-1,1]){
+        const key="guard/carrier-door/"+side+"/"+hull;
+        model(key,g=>carrierDoor(g,side,0,0,hull));
+        const hinge=point(v,side*carrierHinge.x,0,carrierHinge.z,ground);
+        const angle=Math.max(side===v.doorSide?v.doorAngle||0:0,side===1?v.passengerDoor||0:0);
+        list.push([key,hinge.x,hinge.y,hinge.z,...BayDoorGeometry.doorPose(v,-side*angle)]);
+      }
+    }
     static armorMap(ctx,v,x,y,scale){
       const tank=v.countyArmor==="tank";ctx.save();ctx.translate(x,y);ctx.rotate(v.yaw);ctx.scale(scale,scale);
       ctx.fillStyle=tank?"#41493c":"#26393c";ctx.fillRect(-1.08,-2.14,2.16,4.28);
-      ctx.fillStyle=tank?"#989778":"#79918d";ctx.fillRect(-.82,-1.87,1.64,3.74);
+      ctx.fillStyle=countyPaint(tank,v);ctx.fillRect(-.82,-1.87,1.64,3.74);
       ctx.fillStyle=tank?"#636b51":"#364c51";ctx.fillRect(-.62,-.84,1.24,tank?1.36:.38);
       if(tank)ctx.fillRect(-.10,-2.22,.20,1.80);
+      else{
+        if(v.windshieldBroken){ctx.fillStyle="#273334";ctx.fillRect(-.59,-1.42,1.18,.19);}
+        for(const side of [-1,1]){
+          const a=Math.max(side===v.doorSide?v.doorAngle||0:0,side===1?v.passengerDoor||0:0);
+          ctx.save();ctx.translate(side*carrierHinge.x,-carrierHinge.z);ctx.rotate(-side*a);
+          ctx.fillStyle=countyPaint(false,v);ctx.fillRect(-.055,0,.11,1.09);
+          ctx.fillStyle="#a5b9b4";ctx.fillRect(Math.min(0,side*.34),.04,.34,.10);ctx.restore();
+        }
+      }
       ctx.restore();
     }
     static crew(v){

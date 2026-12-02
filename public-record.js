@@ -261,6 +261,7 @@
   };
   const read=(raw={})=>({stage:stages.includes(raw?.stage)?raw.stage:"arrival",route:["print","live"].includes(raw?.route)?raw.route:"",
     credit:["signed","crew"].includes(raw?.credit)?raw.credit:"",intro:raw?.intro===true,
+    gateNote:["return","filed"].includes(raw?.stage)&&["dalia","mara","both"].includes(raw.gateNote)?raw.gateNote:"",
     pass:raw?.pass===true,trips:Math.max(0,Math.floor(Number(raw?.trips)||0)),clean:Math.max(0,Math.floor(Number(raw?.clean)||0)),bells:BayLandingBells.read(raw?.bells),
     berth:raw?.berth===1?1:0,cut:BayRoomTone.valid(raw?.cut),morning:BaySixSharp.read(raw?.morning),sleeve:raw?.sleeve===true,repairTag:raw?.repairTag===true,
     transfer:BayLastTransfer.read(raw?.transfer),photoRoad:Object.hasOwn(BayExposure.photoRuns,raw?.photoRoad)?raw.photoRoad:"",
@@ -305,6 +306,16 @@
         if(index===1){const tape=BayExposure.interviewCopy(this.book.coachEdition);
           return {dur:8,art:"coachTape",who:"Marta Leal · "+tape.stop,line:tape.line,slug:s.id==="live"?"SOL FM   /   FROM MARA’S FIELD TAPE":"CINE LUNA   /   FROM THE PROGRAM NOTES"};}
         if(index>1)index--;
+      }
+      if((s.id==="signed"||s.id==="crew")&&this.book.gateNote){
+        if(index===0){
+          const mara=this.book.gateNote==="mara";
+          return {dur:5.6,shot:"fence",who:mara?"Mara Vega":"Dalia Cruz",line:mara?
+            "Found your ferry stub. I brought the soft pencil. Dad used to rub the dates off engine plates with this.":
+            this.book.gateNote==="both"?"Mara and I found your stub. Good thing you clipped it. The wind took half my tide sheets.":
+            "I found your stub under my clip. See that pencil mark? That's where the tape comes up without taking the ink."};
+        }
+        index--;
       }
       const b=scenes[s.id][index];if(!b)return null;
       if(s.id==="live"&&index===0&&this.pressMPH){

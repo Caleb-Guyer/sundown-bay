@@ -74,6 +74,13 @@ jobs:
         with:
           persist-credentials: false
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --county-lockdown
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: county-carrier-${{ matrix.view }}
+          path: .github/playtests/curb-wire-proof/*-county-carrier.jpg
+          retention-days: 3
+          if-no-files-found: ignore
   canal-airport:
     name: Fly a runway circuit at Canal Municipal
     runs-on: ubuntu-latest

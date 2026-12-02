@@ -4,6 +4,8 @@ At six sharp, Dalia Cruz has a ferry to dispatch and a passenger running late. Y
 
 [Play Sundown Bay](https://caleb-guyer.github.io/sundown-bay/)
 
+**On Ocean Drive.** Say hello to Meli Funes with **N** on foot. If her wallet falls, **F** picks it up. Inside is a photograph she took of two sisters crossing the finish line. Find Meli again to decide what to give back. Five other neighbors carry keepsakes of their own. At Sol’s barber chair, a cut costs $20 when Sol finishes. At Lot 14, if Mara or Dalia is missing, check the ferry timetable and come back for their answer.
+
 **Play with a friend.** Open **J → Settings → Play with a friend → Create lobby**. Share the link or read out the eight-character code. A first-time guest can press **Play** on the link and head straight to free roam, then start the opening from **J → Story** when ready. The lobby field also accepts a pasted invite link. Short codes use PeerJS Cloud and a WebRTC data channel. The **Manual invitation** option lets you exchange a direct invitation and reply.
 
 **Meet up and drive.** On the **J map**, mark a spot and choose **Share meetup**. Your friend sees a blue ring and can select **Route to meetup** for driving directions. When you both arrive, their previous GPS destination returns. You can see each other’s Portside paint, GT Cup wing and truck speaker box. For a race, take two cars to the Ocean Drive grid and choose **Ready to race** on both screens. The first through all three gates wins. Each player keeps their own traffic, story and save.

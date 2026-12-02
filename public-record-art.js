@@ -103,6 +103,12 @@
     const filed=book.stage==="filed",color=filed?"#54877d":"#a36045",name=filed?"lot14/posted":"lot14/taped";
     model(name,g=>{g.box(.097,1.44,.15,.018,.07,1.05,color);for(let i=0;i<4;i++)g.box(.099,1.31-i*.078,-.14,.018,.022,.91+i%2*.24,"#777a66");
       g.box(.102,1.01,.02,.019,.104,1.18,filed?"#8ca796":"#b5a47d");});view.draw(name,p.x,.06,p.z);
+    if(book.gateNote){
+      model("lot14/ferry-stub",g=>{g.box(.125,1.28,.56,.016,.32,.34,"#eed9a9");
+        for(let i=0;i<3;i++)g.box(.139,1.31-i*.045,.56,.008,.012,.22-i*.035,"#72675c");
+        g.box(.143,1.438,.56,.028,.04,.11,"#a17c4c");});
+      view.draw("lot14/ferry-stub",p.x,.06,p.z);
+    }
   }
   function tone(photo){
     const c=photo.getContext("2d"),image=c.getImageData(0,0,photo.width,photo.height),p=image.data;
