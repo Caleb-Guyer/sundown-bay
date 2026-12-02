@@ -132,7 +132,7 @@
       }
       return group.lods[level]=list;
     }
-    const out=[],threshold=tiers[level],areaSquared=threshold*threshold;
+    const out=[],threshold=tiers[level],areaSquared=threshold*threshold,max=Math.max;
     // A city tile retains only its authored triangle offsets until it enters
     // the camera at a given detail level. All three corners are consecutive.
     const offsets=group.offsets,triangles=offsets?offsets.length:Math.floor(count/3);
@@ -142,8 +142,11 @@
       const vx=data[c]-data[a],vy=data[c+1]-data[a+1],vz=data[c+2]-data[a+2];
       const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
       if(nx*nx+ny*ny+nz*nz<areaSquared){
-        const span=Math.max(Math.abs(ux),Math.abs(vx),Math.abs(ux-vx),Math.abs(uz),Math.abs(vz),Math.abs(uz-vz),Math.abs(uy),Math.abs(vy));
-        if(span*span*.012<threshold)continue;
+        // Only the squared span matters to the long-edge exception. This keeps
+        // the same road paint and railings without eight absolute values per triangle.
+        const edgeX=ux-vx,edgeZ=uz-vz;
+        const spanSquared=max(ux*ux,vx*vx,edgeX*edgeX,uz*uz,vz*vz,edgeZ*edgeZ,uy*uy,vy*vy);
+        if(spanSquared*.012<threshold)continue;
       }
       if(offsets)out.push(a);else out.push(a,b,c);
     }
