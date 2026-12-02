@@ -269,9 +269,10 @@ async function run() {
     if(process.argv.includes("--flight-club")){
       await require("./flight-club.cjs")({js,send,waitFor,key,tap,errors,mode});return;
     }
-    if(process.argv.includes("--windshield")||process.argv.includes("--armed-response")){
+    if(process.argv.includes("--windshield")||process.argv.includes("--route-six-windshield")||process.argv.includes("--armed-response")){
       const test=require("./windshield.cjs");
-      await (process.argv.includes("--armed-response")?test.response:test)({js,send,waitFor,tap,errors,mode});return;
+      const scenario=process.argv.includes("--armed-response")?test.response:process.argv.includes("--route-six-windshield")?test.bus:test;
+      await scenario({js,send,waitFor,tap,errors,mode});return;
     }
     if(process.argv.includes("--hot-heels")){
       await require("./hot-heels.cjs")({js,send,waitFor,tap,errors,mode});return;

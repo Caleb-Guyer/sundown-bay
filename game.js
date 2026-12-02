@@ -9034,17 +9034,17 @@
   }
   function stepCabinCasualties(dt){
     for(const v of occupiedCasualties){
-      for(const side of [-1,1]){
+      for(const side of v===transit.bus?Object.keys(v.downSeats):[-1,1]){
         const p=v.downSeats[side];if(!p)continue;
         if(p.down&&(p.down.age+=dt)<p.down.duration)continue;
         p.down=null;delete v.downSeats[side];
       }
-      if(!v.downSeats[-1]&&!v.downSeats[1]){delete v.downSeats;occupiedCasualties.delete(v);}
+      if(!Object.keys(v.downSeats).length){delete v.downSeats;occupiedCasualties.delete(v);}
     }
   }
-  const shotCabin={actor:cabinActor,pose:roadBody,ground:cabinGround};
+  const shotCabin={actor:cabinActor,pose:roadBody,ground:cabinGround,coach:transit.bus,coachRiders:[transit.driver,...transit.people]};
   function shotVehicles(){
-    const vehicles=cars.concat(patrol,harbor.units);
+    const vehicles=cars.concat(patrol,harbor.units,transit.bus);
     for(const line of rentals)if(!line.plane.crashed)vehicles.push(line.plane);
     if(backup.air)vehicles.push(backup.air);
     return vehicles;
@@ -9397,6 +9397,7 @@
     if(p.down?.appearance)return p.down.appearance;
     if(p.streetClaimLook)return p.streetClaimLook;
     const local=(id,colors,role="local",dress=null,cap=null,hair="#473b36")=>({id,colors,role,dress,cap,hair});
+    if(shotCabin.coachRiders.includes(p))return local("route-six/"+p.id,personColors[p.style],"local",mesh=>BayBusRidersArt.dress(mesh,p));
     if(p===BayRedCorkArt.cal)return local(p.id,personColors[p.style],p.role,BayRedCorkArt.dressCal,p.cap);
     if(p===rescue.driver||p===rescue.medic||p===rescue.dispatcher||p===rescue.nurse)return local("rescue-"+p.role,BayRescueCrew.colors[p.role],"local",mesh=>BayRescueCrew.dress(mesh,p.role));
     if(p===sandBeach.ro)return local("ro-vega",["#ac7254","#ba7250","#456b73"]);
@@ -9658,6 +9659,9 @@
     if(BaySolsChair.service.current&&(!atBarber()||streetRisk.down||unit.lead!==BaySolsChair.service.current.lead))leaveBarber();
     if(streetAction.rockets.length)streetAction.advanceRockets(dt,rocketImpact);
     stepCabinCasualties(dt);
+    const coach=transit.bus;
+    if(coach.windshieldBroken&&!coach.downSeats&&!transit.aboard&&streetTime-coach.glassBrokeAt>=32&&dist(pos(),coach)>55)
+      coach.windshieldBroken=false;
     for(const [v,claim] of borrowedFleet){
       if(v===taxi){for(const p of cabs.people)if(p.ride===v&&p.seat===1)BayCarAccess.pose(v,1,1,p,p.motion,footLevel,dt,true);}
       if(car!==v&&transfer?.v!==v&&!v.wrecked&&!v.downSeats?.[-1]&&!claim.driver?.down&&!claim.fallen?.down&&
@@ -13790,6 +13794,11 @@
     if(nearBus)BayCityBusArt.world(list,b,t,{near:see(b,73),inside:busCameras()&&!isTop(),night:seatLights()});
     if(!play)return;
     for(const p of [transit.driver,...transit.people]){
+      if(p.down?.seatedIn===b&&p.seat&&see(b,71)){
+        const s=p.seat,side=s.x<0?-1:1,at=BayCityBusArt.bodyPoint(b,s.x,s.top-bayCarLayout(b.kind).seatY,s.z);
+        list.push([streetBodyKey(p,b,side),at.x,at.y,at.z,b.yaw,b.pitch||0,b.lean||0]);
+        continue;
+      }
       if(p.down||!see(p,71)||!streetGroupVisible(performerBounds,p,p.y))continue;
       const key="route-six/"+p.id;
       if(!p.mesh){p.mesh=new BayPlayerMesh(personColors[p.style],"local");view.add(key,p.mesh,true);}

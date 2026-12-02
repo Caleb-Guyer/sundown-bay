@@ -1383,6 +1383,9 @@
       const line=opt.transit,b=line.bus,inside=line.aboard&&line.inside;
       if(visible(px(b.x),py(b.z),6*s))BayCityBusArt.map(ctx,px,py,s,b,{mode:opt.mode,inside,night:opt.dusk>.35},streetTime);
       if(street)for(const p of [line.driver,...line.people,...(line.player?[line.player]:[])]){
+        if(p.down?.seatedIn===b&&street&&inside){
+          disc(ctx,px(p.x),py(p.z),Math.max(1.2,.24*s),p.shirt);disc(ctx,px(p.x),py(p.z),Math.max(1,.12*s),p.skin);
+        }
         if(p.down)continue;
         if(!visible(px(p.x),py(p.z),2*s))continue;
         if((p.stage==="ride"||p.stage==="sitting")&&!inside)continue;

@@ -184,11 +184,22 @@
     g.box(.095,.007,.126,.010,.036,.011,"#c1c0a7");g.box(.084,.005,.127,.004,.023,.006,"#6a7f80");
     for(const side of [-1,1]){g.box(side*.155,.105,-.015,.064,.014,.082,ink);g.box(side*.143,.114,.004,.036,.006,.018,ochre);}
   }
-  function install(model){
-    const meshes={"produce-basket":basket,"lunch-pail":lunchPail,"film-carrier":filmCarrier,"indigo-shopper":g=>tote(g,false),
+  const meshes={"produce-basket":basket,"lunch-pail":lunchPail,"film-carrier":filmCarrier,"indigo-shopper":g=>tote(g,false),
       "striped-shopper":g=>tote(g,true),"operator-cap":operatorCap,"operator-badge":badge,"market-kerchief":kerchief,
       "ticket-bundle":tickets,"work-braces":braces,"cinema-pass":filmPass,"round-frames":glasses,"knit-shirt":knitShirt};
+  function install(model){
     for(const [key,build] of Object.entries(meshes))model("route6-"+key,build);
+  }
+  function dress(mesh,p){
+    const spec=specs[rider(p)];if(!spec)return;
+    BayOceanBeatArt.dress(mesh,(g,part)=>{
+      function wear(piece,bone,at){
+        part(bone==="head"?"head":"body");const first=g.vertices.length;meshes[piece](g);
+        for(let i=first;i<g.vertices.length;i+=6){g.vertices[i]+=at[0];g.vertices[i+1]+=at[1];g.vertices[i+2]+=at[2];}
+      }
+      wear(spec.wear,spec.bone,spec.at);
+      if(p.id==="marta")wear("operator-badge","chest",chestAt);
+    });
   }
   function seated(p){
     return clamp(Number.isFinite(p.sit)?p.sit:p.motion?.ride?.seat??(p.stage==="ride"||p.stage==="seated"?1:0));
@@ -273,5 +284,5 @@
     }
     c.restore();
   }
-  window.BayBusRidersArt={install,world,map};
+  window.BayBusRidersArt={install,world,map,dress};
 })();

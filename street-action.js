@@ -62,16 +62,19 @@
         }
         if(near>far||near>limit)continue;
         let at=near,material="body",person=null;
-        if(!hull&&!v.wrecked&&cabin){
-          const pose=cabin.pose(v),pane=BayVehicleGlass.ray(pose,eye,yaw,rise,base,far);
+        const coach=cabin?.coach===v;
+        if((!hull||coach)&&!v.wrecked&&cabin){
+          const pose=coach?v:cabin.pose(v),pane=BayVehicleGlass.ray(pose,eye,yaw,rise,base,far);
           if(pane){
             at=pane.distance;material=pane.layer;
             if(material==="opening"){
               at=far;material="body";
-              for(const side of [-1,1]){
-                const actor=v.downSeats?.[side]||cabin.actor(v,side);
+              for(const occupant of coach?cabin.coachRiders:[-1,1]){
+                if(coach&&(occupant.stage!=="ride"||!occupant.seat))continue;
+                const side=coach?(occupant===cabin.coachRiders[0]?-1:occupant.id):occupant;
+                const actor=coach?occupant:v.downSeats?.[side]||cabin.actor(v,side);
                 if(!actor)continue;
-                const t=BayVehicleGlass.seatRay(pose,side,eye,yaw,rise,base,at);
+                const t=BayVehicleGlass.seatRay(pose,side,eye,yaw,rise,base,at,coach?actor.seat:null);
                 if(t==null||t<pane.distance-.03||t>at)continue;
                 at=t;material="seat";person={car:v,side,actor};
               }
@@ -82,6 +85,7 @@
       }
       for(const p of people){
         if(!eligible(p))continue;
+        if(cabin?.coachRiders&&p.stage==="ride"&&p.seat&&cabin.coachRiders.includes(p))continue;
         const dx=p.x-eye.x,dz=p.z-eye.z,d=dx*s+dz*c;
         const torso=(Number.isFinite(p.y)?p.y:ground(p.x,p.z))+1.13;
         if(d<.35||d>=limit||Math.abs(dx*c-dz*s)>.46+Math.min(.37,.021*d)||Math.abs(torso-eye.y-d*rise)>1)continue;

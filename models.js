@@ -84,7 +84,7 @@
   window.BayVehicleGlass={
     ray(v,eye,yaw,rise,ground,maxDistance){
       const [o,d]=cabinRay(v,eye,yaw,rise,ground);
-      const [,,roofFront,front,sill,roof,bottom,top]=window.bayCarLayout(v.kind).glass;
+      const [,,roofFront,front,sill,roof,bottom,top]=v.kind==="routebus"?BayCityBusArt.windshield:window.bayCarLayout(v.kind).glass;
       const slope=(roofFront-front)/(roof-sill),cross=d[2]-slope*d[1];
       if(cross>=-.00001||d[2]>=0)return null;
       const distance=(front+.011+slope*(o[1]-sill)-o[2])/cross;
@@ -93,9 +93,9 @@
       if(h<.06||h>.93||Math.abs(x)>mix(bottom,top,h)*.93)return null;
       return {distance,layer:v.windshieldBroken?"opening":"glass",side:x<0?-1:1};
     },
-    seatRay(v,side,eye,yaw,rise,ground,maxDistance){
+    seatRay(v,side,eye,yaw,rise,ground,maxDistance,seat=null){
       const [o,d]=cabinRay(v,eye,yaw,rise,ground),s=window.bayCarLayout(v.kind);
-      const x=side*s.seatX,y=s.seatY,z=s.seatZ;
+      const x=seat?.x??side*s.seatX,y=seat?.top??s.seatY,z=seat?.z??s.seatZ;
       function box(cx,cy,cz,rx,ry,rz){
         let min=0,max=maxDistance;
         for(const [i,center,radius] of [[0,cx,rx],[1,cy,ry],[2,cz,rz]]){

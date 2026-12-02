@@ -115,7 +115,7 @@
   class Line{
     constructor(memory){
       this.memory=memory;this.current=0;this.next=1;this.at=0;this.phase="dwell";this.dwell=23;
-      this.bus={...stops[0].berth,kind:"routebus",y:.045,color:"#4b8f86",footprint,handling,door:1,signal:0,request:false,upgrades:{},serviceCar:true};
+      this.bus={...stops[0].berth,kind:"routebus",y:.045,color:"#4b8f86",footprint,handling,streetHull:{...footprint,reach:4.5,lift:1.38,height:1.38},door:1,signal:0,request:false,upgrades:{},serviceCar:true};
       BayDriving.settle(this.bus);this.bus.brake=1;this.bus.wheel=0;
       this.driver=actor({id:"marta",name:"Marta Leal",style:1},0,0);Object.assign(this.driver,{seat:driverSeat,sit:1,stage:"ride",yaw:this.bus.yaw});
       this.people=cast.map((c,i)=>{const q=queue(stops[c.home],i);return {...actor(c,q.x,q.z),from:c.home,destination:c.to,order:i,yaw:stops[c.home].yaw-Math.PI/2};});
@@ -146,7 +146,7 @@
     cancelFlag(){this.flag=null;this.waitFast=false;}
     board(env,role="rider"){
       const s=this.stop,b=this.bus,p=env.hero;
-      if(this.player||!this.docked(s)||gap(p,s)>4.10||!env.free())return false;
+      if(this.player||this.driver.down||!this.docked(s)||gap(p,s)>4.10||!env.free())return false;
       const at=BayDriving.local(b,p.x,p.z);
       if(at.x<.82)return false;
       this.cancelFlag();this.inside=false;this.pan=.15;this.tilt=-.07;
