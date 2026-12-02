@@ -1492,6 +1492,7 @@
           else if(BayLowTide.custom(player.kit))BayThreadsArt.map(ctx,x,y,Math.max(3,s*1.8),player,player.kit,rotation);
           else if(opt.crew?.lead==="frankie")BayScoutArt.mapPerson(ctx,px,py,s,player,streetTime);
           else personSprite(ctx,player,x,y,Math.max(3,s*1.8),true,rotation);
+          if(opt.fruitBag)BayCartFruit.carryMap(ctx,x,y,s,player.yaw);
           if(opt.haircut){
             const size=Math.max(3,s*1.8);
             ctx.save();ctx.translate(x,y);ctx.rotate(player.yaw);ctx.scale(size,size);

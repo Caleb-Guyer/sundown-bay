@@ -29,7 +29,8 @@
     return {x:0,z:-9.15,yaw:0,pitch:.012,stride:0,bob:0,seatBlend:0,seated:false,transition:null,stand:null,chair:null};
   }
   function occupants(r){
-    if(!r.cast)r.cast=[...audience,adaChair,{x:.83,z:-3.64}].map((p,i)=>({x:p.x,z:p.z,y:i===3?3.47:floorAt(p.z),yaw:0,streetPost:true,index:i}));
+    if(!r.cast)r.cast=[...audience,adaChair,{x:.83,z:-3.64}].map((p,i)=>({x:p.x,z:p.z,y:i===3?3.47:floorAt(p.z),yaw:0,streetPost:true,index:i,
+      name:i===2?"Ada Soler":i===3?"Walt Dunn":""}));
     return r.cast.filter(p=>p.index<2||p.index===2&&r.ada||p.index===3&&r.projectionist);
   }
   // Aisle partitions reach the booth, but the seats end below a standing player's sightline.
@@ -422,11 +423,11 @@
       for(let i=0;i<sign.vertices.length;i+=6)g.vertices.push(x-sign.vertices[i],2.71+sign.vertices[i+1],-3.803,...sign.vertices.slice(i+3,i+6));
     }
   }
-  function boothOperator(g){
+  function boothOperator(g,down=false){
     front(g,.78,4.64,-3.704,.92,.55,"#d7ae7b");
-    g.box(.82,4.43,-3.66,.32,.20,.04,"#565651");
-    disk(g,.86,4.62,-3.635,.125,.145,"#62594f",10);
-    disk(g,.83,4.72,-3.624,.127,.079,"#4a4a47",10);
+    g.box(down?.81:.82,down?4.39:4.43,-3.66,down?.45:.32,down?.105:.20,.04,"#565651");
+    disk(g,down?1.06:.86,down?4.41:4.62,-3.635,down?.145:.125,down?.084:.145,"#62594f",10);
+    disk(g,down?1.11:.83,down?4.45:4.72,-3.624,down?.080:.127,down?.069:.079,"#4a4a47",10);
     for(const x of [.41,.55]){disk(g,x,4.74,-3.604,.072,.072,"#4a4e49",9);disk(g,x,4.74,-3.588,.025,.025,"#b39b72",7);}
   }
   function cutawayBooth(g){
@@ -460,7 +461,7 @@
     model("cine-luna-house",g=>{halls(g);stage(g);});
     model("cine-luna-seats",g=>seatBank(g));
     audience.forEach((chair,i)=>model("cine-luna-patron-"+i,g=>moviegoer(g,chair,i===1,0,0,0)));
-    model("cine-luna-ada",adaInHouse);model("cine-luna-operator",boothOperator);model("cine-luna-screen",printMesh);model("cine-luna-light",beamMesh);
+    model("cine-luna-ada",adaInHouse);model("cine-luna-operator",boothOperator);model("cine-luna-operator-down",g=>boothOperator(g,true));model("cine-luna-screen",printMesh);model("cine-luna-light",beamMesh);
   }
   const cityLighting=new WeakMap();
   function streetShadow(view){
@@ -480,7 +481,7 @@
       view.draw("cine-luna-foyer",0,0,0,0,0,0,.73);view.draw("cine-luna-house",0,0,0,0,0,0,.65);
       for(const z of rows)view.draw("cine-luna-seats",0,floorAt(z),z,0,0,0,.60);
       for(const p of occupants(room)){
-        if(p.index===3){if(!p.down)view.draw("cine-luna-operator",0,0,0,0,0,0,.88);continue;}
+        if(p.index===3){view.draw(p.down?"cine-luna-operator-down":"cine-luna-operator",0,0,0,0,0,0,.88);continue;}
         view.draw(p.index===2?"cine-luna-ada":"cine-luna-patron-"+p.index,p.x,p.y+(p.down?.38:0),p.z,p.down?.3:0,p.down?.75:0,p.down?.55:0,.64);
       }
       if(filmCanvas&&filmCanvas.width){
@@ -601,12 +602,13 @@
     c.translate(0,-.53);c.rotate(r.yaw);
     c.fillStyle="#f0d59f";c.beginPath();c.moveTo(0,-.79);c.lineTo(-.105,-.56);c.lineTo(.105,-.56);c.closePath();c.fill();c.restore();
   }
-  function paintProjectionist(c,ox,oy,scale){
+  function paintProjectionist(c,ox,oy,scale,down){
     const x=ox+.81*scale,y=oy-(4.24-4.27*mapTilt)*scale;
     c.save();c.translate(x,y);c.scale(scale,scale);
     const light=c.createRadialGradient(.1,-.24,.02,.1,-.24,.48);
     light.addColorStop(0,"rgba(251,206,132,.65)");light.addColorStop(1,"rgba(251,206,132,0)");
     c.fillStyle=light;c.fillRect(-.42,-.73,1,1);
+    if(down){c.translate(.16,-.04);c.rotate(.99);c.scale(.77,.77);}
     c.fillStyle="#485650";c.beginPath();c.moveTo(-.23,.01);c.lineTo(-.18,-.22);c.lineTo(.034,-.34);
     c.lineTo(.20,-.21);c.lineTo(.22,.01);c.fill();
     c.fillStyle="#ad8c69";c.beginPath();c.ellipse(.015,-.395,.139,.163,0,0,tau);c.fill();
@@ -650,7 +652,7 @@
       c.drawImage(planPlate.canvas,ox+planSize.left*scale-1,oy+planSize.top*scale-1);
       drawStageImage(c,film,ox,oy,scale,mapTilt);
       for(const p of occupants(r)){
-        if(p.index===3){if(!p.down)paintProjectionist(c,ox,oy,scale);continue;}
+        if(p.index===3){paintProjectionist(c,ox,oy,scale,p.down);continue;}
         c.save();c.translate(ox+p.x*scale,oy-(p.z*mapTilt+p.y)*scale);c.scale(scale,scale);
         if(p.down){c.translate(0,-.51);c.rotate(1.05);}
         c.fillStyle=p.index?"#666c67":"#526c6c";c.fillRect(-.19,-1.09,.38,.41);

@@ -20,7 +20,7 @@ function roomPath(rows,from,to){
   throw Error("No walkable route to "+JSON.stringify(to));
 }
 
-module.exports=async function care({js,send,tap,key,waitFor,mode,annex}){
+module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing}){
   const data='JSON.parse(localStorage.getItem("sundownBay.v1")||"{}")',civic=data+".civic";
   const setup=await send("Page.addScriptToEvaluateOnNewDocument",{source:`window.careMediaStarts=0;
     HTMLMediaElement.prototype.play=function(){careMediaStarts++;throw Error("Unexpected media playback");};`});
@@ -36,7 +36,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex}){
       throw Error(error.message+"\n"+JSON.stringify(status));
     }
   }
-  async function boot(seed=""){
+  async function boot(seed="",observe=""){
     await quiet();
     const patch=seed&&await send("Page.addScriptToEvaluateOnNewDocument",{source:seed});
     await js("window.leavingCarePage=true");await send("Page.reload");
@@ -48,19 +48,21 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex}){
       const brief=BayCivicLife.brief;BayCivicLife.brief=function(r){q.r=r;return brief(r);};
       const blink=BayCivicLife.blink;BayCivicLife.blink=function(age){q.blink=blink(age);q.firstBlink.push([age,q.blink]);return q.blink;};
       const painter=${JSON.stringify(mode==="street"?"draw":"map")},paint=BayCivicLife[painter];
-      BayCivicLife[painter]=function(){q.roomDraws++;return paint.apply(this,arguments);};
+      BayCivicLife[painter]=function(){q.roomDraws++;const result=paint.apply(this,arguments);
+        q.paintedRoom=arguments[painter==="draw"?2:1].place;return result;};
       const radar=window.drawBayMap;window.drawBayMap=function(ctx,s){if(s.mode==="radar"){q.radar=s;q.boat=s.marina?.player;}return radar.apply(this,arguments);};
       const sail=BayAnnexLaunch.step;BayAnnexLaunch.step=function(trip,boat){q.trip=trip;return sail.apply(this,arguments);};
       const current=BayHighWater.step;BayHighWater.step=function(board,dt,steer){
         q.board=board;const event=current.apply(this,arguments);if(event==="eddy")q.eddies=(q.eddies||0)+1;return event;};
       const patrol=BayPursuit.prototype.observe;BayPursuit.prototype.observe=function(units){q.chase=this;q.units=units;return patrol.apply(this,arguments);};
+      ${observe}
       document.querySelector("#play").click();true`);
     await verify("!document.querySelector('#hud').hidden");
   }
   async function snap(label){
     const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:87});
     const dir=path.join(__dirname,"curb-wire-proof");fs.mkdirSync(dir,{recursive:true});
-    fs.writeFileSync(path.join(dir,mode+"-care-"+label+".jpg"),Buffer.from(data,"base64"));
+    fs.writeFileSync(path.join(dir,mode+(housing?"-home-":"-care-")+label+".jpg"),Buffer.from(data,"base64"));
   }
   async function walk(to){
     const room=await js("({x:q.r.x,z:q.r.z,rows:BayCivicLife.plans[q.r.place].plan})");
@@ -194,6 +196,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex}){
   }
   try{
     if(annex)await require("./annex-launch.cjs")({js,send,tap,verify,boot,walkAt,quiet,snap,data,civic,mode});
+    else if(housing)await require("./homes.cjs")({js,key,tap,verify,boot,quiet,snap,data,civic,mode});
     else{
       await ward();await county();await highWater();
       await require("./city-contacts.cjs")({js,key,tap,verify,boot,quiet,snap,mode,data});

@@ -38,17 +38,17 @@
     const save=e.save,b=save.civic,para=words=>{const p=document.createElement("p");p.textContent=words;body.append(p);};
     const button=(title,detail,right,act)=>body.append(e.button(title,detail,right,act));
     const route=words=>{e.advance();e.commit();e.close();e.speak("Leona Bell",words);};
-    if(spot.id==="flats"){
+    if(spot.id==="flats"&&!BayCivicLife.cast[1].down){
       if(!b.chapter){
         para("Leona Bell stands on the landing with half a brass number in her hand. Inside, somebody has painted straight over the pencil marks that measured her kids.");
         button("Sixty-Day Notice","The new deed calls these flats vacant. Leona has one night to prove who lives here.","Take the case",()=>{
-          if(save.civic.chapter)return;save.civic.chapter="parcel";route("Cora sewed our rent cards into a jacket at Turnstile. Get there before the last curtain.");e.film("rentNotice");
+          if(save.civic.chapter||BayCivicLife.cast[1].down)return;save.civic.chapter="parcel";route("Cora sewed our rent cards into a jacket at Turnstile. Get there before the last curtain.");e.film("rentNotice");
         });
       }else if(b.chapter==="return"){
         const filed=b.choice==="file";
         para(filed?"Leona unfolds the stamped rent cards. Someone has ruled a line through VACANT and written nine names beneath it.":"A radio is playing on the porch. Leona hears her mother’s voice outside nine different windows. The city has suspended the sale.");
         button("Return the brass number","Leona holds the ladder while you screw the number back above the landing.","Finish chapter",()=>e.sale(()=>{
-          if(e.screen()!=="civic-flats"||save.civic.chapter!=="return")return;
+          if(e.screen()!=="civic-flats"||save.civic.chapter!=="return"||BayCivicLife.cast[1].down)return;
           save.wallet+=135;save.paid++;save.civic.chapter="closed";e.advance();e.commit();e.close();
           e.speak("Leona Bell",filed?"They want all nine signatures. They can climb the stairs like everybody else.":"Somebody rang the station asking which room was mine. They wanted to send flowers.");
           e.note("Sixty-Day Notice","Nine households on record · $135",5);e.film(filed?"rentFiled":"rentOnAir");
@@ -56,6 +56,7 @@
       }else if(b.chapter==="closed")para(b.choice==="file"?(b.porch?"All nine signed rent cards hang under glass by the door.":"Inés is on the landing with a loose rent card and two brass tacks."):
         (b.porch?"Inés keeps the radio set to the station that took the families’ calls.":"A radio sits on the sill beside a bunch of flowers. Inés motions you over to help find the station."));
       else{const target=lead(b,e.branch);if(target)button("Follow Leona’s case",target.name,"Mark on map",e.track);}
+      const supper=BayHomeSupper.porch(b.supper,e.day);if(supper)para(supper);
     }
     if(spot.id==="store"||spot.id==="wardrobe"){
       if(spot.id==="store"&&b.chapter==="parcel"){

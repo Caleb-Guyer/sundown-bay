@@ -25,9 +25,9 @@ jobs:
       - run: python3 build_bundle.py
       - run: git diff --exit-code -- sundown.js index.html
   motor-book:
-    name: Register a truck and claim a reward in ${{ matrix.view }}
+    name: Register a truck, buy a home and host supper in ${{ matrix.view }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 11
     strategy:
       fail-fast: false
       matrix:
@@ -39,6 +39,15 @@ jobs:
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --motor-book
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --shore-drive
         if: ${{ !cancelled() }}
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --homes
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: homes-${{ matrix.view }}
+          path: .github/playtests/curb-wire-proof/*-home-*.jpg
+          retention-days: 3
+          if-no-files-found: ignore
   civic-care:
     name: Leave Palm Clinic and return from county custody in ${{ matrix.view }}
     runs-on: ubuntu-latest

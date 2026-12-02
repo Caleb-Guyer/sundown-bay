@@ -4,6 +4,10 @@ At six sharp, Dalia Cruz has a ferry to dispatch and a passenger running late. Y
 
 [Play Sundown Bay](https://caleb-guyer.github.io/sundown-bay/)
 
+**A place of your own.** Pelican Flats costs $460 and Hibiscus Bungalow costs $780. Press **F** at the front door to buy. Inside, the key hooks let each protagonist choose a home address or call for a registered car. At Beto’s cart on Ocean Drive, **G** buys three oranges for $6. Peel one on foot with **Shift + G**, or take them home and press **G** at the kitchen counter to fill the bowl.
+
+**A Place at the Table.** Finish *Sixty-Day Notice*, then look for an invitation inside a home you own. Your choice about the rent cards determines who comes to supper. Lay the plates, decide who gets the last helping, then come back the next morning to see what your guest left.
+
 **On Ocean Drive.** Say hello to Meli Funes with **N** on foot. If her wallet falls, **F** picks it up. Inside is a photograph she took of two sisters crossing the finish line. Find Meli again to decide what to give back. Five other neighbors carry keepsakes of their own. At Sol’s barber chair, a cut costs $20 when Sol finishes. At Lot 14, if Mara or Dalia is missing, check the ferry timetable and come back for their answer.
 
 **Play with a friend.** Open **J → Settings → Play with a friend → Create lobby**. Share the link or read out the eight-character code. A first-time guest can press **Play** on the link and head straight to free roam, then start the opening from **J → Story** when ready. The lobby field also accepts a pasted invite link. Short codes use PeerJS Cloud and a WebRTC data channel. The **Manual invitation** option lets you exchange a direct invitation and reply.
