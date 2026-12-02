@@ -16,7 +16,7 @@
     return {known:!!raw?.known||!!valid,warnings:Number.isSafeInteger(raw?.warnings)&&raw.warnings>0?raw.warnings:0,slip:valid?{...s}:null};
   }
   function readRelease(s){
-    if(s?.kind!=="release"||!Number.isSafeInteger(s.number)||s.number<1||!Number.isInteger(s.stars)||s.stars<1||s.stars>5||
+    if(s?.kind!=="release"||!Number.isSafeInteger(s.number)||s.number<1||!Number.isInteger(s.stars)||s.stars<1||s.stars>6||
       !Number.isFinite(s.fine)||s.fine<0||s.fine>65||typeof s.street!=="string"||!s.street.length||s.street.length>80||
       !Number.isInteger(s.minute)||s.minute<0||s.minute>=1440||!Number.isSafeInteger(s.day)||s.day<1)return null;
     const {kind,number,stars,fine,street,minute,day}=s;return {kind,number,stars,fine,street,minute,day};

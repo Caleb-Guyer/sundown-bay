@@ -125,6 +125,7 @@
         else dot(c,px(v.x),py(v.z),v===water.rival&&race?3.6*ui:1.7*ui,v===water.rival?gold:cream);
       }
     }
+    if(street&&(water.player?.annex||water.annexVisited))BayAnnexLaunch.map(c,px,py,s,water.player?.annex?water.player:null,water.annexVisited||water.player?.annex);
   }
   function chart(canvas,course){
     const c=canvas.getContext("2d"),w=canvas.width,h=canvas.height;

@@ -1,0 +1,152 @@
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path");
+
+function roomPath(rows,from,to){
+  const cell=n=>Math.floor(n/5+.5);
+  const queue=[[cell(from.x),cell(from.z),-1]],seen=new Set([queue[0].slice(0,2).join(",")]);
+  for(let i=0;i<queue.length;i++){
+    const [x,z]=queue[i];
+    if(x===cell(to.x)&&z===cell(to.z)){
+      const points=[];
+      for(let j=i;j>=0;j=queue[j][2])points.push({x:queue[j][0]*5,z:queue[j][1]*5});
+      points.reverse();points.push({x:to.x,z:to.z});return points;
+    }
+    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx=x+dx,nz=z+dz,id=nx+","+nz;
+      if(rows[nz]?.[nx]!=="."||seen.has(id))continue;
+      queue.push([nx,nz,i]);seen.add(id);
+    }
+  }
+  throw Error("No walkable route to "+JSON.stringify(to));
+}
+
+module.exports=async function care({js,send,tap,key,waitFor,mode,annex}){
+  const data='JSON.parse(localStorage.getItem("sundownBay.v1")||"{}")',civic=data+".civic";
+  const setup=await send("Page.addScriptToEvaluateOnNewDocument",{source:`window.careMediaStarts=0;
+    HTMLMediaElement.prototype.play=function(){careMediaStarts++;throw Error("Unexpected media playback");};`});
+  const quiet=async()=>assert.equal(await js("audioStarts+cursorRequests+(window.careMediaStarts||0)"),0);
+  async function verify(condition,timeout){
+    try{await waitFor(condition,timeout);}
+    catch(error){
+      const status=await js(`(()=>{const r=window.q?.r,c=${civic},a=window.q?.chase;
+        return {room:r&&[r.place,r.x,r.z,r.step,r.carry,r.boarded],civic:c,hero:window.q?.h&&[q.h.x,q.h.z],
+          officer:a?.foot?.phase,stars:document.querySelector("#stars")?.getAttribute("aria-label"),
+          objective:document.querySelector("#objective")?.innerText,context:document.querySelector("#context")?.innerText,
+          dialog:document.querySelector("#panel:not([hidden])")?.innerText.slice(0,580)};})()`);
+      throw Error(error.message+"\n"+JSON.stringify(status));
+    }
+  }
+  async function boot(seed=""){
+    await quiet();
+    const patch=seed&&await send("Page.addScriptToEvaluateOnNewDocument",{source:seed});
+    await js("window.leavingCarePage=true");await send("Page.reload");
+    await waitFor("!window.leavingCarePage&&document.readyState==='complete'&&!!window.BayCivicLife");
+    if(patch)await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:patch.identifier});
+    await js(`window.q={blink:0,firstBlink:[],roomDraws:0};
+      const service=BayRescue.Service.prototype.step;BayRescue.Service.prototype.step=function(dt,e){q.h=e.hero;q.ground=e.ground;return service.apply(this,arguments);};
+      const lanes=BayLaneSpace.prototype.rebuild;BayLaneSpace.prototype.rebuild=function(cars){q.fleet=cars;return lanes.apply(this,arguments);};
+      const brief=BayCivicLife.brief;BayCivicLife.brief=function(r){q.r=r;return brief(r);};
+      const blink=BayCivicLife.blink;BayCivicLife.blink=function(age){q.blink=blink(age);q.firstBlink.push([age,q.blink]);return q.blink;};
+      const painter=${JSON.stringify(mode==="street"?"draw":"map")},paint=BayCivicLife[painter];
+      BayCivicLife[painter]=function(){q.roomDraws++;return paint.apply(this,arguments);};
+      const radar=window.drawBayMap;window.drawBayMap=function(ctx,s){if(s.mode==="radar"){q.radar=s;q.boat=s.marina?.player;}return radar.apply(this,arguments);};
+      const sail=BayAnnexLaunch.step;BayAnnexLaunch.step=function(trip,boat){q.trip=trip;return sail.apply(this,arguments);};
+      const patrol=BayPursuit.prototype.observe;BayPursuit.prototype.observe=function(units){q.chase=this;q.units=units;return patrol.apply(this,arguments);};
+      document.querySelector("#play").click();true`);
+    await verify("!document.querySelector('#hud').hidden");
+  }
+  async function snap(label){
+    const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:87});
+    const dir=path.join(__dirname,"curb-wire-proof");fs.mkdirSync(dir,{recursive:true});
+    fs.writeFileSync(path.join(dir,mode+"-care-"+label+".jpg"),Buffer.from(data,"base64"));
+  }
+  async function walk(to){
+    const room=await js("({x:q.r.x,z:q.r.z,rows:BayCivicLife.plans[q.r.place].plan})");
+    const route=roomPath(room.rows,room,to);
+    // CDP holds the real movement key; steering aims at each successive tile.
+    await key("keyDown","ShiftLeft");
+    try{
+      for(const p of route){
+        const x=JSON.stringify(p.x),z=JSON.stringify(p.z);
+        const at="Math.hypot(q.r.x-("+x+"),q.r.z-("+z+"))<.48";
+        if(await js(at))continue;
+        await js("q.r.yaw=Math.atan2("+x+"-q.r.x,"+z+"-q.r.z)");
+        await key("keyDown","KeyW");try{await verify(at,12000);}finally{await key("keyUp","KeyW");}
+      }
+    }finally{await key("keyUp","ShiftLeft");}
+  }
+  const walkAt=async expr=>walk(await js("(({x,z})=>({x,z}))("+expr+")"));
+  const useAt=async expr=>{await walkAt(expr);await tap("KeyF");};
+  async function ward(){
+    await boot(`{const s=${data};s.threads={rev:4,owned:["garnet","canary"],wear:{guest:"garnet",frankie:"canary"}};
+      localStorage.setItem("sundownBay.v1",JSON.stringify(s));}`);
+    await verify("q.h&&q.fleet");
+    const moving="q.fleet.find(v=>v.canalTraffic&&!v.freightRun&&v.speed>8.9&&Math.hypot(v.path[v.corner].x-v.x,v.path[v.corner].z-v.z)>14)";
+    await verify(moving,45000);
+    await js(`{const car=${moving},p=BayDriving.world(car,0,bayCarLayout(car.kind).halfLength+.56);
+      Object.assign(q.h,p,{y:q.ground(p.x,p.z),yaw:car.yaw+Math.PI});}`);
+    await verify("!document.querySelector('#fatalScreen').hidden&&document.querySelector('#fatalCause').textContent.includes('traffic')");
+    await verify("q.r?.place==='ward'&&q.roomDraws>0&&q.r.age>2",20000);
+    assert(await js("q.firstBlink.some(([age,opacity])=>age<.7&&opacity>.3)&&q.firstBlink.some(([age,opacity])=>age>1.85&&opacity<.1)"));
+    assert.equal(await js(data+".threads.wear.guest"),"clinicgown");
+    assert.equal(await js(civic+".effects.guest"),"garnet");
+    await snap("ward");
+    await walk({x:10,z:20});await tap("KeyF");
+    await verify(civic+".room===null&&"+data+".threads.wear.guest==='clinicgown'");
+    const admitted=await js(civic+".discharges");await boot();await verify("!!q.h");
+    await js("Object.assign(q.h,{x:-90.9,z:60.75,y:q.ground(-90.9,60.75)})");
+    await tap("KeyF");
+    await verify("q.r?.place==='ward'&&q.r.age>=2.05");
+    await walk({x:15,z:10});await tap("KeyF");
+    const bag="document.querySelector('#panel[data-screen=ward-effects]:not([hidden])')";
+    await verify("!!"+bag);await snap("property");
+    const button="Array.from("+bag+".querySelectorAll('button')).find(b=>b.textContent.includes('Change into'))";
+    assert((await js(button+".textContent")).includes("Garnet"));
+    await js(button+".click()");await verify(data+".threads.wear.guest==='garnet'&&!"+civic+".effects.guest");
+    await walk({x:10,z:20});await tap("KeyF");await verify(civic+".room===null");
+    assert.equal(await js(data+".threads.wear.frankie"),"canary");assert.equal(await js(civic+".discharges"),admitted);
+    await quiet();console.log("PASS",mode,"fatal traffic strike, ward blink, discharge in the gown, reload and return to Pilar for the original outfit.");
+  }
+  async function county(){
+    await boot(`{const s=${data};s.civic={...s.civic,bookings:1,room:null};s.wallet=400;
+      s.releaseCopy={kind:"release",number:1,stars:3,fine:65,street:"Ocean Drive",minute:420,day:1};
+      localStorage.setItem("sundownBay.v1",JSON.stringify(s));localStorage.setItem("sundownBay.countyWarrant.v1","issued");}`);
+    await verify("q.h&&q.units?.some(v=>!v.beatCar&&v.role!=='roadblock')",30000);
+    // Bring the first dispatched patrol to a clear roadside encounter. Its AI
+    // dismounts, approaches the player and completes the booking unaided.
+    await js(`{const v=q.units.find(v=>!v.beatCar&&v.role!=="roadblock");Object.assign(v,{x:146,z:-38,yaw:0,speed:0});
+      Object.assign(q.h,{x:144.15,z:-37.3,y:q.ground(144.15,-37.3)});}`);
+    await verify(civic+".bookings===2&&q.r?.place==='county'&&q.roomDraws>0",65000);
+    for(let step=0;step<3;step++){
+      await useAt("BayCivicLife.goal(q.r)");await verify("q.r.step==="+(step+1));
+    }
+    const first=mode==="street"?0:1,second=1-first;
+    for(const i of [first,second]){
+      const cargo=i===0?"tin":"roll";
+      await useAt("BayFloodWatch.bags["+i+"]");await verify("q.r.carry==="+JSON.stringify(cargo));
+      if(i===first){
+        await useAt("BayFloodWatch.riders["+second+"]");assert.equal(await js("q.r.carry"),cargo);
+      }
+      await useAt("BayFloodWatch.riders["+i+"]");
+      await verify("q.r.boarded&"+(1<<i));await verify("!q.r.carry");
+      const passenger="BayFloodWatch.actors(q.r).find(p=>p.id==="+JSON.stringify(cargo)+")";
+      await verify(passenger+".boardTime>0&&"+passenger+".boardTime<2.65");
+      if(i===second){await verify(passenger+".boardTime>.65");await snap("coach");}
+      await verify(passenger+".aboard");
+      if(i===first){await boot();await verify("q.r?.place==='county'&&q.r.step===3&&q.r.boarded==="+(1<<i));}
+    }
+    await verify("q.r.step===4");
+    const stop=mode==="street"?"clinic":"marlin";
+    await useAt("BayFloodWatch.signs."+stop);
+    await verify(civic+".room===null&&"+civic+".floodStop==="+JSON.stringify(stop));
+    await boot();await verify("!!q.h");
+    await js(`{const p=BayFloodWatch.curbs.${stop};Object.assign(q.h,{x:p.x,z:p.z,y:q.ground(p.x,p.z)});}`);
+    await tap("KeyF");await verify(civic+".floodVisit");await snap("curb");
+    assert.equal(await js(civic+".bookings"),2);
+    await quiet();console.log("PASS",mode,"second booking, both passengers and their own luggage, mid-boarding reload, relief coach to",stop,"and the reunion after returning.");
+  }
+  try{
+    if(annex)await require("./annex-launch.cjs")({js,send,tap,verify,boot,walkAt,quiet,snap,data,civic,mode});
+    else{await ward();await county();}
+  }finally{await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:setup.identifier});}
+};

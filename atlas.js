@@ -1589,6 +1589,11 @@
       const leona=a.id==="pelican-tenant";
       personSprite(ctx,{...a,skin:leona?"#a57b62":"#a27558",shirt:leona?"#af7763":"#5c979b"},px(a.x),py(a.z),Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
     }
+    if(street&&opt.floodRiders)for(const [i,p] of opt.floodRiders.entries()){
+      const x=px(p.x),y=py(p.z);if(!visible(x,y,9))continue;
+      if(!p.down)personSprite(ctx,p,x,y,Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
+      ctx.fillStyle=i?"#c29464":"#477f96";ctx.fillRect(px(p.x+.30)-s*.2,py(p.z+.32)-s*.12,s*.4,s*.24);
+    }
     if(street&&BayPelicanLanding.existing(opt.pelicanLanding)&&
       Math.abs(opt.cx-BayPelicanLanding.site.x)<38&&Math.abs(opt.cz-BayPelicanLanding.site.z)<38){
       const art=BayPelicanLanding,p=art.neighbor;
