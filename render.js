@@ -1162,7 +1162,7 @@
       const gl=this.gl,c=this.canvas, factor=Math.min(this.maxWidth/innerWidth,this.maxHeight/innerHeight,devicePixelRatio||1)*this.scale;
       const software=!!(allowRaster&&this.budgetStreet);
       if(software){
-        this.streetRaster??=new BayStreetRaster(document.getElementById("streetRaster"));
+        this.streetRaster??=new BayStreetRaster(document.getElementById("streetRaster"),this.softwareDisplay);
         if(inset&&!this.mirrorRaster){
           this.mirrorRaster=new BayStreetRaster(document.createElement("canvas"));
           this.mirrorRaster.geometry=this.streetRaster.geometry;

@@ -1163,7 +1163,7 @@
       const gl=this.gl,c=this.canvas, factor=Math.min(this.maxWidth/innerWidth,this.maxHeight/innerHeight,devicePixelRatio||1)*this.scale;
       const software=!!(allowRaster&&this.budgetStreet);
       if(software){
-        this.streetRaster??=new BayStreetRaster(document.getElementById("streetRaster"));
+        this.streetRaster??=new BayStreetRaster(document.getElementById("streetRaster"),this.softwareDisplay);
         if(inset&&!this.mirrorRaster){
           this.mirrorRaster=new BayStreetRaster(document.createElement("canvas"));
           this.mirrorRaster.geometry=this.streetRaster.geometry;
@@ -1657,21 +1657,35 @@
     return group.lods[level]=Uint32Array.from(out);
   }
   class StreetRaster{
-    constructor(canvas){
+    constructor(canvas,softwareDisplay=false){
       this.canvas=canvas;
-      if(canvas.id==="streetRaster"){
+      const contextOptions={alpha:false,willReadFrequently:true};
+      const replaceSurface=()=>{
+        const next=canvas.cloneNode(false);canvas.replaceWith(next);
+        this.canvas=canvas=next;this.presenter=null;this.ctx=next.getContext("2d",contextOptions);
+        this.width=this.height=0;
+      };
+      // On a software driver, posting finished CPU pixels directly to the display
+      // avoids uploading them through a second software GL context on every frame.
+      if(softwareDisplay&&canvas.id==="streetRaster"&&typeof canvas.transferControlToOffscreen==="function"){
+        let output;
+        try{
+          output=canvas.transferControlToOffscreen();
+          this.ctx=output.getContext("2d",contextOptions);
+        }catch{/* An embedded browser can expose transfer but refuse the context. */}
+        if(this.ctx){
+          this.canvas=output;
+          output.addEventListener("contextlost",replaceSurface,{once:true});
+        }else if(output)replaceSurface();
+      }
+      if(!this.ctx&&canvas.id==="streetRaster"){
         const gl=canvas.getContext("webgl",{alpha:false,antialias:false,depth:false,stencil:false,desynchronized:true,powerPreference:"low-power"});
         if(gl){
-          const fallback=()=>{
-            const next=canvas.cloneNode(false);canvas.replaceWith(next);this.canvas=next;
-            this.presenter=null;this.ctx=next.getContext("2d",{alpha:false,willReadFrequently:true});
-          };
-          try{
-            this.presenter=new FramePresenter(gl);canvas.addEventListener("webglcontextlost",fallback,{once:true});
-          }catch{fallback();}
+          try{this.presenter=new FramePresenter(gl);canvas.addEventListener("webglcontextlost",replaceSurface,{once:true});}
+          catch{replaceSurface();}
         }
       }
-      if(!this.presenter&&!this.ctx)this.ctx=canvas.getContext("2d",{alpha:false,willReadFrequently:true});
+      if(!this.presenter&&!this.ctx)this.ctx=canvas.getContext("2d",contextOptions);
       this.geometry=new WeakMap();this.p=[point(),point(),point()];this.clip=[point(),point(),point(),point()];
       this.matrix=new Float64Array(12);this.prints=new WeakMap();
     }
@@ -1679,7 +1693,10 @@
       this.view=view;const basis=view.basis,aspect=innerWidth/innerHeight;
       const width=inset?.w||Math.min(368,Math.max(248,Math.round(innerWidth*(view.scale||.65)*(view.widthScale??1)*.42))),height=inset?.h||Math.max(2,Math.round(width/aspect));
       if(this.width!==width||this.height!==height){
-        const canvas=this.canvas;canvas.width=this.width=width;canvas.height=this.height=height;canvas.bayFrameAspect=width/height;
+        const canvas=this.canvas;
+        if(canvas.width!==width)canvas.width=width;
+        if(canvas.height!==height)canvas.height=height;
+        this.width=width;this.height=height;canvas.bayFrameAspect=width/height;
         this.image=this.presenter?new ImageData(width,height):this.ctx.createImageData(width,height);this.pixels=new Uint32Array(this.image.data.buffer);
         this.depth=new Float32Array(width*height);
       }
@@ -90480,7 +90497,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     meet.age+=dt;
     if(meet.phase==="idle"){
-      if(!active&&!heat&&dist(p,meet.rival)<22){
+      if(!active&&!heat&&!tailgateSet&&dist(p,meet.rival)<22){
         if(!meet.greeted){meet.greeted=true;speak("Romy Vale",meetGreeting());}
         if(car&&!transfer)meet.passed=true;
       }
@@ -95228,7 +95245,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   function firstControls(){
     const label=$("firstControls");
     let next="",bit=0;
-    if(play&&!panel&&!transfer&&!campaign.scene&&!campaign.table&&!streetRisk.down){
+    if(play&&!panel&&!transfer&&!tailgateSet&&!campaign.scene&&!campaign.table&&!streetRisk.down&&$("speech").hidden){
       if(!car&&actionFeet()&&!(learned&1)){next="WASD move · E take a car · B punch";bit=1;}
       if(car&&!serviceVehicle&&!active?.take){
         if(!(learned&2)&&Math.abs(car.speed)<6){next="W accelerate · A/D steer · S brake";bit=2;}
@@ -96149,6 +96166,8 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function openTailgateSet(){
     meetPaz();
+    const speech=$("speech");
+    if(!speech.hidden&&speech.children[1].textContent===meetGreeting()){speech.hidden=true;speechTill=elapsed;}
     const deck=recordDeckFor(car);
     tailgateSet=new BaySoundcheck.Set(car,Number.isInteger(deck?.index)?deck.index:0);
     lastHud=-10;

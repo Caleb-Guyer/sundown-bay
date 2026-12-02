@@ -150,21 +150,35 @@
     return group.lods[level]=Uint32Array.from(out);
   }
   class StreetRaster{
-    constructor(canvas){
+    constructor(canvas,softwareDisplay=false){
       this.canvas=canvas;
-      if(canvas.id==="streetRaster"){
+      const contextOptions={alpha:false,willReadFrequently:true};
+      const replaceSurface=()=>{
+        const next=canvas.cloneNode(false);canvas.replaceWith(next);
+        this.canvas=canvas=next;this.presenter=null;this.ctx=next.getContext("2d",contextOptions);
+        this.width=this.height=0;
+      };
+      // On a software driver, posting finished CPU pixels directly to the display
+      // avoids uploading them through a second software GL context on every frame.
+      if(softwareDisplay&&canvas.id==="streetRaster"&&typeof canvas.transferControlToOffscreen==="function"){
+        let output;
+        try{
+          output=canvas.transferControlToOffscreen();
+          this.ctx=output.getContext("2d",contextOptions);
+        }catch{/* An embedded browser can expose transfer but refuse the context. */}
+        if(this.ctx){
+          this.canvas=output;
+          output.addEventListener("contextlost",replaceSurface,{once:true});
+        }else if(output)replaceSurface();
+      }
+      if(!this.ctx&&canvas.id==="streetRaster"){
         const gl=canvas.getContext("webgl",{alpha:false,antialias:false,depth:false,stencil:false,desynchronized:true,powerPreference:"low-power"});
         if(gl){
-          const fallback=()=>{
-            const next=canvas.cloneNode(false);canvas.replaceWith(next);this.canvas=next;
-            this.presenter=null;this.ctx=next.getContext("2d",{alpha:false,willReadFrequently:true});
-          };
-          try{
-            this.presenter=new FramePresenter(gl);canvas.addEventListener("webglcontextlost",fallback,{once:true});
-          }catch{fallback();}
+          try{this.presenter=new FramePresenter(gl);canvas.addEventListener("webglcontextlost",replaceSurface,{once:true});}
+          catch{replaceSurface();}
         }
       }
-      if(!this.presenter&&!this.ctx)this.ctx=canvas.getContext("2d",{alpha:false,willReadFrequently:true});
+      if(!this.presenter&&!this.ctx)this.ctx=canvas.getContext("2d",contextOptions);
       this.geometry=new WeakMap();this.p=[point(),point(),point()];this.clip=[point(),point(),point(),point()];
       this.matrix=new Float64Array(12);this.prints=new WeakMap();
     }
@@ -172,7 +186,10 @@
       this.view=view;const basis=view.basis,aspect=innerWidth/innerHeight;
       const width=inset?.w||Math.min(368,Math.max(248,Math.round(innerWidth*(view.scale||.65)*(view.widthScale??1)*.42))),height=inset?.h||Math.max(2,Math.round(width/aspect));
       if(this.width!==width||this.height!==height){
-        const canvas=this.canvas;canvas.width=this.width=width;canvas.height=this.height=height;canvas.bayFrameAspect=width/height;
+        const canvas=this.canvas;
+        if(canvas.width!==width)canvas.width=width;
+        if(canvas.height!==height)canvas.height=height;
+        this.width=width;this.height=height;canvas.bayFrameAspect=width/height;
         this.image=this.presenter?new ImageData(width,height):this.ctx.createImageData(width,height);this.pixels=new Uint32Array(this.image.data.buffer);
         this.depth=new Float32Array(width*height);
       }

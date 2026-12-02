@@ -9746,7 +9746,7 @@
     }
     meet.age+=dt;
     if(meet.phase==="idle"){
-      if(!active&&!heat&&dist(p,meet.rival)<22){
+      if(!active&&!heat&&!tailgateSet&&dist(p,meet.rival)<22){
         if(!meet.greeted){meet.greeted=true;speak("Romy Vale",meetGreeting());}
         if(car&&!transfer)meet.passed=true;
       }
@@ -14494,7 +14494,7 @@
   function firstControls(){
     const label=$("firstControls");
     let next="",bit=0;
-    if(play&&!panel&&!transfer&&!campaign.scene&&!campaign.table&&!streetRisk.down){
+    if(play&&!panel&&!transfer&&!tailgateSet&&!campaign.scene&&!campaign.table&&!streetRisk.down&&$("speech").hidden){
       if(!car&&actionFeet()&&!(learned&1)){next="WASD move · E take a car · B punch";bit=1;}
       if(car&&!serviceVehicle&&!active?.take){
         if(!(learned&2)&&Math.abs(car.speed)<6){next="W accelerate · A/D steer · S brake";bit=2;}
@@ -15415,6 +15415,8 @@
   }
   function openTailgateSet(){
     meetPaz();
+    const speech=$("speech");
+    if(!speech.hidden&&speech.children[1].textContent===meetGreeting()){speech.hidden=true;speechTill=elapsed;}
     const deck=recordDeckFor(car);
     tailgateSet=new BaySoundcheck.Set(car,Number.isInteger(deck?.index)?deck.index:0);
     lastHud=-10;
