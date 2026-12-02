@@ -1569,6 +1569,31 @@
     }
     return result;
   }
+  let consecutive=new Uint32Array(0);
+  function meshIndices(group,level){
+    if(group.lods[level])return group.lods[level];
+    const data=group.data,count=data.length/6;
+    if(level===0){
+      if(consecutive.length<count){
+        const old=consecutive;consecutive=new Uint32Array(Math.max(count,old.length*2));
+        consecutive.set(old);for(let i=old.length;i<consecutive.length;i++)consecutive[i]=i*6;
+      }
+      return group.lods[0]=consecutive.subarray(0,count);
+    }
+    const out=[],threshold=tiers[level],areaSquared=threshold*threshold;
+    for(let i=0;i+2<count;i+=3){
+      const a=i*6,b=a+6,c=a+12;
+      const ux=data[b]-data[a],uy=data[b+1]-data[a+1],uz=data[b+2]-data[a+2];
+      const vx=data[c]-data[a],vy=data[c+1]-data[a+1],vz=data[c+2]-data[a+2];
+      const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+      if(nx*nx+ny*ny+nz*nz<areaSquared){
+        const span=Math.max(Math.abs(ux),Math.abs(vx),Math.abs(ux-vx),Math.abs(uz),Math.abs(vz),Math.abs(uz-vz),Math.abs(uy),Math.abs(vy));
+        if(span*span*.012<threshold)continue;
+      }
+      out.push(a,b,c);
+    }
+    return group.lods[level]=Uint32Array.from(out);
+  }
   class StreetRaster{
     constructor(canvas){
       this.canvas=canvas;
@@ -1652,8 +1677,16 @@
       let data=view.cpu.get(name);
       if(vehicle?.damage){const damaged=BayBodyworkArt.buffer(view,name,vehicle,door);if(damaged?.data)data=damaged.data;}
       let groups=this.geometry.get(data);
-      if(!groups){groups=groupsFor(data,view.poseIndices?.get(name),!model.dynamic&&model.bounds?.r>15);
-        this.geometry.set(data,groups);}
+      if(!groups){
+        const bounds=model.bounds,order=view.poseIndices?.get(name),tiled=!model.dynamic&&bounds?.r>15;
+        // Hulls, street furniture and people are already bounded when registered.
+        // Prepare only the detail actually requested at this viewing distance.
+        if(bounds&&!model.dynamic&&!tiled&&!vehicle?.damage&&!order){
+          // meshBounds pads its radius by .035 m; raster groups use .004 m.
+          groups=[{...bounds,r:bounds.r-.031,data,lods:[]}];
+        }else groups=groupsFor(data,order,tiled);
+        this.geometry.set(data,groups);
+      }
       const m=this.matrix;this.transform(x,y,z,yaw,tilt,roll);
       const beam=name==="air-beam",basis=view.basis,dark=this.night,gain=1-.49*dark+.28*glow,wet=this.wet;
       const red=255*gain*(1-.1*wet),green=253*gain,blue=250*(gain+.085*dark);
@@ -1666,7 +1699,7 @@
         if(groups.length>1&&!view.inFrame(group,x,y,z,yaw,tilt,roll))continue;
         const gap=d-r,detailRange=view.softwareDisplay?gap*1.22:gap;
         const lod=changing||detailRange<7?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
-        const indices=group.lods[lod],fog=clamp((gap-58)/400,0,.55),light=1-fog;
+        const indices=group.lods[lod]||meshIndices(group,lod),fog=clamp((gap-58)/400,0,.55),light=1-fog;
         for(let j=0;j<indices.length;j+=3){
           const ia=indices[j],ib=indices[j+1],ic=indices[j+2];
           this.vertex(data,ia,a);this.vertex(data,ib,b);this.vertex(data,ic,c);

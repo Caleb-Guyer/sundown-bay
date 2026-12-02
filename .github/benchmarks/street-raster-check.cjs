@@ -24,6 +24,22 @@ begin();renderer.draw("crossing");assert.equal(middle()>>>8&255,253,"road triang
 begin();renderer.draw("near",4,0,0);assert.equal(middle(),sky);
 eye.x=4;begin();renderer.draw("near",4,0,0);assert.equal(middle()&255,255);renderer.present();assert.equal(ctx.frame,renderer.image);
 const pixels=renderer.pixels;begin();assert.equal(renderer.pixels,pixels,"frame and depth storage are reused");
+// Present the same unindexed street prop from every detail distance. The legacy
+// path reconstructs its bounds; the regular path reuses its registered bounds.
+const hull=[];
+for(const half of [.045,.14,.33,.84,1.64,2.87])for(const [x,y] of [[-half,-half],[half,-half],[0,half]])hull.push(x,y,0,half/3,.6,.1);
+// A long narrow trim strip qualifies by its span even at a small surface area.
+hull.push(-4,.05,0,.3,.5,1,4,.05,0,.3,.5,1,0,.0501,0,.3,.5,1);
+const radius=Math.hypot(4,2.87),bounds={x:0,y:0,z:0,hw:4.035,hh:2.905,hd:.035,r:radius+.035};
+for(const id of ["bounded","raw"]){view.cpu.set(id,Float32Array.from(hull));view.models.set(id,{count:hull.length/6,bounds:id==="bounded"?bounds:null});}
+eye.x=0;
+for(const [index,gap] of [4,12,25,45,85,145].entries()){
+  begin();renderer.draw("raw",0,0,gap+radius);const expected=renderer.pixels.slice();
+  begin();renderer.draw("bounded",0,0,gap+radius);assert.deepEqual(renderer.pixels,expected);
+  const prepared=renderer.geometry.get(view.cpu.get("bounded"))[0].lods;
+  assert.deepEqual(prepared[index],renderer.geometry.get(view.cpu.get("raw"))[0].lods[index],"identical ordered triangles at level "+index);
+  assert.equal(prepared.filter(Boolean).length,index+1,"only encountered detail levels are prepared");
+}
 eye.x=0;begin();renderer.draw("near");const front=middle();
 const mirror=new BayStreetRaster({getContext:()=>ctx});mirror.geometry=renderer.geometry;
 mirror.begin(view,eye,0,null,{w:112,h:66});mirror.draw("far");mirror.present();
