@@ -93,11 +93,13 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
   }
   const brakeLaunch=process.argv.includes("--brake-launch");
   async function startFromMarlin(attempt){
-    await js(observer);await waitFor("window.site");await tap("KeyE");await waitFor("!!window.ride",35000);
+    await js(observer);await waitFor("window.site");
+    // After a gridlock retry the returning save can already have the player at the wheel.
+    if(!await js("!!window.ride")){await tap("KeyE");await waitFor("!!window.ride",35000);}
     if(manual){
       if(!await js("ride.manual")){await controls("ShiftLeft");await tap("KeyZ");await controls();}
       if(!await js("JSON.parse(localStorage.getItem('sundownBay.camera')||'{}').seat"))await tap("KeyZ");
-      await waitFor("ride.manual&&window.cabinPaints>0&&document.querySelector('#speed .five-speed')",35000);
+      await waitFor("window.ride?.manual&&window.cabinPaints>0&&document.querySelector('#speed .five-speed')",35000);
       assert.equal(await js("getComputedStyle(document.querySelector('#speed')).clipPath"),mode==="overhead"?"inset(50%)":"none");
     }
     if(attempt>1){
