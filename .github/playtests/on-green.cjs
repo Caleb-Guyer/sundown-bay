@@ -16,6 +16,7 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
     fs.writeFileSync(path.join(dir,mode+"-"+label+".jpg"),Buffer.from(data,"base64"));
   }
   const manual=process.argv.includes("--manual");
+  const brakeLaunch=process.argv.includes("--brake-launch");
   const observer=`
     window.driverSeen=window.finishSeen=window.onGreen=false;
     const shiftPilot=(${oceanDriver.toString()}),pilotState={raceSpeed:17},pressed=new Set();
@@ -44,9 +45,13 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
       const current=this.run;
       window.raceStreetTime=t;
       const event=pass.call(this,dt,t,...rest);
-      if(event==="cancel"&&current?.phase==="running"){
+      if(event==="armed")window.gridPair={x:current.s.v.x,z:current.s.v.z,dx:Math.abs(current.p.x-current.s.v.x),gap:Math.abs(current.p.z-current.s.v.z)};
+      if(event==="go")window.onGreen=BayCrosswalk.lamps(current.s.signal,t)==="ns";
+      if(event==="cancel"||event==="early"){
         const p=rest[0];
-        window.raceStop={clock:current.clock,eligible:rest[1],speed:p?.speed,
+        window.raceStop={event,phase:current.phase,age:current.age,clock:current.clock,eligible:rest[1],speed:p?.speed,
+          lamp:BayCrosswalk.lamps(current.s.signal,t),sawRed:current.sawRed,
+          player:p&&[p.x,p.z],rival:[current.s.v.x,current.s.v.z],
           queue:p?window.traffic.filter(v=>v!==p&&Math.abs(v.speed||0)<1&&
             Math.abs(v.x-p.x)<4&&v.z>=p.z&&v.z-p.z<10).length:0};
       }
@@ -63,8 +68,8 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
           dispatchEvent(new KeyboardEvent("keydown",{code:"Quote",bubbles:true,cancelable:true}));
           dispatchEvent(new KeyboardEvent("keyup",{code:"Quote",bubbles:true}));
         }
-      }else if(pressed.size)sendRaceKeys([]);
-      if(event==="go")window.onGreen=BayCrosswalk.lamps(this.run.s.signal,t)==="ns";
+      }else if(!${brakeLaunch}&&this.run?.accepted&&this.run.phase!=="running")sendRaceKeys(["Space"]);
+      else if(pressed.size)sendRaceKeys([]);
       return event;
     };
     if(${manual}){
@@ -91,7 +96,6 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
     }
     throw Error("Waiting for the grid "+JSON.stringify(q));
   }
-  const brakeLaunch=process.argv.includes("--brake-launch");
   async function startFromMarlin(attempt){
     await js(observer);await waitFor("window.site");
     // After a gridlock retry the returning save can already have the player at the wheel.
@@ -108,12 +112,14 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
       await waitFor("raceStreetTime>="+(start+7*(attempt-1)),45000);
     }
     await lineUp();await waitFor("club.run?.phase==='offer'");await tap("KeyH");
-    await waitFor("club.run?.phase==='armed'&&driverSeen",130000);
+    await waitFor("window.gridPair&&driverSeen||window.raceStop",130000);
+    assert(await js("!!window.gridPair&&driverSeen"),"Race ended before staging · "+JSON.stringify(await js("window.raceStop")));
     assert(await js("streetSight.people().some(p=>p.name==='Luz Mena')"),"The pilot must see the newsstand attendant before the green");
-    const staged=await js("({x:site.v.x,z:site.v.z,dx:Math.abs(ride.x-site.v.x),gap:Math.abs(ride.z-site.v.z)})");
+    const staged=await js("window.gridPair");
     assert(staged.dx>2&&staged.dx<5.6&&staged.gap<3.1,JSON.stringify(staged));await snap("grid");
     if(brakeLaunch)await controls("KeyS","KeyW");
-    await waitFor("club.run?.phase==='running'&&onGreen",210000);
+    await waitFor("onGreen||window.raceStop",210000);
+    assert(await js("onGreen"),"Race ended before its green · "+JSON.stringify(await js("window.raceStop")));
     if(brakeLaunch){
       await waitFor("club.run.clock>.24&&ride.burn>.6");
       assert.equal(await js("club.run.react"),null);assert(Math.abs(await js("ride.speed"))<.5);
@@ -144,7 +150,7 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
       if(await js("JSON.parse(localStorage.getItem('sundownBay.v1')||'{}').green?.cards?.ocean?.runs===1"))break;
       const stop=await js("({event:window.raceStop,contacts:window.oceanContacts||[],card:JSON.parse(localStorage.getItem('sundownBay.v1')||'{}').green?.cards?.ocean,heat:document.querySelector('#stars').getAttribute('aria-label'),audio:audioStarts,locks:cursorRequests})");
       const e=stop.event;
-      assert(manual&&attempt<3&&e?.clock>45&&e.eligible&&Math.abs(e.speed)<1&&e.queue>0&&
+      assert(manual&&attempt<3&&e?.event==="cancel"&&e.phase==="running"&&e.clock>45&&e.eligible&&Math.abs(e.speed)<1&&e.queue>0&&
         !stop.contacts.length&&!stop.card&&stop.heat==="No heat"&&!stop.audio&&!stop.locks,
         "Race ended before the player's bumper reached the clock · "+JSON.stringify(stop));
       assert.deepEqual(errors,[]);
@@ -219,7 +225,7 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
     console.log("PASS live",mode,"drove from the Marlin, staged alongside the numbered hatch, launched on the working green, crossed the timing clock and recovered the printed slip after reload.",card.slip.result,card.slip.time.toFixed(2));
   }catch(error){
     const state=await js("window.site&&({stage:club.run?.phase,heat:document.querySelector('#stars').getAttribute('aria-label'),driver:ride&&[ride.x,ride.z,ride.yaw,ride.speed,ride.gear],driverTraffic:ride&&traffic.filter(o=>o!==ride&&Math.hypot(o.x-ride.x,o.z-ride.z)<13).map(o=>[o.kind,o.x,o.z,o.speed]),rival:[site.v.x,site.v.z,site.v.speed,site.v.corner,site.v.blocked],returning:site.out,through:!!site.runOut,waiting:site.v.leftWait&&[site.v.leftWait.held,site.v.leftWait.committed,site.v.leftWait.turn.junction],near:traffic.filter(v=>v!==site.v&&Math.hypot(v.x-site.v.x,v.z-site.v.z)<28).map(v=>[v.id,v.kind,v.x,v.z,v.yaw,v.speed,v.blocked,v.leftWait?.held,v.leftWait?.committed])})").catch(()=>null);
-    const observations=await js("({grid:window.gridWait,contacts:window.oceanContacts||[]})").catch(()=>null);
+    const observations=await js("({grid:window.gridPair,stopped:window.gridWait,green:window.onGreen,ended:window.raceStop,contacts:window.oceanContacts||[]})").catch(()=>null);
     throw Error(error.message+" · driver inputs "+JSON.stringify(observations)+" · timing camera state "+JSON.stringify(state),{cause:error});
   }finally{await controls();}
 };

@@ -263,15 +263,16 @@
       if(!eligible||p!==a.p){this.leave();return "cancel";}
       const q=relative(r,p);
       if(a.phase!=="running"){
-        if(Math.abs(q.x)>10||q.z< -35||q.z>line+5.2||a.age>70){this.leave();return "cancel";}
+        if(Math.abs(q.x)>10||q.z< -35||q.z>line+5.2||a.phase==="offer"&&a.age>70){this.leave();return "cancel";}
         const green=BayCrosswalk.lamps(s.signal,t)===(Math.abs(Math.cos(r.yaw))>.7?"ns":"ew");
         const gap=Math.hypot(v.x-a.stop.x,v.z-a.stop.z);
         const alongside=v.path&&v.corner===v.path.length-1&&v.blocked>.6&&gap<2.25&&Math.abs(relative(r,v).z-q.z)<2.35;
-        // A driver can acknowledge the grid from the queue, then edge up as it
-        // clears. A green already in progress while they're moving is not a start.
-        if(v.path&&(gap<.20||alongside&&v.blocked>12)){v.path=null;BayDriving.settle(v);v.brakes=1;}
+        // A stopped driver can take the grid where the queue leaves room.
+        // Once both cars are staged they wait for the junction's next green.
+        const playerReady=a.accepted&&lined(r,p)&&Math.abs(q.x-a.lane)>=2;
+        if(v.path&&(gap<.20||alongside&&(playerReady||v.blocked>12))){v.path=null;BayDriving.settle(v);v.brakes=1;}
         if(a.phase==="offer"){
-          if(!a.accepted||v.path&&!alongside||!lined(r,p)||Math.abs(q.x-a.lane)<2)return;
+          if(!playerReady||v.path)return;
           a.staged+=dt;if(a.staged<.20)return;
           a.start=nose(r,p);a.phase="armed";a.sawRed=!green&&!v.path;return "armed";
         }
