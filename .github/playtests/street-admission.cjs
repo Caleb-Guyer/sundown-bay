@@ -1,4 +1,31 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+function frameStreetBank(care){
+  const v=care.service.v;
+  if(!v.responseLights||care.sides.size>=2||Math.hypot(v.x-72,v.z-46)>28)return;
+  const side=care.sides.has(1)?-1:1,sn=Math.sin(v.yaw),cs=Math.cos(v.yaw);
+  const target={x:v.x+.83*side*cs,y:care.floor(v.x,v.z)+2.29,z:v.z-.83*side*sn};
+  function score(x,z){
+    const dx=x-v.x,dz=z-v.z,gap=Math.hypot(dx,dz),across=(dx*cs-dz*sn)*side,along=Math.abs(dx*sn+dz*cs);
+    if(gap>24||across<3||!care.clear(x,z,v))return Infinity;
+    const eye={x,y:care.floor(x,z)+1.65,z};
+    const walls=care.rig.space?care.rig.space.near(x,z,gap+3):care.rig.obstacles;
+    if(BayCamera.safeFraction(eye,target,walls)<.999)return Infinity;
+    return Math.abs(across-7)+Math.abs(along-7)*.8;
+  }
+  // The casualty is on the north/south block at x=72. Both paved sidewalks
+  // are outside live traffic. Walk to the opposite one to see the far bank.
+  let best=null,rank=Infinity;
+  for(const x of [62.4,81.6])for(const z of [33,37,41,45,49,53,57,61]){
+    const grade=score(x,z);if(grade<rank){best={x,z};rank=grade;}
+  }
+  if(!best)return;
+  if(care.framedSide!==side||score(care.hero.x,care.hero.z)>rank+5){
+    care.at(care.hero,best.x,best.z);care.framedSide=side;
+    care.rig.reset(care.hero,Math.atan2(target.x-care.hero.x,target.z-care.hero.z));return;
+  }
+  const yaw=Math.atan2(target.x-care.hero.x,target.z-care.hero.z);
+  if(Math.cos(yaw-care.rig.yaw)<.94)care.rig.reset(care.hero,yaw);
+}
 function observeStreetLamps(care,Raster){
   const draw=Raster.prototype.draw,present=Raster.prototype.present;
   let before=null,pending=null;
@@ -14,14 +41,16 @@ function observeStreetLamps(care,Raster){
       const color=this.pixels[i],red=color&255;
       if(color!==before[i]&&red>48&&red>(color>>>8&255)*1.25&&red>(color>>>16&255)*1.25)samples.push(i,color);
     }
-    if(samples.length)pending={raster:this,side,samples};
+    if(samples.length)pending={raster:this,side,samples,place:{side,observer:[care.hero.x,care.hero.z],
+      camera:[this.view.basis.camera.x,this.view.basis.camera.z],truck:[v.x,v.z],yaw:v.yaw}};
     return result;
   };
   Raster.prototype.present=function(){
     const result=present.apply(this,arguments);
     if(pending?.raster===this){
-      const {samples,side}=pending;pending=null;
+      const {samples,side,place}=pending;pending=null;
       for(let j=0;j<samples.length;j+=2)if(this.pixels[samples[j]]===samples[j+1]){
+        (care.lampMarks??=[]).push(place);
         care.sides.add(side);care.nearLamps=true;care.lampProof="visible Street lamp banks";break;
       }
     }
@@ -40,10 +69,7 @@ module.exports=async function admission({js,send,tap,key,waitFor,errors,mode}){
     while(Date.now()-start<seconds*1000){
       if(label==="response lights")await js(`if(Math.hypot(care.hero.x-62.4,care.hero.z-43.2)>56){
         care.at(care.hero,62.4,43.2,1.23);care.rig.reset(care.hero);}
-        if(${JSON.stringify(mode)}==="street"&&Math.hypot(care.service.v.x-care.hero.x,care.service.v.z-care.hero.z)<32){
-          const heading=Math.atan2(care.service.v.x-care.hero.x,care.service.v.z-care.hero.z);
-          if(Math.cos(heading-care.rig.yaw)<.82)care.rig.reset(care.hero,heading);
-        }`);
+        if(${JSON.stringify(mode)}==="street")care.frameBank(care);`);
       if(await js(condition))return;
       if(Date.now()>=next){console.log("PERF rescue",mode,label,await js("care.status()"));next+=15000;}
       await new Promise(resolve=>setTimeout(resolve,250));
@@ -58,12 +84,13 @@ module.exports=async function admission({js,send,tap,key,waitFor,errors,mode}){
   await js(`window.careQA={};const care=careQA;
     const green=BayOnGreen.Club.prototype.step;BayOnGreen.Club.prototype.step=function(){care.surf=this.sites[0].v;return green.apply(this,arguments);};
     const work=BayRescue.Service.prototype.step;BayRescue.Service.prototype.step=function(dt,env){
-      care.service=this;care.hero=env.hero;care.floor=env.ground;return work.apply(this,arguments);};
+      care.service=this;care.hero=env.hero;care.floor=env.ground;care.clear=env.cotClear;return work.apply(this,arguments);};
     const people=BayLocals.animatePeople;BayLocals.animatePeople=function(list,dt,driver,fleet){care.people=list;care.fleet=fleet;return people.apply(this,arguments);};
     const update=BayCamera.prototype.update;BayCamera.prototype.update=function(){care.rig=this;return update.apply(this,arguments);};
     const clock=BayHours.Clock.prototype.step;BayHours.Clock.prototype.step=function(dt){
       if(!care.clock){care.clock=this;this.wake(1290);}return clock.call(this,dt);};
     const paint=BayRoadLights.Field.prototype.paint;care.sides=new Set();
+    care.frameBank=(${frameStreetBank.toString()});
     if(${JSON.stringify(mode)}==="street")(${observeStreetLamps.toString()})(care,BayStreetRaster);
     BayRoadLights.Field.prototype.paint=function(x,z,s,c,length,spread,rgb,gain,blocks){
       const v=care.service?.v;
@@ -81,7 +108,7 @@ module.exports=async function admission({js,send,tap,key,waitFor,errors,mode}){
     care.status=()=>JSON.stringify({phase:care.service.phase,age:Math.round(care.service.age),
       blocked:Math.round(care.service.blocked),cursor:Math.round(care.service.cursor),length:Math.round(care.service.line?.length),
       nearby:care.service.blocked>2?care.fleet.filter(v=>v!==care.service.v&&Math.hypot(v.x-care.service.v.x,v.z-care.service.v.z)<10).map(v=>[v.kind,Math.round(v.x),Math.round(v.z)]):[],
-      xy:[care.service.v.x,care.service.v.z].map(Math.round),speed:Math.round(care.service.v.speed),frames:care.frames,sides:[...care.sides],near:!!care.nearLamps,
+      xy:[care.service.v.x,care.service.v.z].map(Math.round),speed:Math.round(care.service.v.speed),frames:care.frames,sides:[...care.sides],banks:care.lampMarks,near:!!care.nearLamps,
       hero:[care.hero.x,care.hero.z].map(Math.round),width:document.querySelector("#world").width,
       panel:document.querySelector("#panel").hidden?"":document.querySelector("#panel").dataset.screen});
     care.frames=0;function sample(){care.frames++;requestAnimationFrame(sample);}requestAnimationFrame(sample);`);
@@ -95,7 +122,7 @@ module.exports=async function admission({js,send,tap,key,waitFor,errors,mode}){
   await js("care.at(care.hero,62.4,43.2,1.48);care.rig.reset(care.hero)");
   try{
     await watch("response lights","care.nearLamps&&care.sides.size===2",145);
-    await snap("rescue-lamps");console.log("PASS both Rescue 4 light banks near the player during its night response",mode,await js("care.lampProof"));
+    await snap("rescue-lamps");console.log("PASS both Rescue 4 light banks near the player during its night response",mode,await js("({path:care.lampProof,banks:care.lampMarks||[]})"));
     await watch("arrival","['scene','rear','sceneRoll','toPatient'].includes(care.service.phase)",150);
     await frameCrew();
     await snap("rescue-curb");
@@ -188,3 +215,4 @@ module.exports=async function admission({js,send,tap,key,waitFor,errors,mode}){
   console.log("PASS flagged Rescue 4, saw the ambulance and occupied stretcher, received the same named walker at the clinic and retained the street slip after reload",mode,name);
 };
 module.exports.observeStreetLamps=observeStreetLamps;
+module.exports.frameStreetBank=frameStreetBank;
