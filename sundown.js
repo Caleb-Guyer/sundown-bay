@@ -22780,7 +22780,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   class Shows{
     constructor(){
       this.prints=records();this.began={};
-      this.audience=new Map(venues.map(v=>[v,v.neighbors.map((name,i)=>({name,style:v.styles[i],role:"local",streetPost:true}))]));
+      this.audience=new Map();
     }
     open(v,copy,time){
       const print=BayOutsideCopy.readCopy(copy);if(!print)return false;
@@ -22791,7 +22791,11 @@ window.buildBayCity = function buildBayCity(g,water) {
     crowd(v,time){
       if(!this.prints[v.route])return [];
       const age=Math.max(0,time-(this.began[v.route]??(time-12)));
-      const people=this.audience.get(v);
+      let people=this.audience.get(v.route);
+      if(!people){
+        people=v.styles.map((style,i)=>({name:v.neighbors?.[i],style,role:"local",streetPost:true}));
+        this.audience.set(v.route,people);
+      }
       for(const [i,person] of people.entries()){
         if(person.down)continue;
         const t=Math.min(1,Math.max(0,(age-i*1.2)/3.9)),f=t*t*(3-2*t);

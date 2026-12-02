@@ -40,8 +40,9 @@ module.exports=async function freightCounter({js,tap,verify,boot,quiet,snap,data
     await boot("localStorage.setItem('sundownBay.secondUnit.v1',"+JSON.stringify(note)+")",observe);
     await verify("q.h&&q.radar?.portSpur&&"+context+".includes('Crew board')");
     assert.equal(await js("q.clerk.name"),name);assert.equal(await js("q.clerk.style"),expectedStyle);
-    const original=await js("({x:q.clerk.x,z:q.clerk.z,yaw:q.clerk.yaw})"),wallet=await js(data+".wallet");
+    const original=await js("({x:q.clerk.x,z:q.clerk.z,yaw:q.clerk.yaw})");
     await tap("KeyF");await verify(board+"&&"+row);await js("q.draft="+row);
+    const wallet=await js(data+".wallet");assert(Number.isSafeInteger(wallet));
     await tap("Escape");await verify("document.querySelector('#panel').hidden&&!document.pointerLockElement");
     await verify("Math.cos((q.look?.yaw??q.radar.cameraYaw)-Math.atan2(q.clerk.x-q.h.x,q.clerk.z-q.h.z))>.985");
     await tap("Digit1");await tap("Space");await tap("Digit0");
