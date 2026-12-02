@@ -29,10 +29,10 @@ module.exports=async({js,waitFor:wait,tap,key,send,mode,errors})=>{
   await waitFor("q.h&&q.cars?.length");await js("Object.assign(q.h,{x:151,z:-27});true");await tap("KeyE");
   await waitFor("q.car?.kind==='coupe'",22000);
   await js("q.parked=q.cars.filter(v=>v!==q.car&&!v.path&&!v.serviceCar&&!v.meetCar&&!v.guestId&&['coupe','hatch','cab','van'].includes(v.kind));q.home=q.parked.map(v=>({x:v.x,z:v.z,yaw:v.yaw}));true");
-  // Keep the last three impacts on a single stretch of the coastal road. After
-  // dispatch the coupe drives on from the sighting the helicopter actually got.
+  // Finish on the coastal road. Live traffic can move the staged car before
+  // contact; a missed car does not count toward the county's incident threshold.
   await js(`const blocks=[[72,74],[0,-55],[-72,65],[144,32],[144,52],[144,74],[144,95],[144,110]];
-    q.encounter=0;q.cruising=true;let before=-1,dispatched=false;
+    q.encounter=0;q.cruising=true;let before=-1,dispatched=false,attemptStart=0;
     function throttle(on){if(on===!!q.throttle)return;q.throttle=on;dispatchEvent(new KeyboardEvent(on?'keydown':'keyup',{code:'KeyW',key:'w'}));}
     requestAnimationFrame(function driveRoute(){
       if(!q.cruising||!q.car){throttle(false);return;}
@@ -40,15 +40,17 @@ module.exports=async({js,waitFor:wait,tap,key,send,mode,errors})=>{
       else if(q.heat===5){
         q.parked.forEach((v,i)=>{BayDriving.settle(v);Object.assign(v,q.home[i]);});
         q.place(q.car,q.car.x,q.car.z);q.car.speed=q.car.vz=8;dispatched=true;throttle(false);
-      }else if(q.hits!==before&&q.encounter<blocks.length){
-        before=q.hits;
-        const i=q.encounter++,[x,z]=blocks[i];q.blocker=q.parked[i%q.parked.length];
+      }else if(q.encounter<24&&(q.hits!==before||performance.now()-attemptStart>3200)){
+        before=q.hits;attemptStart=performance.now();
+        const i=q.encounter++,[x,z]=blocks[i<blocks.length?i:3+(i-3)%(blocks.length-3)];
+        const available=q.parked.filter(v=>!v.wrecked);q.blocker=available[i%available.length];
+        if(!q.blocker)throw Error("The collision route has no remaining parked cars");
         q.place(q.blocker,x,z);q.place(q.car,x,z-13);q.car.vz=q.car.speed=15;throttle(true);
       }
       requestAnimationFrame(driveRoute);
     });true`);
   try{
-    await waitFor("q.heat===5",30000);
+    await waitFor("q.heat===5",47000);
     await waitFor("q.reel?.take?.samples.length>=9",30000);
   }
   finally{await js("q.cruising=false");await key("keyUp","KeyW");}
