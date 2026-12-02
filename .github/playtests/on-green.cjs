@@ -2,6 +2,7 @@ const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const oceanDriver=require("./ocean-driver.cjs");
 const stageOceanGrid=require("./ocean-grid.cjs");
+const observeOceanStreet=require("./ocean-sight.cjs");
 module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
   const delay=ms=>new Promise(r=>setTimeout(r,ms)),held=new Set();
   async function controls(...next){
@@ -19,19 +20,14 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
     window.driverSeen=window.finishSeen=window.onGreen=false;
     const shiftPilot=(${oceanDriver.toString()}),pilotState={raceSpeed:17},pressed=new Set();
     const placeGrid=(${stageOceanGrid.toString()});
-    const attendants=BayPavement.Street.prototype.attendants;
-    BayPavement.Street.prototype.attendants=function(dt,focus,env){
-      window.oceanWalkable=env.safe;return attendants.call(this,dt,focus,env);
-    };
-    window.stageOceanGrid=(p,r)=>placeGrid(p,r,window.oceanPedestrians,window.oceanWalkable);
-    window.oceanPedestrians=[];
+    const streetSight=(${observeOceanStreet.toString()})();
+    window.stageOceanGrid=(p,r)=>placeGrid(p,r,streetSight.people(),streetSight.safe);
     const wheels=BayDriving.step;BayDriving.step=function(v,dt,gas,brake,steer,hand,surface,engine,parking){
       if(v===window.ride&&window.club?.run?.phase==="running")window.racePedals={gas,brake,steer,hand,parking};
       return wheels.apply(this,arguments);
     };
     const bumper=BayStreetAction.Action.prototype.bumper;
     BayStreetAction.Action.prototype.bumper=function(v,people,ground){
-      if(v===window.ride)window.oceanPedestrians=people.filter(p=>!p.onTour&&!p.palmManaged&&!p.palmPassenger&&!p.down);
       const hits=bumper.call(this,v,people,ground);
       if(hits&&v===window.ride)window.oceanContacts=this.lastFalls.map(p=>[p.name,p.x,p.z]);
       return hits;
@@ -49,9 +45,10 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
       if(${manual}&&this.run?.phase==="running"&&(!event||event==="go")){
         const p=rest[0];
         if(event==="go")window.stageOceanGrid(p,this.run.s.route);
-        sendRaceKeys(shiftPilot(p,"race",0,window.traffic,pilotState,window.oceanPedestrians));
+        const people=streetSight.people();
+        sendRaceKeys(shiftPilot(p,"race",0,window.traffic,pilotState,people));
         if(this.run.clock>2&&p.z< -10&&Math.abs(p.speed)<.1&&!window.gridWait){
-          window.gridWait={keys:[...pressed],pedals:window.racePedals,people:window.oceanPedestrians
+          window.gridWait={keys:[...pressed],pedals:window.racePedals,people:people
             .filter(a=>Math.hypot(a.x-p.x,a.z-p.z)<10).map(a=>[a.name||a.role,a.x,a.z])};
         }
         if(p.gear<5&&BayDriving.powerBand(BayDriving.engineRpm(p))){
@@ -95,6 +92,7 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
     }
     await lineUp();await waitFor("club.run?.phase==='offer'");await tap("KeyH");
     await waitFor("club.run?.phase==='armed'&&driverSeen",130000);
+    assert(await js("streetSight.people().some(p=>p.name==='Luz Mena')"),"The pilot must see the newsstand attendant before the green");
     const staged=await js("({x:site.v.x,z:site.v.z,dx:Math.abs(ride.x-site.v.x),gap:Math.abs(ride.z-site.v.z)})");
     assert(staged.dx>2&&staged.dx<5.6&&staged.gap<3.1,JSON.stringify(staged));await snap("grid");
     const brakeLaunch=process.argv.includes("--brake-launch");
@@ -111,7 +109,7 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
         const pressed=new Set(),memory={raceSpeed:${manual?17:11.5}};
         function drive(){
           const v=ride,done=leg==='race'?club.run?.phase!=='running':v.x>154.2&&Math.abs(v.speed)<.3;
-          const next=done?[]:oceanKeys(v,leg,end,traffic,memory,window.oceanPedestrians);
+          const next=done?[]:oceanKeys(v,leg,end,traffic,memory,streetSight.people());
           for(const k of pressed)if(!next.includes(k)){dispatchEvent(new KeyboardEvent('keyup',{code:k,bubbles:true}));pressed.delete(k);}
           for(const k of next)if(!pressed.has(k)){dispatchEvent(new KeyboardEvent('keydown',{code:k,bubbles:true,cancelable:true}));pressed.add(k);}
           if(done){if(leg==='curb')window.curbParked=true;return;}
