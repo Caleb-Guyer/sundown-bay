@@ -30,10 +30,11 @@ module.exports=async({js,tap,verify,boot,walkAt,quiet,snap,data,civic,mode})=>{
   await snap("annex-book");await quiet();
   await boot();await verify("!!q.h&&document.querySelector('#context').textContent.includes('island sailing book')");
   await tap("KeyF");await verify(open);
-  const landed=await js("localStorage.getItem('sundownBay.v1')");
   const replay="Array.from("+open+".querySelectorAll('button')).find(b=>b.textContent.includes('Ride the crossing again'))";
   await verify(replay);await js(replay+".click()");await verify("q.boat?.annex&&q.trip.at>0&&!q.trip.rang");
   assert.equal(await js(civic+".landings"),1);
   console.log("PASS",mode,"old annex save, walk to the boat, passenger voyage through the bay, saved bell choice and position, mooring, ledger and replay.");
-  await require("./island-soundings.cjs")({js,boot,verify,tap,quiet,snap,mode,landed,open,civic,data});
+  await verify("BayAnnexLaunch.phase(q.trip)==='land'",70000);
+  await tap("KeyE");await verify(civic+".landings===2&&"+civic+".launch===null&&q.h&&!q.radar.aboard");
+  await require("./island-soundings.cjs")({js,boot,verify,tap,quiet,snap,mode,open,civic,data});
 };

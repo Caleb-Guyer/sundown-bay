@@ -1,5 +1,5 @@
 const assert=require("node:assert/strict");
-module.exports=async function countyLockdown({js,tap,send,waitFor,mode}){
+module.exports=async function countyLockdown({js,tap,send,key,waitFor,mode}){
   const tab=async()=>{
     for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
   };
@@ -42,6 +42,7 @@ module.exports=async function countyLockdown({js,tap,send,waitFor,mode}){
     };document.querySelector('#play').click();true`);
   await waitFor("document.querySelector('#stars').getAttribute('aria-label')==='6 of 6 heat'&&lockdownTest.units.has('tank')",35000);
   await require("./carrier-title.cjs")({js,tap,send,waitFor,mode});
+  if(mode==="street")await require("./county-air-return.cjs")({js,send,key,tap,waitFor});
   assert.equal(await js("audioStarts+cursorRequests"),0);
   console.log("PASS "+mode+" weapon wheel, scoped rifle, moving rocket and impact, saved six-star warrant and dispatched tank, muted and cursor-free.");
 };

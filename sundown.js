@@ -79290,6 +79290,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     {id:"bell",name:"Red No. 6",x:348,z:-6,depth:7.2,bottom:"gravel",radio:"Seven point two. Gravel. That's the last blank in the book. Take us home."}
   ];
   const markRadius=6.5,berthRadius=3.25,workingSpeed=1.25,holdTime=1.4;
+  function fileRank(stage){
+    if(stage==="public"||stage==="private")return 3;
+    return stage==="letter"?2:stage==="desk"?1:0;
+  }
   const launchYaw=Math.atan2(marks[0].x-berth.x,marks[0].z-berth.z);
   const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
   const validNumber=(value,min,max)=>Number.isFinite(value)?clamp(value,min,max):0;
@@ -79353,7 +79357,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       return null;
     }
   }
-  window.BayIslandSoundings={title,marks,berth,markRadius,berthRadius,workingSpeed,holdTime,read,Session};
+  window.BayIslandSoundings={title,marks,berth,markRadius,berthRadius,workingSpeed,holdTime,fileRank,read,Session};
 })();
 
 ;
@@ -81641,9 +81645,16 @@ window.buildBayCity = function buildBayCity(g,water) {
         (oldVisit===save.civic.choice||latest.civic.chapter==="closed"&&latest.civic.choice===save.civic.choice&&latest.civic.porch===save.civic.choice))save.civic.porch=save.civic.choice;
       if(save.civic.chapter==="parcel"&&(hadCards||latest.civic.chapter==="parcel"&&latest.civic.cardsFound===true))save.civic.cardsFound=true;
       save.civic.supper=BayHomeSupper.merge(save.civic.supper,oldSupper===save.civic.supper?latest.civic.supper:oldSupper,save.civic);
-      const filed=["public","private"];
-      const receipt=filed.includes(latest.civic.soundingFile)?latest.civic.soundingFile:filed.includes(oldFile)?oldFile:null;
-      if(receipt){save.civic.soundingFile=receipt;save.civic.soundings=null;}
+      const localRank=BayIslandSoundings.fileRank(oldFile);
+      const sharedRank=latest.civic.landings?BayIslandSoundings.fileRank(latest.civic.soundingFile):0;
+      if(localRank||sharedRank){
+        save.civic.soundingFile=sharedRank>=localRank?latest.civic.soundingFile:oldFile;
+        save.civic.soundings=null;
+        if(sharedRank===3&&localRank<3){
+          if(Number.isSafeInteger(latest.wallet))save.wallet=latest.wallet;
+          if(Number.isSafeInteger(latest.paid))save.paid=latest.paid;
+        }
+      }
     }
     if(latest?.motorBook){
       const saved=BayMotorBook.read(latest.motorBook);

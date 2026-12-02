@@ -56,6 +56,17 @@ module.exports=async function({js,send,tap,site}){
   const guestTap=async(code,key,windowsVirtualKeyCode)=>{
     for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,code,key,windowsVirtualKeyCode},sessionId);
   };
+  // Native button activation in Chromium runs on the Enter keypress. DevTools creates
+  // that event from the keyDown text. A key/code alone exercises script keydown handlers only.
+  const activateButton=async(read,label,target)=>{
+    const selector=button(label);
+    await until(read,selector+"!=null");
+    await send("Page.bringToFront",{},target);
+    assert(await read("(()=>{const b="+selector+";b.focus();return document.hasFocus()&&document.activeElement===b;})()"),label+" should accept keyboard focus");
+    const enter={code:"Enter",key:"Enter",windowsVirtualKeyCode:13};
+    await send("Input.dispatchKeyEvent",{type:"keyDown",...enter,text:"\r",unmodifiedText:"\r"},target);
+    await send("Input.dispatchKeyEvent",{type:"keyUp",...enter},target);
+  };
   const guestMenu=()=>guestTap("KeyJ","j",74);
   const book="JSON.parse(localStorage.getItem('sundownBay.publicRecord.v1')||'{}')";
   try{
@@ -155,8 +166,7 @@ module.exports=async function({js,send,tap,site}){
     // Managed profiles can deny clipboard writes. Exercise the selected, keyboard-copyable field.
     await js('Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw Error("Test clipboard disabled");}}})');
     try{
-      await js(button("Copy room code")+".focus()");
-      for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,code:"Enter",key:"Enter",windowsVirtualKeyCode:13});
+      await activateButton(js,"Copy room code");
       await until(js,'document.activeElement?.getAttribute("aria-label")==="Room code to copy"');
       assert.equal(await js("document.activeElement.value.slice(document.activeElement.selectionStart,document.activeElement.selectionEnd)"),freshCode);
     }finally{await js("delete navigator.clipboard");}
@@ -186,7 +196,7 @@ module.exports=async function({js,send,tap,site}){
     console.log("PASS a returning player entered the eight-character code, saw guest movement on the host, kept the saved departure and disconnected both muted profiles.");
     await settings(js,()=>tap("KeyJ"));await click(js,"Reopen room "+freshCode);
     await until(js,'document.querySelector(".lobby-code")?.textContent==='+JSON.stringify(freshCode));
-    await guest(button("Rejoin room "+freshCode)+".focus()");await guestTap("Enter","Enter",13);
+    await activateButton(guest,"Rejoin room "+freshCode,sessionId);
     for(const read of [js,guest])await until(read,'driveObservation.phase==="connected"');
     await click(guest,"Leave drive");
     for(const read of [js,guest])await until(read,'driveObservation.phase==="idle"');

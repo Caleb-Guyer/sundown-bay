@@ -115,9 +115,16 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
   const faro='q.cars.find(v=>v.clubBuild?.id==="faro")';
   await waitFor('document.querySelector("#panel").hidden&&q.target?.name==="Riva Faro Rallye"&&Math.hypot(q.target.x-'+faro+'.x,q.target.z-'+faro+'.z)<.2');
   await tap("KeyJ");await waitFor('document.querySelector(".atlas-location [role=status]")?.textContent==="Waypoint · Riva Faro Rallye"');
-  await tap("Escape");await quiet();await start();
-  await js('q.faro='+faro+';const door=BayDriving.world(q.faro,-1.37,-.25);Object.assign(q.hero,door,{y:q.ground(door.x,door.z),yaw:q.faro.yaw});true');
-  await tap("KeyE");await waitFor("q.car===q.faro",15000);await holdUntil("W","q.faro.speed>1");
+  await tap("Escape");await waitFor('document.querySelector("#panel").hidden&&q.car===q.truck');
+  await tap("KeyE");await waitFor("!q.car",15000);
+  await js('q.faro='+faro+';const door=BayDriving.world(q.faro,-1.42,0);Object.assign(q.hero,door,{y:q.ground(door.x,door.z),yaw:q.faro.yaw});true');
+  try{
+    await waitFor('document.querySelector("#context").textContent.includes(q.faro.badge)');
+    await tap("KeyE");await waitFor("q.car===q.faro",15000);
+  }catch(error){
+    throw Error(error.message+" "+JSON.stringify(await js('({hero:[q.hero.x,q.hero.z],faro:[q.faro.x,q.faro.z],ride:q.car?.badge,room:q.room?.place,hint:document.querySelector("#context").textContent})')));
+  }
+  await holdUntil("W","q.faro.speed>1");
   await quiet();
-  console.log("PASS",mode,"all three Portside parking cards, Faro's live radar and J-map destination, and entering and driving the parked club build after reload.");
+  console.log("PASS",mode,"all three Portside parking cards on a returning save, Faro's live radar and J-map destination, and getting out of the Mesa to enter and drive the parked club build.");
 };

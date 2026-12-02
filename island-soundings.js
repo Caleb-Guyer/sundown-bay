@@ -8,6 +8,10 @@
     {id:"bell",name:"Red No. 6",x:348,z:-6,depth:7.2,bottom:"gravel",radio:"Seven point two. Gravel. That's the last blank in the book. Take us home."}
   ];
   const markRadius=6.5,berthRadius=3.25,workingSpeed=1.25,holdTime=1.4;
+  function fileRank(stage){
+    if(stage==="public"||stage==="private")return 3;
+    return stage==="letter"?2:stage==="desk"?1:0;
+  }
   const launchYaw=Math.atan2(marks[0].x-berth.x,marks[0].z-berth.z);
   const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
   const validNumber=(value,min,max)=>Number.isFinite(value)?clamp(value,min,max):0;
@@ -71,5 +75,5 @@
       return null;
     }
   }
-  window.BayIslandSoundings={title,marks,berth,markRadius,berthRadius,workingSpeed,holdTime,read,Session};
+  window.BayIslandSoundings={title,marks,berth,markRadius,berthRadius,workingSpeed,holdTime,fileRank,read,Session};
 })();

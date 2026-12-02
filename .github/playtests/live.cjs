@@ -235,7 +235,7 @@ async function run() {
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
     }
     if(process.argv.includes("--county-lockdown")){
-      await require("./county-lockdown.cjs")({js,send,waitFor,tap,mode});assert.deepEqual(errors,[]);return;
+      await require("./county-lockdown.cjs")({js,send,waitFor,key,tap,mode});assert.deepEqual(errors,[]);return;
     }
     if(process.argv.includes("--friend-drive")){
       await require("./friend-drive.cjs")({js,send,tap,site});

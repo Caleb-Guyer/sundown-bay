@@ -1,11 +1,18 @@
 const assert=require("node:assert/strict");
 const helm=require("./soundings-helm.cjs");
 
-module.exports=async function soundings({js,boot,verify,tap,quiet,snap,mode,landed,open,civic,data}){
+module.exports=async function soundings({js,boot,verify,tap,quiet,snap,mode,open,civic,data}){
   const keeping=mode==="overhead",receipt=keeping?"private":"public";
   const filing=civic+".soundingFile",money=data+".wallet";
   const button=label=>"[...document.querySelectorAll('#panelBody button')].find(b=>b.querySelector('strong')?.textContent==="+JSON.stringify(label)+")";
   const choose=async label=>{await verify(open+"&&"+button(label));await js(button(label)+".click()");};
+  const checkSheet=screen=>verify(`(()=>{
+    const svg=document.querySelector('#panel[data-screen="${screen}"]:not([hidden]) svg[role=img]');
+    const name=svg?.getAttribute('aria-label')||'';
+    return name.startsWith('Dalia Cruz’s sounding book.')&&
+      ['Old Pile 2.4 metres, silt','Cable Splice 4.8 metres, shell','Red No. 6 7.2 metres, gravel'].every(s=>name.includes(s))&&
+      ['2.4 m · silt','4.8 m · shell','7.2 m · gravel'].every(s=>svg.textContent.includes(s));
+  })()`);
   const observe=`
     const step=BayIslandSoundings.Session.prototype.step;
     q.events=[];q.held=new Set();q.controls={throttle:0,turn:0,line:0};
@@ -82,9 +89,10 @@ module.exports=async function soundings({js,boot,verify,tap,quiet,snap,mode,land
     await verify("document.querySelector('#context').innerText.includes('keeper’s copy')");
     await snap("keeper-delivery");await tap("KeyG");
   }
-  // Restore the exact on-foot save produced by completing the preceding third-booking crossing.
-  await boot("localStorage.setItem('sundownBay.v1',"+JSON.stringify(landed)+")",observe);
-  await verify("q.h&&"+civic+".landings===1&&"+civic+".bookings===3");
+  // The replay has physically moored and the player has stepped back onto the pier.
+  const startLandings=await js(civic+".landings");
+  await boot("",observe);
+  await verify("q.h&&!q.boat&&"+civic+".launch===null&&"+civic+".bookings===3&&document.querySelector('#context').innerText.includes('island sailing book')");
   const startMoney=await js(money),startPaid=await js(data+".paid");
   await tap("KeyF");await choose("Take the sounding launch");
   await verify("q.survey?.count===0&&q.radar.aboard&&q.boat?.survey");
@@ -100,18 +108,20 @@ module.exports=async function soundings({js,boot,verify,tap,quiet,snap,mode,land
   assert(await js("q.events.every(e=>e.speed<1.3&&e.distance<(e.id==='tied'?3.3:6.6))"));
   assert(await js("q.controls.throttle>3&&q.controls.turn>1&&q.controls.line>=4"));
   assert(await js("Math.hypot(q.h.x-BayAnnexLaunch.post.x,q.h.z-BayAnnexLaunch.post.z)<2"));
-  await tap("KeyF");await verify(open+"&&!!document.querySelector('.sounding-sheet svg')");await snap("sounding-ledger");
+  await tap("KeyF");await checkSheet("annex-book");await snap("sounding-ledger");
   await choose(keeping?"Take the keeper’s copy":"Post the channel chart");
   if(keeping){await verify(filing+"==='letter'");assert.equal(await js(money),startMoney);await deliver();}
   await verify(filing+"==="+JSON.stringify(receipt));
   await boot("",observe);await verify("q.h&&"+filing+"==="+JSON.stringify(receipt));
   assert.equal(await js(money),startMoney+85);assert.equal(await js(data+".paid"),startPaid+1);
-  assert.equal(await js(civic+".landings"),1);
+  assert.equal(await js(civic+".landings"),startLandings);
   const chart=keeping?"kitFiled":"pierFiled";
   const atChart="q.chart&&q.chart.x===BaySoundingsArt."+chart+".x&&q.chart.z===BaySoundingsArt."+chart+".z";
   if(!keeping&&!await js("!!q.chart"))await js("q.input=()=>['KeyC'];true");
   try{await advance(atChart,18000);}finally{await js("q.input=null;q.press([]);true");}
   const line=keeping?"Kit hung your original beside the keeper’s chart at the field station.":"Your channel chart hangs at Marlin Pier for anyone to copy.";
+  if(keeping)await walk([[195,332.8,.5]],10000);
+  await tap("KeyG");await checkSheet("filed-soundings");await snap("filed-chart");await tap("Escape");
   if(!keeping){
     await tap("KeyF");await verify(open+".innerText.includes("+JSON.stringify(line)+")");
     assert(!await js("!!"+button("Post the channel chart")));await tap("Escape");

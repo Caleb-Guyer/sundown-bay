@@ -486,9 +486,16 @@
         (oldVisit===save.civic.choice||latest.civic.chapter==="closed"&&latest.civic.choice===save.civic.choice&&latest.civic.porch===save.civic.choice))save.civic.porch=save.civic.choice;
       if(save.civic.chapter==="parcel"&&(hadCards||latest.civic.chapter==="parcel"&&latest.civic.cardsFound===true))save.civic.cardsFound=true;
       save.civic.supper=BayHomeSupper.merge(save.civic.supper,oldSupper===save.civic.supper?latest.civic.supper:oldSupper,save.civic);
-      const filed=["public","private"];
-      const receipt=filed.includes(latest.civic.soundingFile)?latest.civic.soundingFile:filed.includes(oldFile)?oldFile:null;
-      if(receipt){save.civic.soundingFile=receipt;save.civic.soundings=null;}
+      const localRank=BayIslandSoundings.fileRank(oldFile);
+      const sharedRank=latest.civic.landings?BayIslandSoundings.fileRank(latest.civic.soundingFile):0;
+      if(localRank||sharedRank){
+        save.civic.soundingFile=sharedRank>=localRank?latest.civic.soundingFile:oldFile;
+        save.civic.soundings=null;
+        if(sharedRank===3&&localRank<3){
+          if(Number.isSafeInteger(latest.wallet))save.wallet=latest.wallet;
+          if(Number.isSafeInteger(latest.paid))save.paid=latest.paid;
+        }
+      }
     }
     if(latest?.motorBook){
       const saved=BayMotorBook.read(latest.motorBook);
