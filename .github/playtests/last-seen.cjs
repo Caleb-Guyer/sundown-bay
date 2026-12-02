@@ -39,8 +39,9 @@ module.exports=async({js,waitFor:wait,tap,key,send,mode,errors})=>{
       if(dispatched){throttle(q.air?.sees&&q.car.speed<7);}
       else if(q.heat===5){
         q.parked.forEach((v,i)=>{BayDriving.settle(v);Object.assign(v,q.home[i]);});
+        // Wait at the coastal crossing the beam will sweep, then roll into the shot.
         const sight=q.chase.lastSeen;
-        q.place(q.car,sight.x,sight.z+8);dispatched=true;throttle(false);
+        q.place(q.car,sight.x+3,sight.z+sight.vz*.7+10);dispatched=true;throttle(false);
       }else if(q.encounter<24&&((q.hits!==before&&performance.now()-(q.hitAt??-Infinity)>200)||performance.now()-attemptStart>3200)){
         before=q.hits;attemptStart=performance.now();
         const i=q.encounter++,[x,z]=blocks[i<blocks.length?i:3+(i-3)%(blocks.length-3)];
