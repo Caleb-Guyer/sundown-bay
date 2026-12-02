@@ -57,14 +57,17 @@
     }
     v.path=rounded;v.corner=nearestLeg(v,rounded);
   }
+  const straightThreshold=Math.cos(.27),reverseThreshold=Math.cos(2.25);
   function signal(v){
     const p=v.path;if(!p||p.length<2||v.z>180)return 0;
+    const sin=Math.sin(v.yaw),cos=Math.cos(v.yaw);
     let a=v,length=0;
     for(let n=0;n<Math.min(p.length,12);n++){
-      const i=(v.corner+n)%p.length,b=p[i],d=gap(a,b);
+      const i=(v.corner+n)%p.length,b=p[i],dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
       if(d>.03){
-        const delta=turn(v.yaw,Math.atan2(b.x-a.x,b.z-a.z));
-        if(Math.abs(delta)>.27&&Math.abs(delta)<2.25)return Math.sign(delta);
+        // Project onto the car's forward/right axes to find both the turn angle and its side.
+        const forward=dx*sin+dz*cos;
+        if(forward<straightThreshold*d&&forward>reverseThreshold*d)return Math.sign(dx*cos-dz*sin);
         length+=d;if(length>12)break;
       }
       if(v.finiteRoute&&i===p.length-1)break;a=b;

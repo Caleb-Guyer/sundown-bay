@@ -1928,7 +1928,7 @@
     constructor(blocks,padding){
       this.all=blocks;this.padding=padding;this.tiles=new Map();this.empty=[];
       for(const b of blocks){
-        const w=b.w*.5+padding,d=b.d*.5+padding;
+        const w=(b.w||0)*.5+padding,d=(b.d||0)*.5+padding;
         for(let i=Math.floor((b.x-w)/16);i<=Math.floor((b.x+w)/16);i++)
           for(let j=Math.floor((b.z-d)/16);j<=Math.floor((b.z+d)/16);j++){
             const k=i*4096+j;if(!this.tiles.has(k))this.tiles.set(k,[]);this.tiles.get(k).push(b);
@@ -14934,11 +14934,13 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   // Return a crossing only for a route that goes to the opposite sidewalk on the marked band.
   function intent(p,signals){
+    const nearby=Array.isArray(signals)?signals:signals.near(p.x,p.z,0);
+    if(!nearby.length)return null;
     const dest=p.path[p.index],x=dest[0]+p.offset,z=dest[1]+p.offset,dx=x-p.x,dz=z-p.z;
     const alongX=Math.abs(dx)>Math.abs(dz)*3,alongZ=Math.abs(dz)>Math.abs(dx)*3;
     if(!alongX&&!alongZ)return null;
     const axis=alongX?"x":"z",side=alongX?"z":"x",sign=Math.sign(alongX?dx:dz);
-    for(const signal of signals){
+    for(const signal of nearby){
       const lateral=Math.abs(p[side]-signal[side]),at=(p[axis]-signal[axis])*sign;
       const far=((alongX?x:z)-signal[axis])*sign;
       if(lateral>=6.65&&lateral<=10.4&&at>=-10.35&&at<7.65&&far>=7.55)return {signal,axis,sign,at};
@@ -42854,14 +42856,17 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     v.path=rounded;v.corner=nearestLeg(v,rounded);
   }
+  const straightThreshold=Math.cos(.27),reverseThreshold=Math.cos(2.25);
   function signal(v){
     const p=v.path;if(!p||p.length<2||v.z>180)return 0;
+    const sin=Math.sin(v.yaw),cos=Math.cos(v.yaw);
     let a=v,length=0;
     for(let n=0;n<Math.min(p.length,12);n++){
-      const i=(v.corner+n)%p.length,b=p[i],d=gap(a,b);
+      const i=(v.corner+n)%p.length,b=p[i],dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
       if(d>.03){
-        const delta=turn(v.yaw,Math.atan2(b.x-a.x,b.z-a.z));
-        if(Math.abs(delta)>.27&&Math.abs(delta)<2.25)return Math.sign(delta);
+        // Project onto the car's forward/right axes to find both the turn angle and its side.
+        const forward=dx*sin+dz*cos;
+        if(forward<straightThreshold*d&&forward>reverseThreshold*d)return Math.sign(dx*cos-dz*sin);
         length+=d;if(length>12)break;
       }
       if(v.finiteRoute&&i===p.length-1)break;a=b;
@@ -44549,13 +44554,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(was&&was.actor===a&&was.motion===motion&&was.rev===motion.revision&&was.key===key&&was.join===a.join&&was.t===t&&was.beat===beat&&was.kick===struck?.[0]&&was.snare===struck?.[1]&&was.hat===struck?.[2])return was;
     if(!was){was={items:[]};posed.set(r,was);}
     if(was.motion!==motion||r.lastRevision===motion.revision&&was.rev===motion.revision)r.lastRevision=-1;
-    r.update(motion);was.items.length=0;let moved=false;
+    r.update(motion,true);was.items.length=0;let moved=false;
     if(!ride&&key==="kit"){playDrums(r,a,b,beat,was.items);moved=true;}
     else if(!ride&&(key==="guitar"||key==="bass")){playStrings(r,a,b,beat,was.items);moved=true;}
     else if(!ride&&key==="shaker"){shaker(r,beat,was.items);moved=true;}
     else if(!ride&&(key==="dance"||key==="clap")){crowdDance(r,a,beat);moved=true;}
     else if(a.id==="june"&&(key==="case"||key==="carry"))moved=carry(r,a,was.items,t);
-    if(moved)r.skin();
+    if(moved||r.skinPending)r.skin();
     const changed=moved||!!was.layered;
     Object.assign(was,{actor:a,motion,rev:motion.revision,key,join:a.join,t,beat,kick:struck?.[0],snare:struck?.[1],hat:struck?.[2],changed,layered:moved});
     return was;
@@ -83959,7 +83964,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(site&&!heat){contextHint("F",afternoon.active?"Sit together for a Foto Bahía strip":"Sit for a Foto Bahía strip");return true;}
     if(afternoon.inDoor){contextHint("",BaySecondUnit.names[unit.other]+(afternoon.phase==="in"?" is buckling up":" is stepping out"));return true;}
     if(afternoon.seated&&car===afternoon.vehicle&&!heat){contextHint("G","Passenger seat · Stories, radio & stops");return true;}
-    if(!afternoon.active&&nearPartner()){contextHint("G","Hang out with "+BaySecondUnit.names[unit.other]+(crewDeskNear()?" · F location desk":""));return true;}
+    if(!afternoon.active&&nearPartner()){
+      const partner=BaySecondUnit.names[unit.other],door=civicDoor();
+      if(door&&save.civic.houses.includes(door.id))contextHint("F / G",door.name+" / Hang out with "+partner);
+      else contextHint("G","Hang out with "+partner+(crewDeskNear()?" · F location desk":""));
+      return true;
+    }
     return false;
   }
   function albumButton(){return makeButton("Photo strips","Prints from the Foto Bahía booths around town.","Open album",()=>{stripShown=0;openPanel("foto-album");});}
@@ -93579,6 +93589,8 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   let nextJunctionScan=-1;
   const laneSpace=new BayLaneSpace();
+  // Stop-line lookahead reaches 26 m forward and up to 6.45 m across on a bend.
+  const junctionSpace=new BayStreetSpace(BayStreetArt.signals,27);
   let indexedTraffic=false;
   function slideClear(v,x,z,yaw){
     if(!fitsCar(v,x,z,yaw))return false;
@@ -93669,7 +93681,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
       const halfLength=bayCarLayout(v.kind).halfLength;
       const lane=play&&v.cityLanes&&BayBoulevardLanes.update(v,{ux,uz,from,remaining,offset,time:streetTime,vehicles:laneTraffic,player:car,
-        override:!!(yielding||stop||v.reaction||v.finiteRoute||heat&&patrol.some(q=>dist(v,q)<25))});
+        override:!!(yielding||stop||v.reaction||v.finiteRoute||heat&&patrol.some(q=>(v.x-q.x)**2+(v.z-q.z)**2<625))});
       if(lane?.signal)v.indicator=lane.signal;
       if(v.cityLanes&&v.reversing&&!lane?.reverse){v.reversing=false;v.speed=Math.max(0,v.speed);}
       if(lane?.reverse){
@@ -93724,7 +93736,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       for(const unit of patrol)ahead(unit,unit.role==="roadblock"?3.1:1.85,4.7);
       if(backup.roadblock&&!backup.roadblock.rail.hit)ahead(backup.roadblock.rail,2.55,3);
       const vertical=Math.abs(uz)>.7;
-      for(const s of BayStreetArt.signals){
+      for(const s of junctionSpace.near(v.x,v.z,0)){
         const rx=s.x-v.x,rz=s.z-v.z,d=rx*ux+rz*uz,side=Math.abs(rx*uz-rz*ux);
         if(d>=26||side>=(lane?6.45:4.4))continue;
         const line=BayCrosswalk.setback(s,halfLength,9.7);
@@ -93814,7 +93826,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         w.alert=Math.max(w.alert||0,.35);w.yaw+=angle(w.yaw,Math.atan2(c.x-w.x,c.z-w.z))*Math.min(1,dt*3.8);
       }
     }
-    BayLocals.animatePeople(play?walkers:titleWalkers,dt,driver,cars,BayStreetArt.signals,streetTime,
+    BayLocals.animatePeople(play?walkers:titleWalkers,dt,driver,cars,junctionSpace,streetTime,
       (x,z,r)=>valid(x,z,r)||z>310&&bay.landing(x,z,r),play?hours.rain:0,play?spur:null,onStreetFeet()?hero:null);
     if(play&&driver&&driver===car)for(const w of neighbors.people){
       if(!w.startle||w.notedPass===w.startle)continue;
@@ -95426,7 +95438,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         p.mesh=new BayPlayerMesh(BayCabArt.colors[p.id],BayCabArt.roles[p.id]);
         BayCabArt.dress(p.mesh,p.id);view.add(key,p.mesh,true);
       }
-      const animated=p.mesh.update(p.motion),posed=BayCabArt.pose(p,t);
+      const animated=p.mesh.update(p.motion,true),posed=BayCabArt.pose(p,t);
       if(animated||posed)view.updateAnimated(key);
       if(p.ride&&p.seat===1)drawInSeat(list,key,p.ride,1);
       else list.push([key,p.x,p.y+p.motion.lift,p.z,p.yaw,p.ride?.pitch||0,p.ride?.lean||0]);
@@ -95448,18 +95460,25 @@ window.buildBayCity = function buildBayCity(g,water) {
     for(const p of [boardwalk.mags,...boardwalk.people]){
       if(p.down||!see(p,67)||!streetGroupVisible(performerBounds,p,p.y+p.motion.lift))continue;const key="wheel-regular/"+p.id;
       if(!p.mesh){p.mesh=new BayPlayerMesh(BayBoardwalkArt.colors[p.id],BayBoardwalkArt.roles[p.id]);BayBoardwalkArt.dress(p.mesh,p.id);view.add(key,p.mesh,true);}
-      const changed=p.mesh.update(p.motion,true),posed=BayBoardwalkArt.pose(p,t);if(changed||posed)view.updateAnimated(key);
+      // At the 293-pixel Street resolution a distant joint moves less than a pixel between samples.
+      // Keep the actor's world position and all gameplay transitions on the simulation clock.
+      const interval=view.rasterActive&&!boardwalk.player&&dist(cam,p)>25?1/24:0;
+      if(p.skinTime===undefined||t<p.skinTime||t-p.skinTime+1e-6>=interval||p.skinPhase!==p.phase){
+        const changed=p.mesh.update(p.motion,true),posed=BayBoardwalkArt.pose(p,t);
+        if(changed||posed)view.updateAnimated(key);p.skinTime=t;p.skinPhase=p.phase;
+      }
       list.push([key,p.x,p.y+p.motion.lift,p.z,p.yaw]);
     }
     BayBoardwalkArt.world(list,see,t,hours,boardwalk);
     for(const b of [...cycles.bikes,cycles.javi]){
       if(!see(b,87))continue;
       const ground=footLevel(b.x,b.z);
+      if(!streetGroupVisible(performerBounds,b,ground+(b.air||0)))continue;
       BayPedalArt.world(list,b,ground,t);
       if(b!==cycles.javi||b.down||!see(b,64))continue;
       const key="boardwalk-courier";
       if(!b.mesh){b.mesh=new BayPlayerMesh(BayPedalArt.colors.javi,BayPedalArt.roles.javi);BayPedalArt.dress(b.mesh,"javi");view.add(key,b.mesh,true);}
-      b.mesh.update(b.motion);BayPedalArt.rider(b.mesh,b,1,-1,t);view.updateAnimated(key);
+      b.mesh.update(b.motion,true);BayPedalArt.rider(b.mesh,b,1,-1,t);view.updateAnimated(key);
       const p=BayPedalArt.point(b,1,-1,ground);list.push([key,p.x,p.y,p.z,p.yaw,p.tilt,p.lean]);
     }
     if(active?.relay&&cycles.run.phase==="deliver"&&onStreetFeet()){
@@ -95487,7 +95506,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       const key="shell-player/"+p.id;
       if(!p.mesh){p.mesh=new BayPlayerMesh(BayBandPlayers.colors[p.id],BayBandPlayers.roles[p.id]);BayBandPlayers.dress(p.mesh,p.id);view.add(key,p.mesh,true);}
       const dodge=p===band.june&&p.state==="motel"&&band.local.startle;
-      const moved=dodge?(p.mesh.startle(dodge),true):p.mesh.update(p.motion),posed=!dodge&&BayBandPlayers.pose(p.mesh,p,t,band);
+      const moved=dodge?(p.mesh.startle(dodge),true):p.mesh.update(p.motion,true),posed=!dodge&&BayBandPlayers.pose(p.mesh,p,t,band);
       if(moved||posed)view.updateAnimated(key);
       if(p.ride&&p.seat===1)drawInSeat(list,key,p.ride,1);
       else list.push([key,p.x,p.y+(dodge?dodge.lift:p.motion.lift),p.z,p.yaw,p.ride?.pitch||0,p.ride?.lean||0]);
@@ -95700,7 +95719,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         p.mesh=new BayPlayerMesh(BayRecoveryArt.colors[p.id],BayRecoveryArt.roles[p.id]);
         BayRecoveryArt.dress(p.mesh,p.id);view.add(key,p.mesh,true);
       }
-      const moved=p.mesh.update(p.motion),working=BayRecoveryArt.pose(p,t);
+      const moved=p.mesh.update(p.motion,true),working=BayRecoveryArt.pose(p,t);
       if(moved||working)view.updateAnimated(key);
       list.push([key,p.x,p.y+p.motion.lift,p.z,p.yaw,p.ride?.pitch||0,p.ride?.lean||0]);
     }

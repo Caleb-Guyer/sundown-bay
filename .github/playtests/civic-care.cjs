@@ -31,7 +31,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
       const status=await js(`(()=>{const r=window.q?.r,c=${civic},a=window.q?.chase;
         return {room:r&&[r.place,r.x,r.z,r.step,r.carry,r.boarded],civic:c,hero:window.q?.h&&[q.h.x,q.h.z],
           officer:a?.foot?.phase,approached:window.q?.officerReached,stars:document.querySelector("#stars")?.getAttribute("aria-label"),
-          objective:document.querySelector("#objective")?.innerText,context:document.querySelector("#context")?.innerText,
+          objective:document.querySelector("#objective:not([hidden])")?.innerText,context:document.querySelector("#context:not([hidden])")?.innerText,
           dialog:document.querySelector("#panel:not([hidden])")?.innerText.slice(0,580)};})()`);
       throw Error(error.message+"\n"+JSON.stringify(status));
     }

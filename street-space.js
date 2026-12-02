@@ -4,7 +4,7 @@
     constructor(blocks,padding){
       this.all=blocks;this.padding=padding;this.tiles=new Map();this.empty=[];
       for(const b of blocks){
-        const w=b.w*.5+padding,d=b.d*.5+padding;
+        const w=(b.w||0)*.5+padding,d=(b.d||0)*.5+padding;
         for(let i=Math.floor((b.x-w)/16);i<=Math.floor((b.x+w)/16);i++)
           for(let j=Math.floor((b.z-d)/16);j<=Math.floor((b.z+d)/16);j++){
             const k=i*4096+j;if(!this.tiles.has(k))this.tiles.set(k,[]);this.tiles.get(k).push(b);

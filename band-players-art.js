@@ -410,13 +410,13 @@
     if(was&&was.actor===a&&was.motion===motion&&was.rev===motion.revision&&was.key===key&&was.join===a.join&&was.t===t&&was.beat===beat&&was.kick===struck?.[0]&&was.snare===struck?.[1]&&was.hat===struck?.[2])return was;
     if(!was){was={items:[]};posed.set(r,was);}
     if(was.motion!==motion||r.lastRevision===motion.revision&&was.rev===motion.revision)r.lastRevision=-1;
-    r.update(motion);was.items.length=0;let moved=false;
+    r.update(motion,true);was.items.length=0;let moved=false;
     if(!ride&&key==="kit"){playDrums(r,a,b,beat,was.items);moved=true;}
     else if(!ride&&(key==="guitar"||key==="bass")){playStrings(r,a,b,beat,was.items);moved=true;}
     else if(!ride&&key==="shaker"){shaker(r,beat,was.items);moved=true;}
     else if(!ride&&(key==="dance"||key==="clap")){crowdDance(r,a,beat);moved=true;}
     else if(a.id==="june"&&(key==="case"||key==="carry"))moved=carry(r,a,was.items,t);
-    if(moved)r.skin();
+    if(moved||r.skinPending)r.skin();
     const changed=moved||!!was.layered;
     Object.assign(was,{actor:a,motion,rev:motion.revision,key,join:a.join,t,beat,kick:struck?.[0],snare:struck?.[1],hat:struck?.[2],changed,layered:moved});
     return was;

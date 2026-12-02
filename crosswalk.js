@@ -66,11 +66,13 @@
   }
   // Return a crossing only for a route that goes to the opposite sidewalk on the marked band.
   function intent(p,signals){
+    const nearby=Array.isArray(signals)?signals:signals.near(p.x,p.z,0);
+    if(!nearby.length)return null;
     const dest=p.path[p.index],x=dest[0]+p.offset,z=dest[1]+p.offset,dx=x-p.x,dz=z-p.z;
     const alongX=Math.abs(dx)>Math.abs(dz)*3,alongZ=Math.abs(dz)>Math.abs(dx)*3;
     if(!alongX&&!alongZ)return null;
     const axis=alongX?"x":"z",side=alongX?"z":"x",sign=Math.sign(alongX?dx:dz);
-    for(const signal of signals){
+    for(const signal of nearby){
       const lateral=Math.abs(p[side]-signal[side]),at=(p[axis]-signal[axis])*sign;
       const far=((alongX?x:z)-signal[axis])*sign;
       if(lateral>=6.65&&lateral<=10.4&&at>=-10.35&&at<7.65&&far>=7.55)return {signal,axis,sign,at};
