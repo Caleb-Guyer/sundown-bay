@@ -54,20 +54,28 @@
     const stats=el("div","pause-stats");stats.append(el("span","",data.area+" · "+data.time),el("strong","",data.balance));
     bar.append(tabs,stats);shell.append(bar,view);body.append(shell);
     let releaseMap=null;
-    const ids=["map","story","jobs","settings"],buttons=[];
+    const ids=["map","story","achievements","settings"],buttons=[];
     function select(id,focus=false){
+      const showJobs=id==="jobs";if(showJobs)id="map";
       releaseMap?.();releaseMap=null;
       shell.setAttribute("data-tab",id);view.setAttribute("aria-labelledby","pause-tab-"+id);
       buttons.forEach((b,i)=>{const selected=ids[i]===id;b.setAttribute("aria-selected",String(selected));b.tabIndex=selected?0:-1;});
       view.replaceChildren();view.scrollTop=0;
-      if(id==="map")releaseMap=BayPauseMap.show(view,data,actions);
+      if(id==="map"){
+        releaseMap=BayPauseMap.show(view,data,actions);
+        const tray=el("aside","atlas-jobs"),toggle=button(data.activity?"Current job":"Jobs nearby","atlas-jobs-toggle",()=>{
+          cards.hidden=!cards.hidden;toggle.setAttribute("aria-expanded",String(!cards.hidden));
+        }),cards=el("div","atlas-job-cards");
+        toggle.id="map-jobs";cards.hidden=!showJobs;toggle.setAttribute("aria-expanded",String(showJobs));jobsPage(cards);
+        tray.append(toggle,cards);view.append(tray);
+      }
       if(id==="story")storyPage();
-      if(id==="jobs")jobsPage();
+      if(id==="achievements")awardsPage();
       if(id==="settings")settingsPage();
       if(focus)buttons[ids.indexOf(id)].focus({preventScroll:true});
     }
     for(const [i,id] of ids.entries()){
-      const b=button(id[0].toUpperCase()+id.slice(1),"pause-tab",()=>select(id,true));
+      const b=button(id==="map"?"Map & jobs":id[0].toUpperCase()+id.slice(1),"pause-tab",()=>select(id,true));
       b.id="pause-tab-"+id;b.setAttribute("role","tab");b.setAttribute("aria-controls",view.id);
       b.addEventListener("keydown",e=>{
         let to=i;
@@ -92,29 +100,46 @@
         const state=i<s.done?"Complete":i===s.done?"Current":"Upcoming",row=el("li","chapter-"+state.toLowerCase());
         row.append(el("span","chapter-number",String(i+1).padStart(2,"0")),el("strong","",name),el("small","",state));list.append(row);
       }
-      article.append(el("h4","chapter-count",s.done+" of "+chapters.length+" chapters complete"),list);view.append(article);
+      if(s.notice){const extra=el("li","chapter-"+s.notice.state.toLowerCase());
+        extra.append(el("span","chapter-number",String(chapters.length+1).padStart(2,"0")),el("strong","","Sixty-Day Notice"),el("small","",s.notice.state));list.append(extra);}
+      article.append(el("h4","chapter-count",(s.done+(s.notice?.state==="Complete"?1:0))+" of "+(chapters.length+(s.notice?1:0))+" chapters complete"),list);
+      if(s.notice)article.append(el("p","",s.notice.line));view.append(article);
     }
-    function jobsPage(){
-      view.append(heading("",data.activity?"Current job":"Nearby jobs"));
+    function jobsPage(target){
       if(data.activity){
         const current=el("article","pause-current");current.append(el("h3","",data.activity.name),el("p","",data.activity.target),
-          button("Resume job","pause-action",actions.resume));view.append(current);
+          button("Resume job","pause-action",actions.resume));target.append(current);
       }else{
         const list=el("div","pause-leads");
         for(const lead of data.leads){
           const b=button(null,"pause-lead",()=>actions.pin(lead.pin));
           b.append(el("strong","",lead.name),el("span","",lead.detail),el("small","",(lead.pay?"$"+lead.pay+" · ":"")+lead.metres+" m   /   Mark location"));list.append(b);
         }
-        view.append(list);
+        target.append(list);
       }
       const browse=button(data.activity?"Job details & directory":"Browse all jobs","pause-subaction",directoryPage);
-      browse.setAttribute("data-journal","directory");view.append(browse);
+      browse.setAttribute("data-journal","directory");target.append(browse);
     }
     function directoryPage(){
+      releaseMap?.();releaseMap=null;shell.setAttribute("data-tab","directory");
       view.replaceChildren();view.scrollTop=0;
       const back=button("← Back to jobs","pause-subaction",()=>select("jobs",true));
       const list=el("div","pause-directory");view.append(back,list);actions.directory(list);
       back.focus({preventScroll:true});
+    }
+    function awardsPage(){
+      view.append(heading("","Achievements"));const list=el("div","award-list");
+      for(const a of data.awards()){
+        const row=el("article","award-line");row.append(el("strong","",a.name),el("small","",a.hint));
+        if(a.ready&&!a.claimed)row.append(button("Claim $"+a.pay,"pause-action",()=>{
+          const balance=actions.claim(a.id);if(balance)stats.children[1].textContent=balance;select("achievements");
+        }));else row.append(el("span","award-state",a.claimed?"Paid":"$"+a.pay+" · Locked"));
+        list.append(row);
+      }
+      view.append(list);
+      if(data.titles.length){view.append(heading("","Registered vehicles"));
+        for(const [key,title] of data.titles)view.append(button(title.plate+" · "+title.name+" · Locate","pause-subaction",()=>actions.locate(key)));
+      }
     }
     function settingsPage(){
       view.append(heading("","Settings"));

@@ -78,6 +78,7 @@
       this.stop=path.reduce((i,q,j)=>Math.hypot(q[0]-this.x,q[1]-this.z)<Math.hypot(path[i][0]-this.x,path[i][1]-this.z)?j:i,0);
     }
     step(line,dt,giveWay){
+      if(this.down)return;
       const p=line.plane,s=BayPelicanAir.site(this.id),docked=line.listen(s);
       if(this.stage==="ride"){
         this.yaw=p.yaw;Object.assign(this,actorSeat(line,"guest"));
@@ -116,8 +117,21 @@
   function flags(line,inside,near){
     const seat=line.player&&!line.transfer?line.seatRole():null;
     const pilotSide=seat||line.transfer?.seat;
-    return {near,inside,onWater:line.plane.onWater,pilot:seat==="pilot"?"player":pilotSide==="pilot"?false:true,
-      guest:seat==="guest"?"player":pilotSide==="pilot"?true:line.reader?.stage==="ride"?"reader":false};
+    const nani=!line.callsign&&!line.nani?.down;
+    return {near,inside,onWater:line.plane.onWater,pilot:seat==="pilot"?"player":pilotSide==="pilot"?false:nani,
+      guest:seat==="guest"?"player":pilotSide==="pilot"?nani:!line.callsign&&!line.reader?.down&&line.reader?.stage==="ride"?"reader":false};
+  }
+  function occupants(line){
+    if(line.callsign)return [];
+    const a=line.nani??={id:"air-nani",name:"Nani Flores",motion:new BayPlayerMotion()};
+    const cast=[],aboard=line.player?.seat||line.transfer?.seat;
+    if(!line.plane.crashed){
+      if(!a.down)Object.assign(a,actorSeat(line,aboard==="pilot"?"guest":"pilot"),{yaw:line.plane.yaw});
+      cast.push(a);
+    }
+    const r=line.reader;
+    if(r&&(r.stage!=="ride"||!aboard&&!line.plane.crashed))cast.push(r);
+    return cast;
   }
   const tagFor=id=>id==="key"?"key":"dock";
   const counterPoint=s=>s.id==="key"?{x:346.84,y:2.405,z:-28.23}:{x:204.97,y:1.18,z:-14.05};
@@ -138,7 +152,7 @@
       else BayFloatplaneArt.world(list,p,t,{...flags(line,inside,see(p,59)),night:hours.night>.42});
     }
     const reader=line.reader;
-    if(reader&&reader.stage!=="ride"&&see(reader,57)){
+    if(reader&&!reader.down&&reader.stage!=="ride"&&see(reader,57)){
       const name="pelican-tide-reader";
       if(!reader.mesh){reader.mesh=new BayPlayerMesh(["#a37857","#d1ae74","#56645f"],"local");view.add(name,reader.mesh,true);}
       const changed=reader.mesh.update(reader.motion);
@@ -212,5 +226,5 @@
       card.append(title,address,route,totals);body.append(card);
     }
   }
-  window.BayAirPost={TideReader,seatActor,crossFloat,obstacles,water,flags,tagFor,world,mapPlaces,ledger};
+  window.BayAirPost={TideReader,seatActor,crossFloat,obstacles,water,flags,occupants,tagFor,world,mapPlaces,ledger};
 })();

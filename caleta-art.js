@@ -190,10 +190,7 @@
       const at=(z,y)=>[k*(section(z).w+.001),y,z];
       g.quad(at(a,.686),at(b,.686),at(b,.700),at(a,.700),"#45645a");
     }
-    const mZ=.471;
-    g.pole([k*.804,.763,mZ],[k*.889,.829,mZ],.017,gasket,5);
-    g.box(k*.904,.844,mZ,.144,.086,.121,paint);
-    g.box(k*.904,.843,mZ-.061,.113,.055,.009,"#9daea7");
+    BayDoorGeometry.housing(g,"caleta",k,paint);
   }
   function wheel(g,k,x,y,z){
     const r=shape.wheel,n=14;

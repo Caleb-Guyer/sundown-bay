@@ -1,7 +1,7 @@
 /* The late show in the old shoe outlet. Coordinates in the shop are in metres. */
 (() => {
   "use strict";
-  const door={x:87.4,z:-89,yaw:-Math.PI/2,name:"Hot Heels · Shoe Revue",kind:"shoe-shop"};
+  const door={x:87.4,z:-89,yaw:-Math.PI/2,name:"Hot Heels · Live Revue",kind:"shoe-shop"};
   const barber={x:87.4,z:-94.2,yaw:-Math.PI/2,name:"Sol’s Barber Shop",kind:"barber"};
   const cuts=["House cut","High top","Copper curls"];
   function haircut(list,model,mesh,actor,cut){
@@ -61,72 +61,87 @@
       g.box(0,1.1,-4.42,1.4,2.2,.07,"#935f58");
       g.box(.49,1,-4.35,.20,.06,.09,"#e9c184");
     });
-    uppers.forEach((ink,i)=>model("heels/shoe"+i,g=>{
-      const cream="#f5e4bc",dark="#4e3643";
-      // Five cross-sections give the toe a round front and the instep its slope.
-      function last(sections,side,top){
-        const ring=([z,w,b,h])=>[[-w*.80,b,z],[w*.80,b,z],[w,b+(h-b)*.42,z],
-          [w*.68,h,z],[-w*.68,h,z],[-w,b+(h-b)*.42,z]];
-        const rings=sections.map(ring);
-        for(let j=1;j<rings.length;j++)for(let k=0;k<6;k++){
-          const a=rings[j-1],b=rings[j],n=(k+1)%6;
-          g.quad(a[k],b[k],b[n],a[n],k===3?top:side);
-        }
-        for(const a of [rings[0],rings.at(-1)]){g.quad(a[0],a[1],a[2],a[5],side);g.quad(a[5],a[2],a[3],a[4],top);}
-      }
-      if(i===1){
-        // Gold pump with an open arch, wine-red sole, ankle strap and narrow heel.
-        last([[-.53,.15,.42,.57],[-.30,.21,.36,.53],[-.03,.17,.17,.29],[.35,.24,.06,.24],[.66,.10,.06,.14]],"#9c473d",ink);
-        last([[.05,.14,.045,.10],[.35,.245,.028,.093],[.66,.10,.045,.091]],"#9b4146","#b96453");
-        g.pole([0,.435,-.48],[0,.035,-.54],.036,"#d3a04f",7);
-        for(const x of [-.16,.16])g.pole([x,.42,-.3],[x,.69,-.48],.027,ink,6);
-        g.pole([-.16,.69,-.48],[.16,.69,-.48],.029,ink,6);g.box(.18,.65,-.45,.058,.08,.079,cream);
-        return;
-      }
-      last([[-.56,.17,.045,.15],[-.37,.25,.028,.16],[0,.255,.018,.15],[.38,.28,.035,.15],[.62,.16,.083,.16]],i===2?"#a07759":cream,cream);
-      last([[-.55,.16,.14,i===0?.63:.38],[-.35,.235,.14,i===0?.65:.44],[-.03,.24,.14,.45],[.33,.265,.14,.28],[.60,.15,.15,.23]],ink,i===2?cream:ink);
-      g.box(0,i===0?.648:.439,-.34,.29,.025,.23,dark);
-      for(const side of [-1,1]){
-        const x=side*.249;
-        g.pole([x,.21,-.32],[x,.32,-.04],.032,cream,5);
-        g.pole([x,.32,-.04],[x,.25,.16],.032,cream,5);
-      }
-      for(let j=0;j<3;j++){
-        const z=-.07+j*.092,h=.474-j*.042;
-        g.pole([-.12,h,z],[.12,h-.022,z+.072],.017,cream,5);
-        g.pole([.12,h+.004,z],[-.12,h-.018,z+.072],.017,cream,5);
-      }
-    }));
+    for(const [i,shirt] of uppers.entries()){
+      const name="heels/performer"+i,skin=["#ae785b","#815444","#c38d71"][i],cloth=["#544c68","#3b5c67","#66526a"][i];
+      model(name+"/body",g=>{
+        g.cyl(0,1.21,0,.23,.18,.57,8,shirt);g.box(-.085,1.30,.175,.14,.04,.036,"#f8d89f");
+        g.cyl(0,1.64,0,.157,.13,.31,8,skin);g.cyl(0,1.80,-.02,.168,.16,.12,8,cloth);
+        g.cyl(0,1.86,-.02,i===1?.22:.155,.12,i===2?.14:.07,9,cloth);
+        g.cyl(0,.99,0,.193,.19,.13,8,cloth);g.box(0,1.025,.161,.065,.055,.035,"#eacd92");
+      });
+      model(name+"/sleeve",g=>g.pole([0,0,0],[0,-.28,0],.075,shirt,7));
+      model(name+"/hand",g=>{g.pole([0,0,0],[0,-.25,0],.049,skin,7);g.box(0,-.255,0,.086,.09,.06,skin);});
+      model(name+"/leg",g=>g.pole([0,0,0],[0,-.43,0],.088,cloth,7));
+      model(name+"/shin",g=>{g.pole([0,0,0],[0,-.39,0],.069,cloth,7);g.box(0,-.39,.064,.145,.095,.255,"#efe3c3");});
+    }
   }
-  function draw(view,model,t){
-    install(model);view.draw("heels/shop");
-    for(let i=0;i<poles.length;i++){const p=position(i,t);view.draw("heels/shoe"+i,p.x,p.y,p.z,p.yaw,p.pitch);}
+  function occupants(room,t){
+    room.actors??=poles.map((_,i)=>({role:"local",style:i,streetPost:true}));
+    room.actors.forEach((actor,i)=>{if(!actor.down)Object.assign(actor,position(i,t),{y:.33});});return room.actors;
   }
+  function dancer(view,i,t,p){
+    const name="heels/performer"+i,beat=p.down?i:t*3.1+i*2.09;
+    const sway=Math.sin(beat),bob=.027*(1-Math.cos(beat*2)),base=p.down?.55:.33+bob;
+    const sn=Math.sin(p.yaw),cs=Math.cos(p.yaw);
+    const put=(part,x,y,z,pitch=0,roll=0)=>{
+      if(p.down){const h=y;y=-z;z=h;pitch+=Math.PI/2;}
+      view.draw(name+"/"+part,p.x+x*cs+z*sn,base+y,p.z+z*cs-x*sn,p.yaw,pitch,roll);
+    };
+    put("body",0,0,0,0,.045*sway);
+    for(const s of [-1,1]){
+      const swing=s*Math.sin(beat)*.36,arm=.64+s*.4*sway,spread=s*(.48+.29*Math.cos(beat+.6));
+      put("leg",s*.105,.91,0,swing);
+      put("shin",s*.105,.91-.43*Math.cos(swing),-.43*Math.sin(swing),-.50*Math.max(0,-s*sway));
+      put("sleeve",s*.197,1.44,0,arm,spread);
+      put("hand",s*.197+.28*Math.sin(spread),1.44-.28*Math.cos(arm)*Math.cos(spread),-.28*Math.sin(arm),arm-1.08,spread+s*.12);
+    }
+  }
+  function draw(view,model,t,room={}){install(model);view.draw("heels/shop");occupants(room,t).forEach((a,i)=>dancer(view,i,t,a));}
   function map(c,r,t){
     const w=c.canvas.width,h=c.canvas.height,scale=Math.min(w/12,h/11);
     c.fillStyle="#342b34";c.fillRect(0,0,w,h);c.save();c.translate(w/2,h/2);c.scale(scale,-scale);
     c.fillStyle="#784b51";c.fillRect(-4.8,-4.5,9.6,9.7);c.fillStyle="#ae6b70";c.fillRect(-4.8,1.55,9.6,3.55);
     for(let i=0;i<3;i++){
-      const p=position(i,t);c.fillStyle="#dfb378";c.beginPath();c.arc(poles[i],3,.82,0,Math.PI*2);c.fill();
+      const p=occupants(r,t)[i];c.fillStyle="#dfb378";c.beginPath();c.arc(poles[i],3,.82,0,Math.PI*2);c.fill();
       c.save();c.translate(p.x,p.z);c.rotate(-p.yaw);
-      c.fillStyle=uppers[i];c.strokeStyle=i===1?"#a13e49":"#f3dfb6";c.lineWidth=.045;
-      c.beginPath();c.moveTo(-.16,-.52);c.quadraticCurveTo(-.30,-.45,-.22,-.08);
-      c.bezierCurveTo(-.28,.30,-.29,.57,-.04,.61);c.bezierCurveTo(.34,.63,.30,.16,.20,-.08);
-      c.quadraticCurveTo(.29,-.55,.11,-.54);c.closePath();c.fill();c.stroke();
-      c.fillStyle="#553c46";c.beginPath();c.ellipse(0,-.30,.14,i===1?.21:.12,0,0,2*Math.PI);c.fill();
-      if(i!==1){c.strokeStyle="#ffebc8";for(let j=0;j<3;j++){c.beginPath();c.moveTo(-.13,-.09+j*.085);c.lineTo(.13,-.04+j*.085);c.stroke();}}
+      const swing=p.down?0:Math.sin(t*3.1+i*2.09);if(p.down)c.scale(1,2.6);
+      c.strokeStyle=uppers[i];c.lineWidth=.14;c.beginPath();c.moveTo(-.44,-.1+swing*.18);c.lineTo(-.16,.02);c.lineTo(.16,.02);c.lineTo(.44,-.1-swing*.18);c.stroke();
+      c.fillStyle=uppers[i];c.beginPath();c.ellipse(0,0,.245,.164,0,0,2*Math.PI);c.fill();
+      c.fillStyle=["#684c47","#514548","#77584e"][i];c.beginPath();c.arc(0,.026,.143,0,2*Math.PI);c.fill();
       c.restore();
     }
     c.fillStyle="#aef0d7";c.beginPath();c.arc(r.x,r.z,.24,0,Math.PI*2);c.fill();c.restore();
   }
   // Scott Joplin, Maple Leaf Rag. U.S. Marine Band, 1906. Public-domain recording.
-  let record=null,spinning=false;
-  function music(enabled){
-    if(enabled===spinning)return;
-    spinning=enabled;
-    if(!enabled){record?.pause();return;}
-    if(!record){record=new Audio("maple-leaf-1906.ogg");record.loop=true;record.volume=.26;}
-    record.play().catch(()=>{});
+  const records=[
+    {name:"Funkorama",artist:"Kevin MacLeod",file:"funkorama.mp3"},
+    {name:"Funky Chunk",artist:"Kevin MacLeod",file:"funky-chunk.mp3"},
+    {name:"Maple Leaf Rag",artist:"U.S. Marine Band, 1906",file:"maple-leaf-1906.ogg"}
+  ];
+  let record=null,spinning=false,choice=-1,boost=false,tone=null,deck=null,index=-1;
+  function spin(which){
+    index=which;record.src=records[index].file;record.play().catch(()=>{});
   }
-  window.BayHotHeels={door,clear,draw,map,position,music,barber,cuts,haircut};
+  function music(enabled,start=0,sub=false,distanceGain=1){
+    if(!enabled){if(spinning){spinning=false;record.pause();}return;}
+    if(!record){
+      record=new Audio();record.preload="none";record.volume=.30;
+      record.addEventListener("ended",()=>{if(spinning)spin((index+1)%records.length);});
+    }
+    if(sub!==boost){
+      boost=sub;
+      if(boost&&!tone&&typeof AudioContext!=="undefined"){
+        try{deck=new AudioContext();const src=deck.createMediaElementSource(record);tone=deck.createBiquadFilter();
+          tone.type="lowshelf";tone.frequency.value=135;src.connect(tone);tone.connect(deck.destination);
+        }catch{tone=null;}
+      }
+      if(tone)tone.gain.value=boost?7:0;
+    }
+    const volume=(boost?.43:.30)*distanceGain;
+    if(Math.abs(record.volume-volume)>.005)record.volume=volume;
+    if(spinning&&start===choice)return;
+    spinning=true;if(deck?.state==="suspended")deck.resume().catch(()=>{});
+    if(choice!==start||index<0){choice=start;spin(start);}else record.play().catch(()=>{});
+  }
+  window.BayHotHeels={door,clear,draw,map,position,occupants,music,records,barber,cuts,haircut};
 })();

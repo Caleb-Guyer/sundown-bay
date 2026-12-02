@@ -55,6 +55,7 @@
   function world(list,model,s){
     if(s.regular)return;
     for(const id of aboard(s.book)){
+      if(s.deckCast?.[id]?.down)continue;
       const p=people[id],key="luz/deputy/"+id;
       model(key,g=>buildBayPerson(g,p.skin,p.shirt,id==="clinic"?"#4c5146":"#414f54",0,"local",0));
       const at=BayDriving.world(s,p.x,p.z);
@@ -80,6 +81,7 @@
   function map(c,s){
     if(s.regular)return;
     for(const id of aboard(s.book)){
+      if(s.deckCast?.[id]?.down)continue;
       const p=people[id];c.save();c.translate(p.x,p.z);c.rotate(-p.yaw);
       c.fillStyle=p.shirt;c.beginPath();c.ellipse(0,0,.31,.20,0,0,Math.PI*2);c.fill();
       c.fillStyle=p.skin;c.beginPath();c.arc(0,.06,.145,0,Math.PI*2);c.fill();

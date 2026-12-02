@@ -1,0 +1,74 @@
+/* Sixty-Day Notice. Read from the active save at each transaction, including after a cross-tab merge. */
+(() => {
+  "use strict";
+  const site=id=>BayCivicLife.sites.find(s=>s.id===id);
+  function pin(save,id,clinic,cinema){
+    return id==="file"?{x:clinic.x+1.6,z:clinic.z+1.5,name:"Palm Clinic · records desk",id,kind:"witness"}:
+      id==="broadcast"?{x:cinema.x-.32,z:cinema.z+2,name:"Cine Luna · press box",id,kind:"witness"}:site(id);
+  }
+  function nextId(b){return b.chapter==="parcel"?"store":b.chapter==="decide"?b.choice:b.chapter==="return"?"flats":null;}
+  function progress(b){
+    if(b.chapter==="closed")return {state:"Complete",line:b.choice==="file"?"Nine households entered on the county roll. The signed rent cards hang at Pelican Flats.":"Leona’s testimony aired from Cine Luna. The sale is on hold and flowers are arriving at her door."};
+    return {state:b.chapter?"Current":"Available",line:b.chapter==="parcel"?"Collect the yellow jacket at Turnstile Outfitters.":b.chapter==="decide"?
+      (b.choice==="file"?"Pilar is waiting for the cards at Palm Clinic.":"Meli has the microphone ready at Cine Luna."):b.chapter==="return"?"Bring the brass number home to Leona.":"Meet Leona on the landing of Pelican Flats."};
+  }
+  function at(hero,b,branch){
+    const sites=b.chapter==="decide"?[branch("file"),branch("broadcast"),...BayCivicLife.sites]:BayCivicLife.sites;
+    return sites.find(s=>Math.hypot(hero.x-s.x,hero.z-s.z)<1.8);
+  }
+  function panel(body,spot,e){
+    const save=e.save,b=save.civic,para=words=>{const p=document.createElement("p");p.textContent=words;body.append(p);};
+    const button=(title,detail,right,act)=>body.append(e.button(title,detail,right,act));
+    const route=words=>{e.commit();e.close();e.pin(e.branch(nextId(save.civic)));e.speak("Leona Bell",words);};
+    if(spot.id==="flats"){
+      if(!b.chapter){
+        para("Leona Bell stands on the landing with half a brass number in her hand. Inside, somebody has painted straight over the pencil marks that measured her kids.");
+        button("Sixty-Day Notice","The new deed calls these flats vacant. Leona has one night to prove who lives here.","Take the case",()=>{
+          if(save.civic.chapter)return;save.civic.chapter="parcel";route("Cora sewed our rent cards into a jacket at Turnstile. Get there before the last curtain.");e.film("rentNotice");
+        });
+      }else if(b.chapter==="return"){
+        const filed=b.choice==="file";
+        para(filed?"Leona unfolds the stamped rent cards. Someone has ruled a line through VACANT and written nine names beneath it.":"A radio is playing on the porch. Leona hears her mother’s voice outside nine different windows. The city has suspended the sale.");
+        button("Return the brass number","Leona holds the ladder while you screw the number back above the landing.","Finish chapter",()=>e.sale(()=>{
+          if(e.screen()!=="civic-flats"||save.civic.chapter!=="return")return;
+          save.wallet+=135;save.paid++;save.civic.chapter="closed";e.commit();e.close();e.finish();
+          e.speak("Leona Bell",filed?"They want all nine signatures. They can climb the stairs like everybody else.":"Somebody rang the station asking which room was mine. They wanted to send flowers.");
+          e.note("Sixty-Day Notice","Nine households on record · $135",5);e.film(filed?"rentFiled":"rentOnAir");
+        }));
+      }else if(b.chapter==="closed")para(b.choice==="file"?"Nine signed rent cards hang under glass by the door.":"A radio on the sill plays Leona’s interview. Somebody left flowers by the dial.");
+      else{const target=e.branch(nextId(b));button("Follow Leona’s case",target.name,"Mark on map",()=>e.pin(target));}
+    }
+    if(spot.id==="store"||spot.id==="wardrobe"){
+      if(spot.id==="store"&&b.chapter==="parcel"){
+        para("Cora opens the seam of a yellow racing jacket. Nine rent cards fall out, each with a different name.");
+        for(const [choice,label,detail] of [["file","Take the cards to Palm Clinic","Pilar can enter the names in the public records."],["broadcast","Take them to Cine Luna","Meli can put the families’ voices on the air."]])
+          button(label,detail,"Choose route",()=>{if(save.civic.chapter!=="parcel")return;save.civic.chapter="decide";save.civic.choice=choice;route(choice==="file"?"Pilar knows our handwriting. She took the rent upstairs when Ma was sick.":"Tell Meli I can do the talking. Nobody ever asked what those rooms sounded like.");});
+      }
+      const shop=spot.id==="store",stock=BayLowTide;
+      const clothes=stock.wardrobe.filter(i=>save.threads.owned.includes(i.id)||shop&&stock.turnstile.includes(i));
+      for(const item of [...clothes,{id:"street",name:"Street clothes"}]){
+        const owned=item.id==="street"||save.threads.owned.includes(item.id);
+        button(item.name,item.note||"Your everyday wardrobe.",e.worn()===item.id?"Wearing":owned?"Wear":e.cash(item.price),()=>e.sale(()=>{
+          if(e.screen()!=="civic-"+spot.id||!stock.outfit(save,e.lead(),item.id,shop))return;
+          e.wear(item.id);e.commit();e.close();e.note("Wardrobe",item.name,2.5);
+        }));
+      }return;
+    }
+    if(spot.kind==="witness"&&b.chapter==="decide"){
+      const file=spot.id==="file";
+      para(file?"Pilar slides a green records book under the glass. There is space for nine names.":"Meli puts the microphone on the ticket counter. The red light comes on. Leona starts with the year she moved in.");
+      button(file?"Enter the households":"Broadcast the interview","Return to Leona with the receipt.","Sign off",()=>{if(save.civic.chapter!=="decide")return;save.civic.choice=spot.id;save.civic.chapter="return";route("Come back up the stairs. Bring the screwdriver this time.");});return;
+    }
+    if(!spot.price)return;
+    if(b.houses.includes(spot.id)){
+      button("Go inside",spot.name,"Your keys",()=>{e.close();e.open(spot.id);});return;
+    }
+    para((spot.id==="flats"?"First-floor walk-up with a bedroom and clothes rail.":"A bungalow with a private bedroom and wardrobe.")+" The deed costs "+e.cash(spot.price)+".");
+    button("Buy the property","Pay from your wallet and keep the deed.",e.cash(spot.price),()=>e.sale(()=>{
+      if(e.screen()!=="civic-"+spot.id||save.civic.houses.includes(spot.id))return;
+      if(save.wallet<spot.price){e.note(spot.name,"You need "+e.cash(spot.price-save.wallet)+" more.",3);return;}
+      save.wallet-=spot.price;save.civic.houses.push(spot.id);e.commit();e.close();e.open(spot.id);
+    }));
+  }
+  window.BayCivicStory={pin,nextId,progress,at,panel};
+})();

@@ -163,12 +163,7 @@
       door.box(inner-k*.052,shape.grabY-.065,shape.grabZ,.11,.069,.351,vinyl);
       door.box(k*shape.grabX,shape.grabY,shape.grabZ,.046,.03,.176,chrome);
       g.box(k*.846,.243,(seam+hinge)*.5,.16,.044,hinge-seam+.022,chrome);
-      if(k<0){
-        const cx=k*1.045,cz=hinge-.22;
-        door.pole(plane(cz+.033,.859),[cx,.968,cz],.020,chrome,6);
-        door.box(cx,.979,cz,.145,.093,.077,chrome,.12);
-        door.box(cx,.981,cz-.037,.123,.069,.009,"#bad2ca",.12);
-      }
+      BayDoorGeometry.housing(door,"solena",k,chrome);
     }
   }
   function greenhouse(g,doors,glass,paint){

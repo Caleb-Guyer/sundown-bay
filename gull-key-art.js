@@ -44,13 +44,13 @@
   const rect=(x0,x1,z0,z1)=>({x0,x1,z0,z1});
   const decks={
     marlin:[rect(197.9,200.4,-14.72,-12.10),rect(200.40,209.25,-18.18,-12.10),
-      rect(209.25,223.4,-14.72,-12.10),rect(223.40,231.05,-15.60,-11.60),rect(214.45,217.55,-12.20,15.80)],
+      rect(209.25,223.4,-14.72,-12.10),rect(223.40,231.05,-15.60,-11.60),rect(214.45,217.55,-12.20,15.80),rect(200,216,3.1,7.5)],
     key:[rect(340.40,350.90,-38.03,-35.25),rect(346.40,348.35,-35.25,-30.25),rect(343.62,350.20,-30.25,-24.20)]
   };
   const inside=(q,x,z,r=0)=>x>=q.x0-r&&x<=q.x1+r&&z>=q.z0-r&&z<=q.z1+r;
   function deckLevel(s,x,z){
     if(!decks[s.id].some(q=>inside(q,x,z)))return null;
-    if(s===marlin&&z> -12.1)return .40;
+    if(s===marlin&&z> -12.1)return .04+.36*limit((x-200)/15,0,1);
     return s===marlin?cityLevel(x):keyLevel(z);
   }
   function floor(x,z){

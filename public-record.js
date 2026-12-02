@@ -4,7 +4,10 @@
   const spots={starlite:{x:84.17,z:-60.77},get palmClock(){return BayOnGreen.routes[0].post;},get receiving(){return BayPalmClinic.site.desk;},port:{x:-149.5,z:-91},motel:{x:151,z:-25},mara:{x:153,z:-21.5},
     gate:{x:-152.55,z:-88.1},live:{x:153,z:118},print:{x:8,z:54.8},reel:BayRoomTone.mara};
   const stages=["arrival","meet","ride","negative","return","filed"];
+  Object.defineProperties(spots,{rentFlats:{get:()=>BayCivicLife.sites[1]},rentStore:{get:()=>BayCivicLife.sites[0]}});
   const camera={
+    rentLanding:["rentFlats",[-3.2,2.1,-4.3],[-2.4,1.65,-3.2],[.60,1.12,.55],1.52,12],
+    rentShop:["rentStore",[-2.8,1.8,-3.6],[-2.1,1.42,-2.65],[.50,1.10,.68],1.47,10],
     cameraCounter:["ride",[-4.5,1.58,-2.45],[-3.30,1.65,-1.76],[.2,1.56,0],1.44,13],
     boothDoor:["starlite",[3.3,1.70,-4.2],[2.0,1.55,-3.5],[-.6,1.38,.1],1.52,12],
     palmBeam:["palmClock",[-3.9,1.20,-3.7],[-2.4,1.12,-2.1],[0,1.34,0],1.47,15],
@@ -35,6 +38,19 @@
   };
   // Each insert is a physical thing in this story. All other shots use the live city.
   const scenes={
+    rentNotice:[
+      {dur:3.4,shot:"rentLanding",slug:"PELICAN FLATS   /   FIRST LANDING",title:"Sixty-Day Notice",who:"Leona Bell",line:"Seven teeth on the old key. My dad filed the last one himself. Now this piece of paper says nobody lived here."},
+      {dur:4.4,art:"rentCard",who:"Leona Bell",line:"Cora kept the carbon copies. She put them somewhere a man with a briefcase wouldn’t look."},
+      {dur:3.1,shot:"rentShop",who:"Cora · on the telephone",line:"Yellow sideline jacket. Come round front. Don’t pull on the lining."}
+    ],
+    rentFiled:[
+      {dur:3.8,shot:"rentLanding",slug:"PELICAN FLATS   /   NINE HOUSEHOLDS",who:"Leona Bell",line:"I took Pilar by the kitchen. Showed her the pencil marks on the doorframe."},
+      {dur:4.2,art:"rentCard",who:"Nurse Pilar",line:"She was three foot ten when they painted it. I delivered her. I wrote that down, too."}
+    ],
+    rentOnAir:[
+      {dur:3.5,shot:"rentLanding",slug:"PELICAN FLATS   /   THE EVENING REPEAT",who:"Leona Bell",line:"Listen to the last room. Little radio’s a beat behind the others."},
+      {dur:4.0,art:"rentCard",who:"Meli Funes · on air",line:"If you heard your number, look out the window. Nobody bought an empty building today."}
+    ],
     tradeReturn:[
       {dur:3.4,shot:"cabWindow",title:"Both Sides of the Slip"},
       {dur:5.6,art:"matchedSlips"}

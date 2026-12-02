@@ -35,6 +35,7 @@
     marker(){const i=this.carrying||["ashore","rest","receive"].includes(this.phase)?this.destination:this.from;
       return {...waiting(i),kind:"chapter",name:BayMarina.docks[i].name+" · "+this.story.name};}
     action(p){
+      if(this.down)return "";
       if(Math.hypot(p.x-this.x,p.z-this.z)>1.65||Math.abs(p.y-this.y)>1.2)return "";
       if(this.phase==="receive"&&this.carrying)return "deliver";
       if(!this.carrying&&["wait","board","ride"].includes(this.phase))return "take";
@@ -62,6 +63,7 @@
       return [{...p,x:p.x-.34,z:p.z+.36},{x:p.x+.60,z:p.z+.36,y:p.y+.05},edge,deck];
     }
     step(dt,s,viewer){
+      if(this.down)return;
       this.elapsed+=dt;this.distance=0;
       if(this.exchange){this.exchange.age+=dt;if(this.exchange.age>=1)this.exchange=null;}
       if(this.phase==="wait"){
@@ -126,7 +128,7 @@
         model(item,g=>parcel(g,r.route));list.push([item,p.x-.24,p.y+.80,p.z+.025,.18]);
       }
     }
-    if(see(r,70)){
+    if(!r.down&&see(r,70)){
       const key="luz/commuter/"+r.route;
       if(!r.mesh){r.mesh=new BayPlayerMesh(r.story.colors,"local");view.add(key,r.mesh,true);}
       if(r.mesh.update(r.motion))view.updateAnimated(key);list.push([key,r.x,r.y+r.motion.lift,r.z,r.yaw]);
@@ -145,7 +147,7 @@
     for(let i=0;i<2;i++){const p=counter(i),x=px(p.x),y=py(p.z);if(!visible(x,y,8))continue;
       c.fillStyle="#957a57";c.fillRect(x-k*.49,y-k*.305,.98*k,.61*k);
       if(r.log.received[i]){c.fillStyle=r.route==="shift"?"#446c80":"#d9976e";c.fillRect(x-k*.34,y-k*.12,.26*k,.23*k);}}
-    if(!visible(px(r.x),py(r.z),8))return;
+    if(r.down||!visible(px(r.x),py(r.z),8))return;
     c.save();c.translate(px(r.x),py(r.z));c.rotate(r.yaw);c.fillStyle=r.story.colors[1];
     c.beginPath();c.ellipse(0,0,.31*k,.21*k,0,0,Math.PI*2);c.fill();c.fillStyle=r.story.colors[0];
     c.beginPath();c.arc(0,-.03*k,Math.max(.8,.15*k),0,Math.PI*2);c.fill();

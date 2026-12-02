@@ -42,7 +42,8 @@ async function serveCheckout(html, root) {
     ["style.css","style.css"],["wordmark.svg","wordmark.svg"],["maple-leaf-1906.ogg","maple-leaf-1906.ogg"]]);
   const sources=JSON.parse(html.match(/<script type="application\/json" id="game-sources">([\s\S]*?)<\/script>/)[1]);
   for(const name of sources){assert(/^[\w-]+\.js$/.test(name));files.set(name,name);}
-  const types = {".html":"text/html",".js":"application/javascript",".css":"text/css",".svg":"image/svg+xml",".ogg":"audio/ogg"};
+  for(const name of ["funkorama.mp3","funky-chunk.mp3","vendor/peer.min.js"])files.set(name,name);
+  const types = {".html":"text/html",".js":"application/javascript",".css":"text/css",".svg":"image/svg+xml",".ogg":"audio/ogg",".mp3":"audio/mpeg"};
   const server = require("node:http").createServer((req,res) => {
     const name = files.get(req.url.split("?")[0].slice(1));
     if (!name) { res.writeHead(404).end(); return; }
@@ -187,12 +188,22 @@ async function run() {
     assert(await js(`(()=>{const surface=document.querySelector('${mode==="street"?"#world":"#overhead"}');
       const rect=surface.getBoundingClientRect();return rect.x===0&&rect.y===0&&rect.width===innerWidth&&rect.height===innerHeight;})()`),"Play surface fills the viewport");
     const jumps = process.argv.includes("--picture-jumps");
+    if(process.argv.includes("--motor-book")){
+      await require("./motor-book.cjs")({js,send,tap,waitFor,mode});
+      assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
+    }
+    if(process.argv.includes("--county-lockdown")){
+      await require("./county-lockdown.cjs")({js,send,waitFor,tap,mode});assert.deepEqual(errors,[]);return;
+    }
     if(process.argv.includes("--friend-drive")){
       await require("./friend-drive.cjs")({js,send,tap,site});
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
     }
     if(process.argv.includes("--canal-airport")){
       await require("./airport.cjs")({js,send,waitFor,tap,errors,mode});return;
+    }
+    if(process.argv.includes("--flight-club")){
+      await require("./flight-club.cjs")({js,send,waitFor,key,tap,errors,mode});return;
     }
     if(process.argv.includes("--windshield")||process.argv.includes("--armed-response")){
       const test=require("./windshield.cjs");
@@ -201,6 +212,7 @@ async function run() {
     if(process.argv.includes("--hot-heels")){
       await require("./hot-heels.cjs")({js,send,waitFor,tap,errors,mode});return;
     }
+    if(process.argv.includes("--civic-life")){await require("./civic-life.cjs")({js,send,waitFor,tap,mode,errors});return;}
     if(halfMoon){
       await require("./half-moon.cjs")({js,send,waitFor,tap,key,mode});
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);

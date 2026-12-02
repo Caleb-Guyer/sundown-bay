@@ -5,8 +5,20 @@
   const gates=[{x:144,z:124,name:"Boardwalk intersection"},{x:74,z:144,name:"Marina bend"},{x:72,z:40,name:"Finish on Neon Mile"}];
   const cars=["coupe","hatch","cab","van","cruiser","cayo","marea","caleta","estate","solena","stepside","pumper","ambulance","wrecker"];
   const paints=["#d67761","#418f92","#365978","#dbaf64","#eee0bc","#423f4c","#8d6b95","#79a575"];
-  const modes=new Set(["away","foot","ride","coach","paloma","heron","boat","plane","lark","kestrel",...cars]),gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  const modes=new Set(["away","foot","ride","coach","paloma","heron","boat","plane","lark","kestrel","sierra","baywatch","chute",...cars]),gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   const now=()=>performance.now();
+  const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const inviteCode=value=>/^[A-HJ-NP-Z2-9]{8}$/.test(value)?value:"";
+  function linkCode(hash){return inviteCode((hash||"").replace(/^#drive=/i,"").toUpperCase());}
+  let library;
+  function loadBroker(){
+    if(window.Peer)return Promise.resolve(window.Peer);
+    if(!library)library=new Promise((resolve,reject)=>{
+      const s=document.createElement("script");s.src="vendor/peer.min.js";
+      s.onload=()=>resolve(window.Peer);s.onerror=()=>{library=null;s.remove();reject(Error("Couldn’t load the lobby service. Try the manual invitation."));};document.head.append(s);
+    });
+    return library;
+  }
   function nearestPaint(color){
     const n=parseInt((color||"").slice(1),16);if(!Number.isFinite(n))return 0;
     let best=0,dist=Infinity;
@@ -39,8 +51,37 @@
       const pc=this.pc,ch=this.channel;this.pc=this.channel=null;
       if(ch){ch.onclose=ch.onmessage=ch.onopen=ch.onerror=null;ch.close();}
       if(pc){pc.onconnectionstatechange=pc.ondatachannel=null;pc.close();}
+      const broker=this.broker;this.broker=null;this.lobbyId="";broker?.destroy();
       this.phase="idle";this.role="";this.message=message;this.code="";this.remote=this.previous=this.local=null;
       this.ready=this.theirReady=false;this.race=null;this.next=0;this.change();
+    }
+    async lobby(code){
+      const host=code===undefined;
+      if(!host&&!inviteCode(code.trim().toUpperCase()))throw Error("Enter the eight letters and numbers from your friend.");
+      this.close();const epoch=this.epoch;
+      this.role=host?"host":"guest";this.phase="working";this.message=host?"Opening your lobby…":"Joining the drive…";this.change();
+      const id=host?Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>alphabet[b%alphabet.length]).join(""):code.trim().toUpperCase();
+      const fail=m=>{if(this.epoch===epoch)this.close(m);};
+      try{
+        const Peer=await loadBroker();if(this.epoch!==epoch)return;
+        const peer=new Peer(host?"sb-drive-"+id:undefined,{debug:0,config:{iceServers:[{urls:"stun:stun.l.google.com:19302"}]}});
+        this.broker=peer;
+        this.timer=setTimeout(()=>fail("Lobby service timed out. Try a fresh code or the manual invitation."),25000);
+        const attach=conn=>{
+          if(this.epoch!==epoch||this.channel||conn.label!=="sundown-drive-v1"){conn.close();return;}
+          const ch={get readyState(){return conn.open?"open":"connecting";},get bufferedAmount(){return conn.dataChannel?.bufferedAmount||0;},
+            send:raw=>conn.send(raw),close:()=>conn.close()};
+          this.bind(ch);conn.on("open",()=>ch.onopen?.());conn.on("data",data=>ch.onmessage?.({data}));
+          conn.on("close",()=>ch.onclose?.());conn.on("error",()=>ch.onerror?.());
+        };
+        peer.on("error",e=>fail(e.type==="peer-unavailable"?"That lobby is closed. Check the code with your friend.":"Lobby service unavailable. A manual invitation is also available."));
+        peer.on("connection",conn=>{if(host)attach(conn);else conn.close();});
+        peer.on("open",()=>{
+          if(this.epoch!==epoch)return;
+          if(host){clearTimeout(this.timer);this.lobbyId=id;this.phase="lobby";this.message="Share the link or read your friend this code.";this.change();}
+          else attach(peer.connect("sb-drive-"+id,{label:"sundown-drive-v1",serialization:"json",reliable:true}));
+        });
+      }catch(e){fail(e.message||"Couldn’t open the lobby.");}
     }
     start(role){
       if(!globalThis.RTCPeerConnection)throw Error("This browser cannot open a peer connection.");
@@ -147,5 +188,5 @@
     }
     target(){return this.race?.state==="go"?gates[this.race[this.role]]:this.ready||this.theirReady||this.race?.state==="count"?grid:null;}
   }
-  window.BayFriendDrive={Session,grid,gates,cars,paints,nearestPaint};
+  window.BayFriendDrive={Session,grid,gates,cars,paints,nearestPaint,linkCode};
 })();

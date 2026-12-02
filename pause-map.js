@@ -36,6 +36,7 @@
     for(const r of roads)stroke(r,"#a6aaa9",4.8);
     stroke([[159.5,-180],[159.5,182]],"#7a7972",2);
     BayMarlinField.chart((x,z,w,d,color)=>{c.fillStyle=color;c.fillRect(x,z,w,d);});
+    BayMarlinField.clubDockChart((x,z,w,d,color)=>{c.fillStyle=color;c.fillRect(x,z,w,d);});
     const rail=[];
     for(let x=BayPortSpur.west.x-9;x<=BayPortSpur.east.x+4;x+=2)rail.push([x,BayPortSpur.track(x)]);
     stroke(rail,"#151b21",2.8);c.setLineDash([1.8,2.8]);stroke(rail,"#798487",1.4);c.setLineDash([]);

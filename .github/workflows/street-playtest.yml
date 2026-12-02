@@ -15,6 +15,32 @@ permissions:
   contents: read
 
 jobs:
+  motor-book:
+    name: Register a truck and claim a reward in ${{ matrix.view }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [street, overhead]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --motor-book
+  lockdown:
+    name: Use the weapon wheel and face county armor in ${{ matrix.view }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [street, overhead]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --county-lockdown
   canal-airport:
     name: Fly a runway circuit at Canal Municipal
     runs-on: ubuntu-latest
@@ -24,6 +50,8 @@ jobs:
         with:
           persist-credentials: false
       - run: node .github/playtests/live.cjs street --canal-airport
+      - run: node .github/playtests/live.cjs street --flight-club
+      - run: node .github/playtests/live.cjs overhead --flight-club
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -63,6 +91,7 @@ jobs:
           persist-credentials: false
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --two-inks --frames
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --hot-heels
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --civic-life
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --blue-bottles --frames
       - uses: actions/upload-artifact@v4
         if: always()

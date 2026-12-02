@@ -34,7 +34,7 @@
     const kind=styles[v.kind]?v.kind:"coupe";
     if(layoutCache.has(kind))return layoutCache.get(kind);
     const s=bayCarLayout(kind),style=styles[kind],[rear,roofRear,roofFront,front,sill,roof,base,cap]=s.glass;
-    const high=kind==="van"||kind==="wrecker"||kind==="ambulance"||kind==="pumper",ey={x:-s.seatX,y:Math.min(roof-.165,s.seatY+(high?.795:.716)),z:s.seatZ+(high?.07:.102)};
+    const high=kind==="van"||kind==="wrecker"||kind==="ambulance"||kind==="pumper",ey=BayDoorGeometry.eye(kind);
     const wheel={x:ey.x,y:ey.y-(high?.262:.24),z:ey.z+(high?.44:.405),r:high?.175:kind==="hatch"?.147:.159,tilt:high?.62:.43};
     const dashZ=Math.min(front-.097,ey.z+(high?.67:.595)),clusterY=ey.y-(high?.257:.226);
     // Meet the raked glass from the inside. The van and hatch share almost no glass geometry.
@@ -46,12 +46,9 @@
     const out={kind,s,style,rear,roofRear,roofFront,front,sill,roof,base,cap,ey,wheel,dashZ,clusterY,high,mirrorAt,
       mirror:[mirrorAt(-.5,.5),mirrorAt(.5,.5),mirrorAt(.5,-.5),mirrorAt(-.5,-.5)]};
     out.wings=[-1,1].map(side=>{
-      const x=side*(Math.max(base,s.track)+.152),z=ey.z+clamp(front-ey.z-.19,.34,.82),y=sill+(high?.25:.15);
-      const width=high?.29:.246,height=high?.181:.137;
-      const at=(u,v)=>({x:x+u*width,y:y+v*height,z:z-side*.46*u*width+v*.01});
+      const mount=BayDoorGeometry.mount(kind,side),{x,y,z}=mount;
       const across=x-ey.x,ahead=z-ey.z;
-      return {x,y,z,side,at,pan:Math.atan2(across,ahead),tilt:Math.atan2(y-ey.y,Math.hypot(across,ahead)),
-        glass:[at(-.5,.5),at(.5,.5),at(.5,-.5),at(-.5,-.5)]};
+      return {...mount,pan:Math.atan2(across,ahead),tilt:Math.atan2(y-ey.y,Math.hypot(across,ahead))};
     });
     layoutCache.set(kind,out);return out;
   }
@@ -202,13 +199,7 @@
     pane(g,at(-.514,.544),at(.514,.544),at(.514,-.544),at(-.514,-.544),p.edge);
     const pts=a.mirror.map(o=>({...o,z:o.z-.0005}));
     pane(g,pts[0],pts[1],pts[2],pts[3],"#748b8d");
-    for(const m of a.wings){
-      const at=m.at,foot=[m.side*base,sill-.025,m.z+.035];
-      g.pole(foot,[m.x-m.side*.062,m.y-.044,m.z+.035],a.high?.025:.019,"#384648",7);
-      pane(g,at(-.567,.59),at(.567,.59),at(.567,-.59),at(-.567,-.59),p.edge);
-      pane(g,at(-.535,.55),at(.535,.55),at(.535,-.55),at(-.535,-.55),"#344244");
-      pane(g,...m.glass,"#748b8d");
-    }
+    for(const side of [-1,1])BayDoorGeometry.housing(g,a.kind,side,p.edge);
     const visor=side=>{const width=cap*.68,x=side*cap*.54;g.box(x,roof-.019,roofFront-.115,width,.029,.16,tint(liner,"#444f4a",.14));
       g.box(x+side*width*.26,roof-.035,roofFront-.123,width*.12,.006,.018,p.edge);};
     visor(-1);visor(1);

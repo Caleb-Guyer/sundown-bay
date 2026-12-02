@@ -148,6 +148,7 @@
     }
     // Low mangroves on the far bank leave the port skyline visible across the water.
     for(const [i,p] of trees.entries()){
+      if(BayMarlinField.land(p.x,p.z,-5))continue;
       if(Math.abs(p.x-pump.x)<7&&Math.abs(p.z-pump.z)<10)continue;
       const h=1.35+.65*Math.sin(i*2.4),r=2.5+.85*Math.sin(i*4.2);
       g.box(p.x,.46,p.z,.32,.86,.34,"#797760");
@@ -174,6 +175,7 @@
       ctx.closePath();ctx.fillStyle=!street&&f.material==="road"?"#364e51":colors[f.material];ctx.fill();
     }
     for(const [i,p] of trees.entries()){
+      if(BayMarlinField.land(p.x,p.z,-5))continue;
       if(Math.abs(p.x-pump.x)<7&&Math.abs(p.z-pump.z)<10)continue;
       ctx.beginPath();ctx.ellipse(p.x,p.z,2.7,2.1,i,0,Math.PI*2);ctx.fillStyle=i%3?"#788a72":"#627c69";ctx.fill();
     }

@@ -1,18 +1,22 @@
 /* Short-lived street action. Only nearby people and recent marks need simulation. */
 (() => {
   "use strict";
-  const weapons=[null,{name:"Sidearm",size:8,range:38,cycle:.25,reload:1.1,angles:[0]},
-    {name:"Scattergun",size:3,range:19,cycle:.68,reload:1.55,angles:[0,-.085,.085]}];
+  const weapons=[null,{name:"Sidearm",size:8,range:38,cycle:.25,reload:1.1,damage:34,angles:[0]},
+    {name:"Scattergun",size:3,range:19,cycle:.68,reload:1.55,damage:52,angles:[0,-.085,.085]},
+    {name:"Sniper rifle",size:4,range:138,cycle:.94,reload:1.8,damage:70,angles:[0]},
+    {name:"RPG",size:1,range:92,cycle:1.15,reload:2.9,damage:160,angles:[0]}];
+  const levels=[0,2,5,10,15,21,42];
+  function level(points){let n=0;while(n<6&&points>=levels[n+1])n++;return n;}
   const eligible=p=>!p.onTour&&!p.palmManaged&&!p.palmPassenger&&!p.down;
   class Action {
-    constructor(){this.slot=0;this.rounds=[0,8,3];this.cool=0;this.loading=0;this.flash=0;
-      this.traces=[];this.marks=[];this.count=0;this.lastFalls=[];this.report=0;this.witness=0;}
-    equip(slot){if(this.slot===slot)return;this.slot=slot;this.loading=slot&&!this.rounds[slot]?weapons[slot].reload:0;this.flash=0;}
+    constructor(){this.slot=0;this.rounds=weapons.map(w=>w?.size||0);this.cool=0;this.loading=0;this.flash=0;
+      this.traces=[];this.marks=[];this.rockets=[];this.bursts=[];this.count=0;this.lastFalls=[];this.report=0;this.witness=0;}
+    equip(slot){if(this.slot===slot||!Number.isInteger(slot)||slot<0||slot>=weapons.length)return;this.slot=slot;this.loading=slot&&!this.rounds[slot]?weapons[slot].reload:0;this.flash=0;}
     tick(dt){
       this.cool=Math.max(0,this.cool-dt);this.flash=Math.max(0,this.flash-dt);
       this.report=Math.max(0,this.report-dt);this.witness=Math.max(0,this.witness-dt);
       if(this.loading){this.loading=Math.max(0,this.loading-dt);if(!this.loading&&this.slot)this.rounds[this.slot]=weapons[this.slot].size;}
-      for(const list of [this.traces,this.marks]){
+      for(const list of [this.traces,this.marks,this.bursts]){
         for(let i=list.length-1;i>=0;i--)if((list[i].life-=dt)<=0)list.splice(i,1);
       }
     }
@@ -31,12 +35,15 @@
         p.flee={yaw:Math.atan2(p.x-origin.x,p.z-origin.z),left:1.8};
       }
     }
-    trace(hero,yaw,people,cars,obstacles,ground,rise=0,cabin=null,emptyDistance=Infinity){
-      const w=weapons[this.slot];if(!w)return null;
+    trace(hero,yaw,people,cars,obstacles,ground,rise=0,cabin=null,emptyDistance=Infinity,w=weapons[this.slot]){
+      if(!w)return null;
       const s=Math.sin(yaw),c=Math.cos(yaw),eye={x:hero.x,y:hero.y+1.2,z:hero.z};
       const reach=w.range/Math.hypot(1,rise);
       const end={x:eye.x+s*reach,y:eye.y+rise*reach,z:eye.z+c*reach};
-      const wall=reach*BayCamera.safeFraction(eye,end,obstacles);
+      let wall=reach*BayCamera.safeFraction(eye,end,obstacles);
+      if(rise<0&&w===weapons[4]){
+        for(let d=1;d<wall;d+=1){if(eye.y+rise*d<=ground(eye.x+s*d,eye.z+c*d)+.12){wall=d;break;}}
+      }
       let limit=wall,hit=null,vehicle=null,layer="body",seat=null;
       for(const v of cars){
         const dx=v.x-eye.x,dz=v.z-eye.z,d=dx*s+dz*c;
@@ -75,7 +82,8 @@
       for(const p of people){
         if(!eligible(p))continue;
         const dx=p.x-eye.x,dz=p.z-eye.z,d=dx*s+dz*c;
-        if(d<.35||d>=limit||Math.abs(dx*c-dz*s)>.46+.021*d||Math.abs(ground(p.x,p.z)+1.13-eye.y-d*rise)>1)continue;
+        const torso=(Number.isFinite(p.y)?p.y:ground(p.x,p.z))+1.13;
+        if(d<.35||d>=limit||Math.abs(dx*c-dz*s)>.46+Math.min(.37,.021*d)||Math.abs(torso-eye.y-d*rise)>1)continue;
         hit=p;limit=d;
       }
       if(!hit&&!vehicle&&wall===reach)limit=Math.min(limit,emptyDistance);
@@ -90,7 +98,10 @@
       for(const offset of w.angles){
         const a=yaw+offset,ray=this.trace(hero,a,people,cars,obstacles,ground,rise,cabin);
         const {hit,vehicle,layer,seat}=ray;
-        if(hit&&this.fall(hit,a,!!(hit.streetPost||hit.patrolFoot||this.slot===2)))hits++;
+        if(this.slot===4){
+          this.launch({x:hero.x,y:hero.y+1.2,z:hero.z},ray,a,vehicle);continue;
+        }
+        if(hit&&this.fall(hit,a,!!(hit.streetPost||hit.patrolFoot||this.slot>=2)))hits++;
         if(!hit&&vehicle){
           if(layer==="glass"){if(!panes.includes(vehicle))panes.push(vehicle);}
           else if(layer==="seat"){if(!seat.actor.down&&!seats.some(s=>s.actor===seat.actor))seats.push(seat);}
@@ -99,6 +110,17 @@
         this.traces.push({x:hero.x+Math.sin(a)*.55,z:hero.z+Math.cos(a)*.55,y:hero.y+1.2,ex:ray.x,ez:ray.z,ey:ray.y,yaw:a,life:.15});
       }
       this.scatter(people,hero);return {hits,vehicles,panes,seats};
+    }
+    launch(start,end,yaw,vehicle,guard=false){
+      const distance=Math.hypot(end.x-start.x,end.y-start.y,end.z-start.z);
+      this.rockets.push({start,end:{x:end.x,y:end.y,z:end.z},yaw,vehicle,guard,progress:0,duration:Math.max(.09,distance/56)});
+    }
+    advanceRockets(dt,impact){
+      for(let i=this.rockets.length-1;i>=0;i--){
+        const r=this.rockets[i];r.progress=Math.min(1,r.progress+dt/r.duration);
+        if(r.progress<1)continue;
+        this.rockets.splice(i,1);this.bursts.push({...r.end,life:.45});impact(r);
+      }
     }
     bumper(v,people,ground){
       if(!v||v.jumpFlight||Math.abs(v.speed)<5.6)return 0;
@@ -156,13 +178,22 @@
     }});
     model("street-flash",g=>g.box(0,0,0,.12,.12,.29,"#fff2a2"));
     model("street-streak",g=>g.box(0,0,0,.034,.04,.72,"#ffd69a"));
-    for(const [i,length] of [[1,.29],[2,.57]])model("street-prop-"+i,g=>{
+    model("street-rocket",g=>{g.box(0,0,0,.12,.12,.65,"#bcaa76");g.box(0,0,-.38,.09,.09,.29,"#ffe3a0");});
+    model("street-flare",g=>{g.cyl(0,.26,0,.50,.22,.54,7,"#ffb454");g.cyl(.32,.37,.05,.25,.055,.63,6,"#f3d290");});
+    for(const [i,length] of [[1,.29],[2,.57],[3,.91],[4,.85]])model("street-prop-"+i,g=>{
+      if(i===4){g.box(0,.04,.22,.15,.15,.75,"#6c7560");g.box(0,-.075,.12,.066,.17,.075,"#494e42");g.box(0,.04,.62,.20,.20,.19,"#8c9275");return;}
       g.box(0,.015,length*.28,.078,.095,length,"#43515a");g.box(0,-.065,-.034,.078,.13,.092,"#614839");
       g.box(0,.071,length*.67,.055,.022,.044,"#bcc8b9");
       if(i===2)g.box(0,-.036,.17,.096,.057,.18,"#91664a");
+      if(i===3){g.box(0,.117,.15,.071,.072,.21,"#35444c");g.box(0,-.024,-.15,.10,.14,.27,"#807261");}
     });
   }
   function world(a,list,ground,see){
+    for(const r of a.rockets){const p=r.progress,s=r.start,e=r.end;
+      list.push(["street-rocket",s.x+(e.x-s.x)*p,s.y+(e.y-s.y)*p,s.z+(e.z-s.z)*p,r.yaw]);}
+    for(const b of a.bursts)if(see(b,100))for(let i=0;i<5;i++){
+      const u=1-b.life/.45,yaw=i*2.4;list.push(["street-flare",b.x+Math.sin(yaw)*u*2,b.y+u*(1+i*.26),b.z+Math.cos(yaw)*u*2,yaw]);
+    }
     for(const p of a.marks)if(see(p,50)){
       const y=ground(p.x,p.z)+.082;
       list.push(["street-stain",p.x,y,p.z,p.yaw],["street-spots",p.x,y,p.z,p.yaw]);
@@ -178,6 +209,8 @@
     if(a.flash){const m=BayDriving.world(h,.22,a.slot===2?.99:.76);list.push(["street-flash",m.x,y,m.z,h.yaw]);}
   }
   function map(c,a,px,py,s){
+    for(const b of a.bursts){c.strokeStyle="#f6ae61";c.lineWidth=Math.max(1,s*.25);c.beginPath();c.arc(px(b.x),py(b.z),Math.max(2,s*(1+4*(1-b.life/.45))),0,Math.PI*2);c.stroke();}
+    for(const r of a.rockets){const p=r.progress;c.fillStyle="#ffcc88";c.fillRect(px(r.start.x+(r.end.x-r.start.x)*p)-2,py(r.start.z+(r.end.z-r.start.z)*p)-2,4,4);}
     for(const p of a.marks){
       const x=px(p.x),y=py(p.z);c.fillStyle="#983b40";c.beginPath();c.ellipse(x,y,.59*s,.32*s,p.yaw,0,Math.PI*2);c.fill();
       for(const [dx,dz,r] of [[.42,.21,.14],[-.31,.31,.105],[.12,.47,.07]]){c.beginPath();c.arc(x+dx*s,y+dz*s,r*s,0,Math.PI*2);c.fill();}
@@ -199,5 +232,5 @@
     c.translate(155,100);c.rotate(-.14);c.strokeStyle=c.fillStyle=port?"#5c5850":"#a64d3c";c.lineWidth=2;c.strokeRect(-68,-22,136,35);
     c.textAlign="center";c.font="bold 18px monospace";c.fillText(port?"WEIGHED":receipt?"RECEIVED":"FRIDAY",0,1);c.restore();
   }
-  window.BayStreetAction={paper,Action,weapons,stepPerson,tilt,bodyMesh,install,world,gun,map};
+  window.BayStreetAction={paper,Action,weapons,levels,level,stepPerson,tilt,bodyMesh,install,world,gun,map};
 })();

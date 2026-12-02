@@ -28,6 +28,12 @@
   function create(){
     return {x:0,z:-9.15,yaw:0,pitch:.012,stride:0,bob:0,seatBlend:0,seated:false,transition:null,stand:null,chair:null};
   }
+  function occupants(r){
+    if(!r.cast)r.cast=[...audience,adaChair,{x:.83,z:-3.64}].map((p,i)=>({x:p.x,z:p.z,y:i===3?3.47:floorAt(p.z),yaw:0,streetPost:true,index:i}));
+    return r.cast.filter(p=>p.index<2||p.index===2&&r.ada||p.index===3&&r.projectionist);
+  }
+  // Aisle partitions reach the booth, but the seats end below a standing player's sightline.
+  const shotWalls=blocks.map((b,i)=>({...b,top:i<2?4.18:i<4?1.6:floorAt(b.z)+.91}));
   function nearbySeat(p){
     let best=null,min=1.42;
     for(const chair of chairs){
@@ -321,8 +327,8 @@
   }
 
   function adaInHouse(g){
-    const {x,z}=adaChair,y=floorAt(z);
-    moviegoer(g,adaChair,true);
+    const x=0,y=0,z=0;
+    moviegoer(g,adaChair,true,x,y,z);
     g.cyl(x+.02,y+1.30,z-.19,.09,.105,.12,8,"#aa9e88");
     g.pole([x-.16,y+1.02,z-.03],[x+.15,y+.93,z+.08],.038,"#ab6653",6);
     g.box(x+.03,y+.72,z+.25,.35,.012,.22,"#d5c2a2");
@@ -453,7 +459,7 @@
     model("cine-luna-foyer",g=>{floors(g);foyer(g);});
     model("cine-luna-house",g=>{halls(g);stage(g);});
     model("cine-luna-seats",g=>seatBank(g));
-    model("cine-luna-audience",g=>audience.forEach((c,i)=>moviegoer(g,c,i===1)));
+    audience.forEach((chair,i)=>model("cine-luna-patron-"+i,g=>moviegoer(g,chair,i===1,0,0,0)));
     model("cine-luna-ada",adaInHouse);model("cine-luna-operator",boothOperator);model("cine-luna-screen",printMesh);model("cine-luna-light",beamMesh);
   }
   const cityLighting=new WeakMap();
@@ -473,9 +479,10 @@
     try{
       view.draw("cine-luna-foyer",0,0,0,0,0,0,.73);view.draw("cine-luna-house",0,0,0,0,0,0,.65);
       for(const z of rows)view.draw("cine-luna-seats",0,floorAt(z),z,0,0,0,.60);
-      view.draw("cine-luna-audience",0,0,0,0,0,0,.57);
-      if(room.ada)view.draw("cine-luna-ada",0,0,0,0,0,0,.67);
-      if(room.projectionist)view.draw("cine-luna-operator",0,0,0,0,0,0,.88);
+      for(const p of occupants(room)){
+        if(p.index===3){if(!p.down)view.draw("cine-luna-operator",0,0,0,0,0,0,.88);continue;}
+        view.draw(p.index===2?"cine-luna-ada":"cine-luna-patron-"+p.index,p.x,p.y+(p.down?.38:0),p.z,p.down?.3:0,p.down?.75:0,p.down?.55:0,.64);
+      }
       if(filmCanvas&&filmCanvas.width){
         view.drawPrint("cine-luna-screen",filmCanvas,revision,0,0,0,0);
         if(room.z> -4.65&&view.drawSearchlight)view.drawSearchlight("cine-luna-light");
@@ -496,7 +503,6 @@
     if(!frontView){
       floors(mesh);foyer(mesh,true);halls(mesh,true);cutawayBooth(mesh);
       for(const z of rows)seatBank(mesh,floorAt(z),z);
-      audience.forEach((chair,i)=>moviegoer(mesh,chair,i===1));
       for(const s of [-1,1]){
         mesh.box(s*4.25,.37,-10.24,5.78,.65,.34,"#7c8c81");
         mesh.box(s*4.25,.735,-10.24,5.80,.085,.37,"#d6b991");
@@ -643,15 +649,16 @@
       c.drawImage(streetPlate,0,0);
       c.drawImage(planPlate.canvas,ox+planSize.left*scale-1,oy+planSize.top*scale-1);
       drawStageImage(c,film,ox,oy,scale,mapTilt);
-      if(r.ada){
-        const {x,z}=adaChair;c.save();c.translate(ox+x*scale,oy-(z*mapTilt+floorAt(z))*scale);c.scale(scale,scale);
-        c.fillStyle="#666c67";c.fillRect(-.19,-1.09,.38,.41);
-        c.fillStyle="#af947a";c.beginPath();c.arc(0,-1.19,.14,0,tau);c.fill();
-        c.fillStyle="#aa9e88";c.beginPath();c.arc(0,-1.24,.13,0,tau);c.fill();
-        c.fillStyle="#b97964";c.fillRect(-.16,-1.06,.30,.054);
-        c.fillStyle="#d5c2a2";c.fillRect(-.15,-.83,.33,.086);c.restore();
+      for(const p of occupants(r)){
+        if(p.index===3){if(!p.down)paintProjectionist(c,ox,oy,scale);continue;}
+        c.save();c.translate(ox+p.x*scale,oy-(p.z*mapTilt+p.y)*scale);c.scale(scale,scale);
+        if(p.down){c.translate(0,-.51);c.rotate(1.05);}
+        c.fillStyle=p.index?"#666c67":"#526c6c";c.fillRect(-.19,-1.09,.38,.41);
+        c.fillStyle=p.index?"#ad795d":"#bf9072";c.beginPath();c.arc(0,-1.19,.14,0,tau);c.fill();
+        c.fillStyle=p.index===2?"#aa9e88":"#49423d";c.beginPath();c.arc(0,-1.24,.13,0,tau);c.fill();
+        if(p.index===2){c.fillStyle="#b97964";c.fillRect(-.16,-1.06,.30,.054);c.fillStyle="#d5c2a2";c.fillRect(-.15,-.83,.33,.086);}
+        c.restore();
       }
-      if(r.projectionist)paintProjectionist(c,ox,oy,scale);
       paintPlayer(c,r,ox,oy,scale);
     }
     if(r.seatBlend>.001){
@@ -659,5 +666,5 @@
     }
     c.restore();
   }
-  window.BayCineRoom={install,create,clear,move,world,map,action,seat,rise,look,camera,points,screen,adaChair};
+  window.BayCineRoom={install,create,clear,move,world,map,action,seat,rise,look,camera,points,screen,adaChair,occupants,shotWalls,floorAt};
 })();

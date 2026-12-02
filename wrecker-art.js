@@ -193,10 +193,7 @@
       door.box(side*.869,.932,.648,.056,.086,.804,"#a6a88c");
       door.box(side*s.grabX,s.grabY,s.grabZ,.041,.036,.151,"#737970");
       door.box(side*.869,.781,.878,.058,.029,.107,chrome);
-      door.pole([side*.895,1.10,1.18],[side*1.196,1.44,1.12],.019,chrome,6);
-      door.pole([side*.979,.898,1.052],[side*1.196,1.34,1.100],.019,chrome,6);
-      door.box(side*1.193,1.425,1.122,.049,.259,.116,shadow,-side*.16);
-      door.quad([side*1.213,1.543,1.153],[side*1.211,1.323,1.153],[side*1.211,1.323,1.074],[side*1.213,1.543,1.074],"#9ead9e");
+      BayDoorGeometry.housing(door,"wrecker",side,chrome);
       g.box(side*.921,1.939,.436,.089,.048,1.092,cream);
     }
     const pane=windshield||g;
@@ -487,7 +484,7 @@
       const lit=running(v,r)&&Math.cos((t||0)*5.17+side*1.05)>-.1;
       disc(side*.666,.084,.113,lit?"#ffca63":amber);
       disc(side*.666-.019,.113,.050,lit?"#ffeda5":"#e4a04a");
-      rect(side*1.097-.052,1.04,.104,.212,chrome);
+      BayDoorGeometry.map(c,v,side,1);
     }
     poly([[-.860,1.44],[.860,1.44],[.832,2.70-.48*nose],[-.833,2.70-.31*nose]],color);
     for(const side of [-1,1])stroke([[side*.65,1.48],[side*.602,2.66-(side===1?.46:.31)*nose]],blend(color,ivory,.47),.034);
@@ -505,7 +502,7 @@
       if(open<=.008)continue;
       c.save();c.translate(side*s.hingeX,s.hingeZ);c.rotate(side*open);
       rect(-.045,-(s.hingeZ-s.back),.09,s.hingeZ-s.back,ivory);
-      rect(-.050,-1.37,.10,.16,color);stroke([[side*.012,-.21],[side*.230,-.31]],chrome,.045);rect(side*.226-.035,-.365,.07,.135,shadow);
+      rect(-.050,-1.37,.10,.16,color);
       c.restore();
     }
     c.restore();

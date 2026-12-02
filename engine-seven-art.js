@@ -102,11 +102,7 @@
     g.pole(p(1.001,1.52,.889),p(.926,2.374,.889),.050,ivory,6);
     g.pole(p(1.002,1.52,2.683),p(.925,2.374,2.592),.042,ivory,6);
     g.pole(p(.926,2.374,.88),p(.925,2.374,2.601),.042,ivory,5);
-    const x=k*1.116;
-    g.pole(p(.998,1.61,2.485),[x,1.92,2.49],.015,steel,5);
-    g.pole(p(.947,2.247,2.455),[x,2.041,2.49],.014,steel,5);
-    g.box(x,1.977,2.496,.066,.251,.093,shadeSteel);
-    g.box(x,1.978,2.446,.058,.222,.009,chrome);
+    BayDoorGeometry.housing(g,"pumper",k,shadeSteel);
     // Inside handles, pockets and the two-piece door card follow the moving leaf.
     g.box(k*.987,1.246,1.81,.036,.37,1.60,"#6a604f");g.box(k*.961,1.276,1.47,.080,.065,.34,"#9b8263");
     g.box(k*.958,1.379,1.19,.058,.033,.128,chrome);

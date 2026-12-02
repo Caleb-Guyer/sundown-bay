@@ -201,9 +201,7 @@
     const q=[side*.928,1.263,1.406],r=[side*.859,1.825,1.151];
     g.quad(q,[side*.937,1.238,1.535],[side*.861,1.835,1.163],r,glass);
     g.pole([side*.946,1.192,1.398],[side*.849,1.920,1.118],.014,seal,4);
-    g.pole([side*.955,1.218,1.414],[side*1.108,1.325,1.447],.022,steel,5);
-    g.box(side*1.119,1.353,1.447,.127,.174,.092,seal);
-    g.box(side*1.119,1.353,1.395,.096,.136,.014,glass);
+    BayDoorGeometry.housing(g,"ambulance",side,seal);
   }
   function cab(g,s,color,parts){
     g.box(0,.372,-.061,1.61,.109,4.398,rubber);
@@ -356,7 +354,7 @@
       g.quad(...pane,color);
       g.quad([side*.951,1.221,.092],[side*.951,1.221,1.548],[side*.854,1.938,1.065],[side*.854,1.938,.092],glass);
       rect(g,nose,.216,1.069,.125,.038,seal);
-      g.box(side*1.101,1.35,1.447,.12,.146,.09,seal);
+      BayDoorGeometry.housing(g,"ambulance",side,seal);
       const rf=(u,y)=>[side*u,y,-2.779];
       rect(g,rf,.930,1.514,.226,.238,teal);rect(g,rf,.930,1.656,.226,.030,gold);
       rect(g,rf,.930,2.289,.123,.140,wine);rect(g,rf,.93,.998,.115,.26,taillamp);
@@ -494,8 +492,8 @@
       poly([[side*.020,-1.571],[-side*.135,-1.55],[-side*.132,-.53],[-side*.033,-.04],[0,.003]],color,seal,.031);
       poly([[-side*.015,-1.464],[-side*.117,-1.46],[-side*.111,-.552],[-side*.009,-.151]],glass);
       line([[-side*.015,-1.513],[-side*.012,-.15]],.027,teal);
-      box(side>0?.073:-.190,-.225,.117,.15,seal);box(side>0?.087:-.176,-.228,.089,.029,glass);
       c.restore();
+      BayDoorGeometry.map(c,v,side,1);
     }
     box(-.962,-2.925,1.924,.196,seal);box(-.90,-2.887,1.80,.072,silver);
     poly([[-1.06,-2.747],[1.06,-2.747],[1.06,-.170],[1.019,-.116],[-1.019,-.116],[-1.06,-.170]],color,seal,.055);

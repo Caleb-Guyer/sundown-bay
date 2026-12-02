@@ -25,7 +25,7 @@ module.exports=async function({js,send,tap,site}){
   };
   const observe='(()=>{const proto=BayFriendDrive.Session.prototype,base=proto.tick;proto.tick=function(t,get){window.driveObservation=this;return base.call(this,t,window.courseCar?()=>window.courseCar:get);};})()';
   const code='document.querySelector("#panelBody textarea[readonly]")?.value';
-  const paste=(read,value)=>read('document.querySelector("#panelBody textarea:not([readonly])").value='+JSON.stringify(value));
+  const paste=(read,value)=>read('[...document.querySelectorAll("#panelBody textarea:not([readonly])")].find(box=>box.maxLength!==8).value='+JSON.stringify(value));
   try{
     await send("Runtime.enable",{},sessionId);await send("Page.enable",{},sessionId);
     await send("Page.addScriptToEvaluateOnNewDocument",{source:`
@@ -36,14 +36,18 @@ module.exports=async function({js,send,tap,site}){
       for(const name of ["requestPointerLock","webkitRequestPointerLock","mozRequestPointerLock"])
         Element.prototype[name]=()=>{++window.unwantedInputs;throw Error("Cursor capture");};
       for(const name of ["AudioContext","webkitAudioContext"])if(window[name])window[name]=class{constructor(){++window.unwantedInputs;throw Error("Audio started");}};
+      HTMLMediaElement.prototype.play=function(){++window.unwantedInputs;throw Error("Media playback");};
     `},sessionId);
     await send("Page.navigate",{url:site+"?guest="+Date.now()},sessionId);
     await until(guest,'document.readyState==="complete"&&typeof BayFriendDrive==="object"');
     await guest('document.querySelector("#play").click()');
     await until(guest,'!document.querySelector("#hud").hidden');
     await js(observe);await guest(observe);
-    const guestMenu=()=>guest('window.dispatchEvent(new KeyboardEvent("keydown",{code:"KeyJ",key:"j"}));window.dispatchEvent(new KeyboardEvent("keyup",{code:"KeyJ",key:"j"}))');
+    const guestMenu=async()=>{
+      for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,code:"KeyJ",key:"j",windowsVirtualKeyCode:74},sessionId);
+    };
     await settings(js,()=>tap("KeyJ"));await settings(guest,guestMenu);
+    for(const read of [js,guest])await read('document.querySelector("#panelBody details").open=true');
     await click(js,"Host a drive");await until(js,code);await paste(guest,await js(code));
     await click(guest,"Join this drive");await until(guest,code);await paste(js,await guest(code));
     await click(js,"Connect");await click(guest,"Return to city");await click(js,"Return to city");
@@ -68,6 +72,20 @@ module.exports=async function({js,send,tap,site}){
     await settings(guest,guestMenu);await click(guest,"Leave drive");
     await until(js,'driveObservation.phase==="idle"&&!driveObservation.drawable()');
     assert.equal(await guest("unwantedInputs"),0);
+    await js("delete window.courseCar");
     console.log("PASS two browser profiles exchanged codes, saw movement, raced through three gates, agreed on the winner and disconnected with zero audio starts or cursor requests.");
+    await settings(js,()=>tap("KeyJ"));await click(js,"Create lobby");
+    await until(js,'document.querySelector(".lobby-code")?.textContent.length===8');
+    const url=await js('document.querySelector("textarea[aria-label=\'Invite link\']").value');
+    assert.match(new URL(url).hash,/^#drive=[A-HJ-NP-Z2-9]{8}$/);
+    await guest("window.leavingRacePage=true");
+    await send("Page.navigate",{url},sessionId);
+    await until(guest,'!window.leavingRacePage&&location.href==='+JSON.stringify(url)+'&&document.readyState==="complete"&&typeof BayFriendDrive==="object"');
+    await guest(observe);await guest('document.querySelector("#play").click()');
+    await click(guest,"Return to city");await click(js,"Return to city");
+    for(const read of [js,guest])await until(read,'window.driveObservation?.phase==="connected"&&driveObservation.drawable()?.kind==="foot"&&!driveObservation.remote.paused');
+    await settings(guest,guestMenu);await click(guest,"Leave drive");
+    await until(js,'driveObservation.phase==="idle"');assert.equal(await guest("unwantedInputs"),0);
+    console.log("PASS one shared lobby link joined the two actual browsers after Play.");
   }finally{await send("Target.disposeBrowserContext",{browserContextId},"");}
 };

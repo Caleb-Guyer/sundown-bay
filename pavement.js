@@ -207,7 +207,7 @@
     }
     attendants(dt,focus,env){
       for(const p of this.props){
-        const w=p.worker;if(gap(focus,p)>95&&!env.capNeedsService?.(p))continue;
+        const w=p.worker;if(w.down||gap(focus,p)>95&&!env.capNeedsService?.(p))continue;
         w.wait=Math.max(0,w.wait-dt);w.pace=0;let reaching=false;
         if(env.dodge?.(w,dt)){w.path=[];w.target=null;continue;}
         if(env.tendCap?.(p,w,dt)){

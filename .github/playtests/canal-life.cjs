@@ -7,6 +7,7 @@ module.exports=async({js,send,waitFor,snap})=>{
       if(!dockQA.fleet)dockQA.fleet=cars.filter(v=>v.canalTraffic);
       return rebuild.call(this,cars,...args);
     };
+    const ward=BayCivicLife.brief;BayCivicLife.brief=function(r){if(r.place==="ward")dockQA.ward=r;return ward(r);};
     const rescue=BayRescue.Service.prototype.step;
     BayRescue.Service.prototype.step=function(dt,e){dockQA.hero=e.hero;return rescue.call(this,dt,e);};
     const update=BayCamera.prototype.update;
@@ -29,7 +30,17 @@ module.exports=async({js,send,waitFor,snap})=>{
     qa.rig.reset(qa.hero);`);
   await waitFor("!document.querySelector('#fatalScreen').hidden&&qa.hero.down?.age>.6",12000);await snap("canal-hit");
   await waitFor("document.querySelector('#fatalScreen').hidden&&Math.hypot(qa.hero.x-BayPalmClinic.site.door.x,qa.hero.z-BayPalmClinic.site.door.z)<2",15000);
-  await snap("canal-clinic");const saved=await js("new BaySecondUnit.Unit().places.guest");
+  await waitFor("qa.ward?.place==='ward'&&qa.ward.age>=2");await snap("canal-clinic");
+  const path=await js("BayCivicLife.route(qa.ward).map(p=>({x:p.x,z:p.z}))");
+  assert(path.length>=4);
+  for(const point of path){
+    await js("qa.ward.yaw=Math.atan2("+point.x+"-qa.ward.x,"+point.z+"-qa.ward.z);dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));true");
+    try{await waitFor("Math.hypot(qa.ward.x-"+point.x+",qa.ward.z-"+point.z+")<.4");}
+    finally{await js("dispatchEvent(new KeyboardEvent('keyup',{code:'KeyW'}));true");}
+  }
+  await js("dispatchEvent(new KeyboardEvent('keydown',{code:'KeyF'}));dispatchEvent(new KeyboardEvent('keyup',{code:'KeyF'}));true");
+  await waitFor("JSON.parse(localStorage.getItem('sundownBay.v1')).civic.room===null");
+  const saved=await js("new BaySecondUnit.Unit().places.guest");
   assert(Math.abs(saved.x+94.6)<.4);assert.equal(await js("audioStarts+cursorRequests"),0);
   console.log("PASS two-way canal traffic, freight arriving, loading and merging, fatal vehicle strike and clinic discharge.");
 };

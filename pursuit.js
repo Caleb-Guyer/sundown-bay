@@ -51,6 +51,37 @@
   }
 
   class BayPursuit {
+    static armorModel(model,type){
+      const tank=type==="tank",key=tank?"guard/saltpan-tank":"guard/armored-carrier";
+      model(key,g=>{
+        const hull=tank?"#747b60":"#4d6261",trim=tank?"#98947a":"#748888";
+        g.box(0,.77,0,1.82,.73,4.25,hull);g.box(0,1.15,-.12,1.62,.23,3.74,trim);
+        if(tank){
+          for(const side of [-1,1]){
+            g.box(side*.88,.37,0,.38,.57,4.02,"#3b4240");
+            for(let i=-3;i<=3;i++)g.box(side*1.08,.34,i*.52,.08,.27,.33,i%2?"#76765f":"#686a55");
+          }
+          g.cyl(0,1.43,.04,.73,.65,.45,8,hull);g.box(0,1.55,1.12,.19,.19,1.66,"#545e4c");
+          g.cyl(.18,1.72,-.14,.25,.25,.08,8,"#52594d");
+        }else{
+          g.box(0,1.63,-.17,1.62,.74,3.11,hull);g.box(0,1.80,1.40,1.3,.22,.06,"#263e43");
+          for(const side of [-1,1]){
+            for(const z of [-1.32,1.32])g.box(side*.91,.40,z,.29,.70,.66,"#333c3e");
+            for(const z of [-1.05,-.47,.62])g.box(side*.819,1.77,z,.024,.18,.36,"#253b40");
+          }
+          g.box(0,2.04,.71,.69,.095,.20,"#566771");g.box(-.19,2.10,.72,.25,.07,.16,"#83acbf");
+        }
+        for(const side of [-1,1]){g.box(side*.65,.87,2.14,.21,.12,.04,"#e7dba8");g.box(side*.72,.80,-2.14,.18,.11,.05,"#ac6357");}
+      });return key;
+    }
+    static armorMap(ctx,v,x,y,scale){
+      const tank=v.countyArmor==="tank";ctx.save();ctx.translate(x,y);ctx.rotate(v.yaw);ctx.scale(scale,scale);
+      ctx.fillStyle=tank?"#41493c":"#26393c";ctx.fillRect(-1.08,-2.14,2.16,4.28);
+      ctx.fillStyle=tank?"#989778":"#79918d";ctx.fillRect(-.82,-1.87,1.64,3.74);
+      ctx.fillStyle=tank?"#636b51":"#364c51";ctx.fillRect(-.62,-.84,1.24,tank?1.36:.38);
+      if(tank)ctx.fillRect(-.10,-2.22,.20,1.80);
+      ctx.restore();
+    }
     static crew(v){
       return v.cabinOfficer??={x:v.x,y:0,z:v.z,yaw:v.yaw,motion:new BayPlayerMotion(),patrolFoot:true};
     }
@@ -329,7 +360,7 @@
       while(path.length>1&&distance(v,path[0])<corner)path.shift();
       const aim=path[0]||goal,dx=aim.x-v.x,dz=aim.z-v.z,gap=Math.hypot(dx,dz);
       const error=gap>.16?wrap(this.trafficBearing(v,aim,dt,clear)-v.yaw):0;
-      const cap=this.searching?10.5:(v.block?25:21)+heat*1.7;
+      const cap=v.countyArmor==="tank"?15:v.countyArmor==="carrier"?22:this.searching?10.5:(v.block?25:21)+heat*1.7;
       const brakingRoom=range-.65+(v.block?.entering?15:0);
       const pace=Math.min(cap,cap/(1+Math.abs(error)*1.15),Math.sqrt(2*11*Math.max(0,brakingRoom)));
       const old=v.speed;v.speed+=clamp(pace-v.speed,-19*dt,(this.searching?5.5:9)*dt);

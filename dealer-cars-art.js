@@ -280,15 +280,7 @@
     g.quad([-.049,.509,f-.120],[.038,.510,f-.124],[.019,.516,f-.063],[-.033,.517,f-.086],"#d58352");
   }
   function mirror(g,s,k,paint){
-    const classic=s===shapes.cayo,x=k*(s.track+.072),z=s.hingeZ-(classic?.174:.233),y=s.glass[4]+.091;
-    g.pole([k*(s.hingeX-.020),y-.079,z+.019],[x-k*.057,y-.012,z],classic?.024:.036,classic?alloy:ink,5);
-    const a=(u,v,w)=>[x+k*u,y+v,z+w];
-    const ring=classic?[[-.094,.023],[-.059,.061],[.054,.061],[.087,.031],[.084,-.024],[.048,-.048],[-.073,-.044]]:
-      [[-.094,.043],[.036,.054],[.116,.016],[.101,-.037],[-.061,-.030],[-.098,-.014]];
-    const rear=ring.map(([u,v])=>a(u,v,-.053)),end=ring.map(([u,v])=>a(u*.78,v*.78,.048));
-    face(g,end,classic?alloy:paint);face(g,rear,classic?bright:ink);
-    for(let i=0;i<ring.length;i++)g.quad(rear[i],rear[(i+1)%ring.length],end[(i+1)%ring.length],end[i],i<2?classic?bright:color(paint,"#e3ecdd",.23):classic?alloy:paint);
-    face(g,ring.map(([u,v])=>a(u*.84,v*.76,-.056)),"#a4bfc1");
+    const classic=s===shapes.cayo;BayDoorGeometry.housing(g,classic?"cayo":"marea",k,classic?alloy:paint);
   }
   function sideTrim(g,s,paint,doors){
     const classic=s===shapes.cayo;

@@ -473,17 +473,7 @@
       const handle=s.handleX;
       d.box(k*(handle-.014),s.handleY-.001,s.handleZ,.035,.044,.154,dark);
       d.box(k*handle,s.handleY+.009,s.handleZ,.032,.024,.148,bright);
-      const mx=k*(s.hingeX+.098),mz=front-(estate?.19:.232),my=sill+.142;
-      d.pole([k*(s.hingeX-.031),sill+.058,mz+.021],[mx,my-.005,mz-.009],.018,chrome,5);
-      if(estate){
-        d.box(mx+k*.044,my,mz-.014,.171,.099,.100,tint(paint,cream,.17));
-        endPlate(d,mz-.066,mx+k*.044,my,.143,.074,"#94b1ac");
-      }else{
-        const cx=mx+k*.018;
-        endDisc(d,mz-.010,cx,my+.007,.084,.071,chrome);
-        endDisc(d,mz-.017,cx,my+.007,.067,.055,"#8ba7a4");
-        endDisc(d,mz+.002,cx,my+.007,.076,.064,tint(paint,cream,.23));
-      }
+      BayDoorGeometry.housing(d,estate?"estate":"stepside",k,estate?paint:chrome);
       g.box(k*(s.hingeX-.060),s.floorY+.012,(back+nose)/2,.113,.047,nose-back,chrome);
       if(estate){
         const seam=mix(s.glass[0],front,.316),h=sill-.105;

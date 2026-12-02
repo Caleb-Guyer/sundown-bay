@@ -245,6 +245,7 @@
     peopleStep(dt,env){
       const b=this.bus,travellers=this.player?[this.driver,...this.people,this.player]:[this.driver,...this.people];
       for(const p of travellers){
+        if(p.down){if(p.stage==="ride")seatPose(p,b,0);continue;}
         if(p.stage==="ride"){seatPose(p,b,dt);continue;}
         if(p.stage==="rising"||p.stage==="wait"&&p.bench){
           if(p.stage==="rising")p.sit=Math.max(0,p.sit-dt/.44);
@@ -289,14 +290,14 @@
       const player=this.player;if(player)Object.assign(env.hero,{x:player.x,y:player.y,z:player.z,yaw:player.yaw});
     }
     service(env){
-      const p=this.player,out=this.people.find(p=>p.stage==="ride"&&p.destination===this.current);
+      const p=this.player,out=this.people.find(p=>!p.down&&p.stage==="ride"&&p.destination===this.current);
       if(p?.stage==="queue"&&this.driver.stage==="ride"&&!this.people.some(q=>q.stage==="board"||q.stage==="sitting")){
         this.beginBoard(p,env);return;
       }
       if(this.busy())return;
       if(out){out.stage="standing";return;}
       if(this.requested&&p?.role==="rider"&&p.stage==="ride"){this.wantOut(env);this.requested=this.bus.request=false;return;}
-      const next=this.people.find(p=>p.stage==="wait"&&p.from===this.current),seat=this.emptySeat();
+      const next=this.people.find(p=>!p.down&&p.stage==="wait"&&p.from===this.current),seat=this.emptySeat();
       if(next&&seat){next.seat=seat;this.beginBoard(next,env);if(this.player)env.line(next.name,next.hello);return;}
       if(this.shift&&this.dockScore!==null&&this.shift.origin!==this.current){
         const w=this.shift,score=this.dockScore,pay=75+Math.round(score*.48)+w.delivered*6;
@@ -349,6 +350,7 @@
     }
     step(dt,env){
       const b=this.bus;b.y=env.ground(b.x,b.z);this.peopleStep(dt,env);
+      if(this.driver.down&&!this.driving){b.speed=0;b.brakes=b.brake=1;return;}
       if(this.phase==="road")this.autoDrive(dt,env);
       else if(this.phase==="manual"){
         const before=b.speed;env.drive(dt,this);this.scan-=dt;

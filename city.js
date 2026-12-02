@@ -644,7 +644,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   heels.box(5.2,1.16,0,1.26,2.32,.16,"#426869");heels.face(5.2,1.54,.09,.88,1.01,"#709796");
   heels.box(5.2,2.99,.09,3.04,.76,.21,"#ecdbbd");sign(heels,"SOLS",5.2,2.99,.21,.125,"#794647");
   for(let i=0;i<8;i++)heels.box(4.32,1.55+i*.11,.28,.19,.11,.20,["#cf6860","#edd7ac","#578197","#edd7ac"][i%4]);
-  for(const [x,z,nx,nz,copy] of [[137,-74,1,0,"SOLE SHOW"],[9,-62,1,0,"HOT HEELS"],[83,41,0,-1,"LIVE SHOES"],[-81,8,0,-1,"SOLE SHOW"]]){
+  for(const [x,z,nx,nz,copy] of [[132,-58,1,0,"SOLE SHOW"],[11,-58,1,0,"HOT HEELS"],[84,41,0,-1,"LIVE SHOW"],[-85,12,0,-1,"SOLE SHOW"]]){
     const ad=facade(x,z,nx,nz);
     ad.box(0,2.15,0,.23,4.3,.25,"#765950");
     ad.box(0,4.38,0,6.3,1.75,.15,"#663747");

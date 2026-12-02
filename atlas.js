@@ -461,7 +461,7 @@
     }
     // Registry lenses appear at 2.2 px/m, coachwork changes at 3.5, and mirrors and plates at 4.
     const bodyScale=s<3.5&&window.bayCoachwork?.(v.kind)?3:20;
-    const liveTrim=!!(v.fmSticker||v.guestId||v.indicator||BayBoulevardLanes.flash(v,t));
+    const liveTrim=!!(v.clubBuild||v.upgrades?.subwoofer||v.fmSticker||v.guestId||v.indicator||BayBoulevardLanes.flash(v,t));
     const trimScale=liveTrim?0:s<2.2?2:s<4?3:8;
     const lit=v.brakes>.18||v.handbrake>.48,key=v.kind+"/"+v.color+"/"+Number(lit)+"/"+bodyScale+"/"+trimScale+(v.reversing?"/reverse":"");
     let print=trafficPrints.get(key);
@@ -898,6 +898,8 @@
     if(opt.cz-reachZ< -169&&opt.cz+reachZ> -248&&opt.cx-reachX<182&&opt.cx+reachX>12){
       BayMarlinField.chart((x,z,width,depth,color)=>rect(ctx,px(x),py(z+depth),width*s,depth*s,color));
     }
+    if(Math.abs(opt.cx-210)<13+reachX&&Math.abs(opt.cz-2)<17+reachZ)
+      BayMarlinField.clubDockChart((x,z,width,depth,color)=>rect(ctx,px(x),py(z+depth),width*s,depth*s,color));
     if(street&&!patch){
       const light=opt.weather?.sun;
       castBuildings(ctx,solids,light,px,py,s,visible,(light?.strength||0)*(1-.88*(opt.weather?.rain||0))*(1-(opt.dusk||0)));
@@ -1269,7 +1271,8 @@
       if(!visible(x,y,4*s+10)) continue;
       if(player && player.driving && Math.hypot(car.x-player.x,car.z-player.z)<.55) playerCar=car;
       if(street){
-        BayMapTraffic.draw(ctx,car,x,y,s,streetTime,opt.lowDetail);windshieldMap(ctx,car,x,y,s,opt);
+        if(car.countyArmor)BayPursuit.armorMap(ctx,car,x,y,s);
+        else{BayMapTraffic.draw(ctx,car,x,y,s,streetTime,opt.lowDetail);windshieldMap(ctx,car,x,y,s,opt);}
         BayCanalTraffic.mapCargo(ctx,car,x,y,s);
         if(car.cupNumber)BayCoastCupArt.mapCar(ctx,car,x,y,s);
         if(car.beatCar)BayOceanBeatArt.carMap(ctx,car,x,y,s,streetTime,car.beatLights);
@@ -1354,6 +1357,7 @@
       const line=opt.transit,b=line.bus,inside=line.aboard&&line.inside;
       if(visible(px(b.x),py(b.z),6*s))BayCityBusArt.map(ctx,px,py,s,b,{mode:opt.mode,inside,night:opt.dusk>.35},streetTime);
       if(street)for(const p of [line.driver,...line.people,...(line.player?[line.player]:[])]){
+        if(p.down)continue;
         if(!visible(px(p.x),py(p.z),2*s))continue;
         if((p.stage==="ride"||p.stage==="sitting")&&!inside)continue;
         const seated=p.sit>.44,skin=p.skin||"#af7353",shirt=p.shirt||"#30a292";
@@ -1433,7 +1437,7 @@
     if(opt.sandBeach){
       BaySandArt.map(ctx,px,py,s,opt.sandBeach,player,visible);
       const p=opt.sandBeach.ro;
-      if((opt.sandBeach.phase==="stand"||opt.sandBeach.unload>.5)&&visible(px(p.x),py(p.z),3*s))
+      if(!p.down&&(opt.sandBeach.phase==="stand"||opt.sandBeach.unload>.5)&&visible(px(p.x),py(p.z),3*s))
         personSprite(ctx,{...p,shirt:"#ba7250",skin:"#ac7254"},px(p.x),py(p.z),Math.max(2.3,s*1.42),false,rotation);
     }
     if(opt.record){const p=BayPublicRecord.spots.gate;
@@ -1455,7 +1459,8 @@
             ctx.fillStyle="rgba(38,42,48,.32)";ctx.beginPath();ctx.ellipse(0,0,s,s*2.05,0,0,Math.PI*2);ctx.fill();ctx.restore();
             ctx.translate(x,y);ctx.scale(1+lift*.048,1+lift*.048);ctx.translate(-x,-y-lift*s*.47);
           }
-          carSprite(ctx,v,x,y,s,streetTime);windshieldMap(ctx,v,x,y,s,opt);
+          if(v.countyArmor)BayPursuit.armorMap(ctx,v,x,y,s);
+          else{carSprite(ctx,v,x,y,s,streetTime);windshieldMap(ctx,v,x,y,s,opt);}
           BayCanalTraffic.mapCargo(ctx,opt.streetCar||v,x,y,s);
           if(opt.streetCar){BayStreetCars.map(ctx,v,x,y,s,streetTime,v.mainBeam);BayRoadGlass.map(ctx,v,x,y,s,streetTime,opt.lowDetail);if(v===opt.campana?.vehicle)BayCampanaArt.overhead(ctx,px,py,s,v,opt.campana.open,opt.campana.bell,streetTime);}
           ctx.restore();
@@ -1573,11 +1578,26 @@
       }
     }
     // From a clipped-in speaker the raised screen is in front of the next lot's canopy.
+    if(street&&opt.parachuting&&player){
+      const x=px(player.x),y=py(player.z);ctx.save();ctx.translate(x,y);ctx.rotate(player.yaw);
+      const above=s*(3.8*opt.parachuting);
+      line(ctx,-.3*s,0,-2.5*s,-above,"#d0bd9b",.12*s);line(ctx,.3*s,0,2.5*s,-above,"#d0bd9b",.12*s);
+      ctx.fillStyle="#e19a5e";ctx.beginPath();ctx.ellipse(0,-above,2.85*s,1.02*s,0,0,Math.PI*2);ctx.fill();ctx.restore();
+    }
+    if(street&&opt.civicCast)for(const a of opt.civicCast){
+      if(a.down||!visible(px(a.x),py(a.z),9))continue;
+      const leona=a.id==="pelican-tenant";
+      personSprite(ctx,{...a,skin:leona?"#a57b62":"#a27558",shirt:leona?"#af7763":"#5c979b"},px(a.x),py(a.z),Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
+    }
     if(opt.friend){
       const p=opt.friend,x=px(p.x),y=py(p.z);
       if(radar||visible(x,y,14)){
         const at=radar?edgePoint(x,y,w,h,true,7*ui):[x,y];
         if(street&&BayFriendDrive.cars.includes(p.kind))carSprite(ctx,{...p,color:BayFriendDrive.paints[p.paint]},x,y,s,streetTime);
+        else if(street&&BayMarlinField.remoteGate(p))BayMarlinField.planeMap(ctx,x,y,s,{...BayMarlinField.remoteGate(p),...p,prop:streetTime*40},false,true);
+        else if(street&&p.kind==="chute"){
+          ctx.save();ctx.translate(x,y);ctx.rotate(p.yaw);ctx.scale(s,s);ctx.fillStyle="#e0985c";ctx.beginPath();ctx.ellipse(0,0,2.7,1.06,0,0,Math.PI*2);ctx.fill();ctx.restore();
+        }
         else if(street&&p.kind==="foot")personSprite(ctx,{yaw:p.yaw,shirt:BayFriendDrive.paints[p.paint],skin:"#ac795e"},x,y,Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
         ctx.beginPath();ctx.arc(at[0],at[1]-(street?7:0),street?3:4*ui,0,Math.PI*2);
         ctx.fillStyle="#63c4ff";ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle="#163847";ctx.stroke();

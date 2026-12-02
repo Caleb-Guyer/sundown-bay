@@ -86,14 +86,7 @@
     g.quad(sidePoint(.005,-.150),sidePoint(.205,-.150),sidePoint(.173,-.076),sidePoint(.005,-.076),glass);
     g.quad(sidePoint(.006,-.075),sidePoint(.174,-.075),sidePoint(.15,-.061),sidePoint(.006,-.061),lip);
   }
-  function mirror(g,p,side,hinged=false){
-    const s=p.s,x=side*(s.track+.053),z=p.kind==="van"?1.09:.56,y=p.kind==="van"?1.27:s.glass[4]+.085;
-    const at=(inset,up,deep)=>[x-side*inset-(hinged?side*s.hingeX:0),y+up,z+deep-(hinged?s.hingeZ:0)];
-    g.quad(at(.007,-.026,-.074),at(.147,-.025,-.076),at(.148,.020,-.079),at(.009,.041,-.082),"#a2bec0");
-    g.quad(at(.023,-.019,-.080),at(.048,-.019,-.081),at(.096,.026,-.083),at(.068,.030,-.084),"#dce5d4");
-    g.quad(at(.002,.043,-.077),at(.156,.024,-.078),at(.156,.035,-.076),at(.002,.056,-.076),"#d3d3b9");
-  }
-  function trim(g,p,withMirrors){
+  function trim(g,p){
     const [z,,h]=p.rear,center=h-.166;
     const plate=(a,b,c,d,e,f,j,k,ink,depth)=>g.quad([a,center+b,z-depth],[c,center+d,z-depth],[e,center+f,z-depth],[j,center+k,z-depth],ink);
     function panel(x0,y0,x1,y1,ink,depth){plate(x0,y0,x1,y0,x1,y1,x0,y1,ink,depth);}
@@ -104,7 +97,6 @@
     for(const side of [-1,1]){
       panel(side*.216-.007,.035,side*.216+.007,.048,"#63746e",.026);
       lamp(g,p,false,side,false);lamp(g,p,true,side,false);
-      if(withMirrors)mirror(g,p,side);
     }
   }
   // Illustrate the objects through the opaque rear pane, using its actual rake.
@@ -162,13 +154,13 @@
     const roofPaint=projected(g,(x,z,depth)=>[x,roof+depth*.55,z]);
     diveFlag((pts,ink)=>roofPaint(pts.map(([x,y])=>[.51+x*.37,-1.70+y*.44]),ink));
   }
-  function trimKey(model,p,doorsOpen){
-    return register(model,"registry/"+p.kind+(doorsOpen?"/open":"/trim"),g=>trim(g,p,!doorsOpen));
+  function trimKey(model,p){
+    return register(model,"registry/"+p.kind+"/trim",g=>trim(g,p));
   }
-  function install(model){for(const kind of kinds)trimKey(model,profile(kind),false);}
-  function doorAngle(v,side){return Math.max(side===v.doorSide?v.doorAngle||0:0,side===1?v.passengerDoor||0:0);}
+  function install(model){for(const kind of kinds)trimKey(model,profile(kind));}
   function world(list,model,v,ground,t,distance=0,main=false){
     if(distance>76)return;
+    if(v.clubBuild||v.upgrades?.subwoofer)BayMotorBook.world(list,model,v,ground);
     const pitch=v.pitch||0,lean=v.lean||0;
     const add=(key,glow=0)=>list.push([key,v.x,ground,v.z,v.yaw,pitch,lean,glow,v]);
     if(v.fmSticker&&distance<45){
@@ -200,16 +192,7 @@
     }
     const p=profile(v.kind);if(!p)return;
     if(distance<40){
-      const doorsOpen=doorAngle(v,-1)>.025||doorAngle(v,1)>.025;
-      add(trimKey(model,p,doorsOpen));
-      if(doorsOpen){
-        const cp=Math.cos(pitch),sp=Math.sin(pitch),cr=Math.cos(lean),sr=Math.sin(lean),sn=Math.sin(v.yaw),cs=Math.cos(v.yaw);
-        for(const side of [-1,1]){
-          const x=side*p.s.hingeX,z=p.s.hingeZ,h=-z*sp,a=x*cr-h*sr,b=z*cp;
-          const key=register(model,"registry/"+p.kind+"/mirror"+side,g=>mirror(g,p,side,true));
-          list.push([key,v.x+a*cs+b*sn,ground+x*sr+h*cr,v.z-a*sn+b*cs,v.yaw-side*doorAngle(v,side),pitch,lean,0,v,side]);
-        }
-      }
+      add(trimKey(model,p));
       if(guestKinds[v.guestId]===p.kind)add(register(model,"registry/cargo/"+v.guestId,g=>guestArt(g,p,v.guestId)));
       if(distance<18){
         const number=plateFor(v);
@@ -240,6 +223,15 @@
     for(const [pts,ink] of shapes)paintShape(c,pts,ink);
   }
   function map(c,v,x,y,scale,t,main=false){
+    if(scale>=2.2&&(v.clubBuild||v.upgrades?.subwoofer)){
+      const spec=v.clubBuild,s=bayCarLayout(v.kind);
+      c.save();c.translate(x,y);c.rotate(v.yaw);c.scale(scale,scale);
+      c.fillStyle=spec?.accent||"#343637";
+      if(spec&&!spec.truck)c.fillRect(-s.track,s.halfLength-.37,s.track*2,spec.track?.35:.19);
+      if(spec?.track){c.fillStyle="#ede9d7";c.fillRect(-.30,-.18,.60,.62);c.fillStyle="#292e30";c.font="bold .55px monospace";c.textAlign="center";c.fillText("9",0,.30);}
+      if(v.upgrades?.subwoofer){c.fillStyle="#303133";c.fillRect(-.70,.76,1.4,.51);}
+      c.restore();
+    }
     if(scale>=2.2&&!!main!==BayBoulevardLanes.flash(v,t)){
       const body=bayCarLayout(v.kind);c.save();c.translate(x,y);c.rotate(v.yaw);c.scale(scale,scale);
       for(const side of [-1,1]){
@@ -275,11 +267,7 @@
         if(lit){c.fillStyle="#ffe7a0";c.fillRect(xx-.054,yy-.042,.108,.084);}
       }
       if(scale<4)continue;
-      const open=doorAngle(v,side);
-      c.save();if(open){c.translate(side*p.s.hingeX,-p.s.hingeZ);c.rotate(-side*open);c.translate(-side*p.s.hingeX,p.s.hingeZ);}
-      const mz=van?-1.09:-.56;
-      paintShape(c,[[side*(b-.054),mz-.07],[side*(b+.12),mz-.092],[side*(b+.161),mz-.034],[side*(b+.143),mz+.080],[side*(b-.026),mz+.056]],"#596e73");
-      paintShape(c,[[side*b,mz+.022],[side*(b+.143),mz+.044],[side*(b+.134),mz+.073],[side*b,mz+.051]],"#d7d8bf");c.restore();
+      BayDoorGeometry.map(c,v,side);
     }
     if(scale>=4){
       const yy=tail+.025;

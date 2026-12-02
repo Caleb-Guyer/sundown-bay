@@ -338,6 +338,15 @@
     return {x:leg.x+(leg.nx-leg.x)*s,z:leg.z+(leg.nz-leg.z)*s,
       yaw:walk?leg.walkYaw:leg.waitYaw,moving:walk,phase:1+(Math.floor(s*8+(u-leg.depart)*3.3)%4)};
   }
+  function occupants(weather,t){
+    const phase=phaseOf(weather);
+    if(phase==="closed")return [];
+    if(phase!=="open")return [vendor];
+    for(const [i,p] of clients.entries())if(!p.down){
+      const spot=guest(i,t);Object.assign(p,spot,{x:stand.x+spot.x,z:stand.z+spot.z,y:ground});
+    }
+    return [vendor,...clients];
+  }
   function world(list,see,weather,t,personSkin){
     if(!see(stand,120))return;
     const phase=phaseOf(weather);
@@ -351,10 +360,10 @@
     if(phase==="open")list.push(["mercado-lamps",stand.x,ground,stand.z,0,0,0,.94]);
     if(!see(stand,78))return;
     const turn=vendor.yaw+.11*Math.sin(t*.73);
-    list.push(["mercado-rosario",vendor.x,ground,vendor.z,turn,0,0,phase==="open"?.29:0]);
+    if(!vendor.down)list.push(["mercado-rosario",vendor.x,ground,vendor.z,turn,0,0,phase==="open"?.29:0]);
     if(phase!=="open")return;
     for(let i=0;i<clients.length;i++){
-      const p=guest(i,t),style=clients[i];
+      const p=guest(i,t),style=clients[i];if(style.down)continue;
       list.push([personSkin(style.style,style.role,p.moving?p.phase:0,p.moving?0:i===1?2:1),
         stand.x+p.x,ground,stand.z+p.z,p.yaw,0,0,p.x<2.3?.21:0]);
     }
@@ -410,11 +419,11 @@
       ctx.fillStyle=shirt;ctx.beginPath();ctx.ellipse(0,.030,.245,.137,0,0,Math.PI*2);ctx.fill();
       disc(0,-.035,.126,skin);disc(0,-.002,.109,headwear);ctx.restore();
     }
-    if(working)person(vendor.x-stand.x,vendor.z-stand.z,vendor.yaw,"#90ac93","#996445",red);
+    if(working&&!vendor.down)person(vendor.x-stand.x,vendor.z-stand.z,vendor.yaw,"#90ac93","#996445",red);
     if(open)for(let i=0;i<clients.length;i++){
-      const p=guest(i,t),style=clients[i];person(p.x,p.z,p.yaw,style.shirt,style.skin,i===0?"#dbb87c":i===1?enamel:"#5d4541");
+      const p=guest(i,t),style=clients[i];if(!style.down)person(p.x,p.z,p.yaw,style.shirt,style.skin,i===0?"#dbb87c":i===1?enamel:"#5d4541");
     }
     ctx.restore();
   }
-  window.BayMercadoArt={counter,vendor,blocks,receiving,receivingMap,install,world,light,map};
+  window.BayMercadoArt={counter,vendor,blocks,receiving,receivingMap,install,world,light,map,occupants};
 })();

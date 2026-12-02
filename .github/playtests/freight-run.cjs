@@ -57,7 +57,7 @@ module.exports=async({js,send,tap,waitFor,snap})=>{
   await js("document.querySelector('#jobKey').click()");await waitFor("document.querySelector('.atlas-location span')?.textContent.includes('Sol Freight')");
   await waitFor("document.querySelector('.atlas-key.waypoint').textContent==='Job GPS'&&qa.purple(document.querySelector('.pause-canvas'))>24");
   assert(await js("document.querySelector('.atlas-location button').hidden"));
-  await js("document.querySelector('#pause-tab-jobs').click()");await waitFor("document.querySelector('.pause-current h3')?.textContent==='Canal Road freight'");
+  await js("document.querySelector('#map-jobs').click()");await waitFor("document.querySelector('.pause-current h3')?.textContent==='Canal Road freight'");
   assert.equal(await js("document.querySelectorAll('.pause-lead').length"),0);
   await snap("journal-active");await tap("KeyJ");await waitFor("document.querySelector('#panel').hidden");
   await js(`qa.timer=setInterval(()=>qa.write(qa.driver&&!qa.paid&&document.querySelector('#panel').hidden?qa.keys(qa.driver,qa.run,qa.traffic):[]),35)`);

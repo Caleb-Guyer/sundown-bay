@@ -9,7 +9,11 @@
     {id:"marquee",name:"Blue Hour jumpsuit",price:65,note:"Indigo cotton with a gold sunburst from the Cine Luna costume shop."},
     {id:"netter",name:"Netter’s work set",price:85,note:"Mustard overshirt and blue bibs, cut from the last roll at Port Sol."}
   ];
-  const wardrobe=[...stock,{id:"roadcrew",name:"County Roads vest"}];
+  const turnstile=[
+    {id:"canary",name:"Canary sideline jacket",price:95,note:"Saffron sleeves, midnight checks and a stitched club badge."},
+    {id:"garnet",name:"Garnet stage suit",price:120,note:"Burgundy cotton with brass piping from the Hot Heels wardrobe."}
+  ];
+  const wardrobe=[...stock,...turnstile,{id:"clinicgown",name:"Palm Clinic apron"},{id:"roadcrew",name:"County Roads vest"}];
   const briefs=[
     {id:"marlin",name:"Postcard from the Marlin",pay:65,detail:"Wear the Tideline polo at the Marlin Motel booth. Give me three different poses."},
     {id:"luna",name:"After the early show",pay:110,detail:"Wear the Blue Hour jumpsuit at Cine Luna. Lean in for the middle exposure."},
@@ -39,7 +43,7 @@
     return book;
   }
   function outfit(save,lead,id,shop){
-    const b=save.threads,s=stock.find(s=>s.id===id);
+    const b=save.threads,s=stock.find(s=>s.id===id)||turnstile.find(s=>s.id===id);
     if(!["guest","frankie"].includes(lead))return false;
     if(!available(b,save.courts,id)){
       if(!shop||!s||save.wallet<s.price)return false;
@@ -55,5 +59,5 @@
     b.prints[brief.id]=r;b.featured=brief.id;b.rev++;save.wallet+=pay;if(pay)save.paid++;
     return pay;
   }
-  window.BayLowTide={site,counter,cora,stock,wardrobe,briefs,custom,available,fits,read,outfit,hang};
+  window.BayLowTide={site,counter,cora,stock,turnstile,wardrobe,briefs,custom,available,fits,read,outfit,hang};
 })();

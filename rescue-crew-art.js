@@ -620,6 +620,7 @@
     outlineRig.lastRevision=-1;return outlineRig;
   }
   function personMap(ctx,opt,px,py,s,a,t=0,role="medic",action=a?.action||"idle",c,progress=a?.progress??0){
+    if(a?.down)return;
     if(!a||a.hidden||!street(opt))return;
     const mesh=mapRig();pose(mesh,a,t,role,action,c,progress);
     const ground=c?groundOf(c):(a.ground??a.y??0),I=ink(ctx,opt,px,py,s,ground),[skin,shirt,pants]=a.palette||colors[role]||colors.player;

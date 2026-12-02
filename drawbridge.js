@@ -130,7 +130,7 @@
       const {s,u}=local(p.x,p.z);return Math.abs(s)<7.1&&Math.abs(u)<6.7+r;
     }
     walk(dt){
-      const w=this.walker;w.moving=false;
+      const w=this.walker;w.moving=false;if(w.down)return;
       if(w.wait>0){w.wait=Math.max(0,w.wait-dt);return;}
       const stop=this.stopDistance(w,sn*w.dir,cs*w.dir);
       const step=Math.min(dt*1.43,stop);

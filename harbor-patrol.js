@@ -154,8 +154,8 @@
       if(dock&&(!this.dock||!chase.searching))this.dock=dock;
       if(!this.dock)this.dock=bay.docks.reduce((a,b)=>distance(a,p)<distance(b,p)?a:b);
       this.nextLaunch=Math.max(0,this.nextLaunch-dt);
-      const required=heat>=3?2:1;
-      if(waterside&&this.units.length<required&&!this.nextLaunch&&(!this.units.length||!chase.searching)){
+      const required=heat>=6?4:heat>=3?2:1;
+      if(waterside&&this.units.length<required&&!this.nextLaunch&&(heat===6||!this.units.length||!chase.searching)){
         const origin=boat&&!dock?(this.units.length?chase.lastSeen:p):this.dock;
         this.nextLaunch=this.dispatch(origin,p,fleet)?3.2:.65;
       }

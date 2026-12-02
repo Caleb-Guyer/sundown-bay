@@ -14,6 +14,18 @@
   const channel={...track(.50)};channel.x+=7;
   const cleat=i=>({...stop(i),x:stop(i).x+.48,z:stop(i).z+1.52});
   const point=(v,x,z,y)=>({...BayDriving.world(v,x,z),y:v.y+y});
+  function occupants(s){
+    const crew=s.deckCast??={captain:{style:2},mate:{style:1}};
+    Object.assign(crew.captain,point(s,.61,2.31,.82),{yaw:s.yaw+(s.departure?Math.PI:0)});
+    Object.assign(crew.mate,point(s,-.96,-2.43,.82),{yaw:s.yaw-.6,style:s.book.credit==="crew"?4:1});
+    const result=[crew.captain,crew.mate];
+    if(s.regular){s.regular.colors=s.regular.story.colors;result.push(s.regular);}
+    else if(s.book.hearing)for(const id of BayLandingOrder.aboard(s.book)){
+      const p=BayLandingOrder.people[id],actor=crew[id]??={name:p.name,colors:[p.skin,p.shirt,id==="clinic"?"#4c5146":"#414f54"]};
+      Object.assign(actor,point(s,p.x,p.z,.83),{yaw:s.yaw+p.yaw});result.push(actor);
+    }
+    return result;
+  }
   const span=34;
   class Service {
     get crossingTime(){return span;}
@@ -60,6 +72,7 @@
     depart(){this.phase="sail";this.clock=0;this.departure=this.at;this.prompted=false;this.called=false;}
     step(dt,t,hero,input){
       if(!this.book.pass)return;
+      if(this.deckCast?.captain.down){this.speed=0;return;}
       let event=null;const r=this.rider;
       this.y=.12+.034*Math.sin(t*1.31+this.z*.05);this.replied=Math.max(0,this.replied-dt);
       const route=BayLandingOrder.charter(this.book);
@@ -199,9 +212,9 @@
     model("luz/hull",hull);visible.push(["luz/hull",s.x,s.y,s.z,s.yaw]);
     if(s.wake.length){model("luz/wake",g=>{for(const k of [-1,1])g.quad([k*.4,0,0],[k*1.3,0,1.1],[k*1.37,0,1.12],[k*.52,0,0],"#a4cbc1");});
       for(const w of s.wake)visible.push(["luz/wake",w.x,.074,w.z,s.yaw+(s.departure?0:Math.PI)]);}
-    const captain=point(s,.61,2.31,.82),mate=point(s,-.96,-2.43,.82);
-    visible.push([person(2,"local",0,1),captain.x,captain.y,captain.z,s.yaw+(s.departure?Math.PI:0)],
-      [person(s.book.credit==="crew"?4:1,"local",0,s.rider?.phase==="line"?1:0),mate.x,mate.y,mate.z,s.yaw-.6]);
+    const [captain,mate]=occupants(s);
+    if(!captain.down)visible.push([person(captain.style,"local",0,1),captain.x,captain.y,captain.z,captain.yaw]);
+    if(!mate.down)visible.push([person(mate.style,"local",0,s.rider?.phase==="line"?1:0),mate.x,mate.y,mate.z,mate.yaw]);
     if(s.book.hearing)BayLandingOrder.world(visible,model,s);
     if(s.phase==="berth"){
       const p=stop(s.at);model("luz/plank",g=>{g.box(0,0,0,5.30,.10,.85,wood);
@@ -236,8 +249,8 @@
       if(i)c.lineTo(x,z);else c.moveTo(x,z);c.closePath();c.fill();c.strokeStyle=cream;c.lineWidth=.12;c.stroke();
     c.fillStyle=wood;c.fillRect(-1.42,-2.92,2.84,5.84);c.fillStyle=red;c.fillRect(-1.42,1.64,2.84,1.41);c.fillRect(-1.42,-3.06,2.84,1.41);
     c.fillStyle=cream;c.fillRect(-1.42,2.73,2.84,.15);c.fillRect(-1.42,-2.87,2.84,.14);
-    if(street){c.fillStyle="#c99a68";c.beginPath();c.arc(.61,2.31,.24,0,tau);c.fill();
-      c.fillStyle=ink;c.beginPath();c.arc(-.96,-2.43,.25,0,tau);c.fill();
+    if(street){if(!s.deckCast?.captain.down){c.fillStyle="#c99a68";c.beginPath();c.arc(.61,2.31,.24,0,tau);c.fill();}
+      if(!s.deckCast?.mate.down){c.fillStyle=ink;c.beginPath();c.arc(-.96,-2.43,.25,0,tau);c.fill();}
       if(s.book.hearing)BayLandingOrder.map(c,s);
       if(s.phase==="berth"){c.fillStyle=wood;c.fillRect(-6.78,-.39,5.35,.78);}
       if(s.rider?.rope){const r=s.rider.rope,f=Math.min(1,r.age/.69),reach=r.hit?1:.55+r.power*.78;
@@ -247,5 +260,5 @@
     c.restore();
     if(street&&s.regular)BayLandingRun.map(c,s,px,py,scale,visible);
   }
-  window.BayFirstCrossing={Service,stop,channel,track,world,map};
+  window.BayFirstCrossing={Service,stop,channel,track,world,map,occupants};
 })();

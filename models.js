@@ -133,6 +133,9 @@
       const back=[side*bottom,sill,rear],post=[side*bottom,sill,shape.back];
       const cap=[side*top,roof,mix(roofRear,roofFront,shape.divider)];
       g.quad(back,post,cap,[side*top,roof,roofRear],kind==="van"?paint:darkGlass);
+      const m=mirrorMount(kind,side),corners=m.glass.map(p=>[p.x,p.y,p.z]);
+      g.quad(...corners,"#88a6a8");
+      g.quad(corners[0],corners[1],[corners[1][0],corners[1][1],corners[1][2]+.095],[corners[0][0],corners[0][1],corners[0][2]+.095],paint);
       for(const axle of shape.axles){
         const x=side*shape.track,r=shape.wheel;
         const point=(i,radius)=>[x,r+radius*Math.cos(i*Math.PI/4),axle+radius*Math.sin(i*Math.PI/4)];
@@ -150,6 +153,69 @@
   };
   BayWreckerArt.fit(shapes.wrecker);BayAmbulanceArt.fit(shapes.ambulance);
   for(const [kind,builder] of coachwork)builder.fit(shapes[kind]);
+
+  const mountCache=new Map();
+  function driverEye(kind){
+    const s=bayCarLayout(kind),high=["van","wrecker","ambulance","pumper"].includes(kind);
+    return {x:-s.seatX,y:Math.min(s.glass[5]-.165,s.seatY+(high?.795:.716)),z:s.seatZ+(high?.07:.102)};
+  }
+  function mirrorMount(kind,side){
+    const id=kind+side;
+    if(mountCache.has(id))return mountCache.get(id);
+    const s=bayCarLayout(kind),sill=s.glass[4];
+    let z=s.hingeZ-.24,y=sill+.15,x=s.track+.14,width=.208,height=.113;
+    switch(kind){
+      case "van": z=1.09;y=1.27;height=.18;break;
+      case "wrecker": z=1.10;y=1.425;x=1.193;width=.17;height=.25;break;
+      case "ambulance": z=1.395;y=1.353;x=1.15;width=.165;height=.19;break;
+      case "pumper": z=2.446;y=1.978;x=1.19;width=.173;height=.225;break;
+      case "solena": z=s.hingeZ-.22;y=.981;x=1.066;width=.162;break;
+      case "caleta": z=.410;y=.843;x=.959;width=.148;height=.089;break;
+      case "stepside": y=sill+.15;height=.15;break;
+    }
+    x*=side;
+    const eye=driverEye(kind),length=Math.hypot(x-eye.x,y-eye.y,z-eye.z);
+    const yaw=Math.PI-side*.234,pitch=-.072;
+    const ray={x:Math.sin(yaw)*Math.cos(pitch),y:Math.sin(pitch),z:Math.cos(yaw)*Math.cos(pitch)};
+    const nx=ray.x-(x-eye.x)/length,ny=ray.y-(y-eye.y)/length,nz=ray.z-(z-eye.z)/length;
+    // The pane bisects the ray from this particular seat and the rear lane.
+    const at=(u,v,depth=0)=>({x:x+u*width,y:y+v*height,z:z-(nx*u*width+ny*v*height)/nz+depth});
+    const mount={x,y,z,side,at,ray,glass:[at(-.5,.5),at(.5,.5),at(.5,-.5),at(-.5,-.5)]};
+    mountCache.set(id,mount);return mount;
+  }
+  function mirrorHousing(g,kind,side,paint){
+    const m=mirrorMount(kind,side),s=bayCarLayout(kind);
+    const corners=(i,d)=>[[-i,i],[i,i],[i,-i],[-i,-i]].map(([u,v])=>{const p=m.at(u,v,d);return [p.x,p.y,p.z];});
+    const rim=corners(.58,.003),back=corners(.49,.095);
+    g.pole([side*(s.hingeX-.035),m.y-.103,m.z+.072],[m.x-side*.064,m.y-.020,m.z+.051],.021,steel,5);
+    g.quad(...back,paint);
+    for(let i=0;i<4;i++)g.quad(rim[i],rim[(i+1)%4],back[(i+1)%4],back[i],i===0?paint:steel);
+    g.quad(...rim,"#344244");g.quad(...corners(.5,0),"#88a6a8");
+  }
+  // The renderer applies pitch, then bank, then world yaw. A door swings about
+  // its local upright, including while its car is banked or on a ramp.
+  function direction(v,x,y,z){
+    const c=Math.cos(v.pitch||0),s=Math.sin(v.pitch||0),cr=Math.cos(v.lean||0),sr=Math.sin(v.lean||0);
+    const py=y*c-z*s,pz=y*s+z*c,px=x*cr-py*sr,cy=Math.cos(v.yaw),sy=Math.sin(v.yaw);
+    return {x:px*cy+pz*sy,y:x*sr+py*cr,z:-px*sy+pz*cy};
+  }
+  function doorPose(v,angle){
+    if(!angle||!v.pitch&&!v.lean)return [v.yaw+angle,v.pitch||0,v.lean||0];
+    const c=Math.cos(angle),s=Math.sin(angle),right=direction(v,c,0,-s),up=direction(v,0,1,0),front=direction(v,s,0,c);
+    return [Math.atan2(-right.z,right.x),Math.atan2(-front.y,up.y),Math.asin(Math.min(1,Math.max(-1,right.y)))];
+  }
+  function mapMirror(c,v,side,zSign=-1){
+    const m=mirrorMount(v.kind,side),s=bayCarLayout(v.kind);
+    const open=Math.max(side===v.doorSide?v.doorAngle||0:0,side===1?v.passengerDoor||0:0);
+    c.save();
+    if(open){c.translate(side*s.hingeX,zSign*s.hingeZ);c.rotate(zSign*side*open);c.translate(-side*s.hingeX,-zSign*s.hingeZ);}
+    const shape=(pts,ink)=>{c.beginPath();c.moveTo(pts[0].x,zSign*pts[0].z);
+      for(let i=1;i<pts.length;i++)c.lineTo(pts[i].x,zSign*pts[i].z);c.closePath();c.fillStyle=ink;c.fill();};
+    shape([m.at(-.58,0,.104),m.at(.58,0,.104),m.at(.58,0),m.at(-.58,0)],v.color||s.paint);
+    shape([m.at(-.50,0,.035),m.at(.50,0,.035),m.at(.50,0,-.015),m.at(-.50,0,-.015)],"#bed1c8");
+    c.restore();
+  }
+  window.BayDoorGeometry={mount:mirrorMount,housing:mirrorHousing,eye:driverEye,direction,doorPose,map:mapMirror};
 
   function bodyMesh(g, shape, paint, doors, boot, lid) {
     const lower = tint(paint, "#273242", .27);
@@ -361,15 +427,7 @@
         const diamond = [[.15,.766],[.265,.702],[.15,.603],[.035,.702]];
         door.quad(...diamond.map(([z,y])=>sideAt(shape,side,z,y,.018)),"#d4a85d");
       }
-      // Open-bottom mirror housings are enough at street-camera distance.
-      const z = kind === "van" ? 1.09 : .56;
-      const y = kind === "van" ? 1.27 : shape.glass[4]+.085;
-      const x = side*(shape.track+.053);
-      const topFront = [x,y+.046,z+.071], topBack = [x,y+.056,z-.074];
-      const inFront = [x-side*.16,y+.025,z+.069], inBack = [x-side*.16,y+.03,z-.073];
-      door.quad(topFront,topBack,inBack,inFront,paint);
-      door.quad(topFront,topBack,[x,y-.031,z-.061],[x,y-.031,z+.055],steel);
-      door.quad(topBack,inBack,[inBack[0],y-.029,z-.066],[x,y-.031,z-.061],brightGlass);
+      mirrorHousing(door,kind,side,paint);
     }
   }
 

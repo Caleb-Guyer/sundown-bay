@@ -3,6 +3,9 @@
   "use strict";
   const tau=2*Math.PI;
   const fabrics={
+    clinicgown:{shirt:"#b7d7cb",edge:"#82aaa3",pants:"#d4d9c7",thread:"#4b8c87",light:"#e2ecdd",shoe:"#92aaa6"},
+    canary:{shirt:"#d7ad47",edge:"#343f4b",pants:"#3e4e5d",thread:"#e8dfb8",light:"#f1c76b",shoe:"#53615c"},
+    garnet:{shirt:"#894457",edge:"#643245",pants:"#893b50",thread:"#edc17a",light:"#e1ab8d",shoe:"#493c48"},
     roadcrew:{shirt:"#df8348",edge:"#576f70",pants:"#485968",thread:"#e8e2bb",light:"#ebe9cd",shoe:"#635546"},
     tideline:{shirt:"#ead8ad",edge:"#cbbb96",pants:"#68837f",thread:"#2c7776",light:"#ead6a5",shoe:"#ded4b7"},
     pitlane:{shirt:"#984b49",edge:"#713c40",pants:"#424e64",thread:"#f0dbb2",light:"#d2a877",shoe:"#635151"},
@@ -186,6 +189,7 @@
   function dress(mesh,id,lead="guest"){
     if(!mesh||!fabrics[id]||mesh.threadOutfit===id&&mesh.threadLead===lead)return mesh;
     const frank=lead==="frankie",f=fabrics[id],skin=frank?BayScoutArt.colors[0]:"#af7353";
+    const cut=id==="clinicgown"?"tideline":id==="canary"?"pitlane":id==="garnet"?"marquee":id;
     if(frank&&!mesh.scoutDressed)BayScoutArt.dress(mesh);
     const base=new BayMesh(),parts=[];
     buildBayPerson(base,skin,f.shirt,f.pants,0,"runner",0,(part,side)=>parts.push({part,side,at:base.vertices.length}));
@@ -197,9 +201,14 @@
         if(Math.min(src[i+1],src[i+7],src[i+13])>1.255)continue;
         for(let k=i;k<i+18;k++)all.vertices.push(src[k]);
       }
-      if(part==="arm")sleeve(all,side,id,f);else trousers(all,side,id,f);
+      if(part==="arm")sleeve(all,side,cut,f);else trousers(all,side,cut,f);
     }
-    mark("body");torso(all,id,f);all.cyl(0,1.487,0,.053,.059,.139,9,skin);
+    mark("body");torso(all,cut,f);all.cyl(0,1.487,0,.053,.059,.139,9,skin);
+    if(id==="clinicgown"){
+      facets(all,ring(.775,.196,.142),ring(1.15,.186,.141),f.shirt);
+      for(const side of [-1,1])stitch(all,-1,[[0,1.34],[side*.10,1.38],[side*.10,1.30],[0,1.34]],.014,f.edge,.02);
+      label(all,1,.09,1.28,.065,.033,f.light,.01);
+    }
     mark("head");
     const original=mesh.rest;
     for(let i=0;i<mesh.bindings.length;i+=3){

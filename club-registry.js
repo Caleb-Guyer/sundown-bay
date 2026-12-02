@@ -1,0 +1,76 @@
+(() => {
+  "use strict";
+  // Body, wheelbase and opening panels come from the donor chassis. Each build has its own gearing and suspension.
+  const fleet=[
+    {id:"nine",name:"Marea Nine · GT Cup 09",kind:"marea",paint:"#dfebe5",accent:"#ca493e",x:67,z:-120,yaw:0,top:61,power:24,grip:21,brake:26,track:true},
+    {id:"velo",name:"Veloce 420",kind:"caleta",paint:"#a73642",accent:"#dec293",x:-77,z:105,yaw:Math.PI,top:54,power:20.4,grip:16.4,brake:22},
+    {id:"sol",name:"Solena Solstice RS",kind:"solena",paint:"#466b70",accent:"#e0c473",x:4.8,z:-110,yaw:0,top:49,power:19.4,grip:14.7,brake:20},
+    {id:"bolt",name:"Cayo Lightning 454",kind:"cayo",paint:"#354868",accent:"#dddac8",x:-139,z:39,yaw:Math.PI,top:55,power:22.5,grip:14.2,brake:19},
+    {id:"night",name:"Marlin Midnight GT",kind:"coupe",paint:"#42394c",accent:"#b9aea6",x:139,z:98,yaw:0,top:53,power:20.8,grip:16.8,brake:20.8},
+    {id:"mesa",name:"Cortez Mesa 4×4",kind:"stepside",paint:"#63857a",accent:"#e8cba0",x:-67,z:-43,yaw:Math.PI,top:36,power:15.2,grip:13.9,brake:17,truck:true},
+    {id:"steps",name:"Cortez Stepside Sport",kind:"stepside",paint:"#984d40",accent:"#d7ac6d",x:-139,z:-101,yaw:0,top:44,power:17.5,grip:15.3,brake:18,truck:true}
+  ];
+  function fit(v,s){
+    v.badge=s.name;v.clubBuild=s;
+    v.handling={...BayDriving.cars[v.kind],name:s.name,top:s.top,power:s.power,brake:s.brake,grip:s.grip};
+  }
+  function world(list,model,v,ground){
+    const spec=v.clubBuild,sub=v.upgrades?.subwoofer;
+    if(!spec&&!sub)return;
+    if(spec){
+      const key="club-build/"+spec.id;
+      model(key,g=>{
+        const s=bayCarLayout(v.kind),front=s.sections.at(-1),rear=s.sections[0];
+        if(spec.truck){
+          for(const side of [-1,1])g.box(side*(s.track-.08),1.28,-.90,.095,.09,1.82,spec.accent);
+          g.box(0,1.76,-.23,1.54,.10,.09,spec.accent);
+          for(const side of [-1,1])g.pole([side*.71,1.08,-.76],[side*.71,1.76,-.23],.052,"#555950",6);
+        }else{
+          const z=rear[0]+.22,h=rear[2]+(spec.track?.40:.17);
+          for(const side of [-1,1])g.box(side*(spec.track?.54:.44),h-.10,z,.058,.24,.15,"#333b3c");
+          g.box(0,h,z,2*s.track*(spec.track?1.08:.82),.064,spec.track?.36:.22,spec.accent);
+          g.box(0,front[2]-.30,front[0]+.038,s.track*1.84,.052,.14,"#313739");
+          if(spec.track){
+            const roof=s.glass[5]+.035;
+            g.box(0,roof,-.12,.65,.025,.63,"#eee9d0");
+            for(const [x,z,w,d] of [[0,-.32,.31,.072],[0,-.09,.31,.065],[.13,-.07,.064,.48],[-.13,-.20,.064,.23]])
+              g.box(x,roof+.02,z,w,.015,d,"#272e32");
+            for(const side of [-1,1]){g.box(side*s.track*.99,.38,0,.085,.095,s.halfLength*1.45,spec.accent);
+              g.pole([side*.54,.72,-.76],[-side*.54,1.24,-.64],.035,"#bb5343",5);}
+          }
+        }
+      });
+      list.push([key,v.x,ground,v.z,v.yaw,v.pitch||0,v.lean||0]);
+    }
+    if(sub){
+      const key="club-build/bass-box";model(key,g=>{
+        g.box(0,1.15,-1.03,1.42,.52,.50,"#383737");
+        for(const x of [-.38,.38]){g.box(x,1.15,-1.29,.44,.42,.05,"#5d5a52");g.box(x,1.15,-1.32,.28,.27,.03,"#28292a");}
+      });
+      list.push([key,v.x,ground,v.z,v.yaw,v.pitch||0,v.lean||0]);
+    }
+  }
+  const achievements=[
+    {id:"keys",name:"In your name",hint:"Register your first street vehicle at Portside Tire.",pay:100,earned:s=>Object.keys(s.motorBook.titles).length>0},
+    {id:"job",name:"First paycheck",hint:"Finish a paying job.",pay:75,earned:s=>s.paid>0},
+    {id:"wheel",name:"Beat the clock",hint:"Post a Coastline Circuit time.",pay:150,earned:s=>s.best>0},
+    {id:"radio",name:"June on tape",hint:"Bring June her demo.",pay:100,earned:s=>s.juneReturned},
+    {id:"three",name:"Three on the drive",hint:"Hold three vehicle registrations.",pay:200,earned:s=>Object.keys(s.motorBook.titles).length>=3},
+    {id:"landing",name:"Public landing",hint:"File the public landing order.",pay:350,earned:(s,story)=>story.done>=6}
+  ];
+  function read(raw){
+    const titles=Object.create(null),claims=Object.create(null);
+    for(const [key,r] of Object.entries(raw?.titles||{})){
+      if(!/^[a-z]+@-?[\d.]+,-?[\d.]+$/.test(key)||typeof r?.plate!=="string"||typeof r.name!=="string")continue;
+      titles[key]={plate:r.plate.slice(0,8),name:r.name.slice(0,50)};
+    }
+    for(const a of achievements)if(raw?.claims?.[a.id]===true)claims[a.id]=true;
+    return {titles,claims};
+  }
+  function loss(velocity,pair=false){
+    const normal=pair?velocity*.76:velocity;
+    if(normal<12)return 0;
+    return Math.min(112,(normal-12)**2*.14);
+  }
+  window.BayMotorBook={fleet,fit,world,achievements,read,loss};
+})();
