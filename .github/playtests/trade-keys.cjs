@@ -17,9 +17,13 @@ module.exports=async function tradeKeys({js,send,waitFor,tap,snap,mode}){
       return overheadMap(ctx,o);
     };
     const actor=BayRescue.Service.prototype.step;BayRescue.Service.prototype.step=function(dt,e){loanQA.hero=e.hero;return actor.call(this,dt,e);};
-    BayDriving.settle(ride);true`);
+    // The first race's save can leave our own coupe across the timing beam.
+    // Park it in the marked guest bay before walking over to borrow Lena's car.
+    const bay=BayMotelParking.bay;loanQA.parked=ride;
+    Object.assign(ride,{x:bay.x,z:bay.z,yaw:bay.yaw});BayDriving.settle(ride);true`);
   await waitFor("!!loanQA.hero");
   await tap("KeyE");await waitFor("!window.ride",22000);
+  assert(await js("BayMotelParking.inside(loanQA.parked)"));
   await js("void Object.assign(loanQA.hero,BayDriving.world(site.v,-1.65,-.2))");
   await waitFor("document.querySelector('#context').innerText.includes('Borrow SURF 13')");
   await tap("KeyE");await waitFor("ride===site.v&&!!ride.owner.loan",35000);
