@@ -105,4 +105,19 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
   await tap("KeyE");await waitFor("q.car===q.truck&&q.returnDraws===0");await holdUntil("W","q.truck.speed>1");
   assert(await js(saved+".motorBook.claims.keys"));await quiet();
   console.log("PASS",mode,"registered, painted and tuned the Mesa, claimed the reward, drove it off the gangway, bought Pelican Flats, walked to its key hooks and recovered the same plated truck. Drove it after reload; three recordings decoded without playback.");
+  await js("Object.assign(q.truck,{x:-109,z:-17,yaw:0});BayDriving.settle(q.truck);true");
+  await waitFor("document.querySelector('#context').textContent.includes('Portside Tire · Upgrades & paint')");
+  await tap("KeyF");await click("Club parking cards");
+  for(const name of ["Riva Faro Rallye","Marisma Siete Touring","Caleta Salina 500"]){
+    assert(await js(button(name)+".textContent.includes('Mark car')"),name+" can be marked at Portside");
+  }
+  await click("Riva Faro Rallye");
+  const faro='q.cars.find(v=>v.clubBuild?.id==="faro")';
+  await waitFor('document.querySelector("#panel").hidden&&q.target?.name==="Riva Faro Rallye"&&Math.hypot(q.target.x-'+faro+'.x,q.target.z-'+faro+'.z)<.2');
+  await tap("KeyJ");await waitFor('document.querySelector(".atlas-location [role=status]")?.textContent==="Waypoint · Riva Faro Rallye"');
+  await tap("Escape");await quiet();await start();
+  await js('q.faro='+faro+';const door=BayDriving.world(q.faro,-1.37,-.25);Object.assign(q.hero,door,{y:q.ground(door.x,door.z),yaw:q.faro.yaw});true');
+  await tap("KeyE");await waitFor("q.car===q.faro",15000);await holdUntil("W","q.faro.speed>1");
+  await quiet();
+  console.log("PASS",mode,"all three Portside parking cards, Faro's live radar and J-map destination, and entering and driving the parked club build after reload.");
 };

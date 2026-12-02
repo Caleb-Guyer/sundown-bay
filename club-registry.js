@@ -7,6 +7,12 @@
     {id:"sol",name:"Solena Solstice RS",kind:"solena",paint:"#466b70",accent:"#e0c473",x:4.8,z:-110,yaw:0,top:49,power:19.4,grip:14.7,brake:20},
     {id:"bolt",name:"Cayo Lightning 454",kind:"cayo",paint:"#354868",accent:"#dddac8",x:-139,z:39,yaw:Math.PI,top:55,power:22.5,grip:14.2,brake:19},
     {id:"night",name:"Marlin Midnight GT",kind:"coupe",paint:"#42394c",accent:"#b9aea6",x:139,z:98,yaw:0,top:53,power:20.8,grip:16.8,brake:20.8},
+    {id:"faro",name:"Riva Faro Rallye",kind:"hatch",paint:"#e7cf9c",accent:"#9d3d32",x:-139,z:27,yaw:0,top:51,power:23.1,grip:19.8,brake:23.4,
+      card:"Foundry Road. Look for four yellow lamps. Short gearing for the first two corners."},
+    {id:"touring",name:"Marisma Siete Touring",kind:"estate",paint:"#344e49",accent:"#bbad83",x:67,z:112,yaw:0,top:56.5,power:21.5,grip:17.1,brake:19.2,
+      card:"Biscayne Street. Green estate with bronze roof rails. Give the long wheelbase room to settle."},
+    {id:"salina",name:"Caleta Salina 500",kind:"caleta",paint:"#b95c42",accent:"#f1dbb5",x:-77,z:-94,yaw:Math.PI,top:65,power:24.5,grip:16.3,brake:21.8,
+      card:"Palms Avenue, south of the market. Cream racing stripe on an orange spider. Pulls hardest on the straights."},
     {id:"mesa",name:"Cortez Mesa 4×4",kind:"stepside",paint:"#63857a",accent:"#e8cba0",x:-67,z:-43,yaw:Math.PI,top:36,power:15.2,grip:13.9,brake:17,truck:true},
     {id:"steps",name:"Cortez Stepside Sport",kind:"stepside",paint:"#984d40",accent:"#d7ac6d",x:-139,z:-101,yaw:0,top:44,power:17.5,grip:15.3,brake:18,truck:true}
   ];
@@ -25,6 +31,27 @@
           for(const side of [-1,1])g.box(side*(s.track-.08),1.28,-.90,.095,.09,1.82,spec.accent);
           g.box(0,1.76,-.23,1.54,.10,.09,spec.accent);
           for(const side of [-1,1])g.pole([side*.71,1.08,-.76],[side*.71,1.76,-.23],.052,"#555950",6);
+        }else if(spec.id==="faro"){
+          for(const x of [-.61,-.21,.21,.61]){
+            g.box(x,front[2]-.05,front[0]+.035,.25,.24,.14,"#354139");
+            g.box(x,front[2]-.05,front[0]+.117,.19,.17,.03,"#edc35f");
+          }
+          for(const side of [-1,1])for(const axle of [-1,1])
+            g.box(side*(s.track-.02),.28,axle*s.halfLength*.56-.22,.25,.32,.055,spec.accent);
+        }else if(spec.id==="touring"){
+          const roof=s.glass[5]+.12;
+          for(const x of [-.55,.55]){
+            g.box(x,roof,-.22,.045,.055,1.64,spec.accent);
+            for(const z of [-.91,.46])g.box(x,roof-.064,z,.070,.14,.13,"#343c36");
+          }
+          for(const x of [-.57,.57])g.box(x,.28,rear[0]-.08,.24,.13,.20,"#9a9485");
+        }else if(spec.id==="salina"){
+          for(const side of [-1,1]){
+            g.box(side*(s.track-.09),.28,-.14,.12,.11,s.halfLength*1.46,spec.accent);
+            g.box(side*.62,rear[2]+.21,rear[0]+.27,.067,.35,.18,"#45443e");
+          }
+          g.box(0,rear[2]+.38,rear[0]+.27,s.track*2.16,.071,.43,spec.accent);
+          const roof=s.glass[5]+.023;g.box(-.25,roof,-.12,.20,.025,.59,spec.accent);
         }else{
           const z=rear[0]+.22,h=rear[2]+(spec.track?.40:.17);
           for(const side of [-1,1])g.box(side*(spec.track?.54:.44),h-.10,z,.058,.24,.15,"#333b3c");

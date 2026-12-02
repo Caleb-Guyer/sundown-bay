@@ -39,6 +39,8 @@
     data.floodEscape=raw?.floodEscape===true;
     data.launch=data.bookings>=3?BayAnnexLaunch.read(raw?.launch):null;
     data.landings=safe(raw?.landings);data.lastBell=data.landings>0&&raw?.lastBell===true;
+    data.soundingFile=data.landings&&["desk","letter","public","private"].includes(raw?.soundingFile)?raw.soundingFile:"";
+    data.soundings=data.landings&&!data.soundingFile&&!data.launch?BayIslandSoundings.read(raw?.soundings):null;
     const nav=raw?.nav;
     data.nav=nav==="case"||nav==="off"?nav:
       Number.isFinite(nav?.x)&&Number.isFinite(nav?.z)&&typeof nav?.name==="string"&&nav.name.trim()?{x:nav.x,z:nav.z,name:nav.name.slice(0,160)}:null;
@@ -64,7 +66,7 @@
       }
       data.room=record(r);
     }else if(pending?.place==="booking")data.room={place:"booking"};
-    if(data.room)data.launch=null;
+    if(data.room){data.launch=null;data.soundings=null;}
     return data;
   }
   function spawn(place){

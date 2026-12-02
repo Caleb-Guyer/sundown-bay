@@ -119,6 +119,7 @@
       }
       sideStory(s.notice,"Sixty-Day Notice","notice-route",data.noticePin?.name,actions.notice);
       sideStory(s.supper,"A Place at the Table","supper-route",s.supper?.home,actions.supper);
+      sideStory(s.soundings,"The Sounding Book","sounding-route",s.soundings?.place,actions.soundings);
       article.append(el("h4","chapter-count",done+" of "+count+" chapters complete"),list);
       view.append(article);
     }

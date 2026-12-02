@@ -24,6 +24,26 @@
     if(link||value.startsWith("#"))return linkCode(link?link[1]:value);
     return inviteCode(value.toUpperCase().replace(/^(.{4})[- ](.{4})$/,"$1$2"));
   }
+  const roomKey="sundownBay.recentDrive.v1",roomLifetime=30*60*1000;
+  let memoryRoom=null,storageWritable=true;
+  function recentRoom(){
+    let room=memoryRoom;
+    if(storageWritable){
+      let raw;
+      try{raw=localStorage.getItem(roomKey);}catch{storageWritable=false;}
+      if(storageWritable){
+        try{room=raw&&raw.length<160?JSON.parse(raw):null;}catch{return null;}
+      }
+    }
+    if(typeof room?.code!=="string"||!inviteCode(room.code)||!["host","guest"].includes(room.role)||!Number.isFinite(room.at))return null;
+    const age=Date.now()-room.at;
+    return age>=0&&age<roomLifetime?{code:room.code,role:room.role}:null;
+  }
+  function rememberRoom(code,role){
+    if(typeof code!=="string"||!inviteCode(code)||!["host","guest"].includes(role))return;
+    memoryRoom={code,role,at:Date.now()};
+    try{localStorage.setItem(roomKey,JSON.stringify(memoryRoom));}catch{storageWritable=false;}
+  }
   let library;
   function loadBroker(){
     if(window.Peer)return Promise.resolve(window.Peer);
@@ -70,16 +90,21 @@
       this.phase="idle";this.role="";this.message=message;this.code="";this.remote=this.previous=this.local=null;
       this.ready=this.theirReady=false;this.race=this.meetup=null;this.meetupSerial=0;this.next=0;this.change();
     }
-    async lobby(code){
-      const host=code===undefined;
-      const guestId=host?"":joinCode(code);
-      if(!host&&!guestId)throw Error("Enter your friend’s eight-character code or paste the invite link.");
+    rejoin(previous){
+      const room=recentRoom();
+      if(!room||room.code!==previous?.code||room.role!==previous.role)throw Error("That recent room has changed or expired. Ask your friend for the current code.");
+      return this.lobby(room.code,room.role==="host");
+    }
+    async lobby(code,reopen=false){
+      const host=code===undefined||reopen;
+      const requested=code===undefined?"":joinCode(code);
+      if(code!==undefined&&!requested)throw Error("Enter your friend’s eight-character code or paste the invite link.");
       this.close();const epoch=this.epoch;
       this.lastFailedLobby="";
       this.role=host?"host":"guest";this.phase="working";this.message=host?"Opening your lobby…":"Joining the drive…";this.change();
-      const id=host?Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>alphabet[b%alphabet.length]).join(""):guestId;
+      const id=requested||Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>alphabet[b%alphabet.length]).join("");
       if(!host)this.lobbyId=id;
-      const fail=m=>{if(this.epoch===epoch){this.lastFailedLobby=guestId;this.close(m);}};
+      const fail=m=>{if(this.epoch===epoch){this.lastFailedLobby=host?"":requested;this.close(m);}};
       this.timer=setTimeout(()=>fail("Lobby service timed out. Try a fresh code or the manual invitation."),25000);
       try{
         const Peer=await loadBroker();if(this.epoch!==epoch)return;
@@ -98,7 +123,8 @@
           this.bind(ch);conn.on("open",()=>ch.onopen?.());conn.on("data",data=>ch.onmessage?.({data}));
           conn.on("close",()=>ch.onclose?.());conn.on("error",()=>ch.onerror?.());
         };
-        peer.on("error",e=>fail(e.type==="peer-unavailable"?"That lobby is closed. Check the code with your friend.":"Lobby service unavailable. A manual invitation is also available."));
+        peer.on("error",e=>fail(e.type==="peer-unavailable"?"That lobby is closed. Check the code with your friend.":
+          reopen&&e.type==="unavailable-id"?"That room code is in use. Create a lobby for a new code.":"Lobby service unavailable. A manual invitation is also available."));
         peer.on("connection",conn=>{if(host)attach(conn);else conn.close();});
         peer.on("open",()=>{
           if(this.epoch!==epoch)return;
@@ -119,7 +145,11 @@
     }
     bind(ch){
       this.channel=ch;ch.onmessage=e=>{if(this.channel===ch)this.receive(e.data);};
-      ch.onopen=()=>{if(this.channel!==ch)return;clearTimeout(this.timer);this.phase="connected";this.message="Friend connected";this.code="";this.event(this.message);this.change();};
+      ch.onopen=()=>{
+        if(this.channel!==ch||this.phase==="connected")return;
+        clearTimeout(this.timer);this.phase="connected";this.message="Friend connected";this.code="";
+        rememberRoom(this.lobbyId,this.role);this.event(this.message);this.change();
+      };
       ch.onclose=ch.onerror=()=>{if(this.channel===ch)this.close("Your friend disconnected.");};
     }
     async localCode(pc,desc){
@@ -260,5 +290,5 @@
     }
     target(){return this.race?.state==="go"?gates[this.race[this.role]]:this.ready||this.theirReady||this.race?.state==="count"?grid:null;}
   }
-  window.BayFriendDrive={Session,grid,gates,cars,paints,knownCoats,nearestPaint,linkCode,joinCode};
+  window.BayFriendDrive={Session,grid,gates,cars,paints,knownCoats,nearestPaint,linkCode,joinCode,recentRoom};
 })();

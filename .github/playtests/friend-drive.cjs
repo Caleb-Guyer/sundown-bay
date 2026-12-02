@@ -152,6 +152,14 @@ module.exports=async function({js,send,tap,site}){
     await until(js,'document.querySelector(".lobby-code")?.textContent.length===8');
     const freshCode=await js('document.querySelector(".lobby-code").textContent');
     assert.match(freshCode,/^[A-HJ-NP-Z2-9]{8}$/);assert.notEqual(freshCode,new URL(url).hash.slice(7));
+    // Managed profiles can deny clipboard writes. Exercise the selected, keyboard-copyable field.
+    await js('Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw Error("Test clipboard disabled");}}})');
+    try{
+      await js(button("Copy room code")+".focus()");
+      for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,code:"Enter",key:"Enter",windowsVirtualKeyCode:13});
+      await until(js,'document.activeElement?.getAttribute("aria-label")==="Room code to copy"');
+      assert.equal(await js("document.activeElement.value.slice(document.activeElement.selectionStart,document.activeElement.selectionEnd)"),freshCode);
+    }finally{await js("delete navigator.clipboard");}
     await guest("window.leavingRacePage=true");
     await send("Page.navigate",{url:site+"?typed="+Date.now()},sessionId);
     await until(guest,'!window.leavingRacePage&&!location.hash&&document.readyState==="complete"&&typeof BayFriendDrive==="object"');
@@ -159,6 +167,7 @@ module.exports=async function({js,send,tap,site}){
     await until(guest,'!document.querySelector("#hud").hidden');await settings(guest,guestMenu);
     const codeField='document.querySelector("textarea[aria-label=\'Lobby code\']")';
     assert.deepEqual(await guest(book+".morning"),departure);
+    assert(await guest(button("Rejoin room "+new URL(url).hash.slice(7))+"!=null"),"A returning guest should see the last connected lobby without automatically joining it");
     await until(guest,codeField+'!=null');await guest(codeField+".focus()");
     await send("Input.insertText",{text:freshCode},sessionId);
     assert.equal(await guest(codeField+".value"),freshCode);await guestTap("Enter","Enter",13);
@@ -175,5 +184,14 @@ module.exports=async function({js,send,tap,site}){
     assert.equal(await guest("unwantedInputs"),0);assert.equal(await js("audioStarts+cursorRequests"),0);
     assert.deepEqual(await guest(book+".morning"),departure);
     console.log("PASS a returning player entered the eight-character code, saw guest movement on the host, kept the saved departure and disconnected both muted profiles.");
+    await settings(js,()=>tap("KeyJ"));await click(js,"Reopen room "+freshCode);
+    await until(js,'document.querySelector(".lobby-code")?.textContent==='+JSON.stringify(freshCode));
+    await guest(button("Rejoin room "+freshCode)+".focus()");await guestTap("Enter","Enter",13);
+    for(const read of [js,guest])await until(read,'driveObservation.phase==="connected"');
+    await click(guest,"Leave drive");
+    for(const read of [js,guest])await until(read,'driveObservation.phase==="idle"');
+    assert.deepEqual(await guest(book+".morning"),departure);
+    assert.equal(await guest("unwantedInputs"),0);assert.equal(await js("audioStarts+cursorRequests"),0);
+    console.log("PASS keyboard room-code selection, host reopening its code and one-key guest rejoin in two muted profiles.");
   }finally{await send("Target.disposeBrowserContext",{browserContextId},"");}
 };

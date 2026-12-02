@@ -130,6 +130,10 @@
       if(visible(px(p.x),py(p.z),9*s)||v&&(visible(px(v.x),py(v.z),5*s)||visible(px(b.x),py(b.z),2*s)))
         BayAnnexLaunch.map(c,px,py,s,v,water.annexVisited||!!v);
     }
+    if(street&&water.surveyVisible){
+      BaySoundingsArt.map(c,px,py,s,visible,water.soundings?.boat||BayAnnexLaunch.alongside,water.soundings);
+      if(water.filedFrame)BaySoundingsArt.filedMap(c,px,py,s,visible,water.filedFrame);
+    }
   }
   function chart(canvas,course){
     const c=canvas.getContext("2d"),w=canvas.width,h=canvas.height;

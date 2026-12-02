@@ -227,7 +227,14 @@
       const spec=v.clubBuild,s=bayCarLayout(v.kind);
       c.save();c.translate(x,y);c.rotate(v.yaw);c.scale(scale,scale);
       c.fillStyle=spec?.accent||"#343637";
-      if(spec&&!spec.truck)c.fillRect(-s.track,s.halfLength-.37,s.track*2,spec.track?.35:.19);
+      if(spec?.id==="faro"){
+        c.fillStyle="#edc35f";for(const dx of [-.61,-.21,.21,.61])c.fillRect(dx-.10,-s.halfLength-.04,.20,.16);
+      }else if(spec?.id==="touring"){
+        for(const dx of [-.55,.55])c.fillRect(dx-.035,-.58,.07,1.55);
+      }else if(spec&&!spec.truck){
+        c.fillRect(-s.track,s.halfLength-.37,s.track*2,spec.track||spec.id==="salina"?.35:.19);
+        if(spec.id==="salina")c.fillRect(-.35,-.47,.20,.62);
+      }
       if(spec?.track){c.fillStyle="#ede9d7";c.fillRect(-.30,-.18,.60,.62);c.fillStyle="#292e30";c.font="bold .55px monospace";c.textAlign="center";c.fillText("9",0,.30);}
       if(v.upgrades?.subwoofer){c.fillStyle="#303133";c.fillRect(-.70,.76,1.4,.51);}
       c.restore();

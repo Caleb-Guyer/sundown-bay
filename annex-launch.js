@@ -61,15 +61,15 @@
     const v=boat||(visited?alongside:null);
     if(v&&see(v,100)){
       model("annex/launch",trim);
-      if(!boat)list.push(["marina-mako",v.x,v.y,v.z,v.yaw]);
+      if(!boat||boat.survey)list.push(["marina-mako",v.x,v.y,v.z,v.yaw,v.pitch,v.lean]);
       list.push(["annex/launch",v.x,v.y,v.z,v.yaw,v.pitch,v.lean]);
       if(boat||!pilot.down){
         model("annex/dalia",g=>buildBayPerson(g,...pilot.colors,0,pilot.role,0));
-        const p=boat?BayDriving.world(v,-.36,.42):pilot;
+        const p=boat?v.survey?BayDriving.world(v,.42,-.73):BayDriving.world(v,-.36,.42):pilot;
         list.push(["annex/dalia",p.x,v.y+.27,p.z,v.yaw,v.pitch,v.lean]);
       }
     }
-    if(boat&&see(bell,115)){
+    if(boat&&!boat.survey&&see(bell,115)){
       model("annex/red-six",g=>{g.cyl(0,.15,0,.56,.76,.59,10,oxide);g.cyl(0,.8,0,.17,.43,.89,8,oxide);
         g.box(0,1.33,0,.35,.31,.35,cream);g.cyl(0,1.63,0,.13,.13,.33,8,brass);});
       list.push(["annex/red-six",bell.x,0,bell.z,0]);
@@ -82,13 +82,14 @@
   function map(c,px,py,scale,boat,visited){
     c.save();
     if(visited){c.fillStyle=cream;c.fillRect(px(post.x)-.3*scale,py(post.z)-.23*scale,.6*scale,.46*scale);}
-    if(boat){c.fillStyle=oxide;c.beginPath();c.arc(px(bell.x),py(bell.z),Math.max(2,scale*.58),0,Math.PI*2);c.fill();}
+    if(boat&&!boat.survey){c.fillStyle=oxide;c.beginPath();c.arc(px(bell.x),py(bell.z),Math.max(2,scale*.58),0,Math.PI*2);c.fill();}
     const v=boat||(visited?alongside:null);
     if(v){
-      if(!boat)BayMarinaArt.drawMap(c,"mako",px(v.x),py(v.z),scale,v.yaw);
+      if(!boat||boat.survey)BayMarinaArt.drawMap(c,"mako",px(v.x),py(v.z),scale,v.yaw);
       c.translate(px(v.x),py(v.z));c.rotate(v.yaw);c.scale(scale,-scale);
       c.fillStyle=cream;c.fillRect(-.84,-1.67,1.68,2.13);c.fillStyle=ink;c.fillRect(-.17,-1.67,.34,2.13);
       if(boat||!pilot.down){
+        if(boat?.survey)c.translate(.78,-1.15);
         c.fillStyle=pilot.colors[1];c.fillRect(-.65,.30,.58,.25);
         c.fillStyle=pilot.colors[0];c.beginPath();c.arc(-.36,.45,.14,0,Math.PI*2);c.fill();
       }
