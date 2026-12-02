@@ -68,16 +68,18 @@
     legend.setAttribute("aria-label","Map legend");
     const keys=[["player","Player"],["place","Place"],["waypoint",data.jobGPS?"Job GPS":"Waypoint"]];
     if(!data.activity)keys.splice(1,0,["story","Story"],["job","Job"]);
-    for(const [type,words] of keys){
-      const l=el("span","atlas-key "+type);l.append(el("i",""),el("span","",words));legend.append(l);
+    function legendKey(type,words){
+      const l=el("span","atlas-key "+type);l.append(el("i",""),el("span","",words));legend.append(l);return l;
     }
+    for(const [type,words] of keys)legendKey(type,words);
     const north=el("span","atlas-north","▲ N");
     const info=el("div","atlas-location"),area=el("strong","",data.area),status=el("span","");status.setAttribute("role","status");
     info.append(area,status);
     const clear=control(info,"Clear waypoint","Clear waypoint",()=>{if(actions.mark(null)){data.pin=null;message();draw();}});
     const friends=actions.friends;
-    let shared,share,follow;
+    let shared,share,follow,meetupKey;
     if(friends){
+      meetupKey=legendKey("meetup","Meetup");
       shared=el("span","atlas-meetup");info.append(shared);
       share=control(info,"Share meetup","Share meetup",()=>{if(data.pin)friends.share(data.pin);});
       follow=control(info,"Route to meetup","Route to meetup",()=>{
@@ -93,9 +95,11 @@
       if(friends){
         const pin=friends.pin(),connected=friends.connected();
         const selected=pin&&data.pin&&pin.x===data.pin.x&&pin.z===data.pin.z;
+        meetupKey.hidden=!connected||!pin;
         shared.hidden=!pin;
         shared.textContent=pin?"Meetup · "+pin.name:"";
         share.hidden=!connected||!data.pin||!!data.activity||!!selected;
+        const label=pin?"Replace meetup":"Share meetup";share.textContent=share.title=label;share.setAttribute("aria-label",label);
         follow.hidden=!pin||!!data.activity||data.pin?.kind==="friend-meetup";
       }
       hint.textContent=data.activity?"Drag to pan":"Drag to pan   ·   Click to mark";

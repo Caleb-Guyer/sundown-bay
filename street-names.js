@@ -17,6 +17,10 @@
     if(x.offset<8.4&&z.offset<8.4)return Math.abs(Math.cos(yaw??0))>=Math.abs(Math.sin(yaw??0))?avenues[x.i]:streets[z.i];
     return ns?avenues[x.i]:streets[z.i];
   }
+  function mapLabel(p){
+    const avenue=through(p,0),crossStreet=through(p,Math.PI/2);
+    return avenue&&crossStreet&&avenue!==crossStreet?avenue+" & "+crossStreet:avenue;
+  }
   function segment(a,b){
     const x=(a.x+b.x)*.5,z=(a.z+b.z)*.5;
     if(BayCityEdge.vicinity(x,z)&&!BayCut.area({x,z})){
@@ -77,5 +81,5 @@
     ctx.restore();
   }
   const waypointInk={line:"#ca9bff",edge:"#53376c"};
-  window.BayStreetNames={through,segment,atlas,maneuver,alongLeg,waypointInk};
+  window.BayStreetNames={through,mapLabel,segment,atlas,maneuver,alongLeg,waypointInk};
 })();

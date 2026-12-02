@@ -266,7 +266,7 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
 .pause-shell[data-tab="map"] .pause-view {padding:0;overflow:hidden}
 .pause-atlas {position:relative;isolation:isolate;width:100%;height:100%;background:#121b21}
 .pause-shell[data-tab="map"] .pause-view{position:relative}
-.atlas-jobs{position:absolute;top:12px;left:max(45px,5vw);max-width:min(330px,66%);z-index:2}
+.atlas-jobs{position:absolute;top:12px;left:calc(3vw + 43px);max-width:min(330px,66%);z-index:2}
 .atlas-jobs-toggle{background:#222b30;color:#fff;border:1px solid #7b898d;padding:7px 13px;font-weight:bold}
 .atlas-job-cards{background:#1c2429;color:#e9eeeb;padding:10px;max-height:56vh;overflow:auto}
 .atlas-job-cards .pause-leads{display:grid;grid-template-columns:1fr;gap:3px}
@@ -285,8 +285,9 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
 .atlas-key i {display:block;width:9px;height:9px;flex:none}.atlas-key.player i {background:#74e6db;clip-path:polygon(50% 0%,100% 100%,50% 78%,0 100%)}
 .atlas-key.story i,.atlas-key.waypoint i {background:#fa93b3;transform:rotate(45deg)}.atlas-key.waypoint i {background:#ca9bff}
 .atlas-key.job i {background:#ffd87d;border-radius:2px}.atlas-key.place i {width:8px;height:8px;border-radius:50%;background:#cbd5db}
+.atlas-key.meetup i {box-sizing:border-box;width:12px;height:12px;border:2px solid #63c4ff;border-radius:50%}
 .atlas-north,.atlas-foot {font:700 .69rem/1.3 Consolas,"Courier New",monospace;color:#c4ced0}
-.atlas-north {position:absolute;left:3vw;top:14px;pointer-events:none;background:#11171dd9;padding:4px 6px}
+.atlas-north {position:absolute;left:3vw;top:14px;width:36px;box-sizing:border-box;text-align:center;pointer-events:none;background:#11171dd9;padding:4px}
 .atlas-location {position:absolute;bottom:37px;left:3vw;max-width:min(61%,450px);background:#11171de8;padding:8px 12px;border-left:3px solid var(--accent)}
 .atlas-location strong,.atlas-location span {display:block}.atlas-location strong {font:800 clamp(1.1rem,2.5vw,1.65rem)/1.05 "Arial Narrow","Segoe UI",sans-serif;letter-spacing:-.035em}
 .atlas-location span {font-size:.76rem;color:#c9d1d0;margin-top:3px}
@@ -335,6 +336,7 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
   .atlas-legend {grid-template-columns:repeat(3,auto);top:7px;gap:4px 9px;padding:6px 8px}.atlas-key {font-size:.64rem;gap:4px}
   .atlas-north {top:7px}.atlas-location {max-width:57%;padding:6px 8px}.atlas-tools button {padding:6px;min-width:31px}
 }
+@media(max-width:390px){.atlas-legend {top:56px}}
 .panel[data-screen="jobs"] {width:min(636px,94vw)}
 .directory-search {display:flex;position:sticky;top:-1px;z-index:1;align-items:center;gap:12px;background:#f2e6c8;padding:5px 0 9px}
 .directory-search input {width:100%;min-width:0;border:1px solid #819486;border-radius:2px;background:#fff6e3;color:#233f3d;padding:8px 9px;font:inherit;font-size:.9rem}

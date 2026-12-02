@@ -8044,7 +8044,7 @@
     if(a.exiting){rememberCargoCar(v);if(rememberMotor(v))persist();}
     if(a.exiting){if((unit.met||!active&&campaign.book.intro)&&unitRoadCar(v))unit.remember(v,v);car=null;works.rearView=false;resetFeet();BayDriving.settle(v);if(v===workTruck||v===works.trailer.hitched)writeButtonwood();valet.leftCar(v,motorEnv);if(gull.record(v)||gull.saved.loan?.kind===v.stockId&&v.stockId){gull.remember(v);persist();}if(v===personalCar)BayMotelParking.write(v);if(v===spider)parkSpider();flushRoadDirt();return;}
     const borrowed=!!(a.takenFleet||a.owner||v.path||v.stockId&&!gull.keyFor(v)||v.cupNumber);v.path=null;v.roadside=v.wantsCurb=false;v.pullOver=null;v.used=true;car=v;
-    if(waypoint?.kind==="registered-car"&&waypoint.key===v.garageKey)forgetMotorRoute();
+    if(save.civic.nav?.kind==="registered-car"&&save.civic.nav.key===v.garageKey)forgetMotorRoute();
     if(a.passenger){beginMeet("photo");return;}
     v.manualKnown=false;loadSelector(v);
     const returned=save.meterCopy&&!save.meterCopy.found&&save.meterCopy.key===v.garageKey;
@@ -15273,6 +15273,7 @@
   let trackedMotor=null;
   function forgetMotorRoute(){
     if(waypoint?.kind==="registered-car")waypoint=null;
+    if(meetupReturnPin?.kind==="registered-car")meetupReturnPin=null;
     if(manualCityPin?.kind==="registered-car")manualCityPin=null;
     trackedMotor=null;lastGuide=null;lastMap=lastHud=-10;
     if(save.civic.nav?.kind==="registered-car"){save.civic.nav=null;civicSave();}
@@ -15851,9 +15852,10 @@
       },
       directory:list=>drawJobDirectory(list,()=>{disposePauseMenu?.();body.replaceChildren();showJournal(body,"jobs");},noticePin),
       resolve:(x,z)=>{
-        if(BayGullKey.landFloor(x,z)!=null||bay.landing(x,z)||bay.navigable(x,z)||valid(x,z,.36))return {x,z,name:district({x,z})};
+        const point={x,z};
+        if(BayGullKey.landFloor(x,z)!=null||bay.landing(x,z)||bay.navigable(x,z)||valid(x,z,.36))return {x,z,name:BayStreetNames.mapLabel(point)||district(point)};
         if(BayCut.area({x,z})){const n=BayCut.nearest(x,z);if(n.d<=16)return {x:n.x,z:n.z,name:n.route.name};}
-        const n=BayCityEdge.closest({x,z});return n.d<=22?{x:n.x,z:n.z,name:district(n)}:null;
+        const n=BayCityEdge.closest(point);return n.d<=22?{x:n.x,z:n.z,name:BayStreetNames.mapLabel(n)||district(n)}:null;
       },
       route:pin=>(working?roadGuide(pin):streetDirections(p,pin,true))?.points||[],
       mark:place=>{if(engaged)return false;rememberCityPin(place);return true;}

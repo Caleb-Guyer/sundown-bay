@@ -33600,6 +33600,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(x.offset<8.4&&z.offset<8.4)return Math.abs(Math.cos(yaw??0))>=Math.abs(Math.sin(yaw??0))?avenues[x.i]:streets[z.i];
     return ns?avenues[x.i]:streets[z.i];
   }
+  function mapLabel(p){
+    const avenue=through(p,0),crossStreet=through(p,Math.PI/2);
+    return avenue&&crossStreet&&avenue!==crossStreet?avenue+" & "+crossStreet:avenue;
+  }
   function segment(a,b){
     const x=(a.x+b.x)*.5,z=(a.z+b.z)*.5;
     if(BayCityEdge.vicinity(x,z)&&!BayCut.area({x,z})){
@@ -33660,7 +33664,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     ctx.restore();
   }
   const waypointInk={line:"#ca9bff",edge:"#53376c"};
-  window.BayStreetNames={through,segment,atlas,maneuver,alongLeg,waypointInk};
+  window.BayStreetNames={through,mapLabel,segment,atlas,maneuver,alongLeg,waypointInk};
 })();
 
 ;
@@ -76725,16 +76729,18 @@ window.buildBayCity = function buildBayCity(g,water) {
     legend.setAttribute("aria-label","Map legend");
     const keys=[["player","Player"],["place","Place"],["waypoint",data.jobGPS?"Job GPS":"Waypoint"]];
     if(!data.activity)keys.splice(1,0,["story","Story"],["job","Job"]);
-    for(const [type,words] of keys){
-      const l=el("span","atlas-key "+type);l.append(el("i",""),el("span","",words));legend.append(l);
+    function legendKey(type,words){
+      const l=el("span","atlas-key "+type);l.append(el("i",""),el("span","",words));legend.append(l);return l;
     }
+    for(const [type,words] of keys)legendKey(type,words);
     const north=el("span","atlas-north","▲ N");
     const info=el("div","atlas-location"),area=el("strong","",data.area),status=el("span","");status.setAttribute("role","status");
     info.append(area,status);
     const clear=control(info,"Clear waypoint","Clear waypoint",()=>{if(actions.mark(null)){data.pin=null;message();draw();}});
     const friends=actions.friends;
-    let shared,share,follow;
+    let shared,share,follow,meetupKey;
     if(friends){
+      meetupKey=legendKey("meetup","Meetup");
       shared=el("span","atlas-meetup");info.append(shared);
       share=control(info,"Share meetup","Share meetup",()=>{if(data.pin)friends.share(data.pin);});
       follow=control(info,"Route to meetup","Route to meetup",()=>{
@@ -76750,9 +76756,11 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(friends){
         const pin=friends.pin(),connected=friends.connected();
         const selected=pin&&data.pin&&pin.x===data.pin.x&&pin.z===data.pin.z;
+        meetupKey.hidden=!connected||!pin;
         shared.hidden=!pin;
         shared.textContent=pin?"Meetup · "+pin.name:"";
         share.hidden=!connected||!data.pin||!!data.activity||!!selected;
+        const label=pin?"Replace meetup":"Share meetup";share.textContent=share.title=label;share.setAttribute("aria-label",label);
         follow.hidden=!pin||!!data.activity||data.pin?.kind==="friend-meetup";
       }
       hint.textContent=data.activity?"Drag to pan":"Drag to pan   ·   Click to mark";
@@ -86841,7 +86849,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(a.exiting){rememberCargoCar(v);if(rememberMotor(v))persist();}
     if(a.exiting){if((unit.met||!active&&campaign.book.intro)&&unitRoadCar(v))unit.remember(v,v);car=null;works.rearView=false;resetFeet();BayDriving.settle(v);if(v===workTruck||v===works.trailer.hitched)writeButtonwood();valet.leftCar(v,motorEnv);if(gull.record(v)||gull.saved.loan?.kind===v.stockId&&v.stockId){gull.remember(v);persist();}if(v===personalCar)BayMotelParking.write(v);if(v===spider)parkSpider();flushRoadDirt();return;}
     const borrowed=!!(a.takenFleet||a.owner||v.path||v.stockId&&!gull.keyFor(v)||v.cupNumber);v.path=null;v.roadside=v.wantsCurb=false;v.pullOver=null;v.used=true;car=v;
-    if(waypoint?.kind==="registered-car"&&waypoint.key===v.garageKey)forgetMotorRoute();
+    if(save.civic.nav?.kind==="registered-car"&&save.civic.nav.key===v.garageKey)forgetMotorRoute();
     if(a.passenger){beginMeet("photo");return;}
     v.manualKnown=false;loadSelector(v);
     const returned=save.meterCopy&&!save.meterCopy.found&&save.meterCopy.key===v.garageKey;
@@ -94070,6 +94078,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   let trackedMotor=null;
   function forgetMotorRoute(){
     if(waypoint?.kind==="registered-car")waypoint=null;
+    if(meetupReturnPin?.kind==="registered-car")meetupReturnPin=null;
     if(manualCityPin?.kind==="registered-car")manualCityPin=null;
     trackedMotor=null;lastGuide=null;lastMap=lastHud=-10;
     if(save.civic.nav?.kind==="registered-car"){save.civic.nav=null;civicSave();}
@@ -94648,9 +94657,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       },
       directory:list=>drawJobDirectory(list,()=>{disposePauseMenu?.();body.replaceChildren();showJournal(body,"jobs");},noticePin),
       resolve:(x,z)=>{
-        if(BayGullKey.landFloor(x,z)!=null||bay.landing(x,z)||bay.navigable(x,z)||valid(x,z,.36))return {x,z,name:district({x,z})};
+        const point={x,z};
+        if(BayGullKey.landFloor(x,z)!=null||bay.landing(x,z)||bay.navigable(x,z)||valid(x,z,.36))return {x,z,name:BayStreetNames.mapLabel(point)||district(point)};
         if(BayCut.area({x,z})){const n=BayCut.nearest(x,z);if(n.d<=16)return {x:n.x,z:n.z,name:n.route.name};}
-        const n=BayCityEdge.closest({x,z});return n.d<=22?{x:n.x,z:n.z,name:district(n)}:null;
+        const n=BayCityEdge.closest(point);return n.d<=22?{x:n.x,z:n.z,name:BayStreetNames.mapLabel(n)||district(n)}:null;
       },
       route:pin=>(working?roadGuide(pin):streetDirections(p,pin,true))?.points||[],
       mark:place=>{if(engaged)return false;rememberCityPin(place);return true;}
