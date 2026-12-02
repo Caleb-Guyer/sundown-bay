@@ -1,0 +1,23 @@
+name: Compare Overhead canvas presentation
+on:
+  push:
+    branches: [perf/overhead-city-canvas]
+permissions:
+  contents: read
+jobs:
+  overhead:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        backing: [opaque, cpu, cpu-sheets]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Measure the same drive before and after assigning the canvas backing
+        env:
+          BACKING: ${{ matrix.backing }}
+        run: |
+          python3 .github/benchmarks/canvas-presentation.py
