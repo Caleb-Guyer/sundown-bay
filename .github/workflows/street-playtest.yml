@@ -25,7 +25,7 @@ jobs:
       - run: python3 build_bundle.py
       - run: git diff --exit-code -- sundown.js index.html
   motor-book:
-    name: Register a truck, buy a home and host supper in ${{ matrix.view }}
+    name: Portside truck, soundcheck and homes in ${{ matrix.view }}
     runs-on: ubuntu-latest
     timeout-minutes: 11
     strategy:
@@ -37,6 +37,10 @@ jobs:
         with:
           persist-credentials: false
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --motor-book
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --soundcheck
+        if: ${{ !cancelled() }}
+        env:
+          BAY_SMALL_STREET: ${{ matrix.view == 'street' && '1' || '0' }}
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --shore-drive
         if: ${{ !cancelled() }}
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --homes
@@ -45,7 +49,9 @@ jobs:
         if: always()
         with:
           name: homes-${{ matrix.view }}
-          path: .github/playtests/curb-wire-proof/*-home-*.jpg
+          path: |
+            .github/playtests/curb-wire-proof/*-home-*.jpg
+            .github/playtests/curb-wire-proof/*-soundcheck-*.jpg
           retention-days: 3
           if-no-files-found: ignore
   civic-care:

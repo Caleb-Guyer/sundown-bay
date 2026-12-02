@@ -114,19 +114,84 @@
   }
   // Scott Joplin, Maple Leaf Rag. U.S. Marine Band, 1906. Public-domain recording.
   const records=[
-    {name:"Funkorama",artist:"Kevin MacLeod",file:"funkorama.mp3"},
-    {name:"Funky Chunk",artist:"Kevin MacLeod",file:"funky-chunk.mp3"},
-    {name:"Maple Leaf Rag",artist:"U.S. Marine Band, 1906",file:"maple-leaf-1906.ogg"}
+    {name:"Funkorama",artist:"Kevin MacLeod",file:"funkorama.mp3",duration:201.456},
+    {name:"Funky Chunk",artist:"Kevin MacLeod",file:"funky-chunk.mp3",duration:239.020},
+    {name:"Maple Leaf Rag",artist:"U.S. Marine Band, 1906",file:"maple-leaf-1906.ogg",duration:114.835}
   ];
-  let record=null,spinning=false,choice=-1,boost=false,tone=null,deck=null,index=-1;
-  function spin(which){
-    index=which;record.src=records[index].file;record.play().catch(()=>{});
+  const duration=records.reduce((sum,track)=>sum+track.duration,0),prefix="sundownBay.glovebox.v1.";
+  function advance(head,seconds){
+    head.offset=(head.offset+seconds)%duration;
+    while(head.offset>=records[head.index].duration){
+      head.offset-=records[head.index].duration;head.index=(head.index+1)%records.length;
+    }
   }
-  function music(enabled,start=0,sub=false,distanceGain=1){
-    if(!enabled){if(spinning){spinning=false;record.pause();}return;}
+  class Decks{
+    constructor(){
+      this.clock=0;this.last=null;this.active=new Set();this.heads=new WeakMap();
+      this.club={index:0,offset:0,at:0};
+    }
+    tick(now,running){
+      if(this.last!==null&&running)this.clock+=Math.max(0,(now-this.last)/1000);
+      this.last=running?now:null;
+    }
+    floor(){
+      advance(this.club,this.clock-this.club.at);this.club.at=this.clock;return this.club;
+    }
+    forCar(v){
+      let head=this.heads.get(v);
+      if(!head||head.key!==v.garageKey){
+        this.active.delete(v);
+        let saved=null;
+        if(v.garageKey)try{saved=JSON.parse(localStorage.getItem(prefix+v.garageKey));}catch{}
+        const index=Number.isInteger(saved?.index)&&records[saved.index]?saved.index:0;
+        const offset=Number.isFinite(saved?.offset)&&saved.offset>=0&&saved.offset<records[index].duration?saved.offset:0;
+        const station=["sol","marea","breaker","off"].includes(saved?.station)?saved.station:null;
+        head={key:v.garageKey,index,offset,station,at:this.clock,cue:0};
+        this.heads.set(v,head);if(station)this.active.add(v);
+      }
+      if(head.station)advance(head,this.clock-head.at);
+      head.at=this.clock;v.archiveRecord=head.station;v.recordIndex=head.index;
+      return head;
+    }
+    write(v){
+      const {key,index,offset,station}=this.forCar(v);
+      if(key)try{localStorage.setItem(prefix+key,JSON.stringify({index,offset,station}));}catch{}
+    }
+    change(v,station,index){
+      const head=this.forCar(v);
+      if(index!==undefined){head.index=index;head.offset=0;head.cue++;}
+      head.station=station;
+      if(station)this.active.add(v);else this.active.delete(v);
+      this.write(v);return head;
+    }
+    checkpoint(){for(const v of this.active)this.write(v);}
+    reload(key,cars){
+      if(key!==null&&!key?.startsWith(prefix))return;
+      for(const v of cars){
+        if(key!==null&&prefix+v.garageKey!==key)continue;
+        this.heads.delete(v);this.forCar(v);
+      }
+    }
+    nearest(listener){
+      let nearest=null,range=34;
+      for(const v of this.active){
+        if(!v.upgrades?.subwoofer||v.wrecked)continue;
+        const d=Math.hypot(v.x-listener.x,v.z-listener.z);
+        if(d<range){range=d;nearest=v;}
+      }
+      return nearest?{vehicle:nearest,gain:(1-range/34)**2}:null;
+    }
+  }
+  let record=null,source=null,index=-1,cue=0,boost=false,tone=null,deck=null,seek=0;
+  function align(){
+    if(source&&record.readyState>=1&&Math.abs(record.currentTime-seek)>.03)record.currentTime=seek;
+  }
+  function music(head,sub=false,distanceGain=1){
+    if(!head){if(source){source=null;record.pause();}return;}
     if(!record){
       record=new Audio();record.preload="none";record.volume=.30;
-      record.addEventListener("ended",()=>{if(spinning)spin((index+1)%records.length);});
+      record.addEventListener("loadedmetadata",align);
+      record.addEventListener("playing",align);
     }
     if(sub!==boost){
       boost=sub;
@@ -139,9 +204,15 @@
     }
     const volume=(boost?.43:.30)*distanceGain;
     if(Math.abs(record.volume-volume)>.005)record.volume=volume;
-    if(spinning&&start===choice)return;
-    spinning=true;if(deck?.state==="suspended")deck.resume().catch(()=>{});
-    if(choice!==start||index<0){choice=start;spin(start);}else record.play().catch(()=>{});
+    seek=head.offset;
+    if(source===head&&index===head.index&&cue===head.cue){
+      if(record.readyState>=2&&!record.seeking&&Math.abs(record.currentTime-seek)>.4)align();
+      return;
+    }
+    source=head;cue=head.cue;
+    if(index!==head.index){index=head.index;record.src=records[index].file;}
+    align();if(deck?.state==="suspended")deck.resume().catch(()=>{});
+    record.play().catch(()=>{});
   }
-  window.BayHotHeels={door,clear,draw,map,position,occupants,music,records,barber,cuts,haircut};
+  window.BayHotHeels={door,clear,draw,map,position,occupants,music,records,Decks,barber,cuts,haircut};
 })();

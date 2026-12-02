@@ -927,6 +927,8 @@
       if(opt.roadLights&&visible(px(149),py(243),95*s))BayCutArt.guideMap(ctx,px,py,s,opt.roadLights);
       if(visible(px(12),py(44),55*s))BayHouseLights.overhead(ctx,px,py,s,opt.weather,streetTime,opt.houseMark);
       if(opt.recovery)BayRecoveryArt.groundMap(ctx,opt,px,py,s,visible);
+      if(visible(px(BayTailgateArt.pad.x),py(BayTailgateArt.pad.z),11*s))
+        BayTailgateArt.map(ctx,px,py,s,visible,opt.tailgateLevel,opt.tailgateBest);
       if(visible(px(-37.4),py(-132.2),13*s))BayMercadoArt.map(ctx,px,py,s,opt.weather,streetTime);
       const rear=BayMercadoArt.receiving;
       if(visible(px(rear.x-8),py(rear.z),18*s))BayMercadoArt.receivingMap(ctx,px,py,s,streetTime);

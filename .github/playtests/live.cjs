@@ -187,6 +187,19 @@ async function run() {
     }
     if (mode === "overhead") await send("Emulation.setCPUThrottlingRate", { rate: 4 });
     assert.equal(await js("document.querySelectorAll('#intro button').length"), 1);
+    if(process.argv.includes("--soundcheck")){
+      try{await require("./soundcheck.cjs")({js,send,key,tap,waitFor,mode});}
+      catch(error){
+        console.error("Last soundcheck state",await js(`(()=>{
+          const truck=window.soundQA?.truck;
+          return {objective:document.querySelector("#objective")?.innerText,context:document.querySelector("#context")?.innerText,
+            panel:document.querySelector("#panel")?.dataset.screen,truck:truck&&[truck.x,truck.z,truck.speed,truck.integrity],
+            media:window.soundMediaStarts,audio:window.audioStarts,pointer:window.cursorRequests};
+        })()`).catch(()=>null));
+        throw error;
+      }
+      assert.deepEqual(errors,[]);return;
+    }
     if(twoInks||blueBottles){
       const snap=async label=>{
         if(!process.argv.includes("--frames"))return;
