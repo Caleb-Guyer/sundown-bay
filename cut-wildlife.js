@@ -494,7 +494,7 @@
       list.push(["cut-little-dot-wake",p.x,.081,p.z,p.yaw+.018*Math.sin(t*1.62)],
         ["cut-little-dot",p.x,p.y-2.16,p.z,p.yaw,p.pitch,p.roll]);
     }
-    if(see(kit,74))producer(list,t);
+    if(!kit.down&&see(kit,74))producer(list,t);
   }
 
   function fill(ctx,c,points) {
@@ -575,6 +575,7 @@
     ctx.restore();
   }
   function mapKit(ctx,x,y,s,t) {
+    if(kit.down)return;
     const size=Math.max(2.3,s*1.42),p=kitPose(t);
     ctx.save();ctx.translate(x,y);ctx.rotate(kit.yaw);ctx.scale(size,-size);
     fill(ctx,"#627d73",[[-.20,-.11],[.22,-.11],[.205,.07],[.15,.15],[-.15,.14],[-.21,.07]]);
@@ -613,5 +614,5 @@
     const p=boatPose(t,weather);
     if(visible(px(p.x),py(p.z),16*s))mapBoat(ctx,px,py,s,p);
   }
-  window.BayCutWildlife={sources,pose,trawlerHull,blocks,install,world,map,carryRecorder,micView,mapKit,mapMic};
+  window.BayCutWildlife={sources,pose,trawlerHull,blocks,install,world,map,carryRecorder,micView,mapKit,mapMic,kit};
 })();

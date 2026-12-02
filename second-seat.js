@@ -137,7 +137,7 @@
       if(d>0)b.stand=0;
     }else{
       route.blocked=(route.blocked||0)+dt;settle(b);
-      if(remaining<2.1&&gap(b,route.end)<2.25&&route.blocked>.55)return true;
+      if(remaining<2.1&&gap(b,route.end)<2.25&&(route.blocked>.55||remaining<.8&&old<1.0))return true;
       if(route.blocked>.18){
         const prior=route.offset||0,sign=Math.sign(route.hold?route.pass:prior||shift)||1;
         for(const edge of [3.25*sign,-3.25*sign,4.8*sign,-4.8*sign]){
@@ -338,7 +338,7 @@
       for(const b of this.all){if(visible(px(b.x),py(b.z),2*s))BayMotorcyclesArt.map(ctx,opt,px,py,s,b,t);}
       if(opt.mode!=="street")return;
       for(const [a,p] of [[this.ines,this.partner],[this.remy,this.remySeat],[this.player?.a,this.player]]){
-        if(!a||!visible(px(a.x),py(a.z),2*s)||BayCoastCamera.occludesActor(a,opt.player))continue;
+        if(!a||a.down||!visible(px(a.x),py(a.z),2*s)||BayCoastCamera.occludesActor(a,opt.player))continue;
         const riding=p&&p.stage!=="approach",opts=riding?this.pose(p):{helmet:false};
         BayMotoRiders.map(ctx,opt,px,py,s,a,riding?p.b:null,p?.seat||"pilot",t,opts);
       }
@@ -380,7 +380,8 @@
       b.mount=this.remySeat?.mount||0;b.stand=damp(b.stand,1-b.mount,8,dt);
     }
     step(dt,env){
-      this.visitorStep(dt,env);const j=this.job;
+      if(!this.remy.down)this.visitorStep(dt,env);const j=this.job;
+      if(this.ines.down&&!this.player)return;
       this.flash=Math.max(0,(this.flash||0)-dt);this.aim=damp(this.aim||0,this.finder?1:0,8,dt);
       if(this.develop>0){this.develop=Math.max(0,this.develop-dt);if(!this.develop){
         const p=this.film.pending;if(p)env.pay(p);this.ines.action="idle";this.job=null;env.change();}return;}

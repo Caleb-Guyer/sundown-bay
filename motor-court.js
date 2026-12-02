@@ -197,6 +197,7 @@
       }
     }
     staffStep(dt,env){
+      if(this.staff.down||this.staffJob?.down)return;
       const a=this.staff;
       if(!this.staffJob){
         const inherited=this.guests.find(g=>g.worker==="player"&&!g.player&&!env.held(g.car)&&!["receiving","boarding","issue"].includes(g.stage));
@@ -249,7 +250,7 @@
     step(dt,env){
       const desk=this.places.desk;
       for(const g of this.guests){
-        const v=g.car;if(v.streetClaim)continue;
+        const v=g.car;if(g.down||v.streetClaim)continue;
         g.age+=dt;if(g.worker)g.clock+=dt;
         if(g.stage==="home"){
           g.due-=dt;

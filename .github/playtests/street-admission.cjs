@@ -25,7 +25,7 @@ module.exports=async function admission({js,send,tap,key,waitFor,errors,mode}){
     const green=BayOnGreen.Club.prototype.step;BayOnGreen.Club.prototype.step=function(){care.surf=this.sites[0].v;return green.apply(this,arguments);};
     const work=BayRescue.Service.prototype.step;BayRescue.Service.prototype.step=function(dt,env){
       care.service=this;care.hero=env.hero;care.floor=env.ground;return work.apply(this,arguments);};
-    const people=BayLocals.animatePeople;BayLocals.animatePeople=function(list){care.people=list;return people.apply(this,arguments);};
+    const people=BayLocals.animatePeople;BayLocals.animatePeople=function(list,dt,driver,fleet){care.people=list;care.fleet=fleet;return people.apply(this,arguments);};
     const update=BayCamera.prototype.update;BayCamera.prototype.update=function(){care.rig=this;return update.apply(this,arguments);};
     const clock=BayHours.Clock.prototype.step;BayHours.Clock.prototype.step=function(dt){
       if(!care.clock){care.clock=this;this.wake(1290);}return clock.call(this,dt);};
@@ -44,6 +44,7 @@ module.exports=async function admission({js,send,tap,key,waitFor,errors,mode}){
     care.at=(h,x,z,yaw=0)=>Object.assign(h,{x,z,y:care.floor(x,z),yaw});
     care.status=()=>JSON.stringify({phase:care.service.phase,age:Math.round(care.service.age),
       blocked:Math.round(care.service.blocked),cursor:Math.round(care.service.cursor),length:Math.round(care.service.line?.length),
+      nearby:care.service.blocked>2?care.fleet.filter(v=>v!==care.service.v&&Math.hypot(v.x-care.service.v.x,v.z-care.service.v.z)<10).map(v=>[v.kind,Math.round(v.x),Math.round(v.z)]):[],
       xy:[care.service.v.x,care.service.v.z].map(Math.round),speed:Math.round(care.service.v.speed),frames:care.frames,sides:[...care.sides],near:!!care.nearLamps,
       hero:[care.hero.x,care.hero.z].map(Math.round),width:document.querySelector("#world").width,
       panel:document.querySelector("#panel").hidden?"":document.querySelector("#panel").dataset.screen});

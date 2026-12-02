@@ -43,7 +43,7 @@
   function poses(c,dt){
     const show=c.show,focus=show?.v||(c.mode==="demo"?c.lead:c.site.pad);
     for(const a of c.actors){
-      if(a===c.celia)continue;
+      if(a===c.celia||a.down)continue;
       const role=a.role,at=show?.stage;
       a.action=role==="photographer"?"photo":role==="chalker"?"chalk":role==="nico"?at==="live"?"flag":at==="count"?"guide":"wave":
         role==="judge"?at==="live"||at==="card"?"judge":"idle":c.cheer>.3?"cheer":"idle";

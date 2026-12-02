@@ -91,7 +91,7 @@
         const step=Math.min(dt*1.35,d),x=v.x+dx/d*step,z=v.z+dz/d*step;
         if(!blocked(x,z)){v.x=x;v.z=z;v.stride+=step*3.95;v.moving=true;v.yaw=Math.atan2(dx,dz);}
       }else{v.phase=dest===corner?"watch":"bench";v.yaw=dest===corner?Math.atan2(129-v.x,-45-v.z):-1.65;}
-      const g=this.guest,p=rooms[g.at];g.moving=false;
+      const g=this.guest,p=rooms[g.at];g.moving=false;if(g.down)return;
       if(g.wait>0){g.wait-=dt;return;}
       const dxg=p.x-g.x,dzg=p.z-g.z,n=Math.hypot(dxg,dzg);
       if(n<.025){

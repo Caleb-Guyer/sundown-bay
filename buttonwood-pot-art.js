@@ -578,7 +578,7 @@
       for(const q of catchInView)if(submerged||q.y>-.025)list.push([name("keeper"),q.x,q.y,q.z,q.yaw,q.pitch]);
     }
     for(const a of state.actors||[]){
-      if(!colors[a.id]||a.hidden||!see(a,72))continue;
+      if(!colors[a.id]||a.down||a.hidden||!see(a,72))continue;
       const y=(a.y||0)+(a.motion?.lift||0),yaw=a.yaw||0,bank=a.lean??a.roll??0;
       if(!view||!see(a,22)){
         list.push([name("far-"+a.id+(a.seat>.55?"-seat":"")),a.x,y,a.z,yaw,a.pitch||0,bank]);continue;
@@ -725,7 +725,7 @@
         if(!submerged)mapBuoy(I,b,c,category(p,i));
       }
       if(!chart&&!submerged)for(const a of state.actors||[]){
-        if(!a.hidden&&colors[a.id]&&visible(px(a.x),py(a.z),3*s+3))mapActor(ctx,px,py,s,a,t,state,opt);
+        if(!a.down&&!a.hidden&&colors[a.id]&&visible(px(a.x),py(a.z),3*s+3))mapActor(ctx,px,py,s,a,t,state,opt);
       }
     }finally{ctx.restore();}
   }

@@ -47,8 +47,21 @@ async function serveCheckout(html, root) {
   const server = require("node:http").createServer((req,res) => {
     const name = files.get(req.url.split("?")[0].slice(1));
     if (!name) { res.writeHead(404).end(); return; }
-    res.setHeader("Content-Type",types[path.extname(name)] + "; charset=utf-8");
-    fs.createReadStream(path.join(root,name)).pipe(res);
+    const file=path.join(root,name),type=types[path.extname(name)],size=fs.statSync(file).size;
+    res.setHeader("Content-Type",type.startsWith("audio/")?type:type+"; charset=utf-8");
+    res.setHeader("Accept-Ranges","bytes");
+    let start=0,end=size-1;
+    if(req.headers.range){
+      const parts=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+      if(!parts||(!parts[1]&&!parts[2])){res.writeHead(416,{"Content-Range":"bytes */"+size}).end();return;}
+      if(parts[1]){start=Number(parts[1]);if(parts[2])end=Math.min(end,Number(parts[2]));}
+      else start=Math.max(0,size-Number(parts[2]));
+      if(start>end){res.writeHead(416,{"Content-Range":"bytes */"+size}).end();return;}
+      res.statusCode=206;res.setHeader("Content-Range","bytes "+start+"-"+end+"/"+size);
+    }
+    res.setHeader("Content-Length",end-start+1);
+    if(req.method==="HEAD"){res.end();return;}
+    fs.createReadStream(file,{start,end}).pipe(res);
   });
   await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
   server.unref();

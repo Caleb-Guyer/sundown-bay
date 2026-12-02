@@ -163,6 +163,7 @@
       const scan=this.scanIn<=0;if(scan)this.scanIn+=.12;
       this.closest=this.inContact=Infinity;this.sighted=false;
       for(const v of this.units){
+        if(v.helmOfficer?.down){v.speed=v.vx=v.vz=v.spotTime=0;v.sees=false;continue;}
         if(scan){
           v.spotTime=!submerged&&this.canSee(v,p,heat,waterside)?v.spotTime+.12:0;
           v.sees=v.spotTime>0&&(!chase.searching||v.spotTime>=.24||distance(v,p)<15);

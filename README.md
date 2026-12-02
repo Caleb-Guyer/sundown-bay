@@ -6,7 +6,9 @@ At six sharp, Dalia Cruz has a ferry to dispatch and a passenger running late. Y
 
 **Play with a friend.** Open **J → Settings → Play with a friend → Create lobby**. Send the invite link or read your friend the eight-character code. An invited player presses **Play** and joins from free roam. The **Manual invitation** option also supports exchanging a direct invitation and reply. A blue dot tracks your friend. Take two cars to the Ocean Drive grid and select **Ready to race** on both screens. The first driver through all three gates wins. Each player keeps their own traffic, story and save. Short codes use PeerJS Cloud for introductions and a WebRTC data channel for play. Some school networks restrict these connections.
 
-**Canal Municipal Airport.** Follow Airport Road south of Canal Road to the club apron. Take a club plane or a Sierra jet onto the paved runway, or fly Baywatch 2 from its helicopter pad. The three floatplanes fly from the water. Press **E** in flight to bail out and **Space** to open the parachute.
+**Canal Municipal Airport.** Follow Airport Road south of Canal Road to the club apron. Sierra 3 and Sierra 8 have separate parking stands. Take a jet onto the paved runway, or lift off in Baywatch 2 from the helicopter pad. The three floatplanes fly from the water. Press **E** in flight to bail out and **Space** to open the parachute.
+
+**County pursuit.** Isolated minor collisions draw less attention. Repeated serious incidents can bring up six stars. At six, the county warrant survives a reload. Patrol cars, a helicopter, armored carriers and the Guard tank keep looking until you’re booked or taken to the clinic. On foot, press **Tab** to open the weapon wheel.
 
 **Occupied vehicles.** Walk up to the driver’s door of a stopped cab, ambulance, fire engine or meet car and press **E** to take the wheel. You can also interrupt people at the outdoor courts, Sound Shell and Palm Diner. Named characters return to their jobs after recovery. An interrupted Palm tournament keeps its unfinished rack.
 

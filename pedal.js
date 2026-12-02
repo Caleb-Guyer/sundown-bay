@@ -101,6 +101,7 @@
     }
     courier(dt){
       const j=this.javi,b=this.riding,run=this.run,meeting=run?.phase==="meet",near=b&&!this.transfer&&distance(b,j)<18;
+      if(j.down){j.speed=0;return;}
       if(this.rest>0){
         this.rest=Math.max(0,this.rest-dt);
         if(meeting)this.rest=near?0:Math.max(.12,this.rest);

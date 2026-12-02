@@ -172,7 +172,7 @@
     constructor(memory){
       this.saved=memory;this.rider=null;this.run=null;this.crew=spots.sites.map(localCrew);this.message="";this.show=0;
     }
-    nearStand(p,radius=2.8){return this.crew.find(c=>dist(c.filmer,p)<radius);}
+    nearStand(p,radius=2.8){return this.crew.find(c=>!c.filmer.down&&dist(c.filmer,p)<radius);}
     clearPeople(from,x,z){
       const s=siteAt(x,z);if(!s)return true;
       const c=this.crew.find(c=>c.site===s);
@@ -218,7 +218,7 @@
       const w=this.run,r=this.rider,hero=env.hero;this.show=Math.max(0,this.show-dt);
       for(const crew of this.crew){
         const s=crew.site,here=dist(hero,s)<69,filming=w?.site===s&&["set","roll","tail"].includes(w.phase);
-        rollLocal(crew,dt,env.local,w?.site===s&&!["miss","review"].includes(w.phase));
+        if(!crew.r.down)rollLocal(crew,dt,env.local,w?.site===s&&!["miss","review"].includes(w.phase));
         const a=crew.filmer,subject=filming&&r?r:crew.r,look=here&&!filming&&dist(hero,a)<3.1?hero:subject;
         a.yaw+=turn(a.yaw,Math.atan2(look.x-a.x,look.z-a.z))*-Math.expm1(-5*dt);
         a.weight=damp(a.weight,look===hero?.16:filming||!crew.rest?.98:.22,6,dt);

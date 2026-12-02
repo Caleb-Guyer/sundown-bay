@@ -219,7 +219,16 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
     const crowd=BayLocals.animatePeople;BayLocals.animatePeople=function(list,dt,driver,fleet){
       m.people=list;m.car=driver;m.lost=fleet.find(v=>v.garageKey===JSON.parse(localStorage.getItem('sundownBay.v1')).meterCopy.key);return crowd.apply(this,arguments);};
     document.querySelector('#play').click();true`);
+  const progress="JSON.parse(localStorage.getItem('sundownBay.v1'))";
+  await waitFor("document.querySelector('#mode').textContent==='County lockup'");
+  assert.equal(await js(progress+".civic.bookings"),1);
+  await key("keyDown","KeyW");
+  try{await waitFor("document.querySelector('#context').textContent.includes('Sign the release')");}
+  finally{await key("keyUp","KeyW");}
+  await tap("KeyF");await waitFor(progress+".civic.room===null&&document.querySelector('#mode').textContent!=='County lockup'");
   await waitFor("m.h&&m.lost");assert(await js("Math.hypot(m.lost.x-148.8,m.lost.z-32)<2"));
+  assert(await js("Math.hypot(m.h.x-BayLockup.door.x,m.h.z-BayLockup.door.z)<1"));
+  assert.equal(await js(progress+".meterCopy.spent"),false);
   await js("Object.assign(m.h,BayCab.stops.marlin.stand);true");await tap("KeyF");
   await waitFor("document.querySelector('#panelBody').textContent.includes('Use free ride')");
   await js(button("Use free ride"));await waitFor("m.service.booking?.stage==='ready'",70000);await tap("KeyE");
@@ -229,7 +238,7 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
   await js("Object.assign(m.h,BayDriving.world(m.lost,-2.4,0));true");await tap("KeyE");
   await waitFor("m.car===m.lost&&JSON.parse(localStorage.getItem('sundownBay.v1')).meterCopy.found",20000);
   assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);
-  console.log("PASS Last Fare on the Meter: arrested in the coupe, read its voucher, reloaded, rode Cab 17 and took back the same plate",mode);
+  console.log("PASS Last Fare on the Meter: arrested in the coupe, reloaded into county booking, signed out, rode Cab 17 on Mina’s voucher and took back the same plate",mode);
   await tap("KeyH");
   await waitFor("document.querySelector('#speech').textContent.includes('There goes my free ride')",10000);
   assert(await js("Math.abs(m.service.vehicle.hornAt-m.lost.hornAt-.56)<.25"));

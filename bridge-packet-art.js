@@ -514,6 +514,7 @@
     const place=(name,x,h,z,pitch=0)=>{const [wx,wz]=worldPoint(tender,x,z);list.push([name,wx,y+h,wz,yaw,pitch]);};
     const [lx,lz]=worldPoint(keeperDesk,handleX,handleZ);
     list.push(["bridge-keeper-desk",keeperDesk.x,keeperDesk.y,keeperDesk.z,heading],["bridge-keeper-lever",lx,keeperDesk.y+handleY,lz,heading,pose.angle]);
+    if(tender.down)return;
     place("bridge-inez",0,0,0);list.push(["bridge-inez-head",tender.x,y+1.515,tender.z,yaw+pose.look,pose.nod]);
     place("bridge-inez-upper",handleX,pose.shoulderY,pose.shoulderZ,-pose.upper);
     place("bridge-inez-lower",handleX,pose.elbowY,pose.elbowZ,-pose.lower);
@@ -602,7 +603,7 @@
         place(freight.worker,scale,()=>{swatch(c,-.214,-.099,.428,.227,"#ad7059");swatch(c,-.128,-.109,.256,.224,"#526761");swatch(c,-.079,.094,.158,.084,green);});
       }
       if(visible(px(keeperDesk.x),py(keeperDesk.z),2*scale))place(keeperDesk,scale,()=>paintDesk(c,state));
-      if(state.tender&&visible(px(state.tender.x),py(state.tender.z),2*scale))place(state.tender,scale,()=>paintTender(c,state,t));
+      if(state.tender&&!state.tender.down&&visible(px(state.tender.x),py(state.tender.z),2*scale))place(state.tender,scale,()=>paintTender(c,state,t));
     }
   }
   window.BayBridgePacketArt={install,world,map};

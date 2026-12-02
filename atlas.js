@@ -1036,7 +1036,7 @@
       if(street){
         BaySurfArt.map(ctx,opt,px,py,s,visible);
         if(opt.patrol.call&&visible(px(opt.patrol.call.swimmer.x),py(opt.patrol.call.swimmer.z),5*s))BaySwimmerArt.mapLine(ctx,opt.patrol,opt.swim,streetTime,px,py,s);
-        for(const person of opt.patrol.actors)if(visible(px(person.x),py(person.z),2*s)){
+        for(const person of opt.patrol.actors)if(!person.down&&visible(px(person.x),py(person.z),2*s)){
           if(person.wet)BaySwimmerArt.map(ctx,px(person.x),py(person.z),s,person,streetTime);
           else{
             const [skin,shirt]=BaySwimmerArt.colors[person.style];
@@ -1370,8 +1370,8 @@
     if(street&&opt.skate){
       for(const c of opt.skate.crew){
         if(c.site.loan&&opt.skate.saved.deck!==c.site.id&&visible(px(c.site.loan.x),py(c.site.loan.z),s))BaySkateArt.map(ctx,opt,px,py,s,c.site.loan,streetTime);
-        if(visible(px(c.r.x),py(c.r.z),2*s))BaySkateArt.map(ctx,opt,px,py,s,c.r,streetTime);
-        const f=c.filmer;if(visible(px(f.x),py(f.z),2*s))BaySkateArt.filmerMap(ctx,opt,px,py,s,f,streetTime,f.weight);
+        if(!c.r.down&&visible(px(c.r.x),py(c.r.z),2*s))BaySkateArt.map(ctx,opt,px,py,s,c.r,streetTime);
+        const f=c.filmer;if(!f.down&&visible(px(f.x),py(f.z),2*s))BaySkateArt.filmerMap(ctx,opt,px,py,s,f,streetTime,f.weight);
       }
       if(opt.deckSeat&&opt.transit?.inside)BaySkateArt.map(ctx,opt,px,py,s,opt.deckSeat,streetTime);
     }

@@ -19,6 +19,7 @@
     a.y=mix(start.y,p.y,s)+.18*Math.sin(Math.PI*f);a.yaw=start.yaw+wrap(p.yaw-start.yaw)*s;
   }
   function stepCrew(w,dt,t,env){
+    if(w.alda.down||w.benji.down)return;
     const a=w.alda,b=w.benji,d=w.site.dock,v=w.skiff,deck=d.skiffFoot;
     const pass=env.deck(.36,.105,.48),work=env.deck(.38,.105,.84);pass.yaw=v.yaw;work.yaw=v.yaw+Math.PI*.5;
     if(a.cross){

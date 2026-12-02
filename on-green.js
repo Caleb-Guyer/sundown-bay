@@ -156,7 +156,7 @@
     const r=s.route,p=(d,f)=>roadPoint(r,d,f);
     const points=[p(lane,65),p(lane,69),p(lane-1.2,72.7),p(-2.7,74.5),p(-69,74.5),p(-72.8,73.1),p(-74.5,69),
       p(-74.5,-68.5),p(-73,-72.9),p(-69,-74.5),p(-2,-74.5),p(1,-73.2),p(2.5,-69),
-      p(5.8,-65),...(r.id==="ocean"?[]:[p(7.6,-53)]),r.home];
+      ...(r.id==="ocean"?[p(2.5,-59),p(3.2,-57)]:[p(5.8,-65),p(7.6,-53)]),r.home];
     // Drivers merge back into the ordinary order of traffic on their lap home.
     points[0].yieldAt=[p(lane,0),p(lane,74.5),points[4]];
     points[4].yieldAt=[points[3],p(-74.5,74.5),points[7]];

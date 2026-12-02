@@ -83,6 +83,7 @@
     freeBerth(env){
       for(const off of [0,-3,3,-5,5]){const q={...here(this.call.road,0,off),yaw:this.call.road.yaw,kind:this.v.kind};
         if(env.carClear(this.v,q))return q;}
+      if(this.canPark())return {x:this.v.x,z:this.v.z,yaw:this.v.yaw};
       return null;
     }
     startDock(outbound,berth){

@@ -17,6 +17,12 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
   const observer=`
     window.driverSeen=window.finishSeen=window.onGreen=false;
     const shiftPilot=(${oceanDriver.toString()}),pilotState={raceSpeed:17},pressed=new Set();
+    window.oceanPedestrians=[];
+    const bumper=BayStreetAction.Action.prototype.bumper;
+    BayStreetAction.Action.prototype.bumper=function(v,people,ground){
+      window.oceanPedestrians=people.filter(p=>!p.onTour&&!p.palmManaged&&!p.palmPassenger&&!p.down);
+      return bumper.call(this,v,people,ground);
+    };
     function sendRaceKeys(next){
       for(const k of pressed)if(!next.includes(k)){dispatchEvent(new KeyboardEvent("keyup",{code:k,bubbles:true}));pressed.delete(k);}
       for(const k of next)if(!pressed.has(k)){dispatchEvent(new KeyboardEvent("keydown",{code:k,bubbles:true,cancelable:true}));pressed.add(k);}
@@ -29,7 +35,7 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
       const event=pass.call(this,dt,t,...rest);
       if(${manual}&&this.run?.phase==="running"&&(!event||event==="go")){
         const p=rest[0];
-        sendRaceKeys(shiftPilot(p,"race",0,window.traffic,pilotState));
+        sendRaceKeys(shiftPilot(p,"race",0,window.traffic,pilotState,window.oceanPedestrians));
         if(p.gear<5&&BayDriving.powerBand(BayDriving.engineRpm(p))){
           dispatchEvent(new KeyboardEvent("keydown",{code:"Quote",bubbles:true,cancelable:true}));
           dispatchEvent(new KeyboardEvent("keyup",{code:"Quote",bubbles:true}));
@@ -87,7 +93,7 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
         const pressed=new Set(),memory={raceSpeed:${manual?17:11.5}};
         function drive(){
           const v=ride,done=leg==='race'?club.run?.phase!=='running':v.x>154.2&&Math.abs(v.speed)<.3;
-          const next=done?[]:oceanKeys(v,leg,end,traffic,memory);
+          const next=done?[]:oceanKeys(v,leg,end,traffic,memory,window.oceanPedestrians);
           for(const k of pressed)if(!next.includes(k)){dispatchEvent(new KeyboardEvent('keyup',{code:k,bubbles:true}));pressed.delete(k);}
           for(const k of next)if(!pressed.has(k)){dispatchEvent(new KeyboardEvent('keydown',{code:k,bubbles:true,cancelable:true}));pressed.add(k);}
           if(done){if(leg==='curb')window.curbParked=true;return;}

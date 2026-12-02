@@ -476,7 +476,7 @@
     if(!state.actors)return;
     for(const a of state.actors){
       const role=a.role||a.id;
-      if(a.hidden||a.seat>=.999||!colors[role]||!see(a,87))continue;
+      if(a.down||a.hidden||a.seat>=.999||!colors[role]||!see(a,87))continue;
       const y=(a.y??ground)+(a.motion?.lift||0);
       if(!view||!see(a,28)){list.push([name("far-"+role),a.x,y,a.z,a.yaw]);continue;}
       const key=name("player-"+role);
@@ -593,7 +593,7 @@
     const state=opt.brisas;if(opt.mode!=="street"||!state?.actors)return;
     ctx.save();ctx.translate(px(0),py(0));ctx.scale(s,-s);ctx.lineCap="round";ctx.lineJoin="round";
     for(const a of state.actors){
-      const role=a.role||a.id,cols=colors[role];if(!cols||a.hidden||a.seat>=.999||!visible(px(a.x),py(a.z),Math.max(5,s)))continue;
+      const role=a.role||a.id,cols=colors[role];if(!cols||a.down||a.hidden||a.seat>=.999||!visible(px(a.x),py(a.z),Math.max(5,s)))continue;
       if(role==="nico"&&!openTent(opt)&&Math.abs(a.x-nico.x)<1.65&&Math.abs(a.z-nico.z)<1.16)continue;
       const active=actionFor(a),time=t+(roles.indexOf(role)+1)*.64;
       ctx.save();ctx.translate(a.x,a.z);ctx.rotate(-(a.yaw||0));

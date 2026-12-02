@@ -25,7 +25,8 @@
     for(const v of fleet){
       if(see(v,160)){
         if(v.kind!=="pip")actors.push(["marina-"+v.kind,v.x,v.y,v.z,v.yaw,v.pitch,v.lean]);
-        if(v===rival)actors.push(["marina-rival-pilot",v.x,v.y,v.z,v.yaw,v.pitch,v.lean]);
+        if(v===rival&&!v.helmOfficer?.down)actors.push(["marina-rival-pilot",v.x,v.y,v.z,v.yaw,v.pitch,v.lean]);
+        if(v.kind==="patrol"&&!v.helmOfficer?.down){const a=BayDriving.world(v,-.79,-2.46);model("marina-deck-officer",g=>buildBayPerson(g,"#8d614c","#52696b","#39474f",0,"local",0));actors.push(["marina-deck-officer",a.x,v.y+.69,a.z,v.yaw,v.pitch,v.lean]);}
         if(v.kind==="patrol")actors.push([lightPhase(v,t)?"marina-patrol-blue":"marina-patrol-red",v.x,v.y,v.z,v.yaw,v.pitch,v.lean]);
       }
       for(const w of v.wake){

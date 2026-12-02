@@ -93,6 +93,7 @@
       return [this.player,...this.people].some(p=>p&&(p.phase==="board"||p.phase==="leave"&&p.x>178.37));
     }
     stepActor(p,dt,env){
+      if(p.down&&p.phase!=="ride")return;
       const isPlayer=p.id==="player",w=this.wheel;
       if(p.phase==="queue"||p.phase==="watch"){
         if(p.phase==="watch"){

@@ -64,7 +64,8 @@
     }
     step(dt,t,p,swim){
       const c=this.call,guard=this.tali;
-      for(let i=0;i<this.locals.length;i++)if(this.locals[i]!==c?.swimmer)routine(this.locals[i],slips[i],dt,t);
+      for(let i=0;i<this.locals.length;i++)if(!this.locals[i].down&&this.locals[i]!==c?.swimmer)routine(this.locals[i],slips[i],dt,t);
+      if(guard.down||c?.swimmer.down)return;
       if(!c){
         if(move(guard,tower,guard.wet?2.05:2.32,dt,t)<.20)guard.yaw=1.55;
         this.wait-=dt;const local=this.locals[this.next];

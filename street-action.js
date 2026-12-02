@@ -53,7 +53,8 @@
         const mid=base+(hull?hull.lift:.85);
         if(Math.abs(mid-eye.y-d*rise)>(hull?.height||1.25))continue;
         // Clip against the vehicle silhouette using its own heading.
-        const q=BayDriving.local(v,eye.x,eye.z),b=yaw-v.yaw,body=hull||bayCarLayout(v.kind);
+        const aboveDeck=hull&&v.kind==="patrol"&&eye.y+d*rise>base+.98;
+        const q=BayDriving.local(v,eye.x,eye.z),b=yaw-v.yaw,body=aboveDeck?{track:.79,halfLength:1.16}:hull||bayCarLayout(v.kind);
         let near=0,far=wall;
         for(const [pos,dir,half] of [[q.x,Math.sin(b),body.track+.12],[q.z,Math.cos(b),body.halfLength]]){
           if(Math.abs(dir)<.00001){if(Math.abs(pos)>half){far=-1;break;}}

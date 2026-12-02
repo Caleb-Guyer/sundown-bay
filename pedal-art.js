@@ -450,7 +450,7 @@
     const ellipse=(x,z,rx,rz,c1,angle=0)=>{c.fillStyle=c1;c.beginPath();c.ellipse(x,z,rx,rz,angle,0,tau);c.fill();};
     const proj=p=>[p[0]-m.lean*p[1]*.44,p[2]+p[1]*.09];
     const steering=(x,z,h)=>proj(steered([x,h,z],b));
-    const sta=b.rider?clamp(b.mount??1):0,side=b.side<0?-1:1,showRider=b.rider&&(b.rider!=="player"||sta>0);
+    const sta=b.rider?clamp(b.mount??1):0,side=b.side<0?-1:1,showRider=!b.down&&b.rider&&(b.rider!=="player"||sta>0);
     c.save();c.translate(x,y);c.rotate(m.yaw);c.scale(s,-s);c.lineCap="round";c.lineJoin="round";
     c.save();c.globalAlpha*=.24;ellipse(.085,-.10,.22,.90,"#394643",.065);
     if(showRider)ellipse(.08+rootOffset(sta,side)[0],-.20,.275,.39,"#394643");

@@ -3,21 +3,33 @@ module.exports=async function countyLockdown({js,tap,send,waitFor,mode}){
   const tab=async()=>{
     for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
   };
+  // The starting curb can put an obstacle five metres in front of the player.
+  // One slow display frame can then contain the entire flight. Use the open beach.
+  await js(`window.lockdownTest={moved:false,burst:false};const q=lockdownTest;
+    const attend=BaySoftSand.Beach.prototype.attend;BaySoftSand.Beach.prototype.attend=function(dt,t,h,floor){
+      q.hero=h;q.floor=floor;return attend.apply(this,arguments);};
+    const camera=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.camera=this;return camera.apply(this,arguments);};
+    const advance=BayStreetAction.Action.prototype.advanceRockets;
+    BayStreetAction.Action.prototype.advanceRockets=function(dt,impact){
+      q.duration=this.rockets[0]?.duration;q.frame=dt;
+      const result=advance.call(this,dt,r=>{q.burst=true;return impact(r);});
+      if(this.rockets.some(r=>r.progress>0&&r.progress<1))q.moved=true;
+      return result;
+    };true`);
+  await waitFor("lockdownTest.hero&&lockdownTest.camera");
+  await js("Object.assign(q.hero,{x:184,z:68,y:q.floor(184,68),yaw:Math.PI/2});q.camera.reset(q.hero,Math.PI/2);true");
   await tab();await waitFor("document.querySelector('#panel[data-screen=weapon-wheel] .weapon-dial button:last-child')");
   assert.equal(await js("document.querySelectorAll('.weapon-dial button').length"),5);
   await js("document.querySelectorAll('.weapon-dial button')[3].click()");
   await waitFor("document.querySelector('#streetWeapon').textContent.includes('Sniper rifle')");
   await tab();await tap("Digit4");await waitFor("document.querySelector('#streetWeapon').textContent.includes('RPG')");
-  await js(`window.lockdownTest={moved:false,burst:false};
-    const advance=BayStreetAction.Action.prototype.advanceRockets;
-    BayStreetAction.Action.prototype.advanceRockets=function(dt,impact){
-      if(this.rockets.some(r=>r.progress>0&&r.progress<1))lockdownTest.moved=true;
-      return advance.call(this,dt,r=>{lockdownTest.burst=true;return impact(r);});
-    };true`);
-  await tap("Space");await waitFor("lockdownTest.moved&&lockdownTest.burst");
+  await tap("Space");
+  try{await waitFor("lockdownTest.moved&&lockdownTest.burst");}catch(e){
+    throw Error(e.message+"\n"+JSON.stringify(await js("({moved:q.moved,burst:q.burst,duration:q.duration,dt:q.frame,weapon:document.querySelector('#streetWeapon').textContent})")));
+  }
   // Resume a saved countywide warrant. The in-memory street suite earns it through incidents.
   await js("localStorage.setItem('sundownBay.countyWarrant.v1','issued')");
-  await send("Page.reload");await waitFor("document.readyState==='complete'&&typeof BayPursuit==='function'");
+  await send("Page.reload");await waitFor("!window.lockdownTest&&document.readyState==='complete'&&typeof BayPursuit==='function'");
   await js(`window.lockdownTest={units:new Set()};const oldMove=BayPursuit.prototype.move;
     BayPursuit.prototype.move=function(v,heat,dt){
       if(heat===6&&v.countyArmor)lockdownTest.units.add(v.countyArmor);

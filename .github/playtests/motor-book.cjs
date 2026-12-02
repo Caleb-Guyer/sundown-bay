@@ -30,12 +30,18 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
   assert(await js(saved+".upgrades[q.key].subwoofer"));assert.equal(await js(saved+".wallet"),595);
   await tap("Escape");await tap("KeyJ");await js("document.querySelector('#pause-tab-achievements').click()");
   await click("Claim $100");assert.equal(await js(saved+".wallet"),695);assert(await js(saved+".motorBook.claims.keys"));
-  await js(`window.tracksReady=Promise.all(BayHotHeels.records.map(record=>new Promise((resolve,reject)=>{
-    const audio=document.createElement("audio");audio.muted=true;audio.preload="metadata";
-    audio.onloadedmetadata=()=>resolve(audio.duration);audio.onerror=()=>reject(Error(record.file));
-    audio.src=record.file;
-  }))).then(rows=>window.songLengths=rows);`);
-  await waitFor("window.songLengths?.length===3");assert((await js("songLengths")).every(s=>Number.isFinite(s)&&s>60));
+  await js(`window.tracksReady=Promise.all(BayHotHeels.records.map(async record=>{
+    const response=await fetch(record.file);if(!response.ok)throw Error(record.file+" "+response.status);
+    const url=URL.createObjectURL(await response.blob());
+    try{return await new Promise((resolve,reject)=>{
+      const audio=document.createElement("audio");audio.muted=true;audio.preload="metadata";
+      audio.onloadedmetadata=()=>resolve(audio.duration);audio.onerror=()=>reject(Error(record.file));
+      audio.src=url;
+    });}finally{URL.revokeObjectURL(url);}
+  })).then(rows=>window.songLengths=rows);`);
+  await waitFor("window.songLengths?.length===3");
+  const lengths=await js("songLengths");
+  assert(lengths.every(s=>Number.isFinite(s)&&s>60),"Recorded track durations in seconds: "+JSON.stringify(lengths));
   assert.equal(await js("audioStarts+cursorRequests+mediaStarts"),0);
   await reloadAtTitle();
   assert.equal(await js(saved+".wallet"),695);assert(await js(saved+".motorBook.claims.keys"));

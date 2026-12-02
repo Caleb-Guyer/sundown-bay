@@ -152,7 +152,7 @@
       this.age+=dt;this.walk(dt);
       const aside=this.onWatch&&(this.owned||this.phase==="road")||this.relief>.1&&env.atDesk?.();
       const previous=this.relief;this.relief=clamp(this.relief+(aside?dt:-dt)*1.12,0,1);
-      if(this.relief!==previous){
+      if(this.relief!==previous&&!this.tender.down){
         const f=this.relief*this.relief*(3-2*this.relief);
         Object.assign(this.tender,at(-16-.30*f,7.3+1.36*f));this.tender.yaw=heading-.55*f;
       }

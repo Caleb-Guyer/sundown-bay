@@ -523,7 +523,7 @@
           list.push(["boardwalk-roll-"+i,booth.x-.83-i*.26,pierY+1.081,booth.z+1.354]);
       }
     }
-    for(const p of service?.people||[])if(see(p,58))effects(list,p,t,service);
+    for(const p of service?.people||[])if(!p.down&&see(p,58))effects(list,p,t,service);
   }
   function rect(c,x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h);}
   function ellipse(c,x,y,a,b,color){
@@ -674,7 +674,7 @@
     for(const [p,isPier] of [[places.marlin,false],[places.north,true]])
       if(visible(px(p.x),py(p.z),3*s))planAt(c,p,px,py,s,ctx=>rackPlan(ctx,isPier));
     function draw(p){
-      if(!p||!colors[p.id])return;
+      if(!p||p.down||!colors[p.id])return;
       const projected=p.y>.1&&window.BayCoastWheelArt?.mapPoint?BayCoastWheelArt.mapPoint(p):p;
       if(!visible(px(projected.x),py(projected.z),2*s))return;
       const actorScale=p.id==="mags"||pickUp(p)||seated(p)>.01?s:Math.max(2.3,s*1.37);

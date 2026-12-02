@@ -35,7 +35,24 @@
   const loaded=(v,ground)=>({...BayAmbulanceArt.point(v,-.14,.975,-1.43,ground(v.x,v.z)),yaw:v.yaw});
   function apron(v,ground){const p=BayDriving.world(v,-.14,-4.55);return {...p,y:ground(p.x,p.z)+.94,yaw:v.yaw};}
   const roadside=["ready","release","outbound","scene","rear","sceneRoll","toPatient","transfer","toTruck","loading","board"];
+  function streetBerth(v,curb,patient,sceneCar,env){
+    for(const lane of [0,-2.8])for(const ahead of [4.8,0,-4.8,8.5,-8.5,12,-12,16,-16]){
+      const b={...curb,...BayDriving.world(curb,lane,ahead),kind:v.kind};
+      if(!env.carClear(v,b))continue;
+      const rear=BayDriving.world(b,-.14,-4.55);
+      if(env.cartLane(v,rear,patient,sceneCar))return b;
+    }
+    return null;
+  }
   const instructions={release:"Gil is handing over the driver’s seat",dock:"Park and meet Anaïs at the back",sceneRoll:"Lower the wheels",clinicRoll:"Lower the wheels at receiving",ready:"Sign on or let the regular crew take the call",outbound:"Bring Rescue 4 to the marked curb",scene:"Let the crew open the rear doors",rear:"Roll the stretcher out of the rear doors",toPatient:"Bring the stretcher alongside the patient",transfer:"Help Anaïs settle the patient",toTruck:"Return the stretcher to the rear doors",loading:"Secure the stretcher on its rails",board:"Take the driver’s seat",return:"Bring the patient to Palm County Clinic",clinic:"Meet the crew at the rear doors",clinicRear:"Take the stretcher into receiving",toBed:"Wheel the patient through the open receiving door",handoff:"Stay for the handover",rest:"The unit is back in service"};
+  function responsePoint(line,at){
+    const q=line.sample(Math.max(0,at));
+    if(at<0){
+      q.yaw=line.pts[0].yaw??q.yaw;
+      q.x+=Math.sin(q.yaw)*at;q.z+=Math.cos(q.yaw)*at;
+    }
+    return q;
+  }
   // Search a short corridor around the current route only after a traffic standstill.
   // Work is spread across simulation ticks. Moving cars are checked again at each wheel step.
   function workAround(s,dt,env){
@@ -58,10 +75,10 @@
         }
         for(const dir of [1,-1])for(const shift of [0,-1,1]){
           const i=p.i+dir,j=p.j+shift,off=g.side+j*1.2,at=g.start+i*2.7;
-          if(i< -4||i>8||Math.abs(off)>5.8||at<0||at>=l.length-.4)continue;
+          if(i< -4||i>8||Math.abs(off)>5.8||at< -9||at>=l.length-.4)continue;
           const cost=p.cost+(dir<0?2.5:1)+Math.abs(shift)*.25+Math.abs(off)*.04,key=i+"/"+j;
           if(cost>=(g.best.get(key)??Infinity))continue;
-          const mid=l.sample(at),x=mid.x+Math.cos(mid.yaw)*off,z=mid.z-Math.sin(mid.yaw)*off;
+          const mid=responsePoint(l,at),x=mid.x+Math.cos(mid.yaw)*off,z=mid.z-Math.sin(mid.yaw)*off;
           const yaw=mid.yaw+limit(turn(mid.yaw,Math.atan2((x-p.x)*dir,(z-p.z)*dir)),-.36,.36);
           let clear=true;
           for(let u=.25;u<=1;u+=.25)if(!env.carClear(v,{kind:v.kind,x:lerp(p.x,x,u),z:lerp(p.z,z,u),yaw:p.yaw+turn(p.yaw,yaw)*u})){clear=false;break;}
@@ -84,7 +101,7 @@
   function followResponse(service,dt,env){
       const v=service.v,line=service.line,at=service.cursor,left=line.length-at,nearEnd=left<9;
       if(service.call?.source&&workAround(service,dt,env))return;
-      const mid=line.sample(at),aim=line.sample(at+Math.min(9,left)),bend=Math.abs(turn(mid.yaw,aim.yaw));
+      const mid=responsePoint(line,at),aim=responsePoint(line,at+Math.min(9,left)),bend=Math.abs(turn(mid.yaw,aim.yaw));
       const closeBay=gap(v,service.site.bay)<25;
       const routine=!v.responseLights&&service.phase==="return"&&env.returningGap;
       if(routine&&(service.gapLine!==line||(service.gapScan-=dt)<=0)){
@@ -97,7 +114,7 @@
       const passing=warn||Math.abs(service.lateral)>.15&&env.obstacle(v,line.sample(at+2.5),mid.yaw);
       const desired=passing&&space>15&&!nearEnd&&!closeBay?-2.67:0;
       const offset=lerp(service.lateral,desired,1-Math.exp(-dt*2.4)),speed=lerp(Math.max(0,v.speed),roadSpeed,1-Math.exp(-dt*1.5));
-      const next=Math.min(line.length,at+speed*dt,at+space),q=line.sample(next);
+      const next=Math.min(line.length,at+speed*dt,at+space),q=responsePoint(line,next);
       const pose={kind:v.kind,x:q.x+Math.cos(q.yaw)*offset,z:q.z-Math.sin(q.yaw)*offset,yaw:v.yaw+turn(v.yaw,q.yaw)*(1-Math.exp(-dt*11))};
       if(!env.carClear(v,pose)){
         service.blocked+=dt;v.brakes=1;v.speed=Math.max(0,v.speed-15*dt);v.vx=v.vz=0;
@@ -565,5 +582,5 @@
     }
     yielding(v,ux,uz,remaining,offset,time){return yieldTo(this.v,"rescueYield",v,ux,uz,remaining,offset,time);}
   }
-  window.BayRescue={Service,followResponse,yieldTo,yieldToPatrol,read,cases,apron,track,instructions};
+  window.BayRescue={Service,streetBerth,followResponse,yieldTo,yieldToPatrol,read,cases,apron,track,instructions};
 })();

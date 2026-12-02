@@ -477,9 +477,9 @@
       enqueue(list,"pitch-cap",decks[1]-.292,.999,.057+s.trim*.087);
       if(wrap(s.beat,1)<.66){const n=wrap(Math.floor(s.beat),4);enqueue(list,"beat",.008-n*.06,1.123,-.261,0,0,0,.63);}
       if(s.ready||!s.mixing||s.second)enqueue(list,"on-air",.136,1.122,-.259,0,0,0,.29);
-      drawHost(list,host(s));
+      if(!site.dj.down)drawHost(list,host(s));
     }else{
-      const a=host(s);enqueue(list,"ivo-roadside",a.x,0,a.z,a.yaw);
+      const a=host(s);if(!site.dj.down)enqueue(list,"ivo-roadside",a.x,0,a.z,a.yaw);
     }
   }
   function bar(c,x,z,w,d,col){c.fillStyle=col;c.fillRect(x,z,w,d);}
@@ -587,7 +587,7 @@
     const x=mix(.14,-.14,q.blend);bar(ctx,x-.017,.18,.034,.042,p.black);bar(ctx,x-.003,.183,.006,.036,p.paper);
     bar(ctx,decks[1]-.315,.045+q.trim*.087,.046,.025,p.paper);
     if(wrap(q.beat,1)<.66)oval(ctx,.008-wrap(Math.floor(q.beat),4)*.06,-.274,.014,.010,p.cream);
-    mapHost(ctx,host(q),s>12);ctx.restore();
+    if(!site.dj.down)mapHost(ctx,host(q),s>12);ctx.restore();
   }
   function map(ctx,px,py,s,visible,t=0,state={},opt={}){
     if(opt.mode&&opt.mode!=="street"||!visible(px(midX),py(midZ),4.2*s))return;

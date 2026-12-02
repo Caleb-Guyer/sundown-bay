@@ -33,7 +33,7 @@
     }
     get next(){return (this.stop+1)%stops.length;}
     get counter(){return BayDriving.world(this.vehicle,2.08,-1.08);}
-    get first(){return this.people.find(p=>p.stop===this.stop&&p.stage==="queue");}
+    get first(){return this.people.find(p=>!p.down&&p.stop===this.stop&&p.stage==="queue");}
     get station(){return stops[this.stop];}
     target(inTruck){
       if(this.phase==="open")return {...this.counter,name:"La Campana · Serving window"};
@@ -126,6 +126,7 @@
       const q=this.counter,v=this.vehicle;
       let place=0;
       for(const p of this.people){
+        if(p.down)continue;
         const oldX=p.x,oldZ=p.z,oldYaw=p.yaw;p.moving=false;
         if(p.linger>0){p.linger-=dt;}
         else if(p.stage==="queue"){

@@ -1,6 +1,6 @@
 // Follow the grid lane through the intersection, then pull onto the apron
 // beyond the timing clock so the traffic and returning racer can get past.
-module.exports = function oceanDriver(car, leg, endZ, traffic = [], memory = {}) {
+module.exports = function oceanDriver(car, leg, endZ, traffic = [], memory = {}, people = []) {
   let heading, speed;
   if (leg === "race") {
     const pace = memory.raceSpeed ?? 11.5;
@@ -25,6 +25,15 @@ module.exports = function oceanDriver(car, leg, endZ, traffic = [], memory = {})
         const gap = other.z - car.z - nose - Math.abs(facing) * body.halfLength - side * body.track;
         const ahead = Math.max(0, facing * (other.speed || 0));
         allowed = Math.min(allowed, Math.sqrt(ahead * ahead + 12 * Math.max(0, gap - 2.2)));
+      }
+      for(const person of people){
+        const distance=person.z-car.z;
+        if(distance<0||distance>26)continue;
+        const blend=Math.min(1,Math.max(0,(distance-nose)/11));
+        const x=car.x+(lane-car.x)*blend;
+        if(Math.abs(x-person.x)<width+.83){
+          allowed=Math.min(allowed,Math.sqrt(9*Math.max(0,distance-nose-3)));
+        }
       }
       return allowed;
     }

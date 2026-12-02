@@ -103,7 +103,7 @@
         this.drop(f.id,f.end,clear);return "miss";
       }
       if(distance(s.rack,p)>65)return "";
-      const w=this.worker;w.moving=false;
+      const w=this.worker;w.moving=false;if(w.down)return "";
       if((this.delay-=dt)>0)return "";
       if(this.assigned<0)this.assigned=this.nearest(w,40);
       if(this.assigned<0)return "";
@@ -174,7 +174,7 @@
     const pose=w.moving?1+Math.floor(w.phase)%8:0,token="county/inez/"+pose+"/"+Number(crew.loaded);
     model(token,g=>{buildBayPerson(g,"#9b674f","#e2874c","#485966",pose?(pose-1)*Math.PI/4:0,"dockhand",crew.loaded?4:0);
       g.box(0,1.16,0,.36,.044,.246,"#e6dbab");});
-    list.push([token,w.x,ground(w.x,w.z),w.z,w.yaw]);
+    if(!w.down)list.push([token,w.x,ground(w.x,w.z),w.z,w.yaw]);
     crew.cones(hero,(p,y,yaw,tilt)=>list.push(["patrol-cone",p.x,ground(p.x,p.z)+y,p.z,yaw,tilt]));
   }
   function map(c,crew,player,street,px,py,s,visible,person,bearing){
@@ -184,7 +184,7 @@
     c.save();c.translate(x,y);c.rotate(r.yaw);c.scale(s,s);
     c.fillStyle="#44565a";c.fillRect(-.46,-.55,.92,1.10);c.fillStyle="#89a09c";c.fillRect(-.34,-.49,.68,.98);
     c.fillStyle="#eed19c";c.fillRect(-.36,.47,.72,.13);c.restore();
-    const w=crew.worker;person(c,{...w,skin:"#9b674f",shirt:"#e2874c"},px(w.x),py(w.z),Math.max(2.3,s*1.42),false,bearing);
+    const w=crew.worker;if(!w.down)person(c,{...w,skin:"#9b674f",shirt:"#e2874c"},px(w.x),py(w.z),Math.max(2.3,s*1.42),false,bearing);
     crew.cones(player,(p,h,yaw,tilt)=>{
       c.save();c.translate(px(p.x),py(p.z));c.rotate(yaw);c.scale(s,s);c.fillStyle="#515856";c.fillRect(-.25,-.25,.50,.50);
       c.translate(0,-.15*h);c.fillStyle="#ed8143";c.beginPath();c.moveTo(-.215,.16);c.lineTo(.215,.16);c.lineTo(.045,-.19-tilt*.22);c.lineTo(-.045,-.19-tilt*.22);c.fill();
