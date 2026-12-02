@@ -191,15 +191,18 @@ for(const multiDraw of [false,true]){
 }
 
 {
-  const view=new BayView({getContext(){return null;},addEventListener(){}});
-  view.gl={ARRAY_BUFFER:1,ELEMENT_ARRAY_BUFFER:2,createBuffer(){return {};},deleteBuffer(){},
+  // Exercise the WebGL upload path with real surface buffers and no shader compiler.
+  class BufferView extends BayView{setup(){}}
+  const gpu={ARRAY_BUFFER:1,ELEMENT_ARRAY_BUFFER:2,getExtension(){return null;},createBuffer(){return {};},deleteBuffer(){},
     bindBuffer(target,buf){this[target]=buf;},bufferData(target,data){this[target].data=data;}};
+  const events=new Map(),view=new BufferView({getContext(){return gpu;},addEventListener(name,fn){events.set(name,fn);}});
   const v={id:1,kind:"coupe",x:0,z:0,yaw:.3,color:"#385c77",doorSide:-1,doorAngle:.6};
   let compact=false;
   for(const dirt of [1,.2,0,.8]){
     v.soil=[dirt,dirt,dirt,dirt];const list=[];
     BayRoadGlass.world(list,view,v,0,0);
     if(!dirt)assert.equal(list.length,0);
+    else assert(list.length>0,"dirt on the car emits drawable panels");
     for(const [key] of list){
       const m=view.models.get(key),raw=view.cpu.get(key);
       assert.equal(m.count,raw.length/6);assert.equal(m.vertexCount,m.buf.data.length/6);
@@ -212,7 +215,15 @@ for(const multiDraw of [false,true]){
       }
     }
   }
-  assert(compact);view.models.clear();
-  for(const [key,data] of view.cpu){view.upload(key,data);assert(view.models.get(key).bounds);}
+  assert(compact);
+  const previous=new Map(view.models);
+  events.get("webglcontextlost")({preventDefault(){}});
+  events.get("webglcontextrestored")();
+  assert.equal(view.lost,false);assert.equal(view.models.size,previous.size);
+  for(const [key,old] of previous){
+    const restored=view.models.get(key);assert.notEqual(restored.buf,old.buf);
+    assert.deepEqual(restored.bounds,old.bounds);assert.deepEqual(restored.indices,old.indices);
+    assert.deepEqual(restored.buf.data,old.buf.data);
+  }
   console.log("PASS washed and re-soiled panels retain exact paint, topology and visibility bounds across context restoration");
 }
