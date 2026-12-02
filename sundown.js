@@ -1544,18 +1544,29 @@
     }
   }
   function groupsFor(data,indices,tiled){
-    const cells=new Map(),count=indices?.length??data.length/6;
+    const cells=new Map(),count=indices?.length??data.length/6,lazy=tiled&&!indices;
+    let previousX,previousZ,cell;
     for(let i=0;i+2<count;i+=3){
       const a=6*(indices?indices[i]:i),b=6*(indices?indices[i+1]:i+1),c=6*(indices?indices[i+2]:i+2);
       const ax=data[a],ay=data[a+1],az=data[a+2],ux=data[b]-ax,uy=data[b+1]-ay,uz=data[b+2]-az;
       const vx=data[c]-ax,vy=data[c+1]-ay,vz=data[c+2]-az;
       const minX=ax+Math.min(0,ux,vx),maxX=ax+Math.max(0,ux,vx),minZ=az+Math.min(0,uz,vz),maxZ=az+Math.max(0,uz,vz);
-      const key=!tiled?0:maxX-minX>48||maxZ-minZ>48?"wide":Math.floor((minX+maxX)/48)+","+Math.floor((minZ+maxZ)/48);
-      let cell=cells.get(key);
-      if(!cell){cell={x0:Infinity,y0:Infinity,z0:Infinity,x1:-Infinity,y1:-Infinity,z1:-Infinity,lods:tiers.map(()=>[])};cells.set(key,cell);}
+      const wide=tiled&&(maxX-minX>48||maxZ-minZ>48);
+      const tx=wide?Infinity:tiled?Math.floor((minX+maxX)/48):0,tz=wide?Infinity:tiled?Math.floor((minZ+maxZ)/48):0;
+      if(tx!==previousX||tz!==previousZ){
+        previousX=tx;previousZ=tz;
+        const key=tx+","+tz;
+        cell=cells.get(key);
+        if(!cell){
+          cell={x0:Infinity,y0:Infinity,z0:Infinity,x1:-Infinity,y1:-Infinity,z1:-Infinity,
+            offsets:lazy?[]:null,lods:lazy?[]:tiers.map(()=>[])};
+          cells.set(key,cell);
+        }
+      }
       cell.x0=Math.min(cell.x0,minX);cell.x1=Math.max(cell.x1,maxX);
       cell.z0=Math.min(cell.z0,minZ);cell.z1=Math.max(cell.z1,maxZ);
       cell.y0=Math.min(cell.y0,ay,ay+uy,ay+vy);cell.y1=Math.max(cell.y1,ay,ay+uy,ay+vy);
+      if(lazy){cell.offsets.push(a);continue;}
       const area=Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx);
       // Long thin edges include road markings, railings and lamp posts.
       const importance=Math.max(area,Math.max(maxX-minX,maxZ-minZ,Math.abs(uy),Math.abs(vy))**2*.012);
@@ -1565,7 +1576,8 @@
     for(const c of cells.values()){
       const hw=(c.x1-c.x0)*.5,hh=(c.y1-c.y0)*.5,hd=(c.z1-c.z0)*.5;
       result.push({x:c.x0+hw,y:c.y0+hh,z:c.z0+hd,hw:hw+.002,hh:hh+.002,hd:hd+.002,
-        r:Math.hypot(hw,hh,hd)+.004,lods:c.lods.map(v=>Uint32Array.from(v))});
+        r:Math.hypot(hw,hh,hd)+.004,lods:c.lods.map(v=>Uint32Array.from(v)),
+        offsets:lazy?Uint32Array.from(c.offsets):null,data:lazy?data:null});
     }
     return result;
   }
@@ -1573,7 +1585,7 @@
   function meshIndices(group,level){
     if(group.lods[level])return group.lods[level];
     const data=group.data,count=data.length/6;
-    if(level===0){
+    if(level===0&&!group.offsets){
       if(consecutive.length<count){
         const old=consecutive;consecutive=new Uint32Array(Math.max(count,old.length*2));
         consecutive.set(old);for(let i=old.length;i<consecutive.length;i++)consecutive[i]=i*6;
@@ -1581,8 +1593,12 @@
       return group.lods[0]=consecutive.subarray(0,count);
     }
     const out=[],threshold=tiers[level],areaSquared=threshold*threshold;
-    for(let i=0;i+2<count;i+=3){
-      const a=i*6,b=a+6,c=a+12;
+    // A city tile retains only its authored triangle offsets until it enters
+    // the camera at a given detail level. All three corners are consecutive.
+    const offsets=group.offsets,triangles=offsets?offsets.length:Math.floor(count/3);
+    for(let i=0;i<triangles;i++){
+      const a=offsets?offsets[i]:i*18,b=a+6,c=a+12;
+      if(level===0){out.push(a,b,c);continue;}
       const ux=data[b]-data[a],uy=data[b+1]-data[a+1],uz=data[b+2]-data[a+2];
       const vx=data[c]-data[a],vy=data[c+1]-data[a+1],vz=data[c+2]-data[a+2];
       const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
@@ -12486,7 +12502,24 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(role==="ferry-engineer")BayFerryPassengerArt.dress(g,markPart);
   };
 
-  // Paint is shared by all eight poses. Only coordinates that move enter the clip.
+  const stridePatterns=new Map();
+  function paintStride(pattern,rest){
+    if(rest.length!==pattern.indices.length*6)return null;
+    const painted=pattern.rest.slice();
+    for(let i=0;i<pattern.sources.length;i++){
+      const src=pattern.sources[i],out=i*6;
+      painted[out+3]=rest[src+3];painted[out+4]=rest[src+4];painted[out+5]=rest[src+5];
+    }
+    // A different palette can separate corners which were the same colour in
+    // the first outfit. Use its own index mesh if any corner would be lost.
+    for(let i=0;i<pattern.indices.length;i++){
+      const src=i*6,out=pattern.indices[i]*6;
+      for(let k=0;k<6;k++)if(painted[out+k]!==rest[src+k])return null;
+    }
+    return painted;
+  }
+  // The garment colours are individual. People with the same cut, detail
+  // level and gesture share the eight sets of moving coordinates.
   class WalkCycle {
     constructor(colors,role,gesture=0,distant=false){
       const make=(phase,moving)=>{
@@ -12494,7 +12527,12 @@ window.buildBayCity = function buildBayCity(g,water) {
         buildBayPerson(mesh,...colors,phase,role,gesture,null,{moving,distant});
         return new Float32Array(mesh.vertices);
       };
-      const rest=make(0,false),poses=Array.from({length:8},(_,i)=>make(i*Math.PI/4,true));
+      const rest=make(0,false),key=role+"/"+gesture+"/"+Number(distant),pattern=stridePatterns.get(key);
+      if(pattern){
+        const painted=paintStride(pattern,rest);
+        if(painted){this.rest=painted;this.indices=pattern.indices;this.offsets=pattern.offsets;this.frames=pattern.frames;return;}
+      }
+      const poses=Array.from({length:8},(_,i)=>make(i*Math.PI/4,true));
       const packed=BayMesh.indexWalk(rest,poses);
       this.rest=packed?packed.vertices.slice():rest;this.indices=packed?.indices||null;
       const sources=new Uint32Array(this.rest.length/6),offsets=[],sample=[];
@@ -12505,6 +12543,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
       this.offsets=Uint32Array.from(offsets);
       this.frames=poses.map(p=>Float32Array.from(sample,j=>p[j]-rest[j]));
+      if(!pattern&&packed)stridePatterns.set(key,{rest:this.rest,indices:this.indices,offsets:this.offsets,frames:this.frames,sources});
     }
     pose(vertices,phase,weight){
       const at=((phase*4/Math.PI)%8+8)%8,lo=Math.floor(at),part=at-lo;

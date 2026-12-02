@@ -90,6 +90,17 @@ module.exports=async({js,send,waitFor,tap,mode,errors})=>{
     const panel="document.querySelector('#panel[data-screen=pelican-jacket]:not([hidden])')";
     const words="document.querySelector('.jacket-caption')?.textContent";
     await waitFor("!!"+panel);await tap("KeyF");await waitFor(words+"?.includes('1B')");
+    const contrast=await js(`(()=>{
+      function luminance(rgb){
+        const [r,g,b]=rgb.match(/[0-9.]+/g).slice(0,3).map(n=>Number(n)/255)
+          .map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);
+        return .2126*r+.7152*g+.0722*b;
+      }
+      const a=luminance(getComputedStyle(document.querySelector('.jacket-caption')).color);
+      const b=luminance(getComputedStyle(document.querySelector('#panel')).backgroundColor);
+      return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+    })()`);
+    assert(contrast>=4.5,"Nilo's clue needs legible contrast against the cutting table panel, got "+contrast);
     await tap("ArrowRight");await tap("KeyF");
     assert(!(await js(data+".civic.cardsFound")));
     await tap("ArrowRight");await tap("KeyF");

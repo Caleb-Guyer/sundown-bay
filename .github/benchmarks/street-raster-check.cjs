@@ -71,3 +71,61 @@ BayCoastArt.rain(rainLayer,null,1.01);assert(rainLayer.hidden,"the original over
 renderer.pixels.set(dry);BayCoastArt.streetRain(renderer,{rain:1},1.1,.2);assert.notDeepEqual(renderer.pixels,wet);
 assert.deepEqual(renderer.depth,depth,"rain leaves scene depth intact");
 console.log("PASS Street perspective, clipping, depth, prints, mirrors, camera motion, stable frame storage and exact moving shower positions.");
+
+// Drive past the actual Coast Wheel station at several ranges. An identity
+// index makes the reference use the existing eager path for indexed geometry.
+for(const file of ["render.js","coast-wheel-art.js","wrecker-art.js","ambulance-art.js","models.js"])require(path.join(source,file));
+const station=new BayMesh();
+BayCoastWheelArt.install((id,build)=>{if(id==="coastwheel-station")build(station);});
+const stationData=Float32Array.from(station.vertices),count=stationData.length/6;
+assert(count>6000);
+const stationBounds={x:0,y:2,z:0,hw:24,hh:8,hd:16,r:30};
+view.poseIndices=new Map([["indexed-station",Uint32Array.from({length:count},(_,i)=>i)]]);
+for(const key of ["station","indexed-station"]){
+  view.models.set(key,{count,bounds:stationBounds});view.cpu.set(key,stationData.slice());
+}
+let sawStation=false;
+for(const distance of [120,61,26,11,3,40,90]){
+  begin();renderer.draw("indexed-station",0,0,distance);const ink=renderer.pixels.slice(),depth=renderer.depth.slice();
+  begin();renderer.draw("station",0,0,distance);assert.deepEqual(renderer.pixels,ink);assert.deepEqual(renderer.depth,depth);
+  sawStation||=depth.some(z=>z>0);
+  const groups=renderer.geometry.get(view.cpu.get("station")),reference=renderer.geometry.get(view.cpu.get("indexed-station"));
+  assert(groups.length>1);assert.equal(groups.length,reference.length);
+  for(const [i,g] of groups.entries())g.lods.forEach((indices,lod)=>assert.deepEqual(indices,reference[i].lods[lod]));
+  if(distance===120)assert(groups.every(g=>g.lods.filter(Boolean).length<=1),"no unused station detail prepared on first sight");
+}
+assert(sawStation);
+const outfits=[["#ad7458","#3d8791","#384758"],["#bc855f","#b6523f","#546275"]];
+for(const role of ["local","courier","runner"])for(const distant of [false,true]){
+  const [first,second]=outfits.map(colors=>new BayWalkCycle(colors,role,0,distant));
+  assert.equal(second.frames,first.frames);assert.notEqual(second.rest,first.rest);
+  function outfit(phase,moving){
+    const mesh=new BayMesh();buildBayPerson(mesh,...outfits[1],phase,role,0,null,{moving,distant});
+    return Float32Array.from(mesh.vertices);
+  }
+  const rest=outfit(0,false),start=outfit(Math.PI/4,true),stop=outfit(Math.PI/2,true),posed=second.rest.slice();
+  for(const weight of [0,.65,1]){
+    second.pose(posed,3*Math.PI/8,weight);
+    for(let i=0;i<second.indices.length;i++)for(let k=0;k<6;k++){
+      const at=i*6+k,a=Math.fround(start[at]-rest[at]),b=Math.fround(stop[at]-rest[at]);
+      const expected=k<3?Math.fround(rest[at]+weight*(a+(b-a)*.5)):rest[at];
+      assert.equal(posed[second.indices[i]*6+k],expected);
+    }
+  }
+}
+// A garment with different geometry needs its own independently built movement.
+const originalPerson=global.buildBayPerson;
+let garmentBuilds=0;
+try{
+  global.buildBayPerson=(mesh,skin,shirt,...args)=>{
+    garmentBuilds++;originalPerson(mesh,skin,shirt,...args);
+    mesh.tri([0,1,0],[.1,1.1,0],[.2,1.1,.2],shirt);
+  };
+  const garment=new BayWalkCycle(outfits[1],"courier",0,false);
+  assert.equal(garmentBuilds,9);
+  const sourceMesh=new BayMesh();global.buildBayPerson(sourceMesh,...outfits[1],0,"courier",0,null,{moving:false,distant:false});
+  const authored=Float32Array.from(sourceMesh.vertices);
+  assert.equal(garment.indices.length,authored.length/6);
+  for(let i=authored.length-18;i<authored.length;i++)assert.equal(garment.rest[garment.indices[Math.floor(i/6)]*6+i%6],authored[i]);
+}finally{global.buildBayPerson=originalPerson;}
+console.log("PASS Coast Wheel station geometry and scenery pixels at seven distances, colored pedestrian poses and changed-garment fallback.");

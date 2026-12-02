@@ -704,7 +704,24 @@
     if(role==="ferry-engineer")BayFerryPassengerArt.dress(g,markPart);
   };
 
-  // Paint is shared by all eight poses. Only coordinates that move enter the clip.
+  const stridePatterns=new Map();
+  function paintStride(pattern,rest){
+    if(rest.length!==pattern.indices.length*6)return null;
+    const painted=pattern.rest.slice();
+    for(let i=0;i<pattern.sources.length;i++){
+      const src=pattern.sources[i],out=i*6;
+      painted[out+3]=rest[src+3];painted[out+4]=rest[src+4];painted[out+5]=rest[src+5];
+    }
+    // A different palette can separate corners which were the same colour in
+    // the first outfit. Use its own index mesh if any corner would be lost.
+    for(let i=0;i<pattern.indices.length;i++){
+      const src=i*6,out=pattern.indices[i]*6;
+      for(let k=0;k<6;k++)if(painted[out+k]!==rest[src+k])return null;
+    }
+    return painted;
+  }
+  // The garment colours are individual. People with the same cut, detail
+  // level and gesture share the eight sets of moving coordinates.
   class WalkCycle {
     constructor(colors,role,gesture=0,distant=false){
       const make=(phase,moving)=>{
@@ -712,7 +729,12 @@
         buildBayPerson(mesh,...colors,phase,role,gesture,null,{moving,distant});
         return new Float32Array(mesh.vertices);
       };
-      const rest=make(0,false),poses=Array.from({length:8},(_,i)=>make(i*Math.PI/4,true));
+      const rest=make(0,false),key=role+"/"+gesture+"/"+Number(distant),pattern=stridePatterns.get(key);
+      if(pattern){
+        const painted=paintStride(pattern,rest);
+        if(painted){this.rest=painted;this.indices=pattern.indices;this.offsets=pattern.offsets;this.frames=pattern.frames;return;}
+      }
+      const poses=Array.from({length:8},(_,i)=>make(i*Math.PI/4,true));
       const packed=BayMesh.indexWalk(rest,poses);
       this.rest=packed?packed.vertices.slice():rest;this.indices=packed?.indices||null;
       const sources=new Uint32Array(this.rest.length/6),offsets=[],sample=[];
@@ -723,6 +745,7 @@
       }
       this.offsets=Uint32Array.from(offsets);
       this.frames=poses.map(p=>Float32Array.from(sample,j=>p[j]-rest[j]));
+      if(!pattern&&packed)stridePatterns.set(key,{rest:this.rest,indices:this.indices,offsets:this.offsets,frames:this.frames,sources});
     }
     pose(vertices,phase,weight){
       const at=((phase*4/Math.PI)%8+8)%8,lo=Math.floor(at),part=at-lo;
