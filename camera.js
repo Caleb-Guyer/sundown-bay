@@ -41,6 +41,7 @@
     }
     reset(subject,yaw=subject.yaw) {
       this.anchor={x:subject.x,z:subject.z};this.jumpLift=this.stuntAngle=0;
+      this.subjectX=subject.x;this.subjectZ=subject.z;
       const long=overhang(subject)>0;
       this.yaw=this.wantedYaw=yaw;this.elevation=this.wantedElevation=long?.34:.255;
       this.distance=(long?chaseBoom(subject,1,0):4.6)*this.zoom;this.safeDistance=this.distance;
@@ -57,6 +58,12 @@
     recenter(heading,time){this.wantedYaw=this.yaw+wrap(heading-this.yaw);this.wantedElevation=.255;this.lastLook=time-.8;this.manualAim=false;}
     update(out,subject,vehicle,dt,time,options={}) {
       const speed=vehicle?Math.abs(vehicle.speed):0, pace=clamp(speed/31,0,1);
+      // Allow a seat handoff and over twice the current travel in one frame.
+      // A relocation beyond that belongs to a different patch of street.
+      const maxTravel=12+2*Math.max(10,speed||0)*dt;
+      const dx=subject.x-this.subjectX,dz=subject.z-this.subjectZ;
+      const relocated=dx*dx+dz*dz>maxTravel*maxTravel;
+      this.subjectX=subject.x;this.subjectZ=subject.z;
       const swim=options.swim;
       this.diving=!!swim?.underwater;
       if(!this.diving)this.wantedElevation=Math.max(-.13,this.wantedElevation);
@@ -82,7 +89,8 @@
       this.stuntAngle=stuntTarget||this.stuntAngle>.0001?smooth(this.stuntAngle,stuntTarget,4.5,dt):0;
       const heading=this.yaw+this.lookBack+this.stuntAngle,sn=Math.sin(heading),cs=Math.cos(heading);
       const anchor=this.anchor;
-      anchor.x=smooth(anchor.x,subject.x,17,dt);anchor.z=smooth(anchor.z,subject.z,17,dt);
+      if(relocated){anchor.x=subject.x;anchor.z=subject.z;}
+      else{anchor.x=smooth(anchor.x,subject.x,17,dt);anchor.z=smooth(anchor.z,subject.z,17,dt);}
       // Keep a lagged anchor on the subject's side when it rounds a corner.
       this.jumpLift=smooth(this.jumpLift,vehicle?0:(options.lift||0)*.39,12,dt);
       const ground=options.ground||0,pivotY=swim?subject.y+(swim.exit?1.22:.15):ground+(options.skate ? .84 : options.court?1.59:1.26)+(.10+.43*overhang(vehicle))*b+this.jumpLift;
@@ -103,7 +111,7 @@
       if(this.diving)for(let part=.2;part<=1;part+=.2){
         if(BaySwimming.floor(pivot.x+xOff*part,pivot.z+zOff*part)>-.54){clearance=Math.min(clearance,radius*(part-.15));break;}
       }
-      this.safeDistance=clearance<this.safeDistance?clearance:smooth(this.safeDistance,clearance,5.6,dt);
+      this.safeDistance=relocated||clearance<this.safeDistance?clearance:smooth(this.safeDistance,clearance,5.6,dt);
       const ratio=clamp(this.safeDistance/radius,0,1);
       const lift=(1-clamp(this.safeDistance/(vehicle?3.8:2.1),0,1))*(vehicle?2.65:.72);
       const eye={x:pivot.x+xOff*ratio,z:pivot.z+zOff*ratio};

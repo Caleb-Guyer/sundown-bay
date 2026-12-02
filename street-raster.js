@@ -152,9 +152,11 @@
   class StreetRaster{
     constructor(canvas,softwareDisplay=false){
       this.canvas=canvas;
+      this.displaySurface=softwareDisplay&&canvas.id==="streetRaster"?canvas:null;
       const contextOptions={alpha:false,willReadFrequently:true};
       const replaceSurface=()=>{
         const next=canvas.cloneNode(false);canvas.replaceWith(next);
+        if(this.displaySurface)this.displaySurface=next;
         this.canvas=canvas=next;this.presenter=null;this.ctx=next.getContext("2d",contextOptions);
         this.width=this.height=0;
       };
@@ -185,6 +187,15 @@
     begin(view,camera,dusk,weather,inset=null){
       this.view=view;const basis=view.basis,aspect=innerWidth/innerHeight;
       const width=inset?.w||Math.min(368,Math.max(248,Math.round(innerWidth*(view.scale||.65)*(view.widthScale??1)*.42))),height=inset?.h||Math.max(2,Math.round(width/aspect));
+      // Keep the compositor layer at the opaque pixel buffer's native size.
+      // Its transform covers the original viewport without stretching the HUD.
+      if(!inset&&this.displaySurface&&(this.width!==width||this.height!==height||this.displayWidth!==innerWidth||this.displayHeight!==innerHeight)){
+        const style=this.displaySurface.style;
+        style.width=width+"px";style.height=height+"px";
+        style.transformOrigin="0 0";style.willChange="transform";
+        style.transform="scale("+innerWidth/width+","+innerHeight/height+")";
+        this.displayWidth=innerWidth;this.displayHeight=innerHeight;
+      }
       if(this.width!==width||this.height!==height){
         const canvas=this.canvas;
         if(canvas.width!==width)canvas.width=width;
