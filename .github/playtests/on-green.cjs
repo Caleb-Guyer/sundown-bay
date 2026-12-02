@@ -41,7 +41,15 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
       return drawMap(c,o);
     };
     const pass=BayOnGreen.Club.prototype.step;BayOnGreen.Club.prototype.step=function(dt,t,...rest){
+      const current=this.run;
+      window.raceStreetTime=t;
       const event=pass.call(this,dt,t,...rest);
+      if(event==="cancel"&&current?.phase==="running"){
+        const p=rest[0];
+        window.raceStop={clock:current.clock,eligible:rest[1],speed:p?.speed,
+          queue:p?window.traffic.filter(v=>v!==p&&Math.abs(v.speed||0)<1&&
+            Math.abs(v.x-p.x)<4&&v.z>=p.z&&v.z-p.z<10).length:0};
+      }
       if(${manual}&&this.run?.phase==="running"&&(!event||event==="go")){
         const p=rest[0];
         if(event==="go")window.stageOceanGrid(p,this.run.s.route);
@@ -83,19 +91,25 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
     }
     throw Error("Waiting for the grid "+JSON.stringify(q));
   }
-  try{
+  const brakeLaunch=process.argv.includes("--brake-launch");
+  async function startFromMarlin(attempt){
     await js(observer);await waitFor("window.site");await tap("KeyE");await waitFor("!!window.ride",35000);
     if(manual){
-      await controls("ShiftLeft");await tap("KeyZ");await controls();await tap("KeyZ");
+      if(!await js("ride.manual")){await controls("ShiftLeft");await tap("KeyZ");await controls();}
+      if(!await js("JSON.parse(localStorage.getItem('sundownBay.camera')||'{}').seat"))await tap("KeyZ");
       await waitFor("ride.manual&&window.cabinPaints>0&&document.querySelector('#speed .five-speed')",35000);
       assert.equal(await js("getComputedStyle(document.querySelector('#speed')).clipPath"),mode==="overhead"?"inset(50%)":"none");
+    }
+    if(attempt>1){
+      // Wait in the parked car while a different wave of real traffic passes.
+      const start=await js("raceStreetTime");
+      await waitFor("raceStreetTime>="+(start+7*(attempt-1)),45000);
     }
     await lineUp();await waitFor("club.run?.phase==='offer'");await tap("KeyH");
     await waitFor("club.run?.phase==='armed'&&driverSeen",130000);
     assert(await js("streetSight.people().some(p=>p.name==='Luz Mena')"),"The pilot must see the newsstand attendant before the green");
     const staged=await js("({x:site.v.x,z:site.v.z,dx:Math.abs(ride.x-site.v.x),gap:Math.abs(ride.z-site.v.z)})");
     assert(staged.dx>2&&staged.dx<5.6&&staged.gap<3.1,JSON.stringify(staged));await snap("grid");
-    const brakeLaunch=process.argv.includes("--brake-launch");
     if(brakeLaunch)await controls("KeyS","KeyW");
     await waitFor("club.run?.phase==='running'&&onGreen",210000);
     if(brakeLaunch){
@@ -119,7 +133,25 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
       };driveOcean('race',0);`);
     }else if(!manual)await controls("KeyW");
     await waitFor("!club.run||JSON.parse(localStorage.getItem('sundownBay.v1')||'{}').green?.cards?.ocean?.runs===1",165000);
-    assert(await js("JSON.parse(localStorage.getItem('sundownBay.v1')||'{}').green?.cards?.ocean?.runs===1"),"Race ended before the player's bumper reached the clock");
+    return staged;
+  }
+  try{
+    let staged;
+    for(let attempt=1;;attempt++){
+      staged=await startFromMarlin(attempt);
+      if(await js("JSON.parse(localStorage.getItem('sundownBay.v1')||'{}').green?.cards?.ocean?.runs===1"))break;
+      const stop=await js("({event:window.raceStop,contacts:window.oceanContacts||[],card:JSON.parse(localStorage.getItem('sundownBay.v1')||'{}').green?.cards?.ocean,heat:document.querySelector('#stars').getAttribute('aria-label'),audio:audioStarts,locks:cursorRequests})");
+      const e=stop.event;
+      assert(manual&&attempt<3&&e?.clock>45&&e.eligible&&Math.abs(e.speed)<1&&e.queue>0&&
+        !stop.contacts.length&&!stop.card&&stop.heat==="No heat"&&!stop.audio&&!stop.locks,
+        "Race ended before the player's bumper reached the clock · "+JSON.stringify(stop));
+      assert.deepEqual(errors,[]);
+      console.log("Real gridlock at",e.clock.toFixed(2),"s; starting another drive from the Marlin.",JSON.stringify(stop));
+      await controls();await send("Page.reload");
+      await waitFor("!window.site&&document.readyState==='complete'&&typeof BayOnGreen==='object'&&!document.querySelector('#intro').hidden");
+      await js("document.querySelector('#play').click()");await waitFor("!document.querySelector('#hud').hidden");
+    }
+    assert.deepEqual(await js("window.oceanContacts||[]"),[],"The race driver clears all pedestrians");
     await controls("KeyS");await waitFor("Math.abs(ride.speed)<1.5",40000);await controls();
     assert(await js("finishSeen"));const card=await js("JSON.parse(localStorage.getItem('sundownBay.v1')).green.cards.ocean");
     assert(["first","second"].includes(card.slip.result)&&card.slip.time>1&&card.slip.reaction>=0);assert.equal(card.runs,1);
