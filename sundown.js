@@ -1543,41 +1543,76 @@
       gl.drawArrays(gl.TRIANGLES,0,3);
     }
   }
-  function groupsFor(data,indices,tiled){
-    const cells=new Map(),count=indices?.length??data.length/6,lazy=tiled&&!indices;
+  // Static city triangles are consecutive triples. Keep a single starting
+  // offset per triangle in each cell, in original encounter and paint order.
+  function tileGroups(data){
+    const rows=new Map(),groups=[];
+    let row,cell,previousX,previousZ;
+    const {min,max,floor,hypot}=Math;
+    for(let a=0;a+17<data.length;a+=18){
+      const x0=min(data[a],data[a+6],data[a+12]),x1=max(data[a],data[a+6],data[a+12]);
+      const z0=min(data[a+2],data[a+8],data[a+14]),z1=max(data[a+2],data[a+8],data[a+14]);
+      const wide=x1-x0>48||z1-z0>48,tx=wide?Infinity:floor((x0+x1)/48),tz=wide?Infinity:floor((z0+z1)/48);
+      if(tz!==previousZ||tx!==previousX){
+        if(tz!==previousZ){row=rows.get(tz);if(!row){row=new Map();rows.set(tz,row);}}
+        previousZ=tz;previousX=tx;cell=row.get(tx);
+        if(!cell){
+          cell={x0:Infinity,x1:-Infinity,y0:Infinity,y1:-Infinity,z0:Infinity,z1:-Infinity,starts:[]};
+          row.set(tx,cell);groups.push(cell);
+        }
+      }
+      cell.x0=min(cell.x0,x0);cell.x1=max(cell.x1,x1);
+      cell.y0=min(cell.y0,data[a+1],data[a+7],data[a+13]);cell.y1=max(cell.y1,data[a+1],data[a+7],data[a+13]);
+      cell.z0=min(cell.z0,z0);cell.z1=max(cell.z1,z1);
+      cell.starts.push(a);
+    }
+    return groups.map(g=>{
+      const hw=(g.x1-g.x0)*.5,hh=(g.y1-g.y0)*.5,hd=(g.z1-g.z0)*.5,offsets=Uint32Array.from(g.starts);
+      return {x:g.x0+hw,y:g.y0+hh,z:g.z0+hd,hw:hw+.002,hh:hh+.002,hd:hd+.002,r:hypot(hw,hh,hd)+.004,offsets,data,lods:[]};
+    });
+  }
+  function groupsFor(data,indices,tiled,changing){
+    if(tiled&&!indices)return tileGroups(data);
+    const cells=new Map(),count=indices?.length??data.length/6;
+    const ranks=!tiled&&!changing?new Uint8Array(Math.floor(count/3)):null,counts=ranks?new Uint32Array(tiers.length):null;
+    const {min,max,floor,hypot,abs}=Math;
     let previousX,previousZ,cell;
     for(let i=0;i+2<count;i+=3){
       const a=6*(indices?indices[i]:i),b=6*(indices?indices[i+1]:i+1),c=6*(indices?indices[i+2]:i+2);
       const ax=data[a],ay=data[a+1],az=data[a+2],ux=data[b]-ax,uy=data[b+1]-ay,uz=data[b+2]-az;
       const vx=data[c]-ax,vy=data[c+1]-ay,vz=data[c+2]-az;
-      const minX=ax+Math.min(0,ux,vx),maxX=ax+Math.max(0,ux,vx),minZ=az+Math.min(0,uz,vz),maxZ=az+Math.max(0,uz,vz);
+      const minX=ax+min(0,ux,vx),maxX=ax+max(0,ux,vx),minZ=az+min(0,uz,vz),maxZ=az+max(0,uz,vz);
       const wide=tiled&&(maxX-minX>48||maxZ-minZ>48);
-      const tx=wide?Infinity:tiled?Math.floor((minX+maxX)/48):0,tz=wide?Infinity:tiled?Math.floor((minZ+maxZ)/48):0;
+      const tx=wide?Infinity:tiled?floor((minX+maxX)/48):0,tz=wide?Infinity:tiled?floor((minZ+maxZ)/48):0;
       if(tx!==previousX||tz!==previousZ){
         previousX=tx;previousZ=tz;
         const key=tx+","+tz;
         cell=cells.get(key);
         if(!cell){
           cell={x0:Infinity,y0:Infinity,z0:Infinity,x1:-Infinity,y1:-Infinity,z1:-Infinity,
-            offsets:lazy?[]:null,lods:lazy?[]:tiers.map(()=>[])};
+            lods:tiled?tiers.map(()=>[]):[]};
           cells.set(key,cell);
         }
       }
-      cell.x0=Math.min(cell.x0,minX);cell.x1=Math.max(cell.x1,maxX);
-      cell.z0=Math.min(cell.z0,minZ);cell.z1=Math.max(cell.z1,maxZ);
-      cell.y0=Math.min(cell.y0,ay,ay+uy,ay+vy);cell.y1=Math.max(cell.y1,ay,ay+uy,ay+vy);
-      if(lazy){cell.offsets.push(a);continue;}
-      const area=Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx);
+      cell.x0=min(cell.x0,minX);cell.x1=max(cell.x1,maxX);
+      cell.z0=min(cell.z0,minZ);cell.z1=max(cell.z1,maxZ);
+      cell.y0=min(cell.y0,ay,ay+uy,ay+vy);cell.y1=max(cell.y1,ay,ay+uy,ay+vy);
+      if(changing)continue;
+      const area=hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx);
       // Long thin edges include road markings, railings and lamp posts.
-      const importance=Math.max(area,Math.max(maxX-minX,maxZ-minZ,Math.abs(uy),Math.abs(vy))**2*.012);
+      const importance=max(area,max(maxX-minX,maxZ-minZ,abs(uy),abs(vy))**2*.012);
+      if(ranks){
+        let rank=tiers.length-1;while(rank>0&&importance<tiers[rank])rank--;
+        ranks[i/3]=rank;counts[rank]++;continue;
+      }
       for(let level=0;level<tiers.length&&importance>=tiers[level];level++)cell.lods[level].push(a,b,c);
     }
+    if(counts)for(let i=counts.length-2;i>=0;i--)counts[i]+=counts[i+1];
     const result=[];
     for(const c of cells.values()){
       const hw=(c.x1-c.x0)*.5,hh=(c.y1-c.y0)*.5,hd=(c.z1-c.z0)*.5;
       result.push({x:c.x0+hw,y:c.y0+hh,z:c.z0+hd,hw:hw+.002,hh:hh+.002,hd:hd+.002,
-        r:Math.hypot(hw,hh,hd)+.004,lods:c.lods.map(v=>Uint32Array.from(v)),
-        offsets:lazy?Uint32Array.from(c.offsets):null,data:lazy?data:null});
+        r:hypot(hw,hh,hd)+.004,lods:c.lods.map(v=>Uint32Array.from(v)),data:tiled?null:data,ranks,counts,order:indices});
     }
     return result;
   }
@@ -1585,12 +1620,24 @@
   function meshIndices(group,level){
     if(group.lods[level])return group.lods[level];
     const data=group.data,count=data.length/6;
-    if(level===0&&!group.offsets){
+    if(level===0&&group.offsets)return group.lods[0]=group.offsets;
+    if(level===0&&group.order)return group.lods[0]=Uint32Array.from(group.order,i=>i*6);
+    if(level===0&&!group.offsets&&!group.order){
       if(consecutive.length<count){
         const old=consecutive;consecutive=new Uint32Array(Math.max(count,old.length*2));
         consecutive.set(old);for(let i=old.length;i<consecutive.length;i++)consecutive[i]=i*6;
       }
       return group.lods[0]=consecutive.subarray(0,count);
+    }
+    if(group.ranks){
+      // Rank the first pose once. Later animation changes positions while its
+      // original corner order and distance thresholds remain fixed.
+      const list=new Uint32Array(group.counts[level]*3),order=group.order;
+      for(let i=0,j=0;i<group.ranks.length;i++)if(group.ranks[i]>=level){
+        const k=i*3;
+        list[j++]=(order?order[k]:k)*6;list[j++]=(order?order[k+1]:k+1)*6;list[j++]=(order?order[k+2]:k+2)*6;
+      }
+      return group.lods[level]=list;
     }
     const out=[],threshold=tiers[level],areaSquared=threshold*threshold;
     // A city tile retains only its authored triangle offsets until it enters
@@ -1598,7 +1645,6 @@
     const offsets=group.offsets,triangles=offsets?offsets.length:Math.floor(count/3);
     for(let i=0;i<triangles;i++){
       const a=offsets?offsets[i]:i*18,b=a+6,c=a+12;
-      if(level===0){out.push(a,b,c);continue;}
       const ux=data[b]-data[a],uy=data[b+1]-data[a+1],uz=data[b+2]-data[a+2];
       const vx=data[c]-data[a],vy=data[c+1]-data[a+1],vz=data[c+2]-data[a+2];
       const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
@@ -1606,7 +1652,7 @@
         const span=Math.max(Math.abs(ux),Math.abs(vx),Math.abs(ux-vx),Math.abs(uz),Math.abs(vz),Math.abs(uz-vz),Math.abs(uy),Math.abs(vy));
         if(span*span*.012<threshold)continue;
       }
-      out.push(a,b,c);
+      if(offsets)out.push(a);else out.push(a,b,c);
     }
     return group.lods[level]=Uint32Array.from(out);
   }
@@ -1693,6 +1739,7 @@
       let data=view.cpu.get(name);
       if(vehicle?.damage){const damaged=BayBodyworkArt.buffer(view,name,vehicle,door);if(damaged?.data)data=damaged.data;}
       let groups=this.geometry.get(data);
+      const changing=model.dynamic&&!model.actor&&!model.packedPose;
       if(!groups){
         const bounds=model.bounds,order=view.poseIndices?.get(name),tiled=!model.dynamic&&bounds?.r>15;
         // Hulls, street furniture and people are already bounded when registered.
@@ -1700,7 +1747,7 @@
         if(bounds&&!model.dynamic&&!tiled&&!vehicle?.damage&&!order){
           // meshBounds pads its radius by .035 m; raster groups use .004 m.
           groups=[{...bounds,r:bounds.r-.031,data,lods:[]}];
-        }else groups=groupsFor(data,order,tiled);
+        }else groups=groupsFor(data,order,tiled,changing);
         this.geometry.set(data,groups);
       }
       const m=this.matrix;this.transform(x,y,z,yaw,tilt,roll);
@@ -1709,15 +1756,15 @@
       const [a,b,c]=this.p;
       for(const group of groups){
         const {x:u,y:h,z:n}=group,r=group.r+(model.dynamic?2:0),d=m[8]*u+m[9]*h+m[10]*n+m[11];
-        const changing=model.dynamic&&!model.actor&&!model.packedPose;
         if(!changing&&(d+r<near||d-r>600||Math.abs(m[0]*u+m[1]*h+m[2]*n+m[3])>d*basis.horizontal+r*basis.xMargin||
           Math.abs(m[4]*u+m[5]*h+m[6]*n+m[7])>d*basis.vertical+r*basis.yMargin))continue;
         if(groups.length>1&&!view.inFrame(group,x,y,z,yaw,tilt,roll))continue;
         const gap=d-r,detailRange=view.softwareDisplay?gap*1.22:gap;
         const lod=changing||detailRange<7?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
         const indices=group.lods[lod]||meshIndices(group,lod),fog=clamp((gap-58)/400,0,.55),light=1-fog;
-        for(let j=0;j<indices.length;j+=3){
-          const ia=indices[j],ib=indices[j+1],ic=indices[j+2];
+        const packed=!!group.offsets,stride=packed?1:3;
+        for(let j=0;j<indices.length;j+=stride){
+          const ia=indices[j],ib=packed?ia+6:indices[j+1],ic=packed?ia+12:indices[j+2];
           this.vertex(data,ia,a);this.vertex(data,ib,b);this.vertex(data,ic,c);
           if(a[2]<=near&&b[2]<=near&&c[2]<=near)continue;
           if(this.texture){a[3]=data[ia+3];a[4]=data[ia+4];b[3]=data[ib+3];b[4]=data[ib+4];c[3]=data[ic+3];c[4]=data[ic+4];}
