@@ -31,29 +31,15 @@ function instrument(){
 }
 
 module.exports=async function runTrace(api,replay){
-  const {js,send,waitFor,mode}=api;assert.equal(mode,"overhead");
+  const {js,waitFor,mode}=api;assert.equal(mode,"overhead");
   const drive=replay(api);drive.catch(()=>{});
   await Promise.race([waitFor("window.pair?.history?.at(-1)?.[0]>=8",65000),drive.then(()=>{throw Error("Drive ended before trace");})]);
   await js("("+instrument.toString()+")()");
-  let ready;
-  const complete=new Promise(resolve=>{ready=resolve;});
-  globalThis.overheadTraceEvent=msg=>{if(msg.method==="Tracing.tracingComplete")ready(msg.params.stream);};
-  const browser=(method,params={})=>send(method,params,"",30000);
-  await browser("Tracing.start",{transferMode:"ReturnAsStream",streamCompression:"gzip",traceConfig:{
-    recordMode:"recordUntilFull",traceBufferSizeInKb:49152,
-    includedCategories:["toplevel","devtools.timeline","blink.user_timing","cc","viz","gpu","renderer.scheduler"]}});
   await js("overheadTrace.on=true");
   await waitFor("overheadTrace.done",25000);
-  await browser("Tracing.end");
-  const stream=await Promise.race([complete,new Promise((_,reject)=>{const t=setTimeout(()=>reject(Error("Trace stream timeout")),20000);t.unref();})]);
-  const dir=process.env.RUNNER_TEMP,fd=fs.openSync(path.join(dir,"overhead-trace.json.gz"),"w");let size=0;
-  try{for(;;){
-    const v=await browser("IO.read",{handle:stream,size:262144}),buf=Buffer.from(v.data,v.base64Encoded?"base64":"utf8");
-    size+=buf.length;assert(size<32*1024*1024);fs.writeSync(fd,buf);if(v.eof)break;
-  }}finally{fs.closeSync(fd);await browser("IO.close",{handle:stream});}
   const rows=await js("overheadTrace.rows");
-  fs.writeFileSync(path.join(dir,"overhead-frames.json"),JSON.stringify(rows));
+  fs.writeFileSync(path.join(process.env.RUNNER_TEMP,"overhead-frames.json"),JSON.stringify(rows));
   assert(rows.length>85&&rows.every(r=>r.draws===1&&r.sceneCount===1&&r.world>=r.start&&r.end>=r.world));
-  console.log("12-second trace",rows.length,"complete game ticks",size,"compressed bytes");
+  console.log("12-second trace",rows.length,"complete game ticks");
   return await drive;
 };

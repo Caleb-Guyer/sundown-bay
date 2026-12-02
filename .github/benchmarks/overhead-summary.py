@@ -8,11 +8,14 @@ from pathlib import Path
 
 out = Path(os.environ["RUNNER_TEMP"])
 rows = json.loads((out / "overhead-frames.json").read_text())
-with gzip.open(out / "overhead-trace.json.gz", "rt") as capture:
+with (out / "overhead-startup.json").open() as capture:
     events = json.load(capture)["traceEvents"]
 marks = {e["name"]: e["ts"] for e in events if e.get("name") in ("overhead-drive-start", "overhead-drive-end")}
 lo, hi = marks["overhead-drive-start"], marks["overhead-drive-end"]
 assert 11_900_000 < hi - lo < 12_300_000
+with gzip.open(out / "overhead-trace.json.gz", "wt") as capture:
+    trimmed = [e for e in events if e.get("ph") == "M" or (e.get("ts", 0) <= hi and e.get("ts", 0)+e.get("dur", 0) >= lo)]
+    json.dump({"traceEvents":trimmed}, capture, separators=(",",":"))
 thread = {(e["pid"], e["tid"]): e["args"]["name"] for e in events if e.get("name") == "thread_name"}
 proc = {e["pid"]: e["args"]["name"] for e in events if e.get("name") == "process_name"}
 

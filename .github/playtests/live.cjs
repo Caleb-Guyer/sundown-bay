@@ -93,6 +93,9 @@ async function run() {
   console.log("Playtesting " + (server ? "runner checkout" : "GitHub Pages") + " · " + asset);
   const profile = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, "bay-wire-"));
   const chrome = spawn("google-chrome", [
+    "--trace-startup=toplevel,devtools.timeline,blink.user_timing,cc,viz,gpu,renderer.scheduler",
+    "--trace-startup-duration=58","--trace-startup-format=json",
+    "--trace-startup-file="+path.join(process.env.RUNNER_TEMP,"overhead-startup.json"),
     "--headless", "--mute-audio", pierCheck||chromebook?"--window-size=1366,768":"--window-size=1024,640", "--no-first-run",
     ...(process.argv.includes("--friend-drive")?["--disable-background-timer-throttling","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows"]:[]),
     "--disable-sync", "--disable-extensions", "--disable-background-networking",
@@ -120,7 +123,6 @@ async function run() {
         const error = message.params.exceptionDetails;
         errors.push(error.exception?.description || error.text);
       }
-      globalThis.overheadTraceEvent?.(message);
       pending.get(message.id)?.(message);
     }
   });
