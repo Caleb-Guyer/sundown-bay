@@ -122,7 +122,7 @@
   }
   const refresh=new WeakMap();
   function screen(view,site,canvas,version){
-    if(!canvas?.width||!view.gl||view.lost)return;
+    if(!canvas?.width||!view.gl&&!view.canvasOnly||view.lost)return;
     let cache=refresh.get(view);
     if(!cache){
       const texture=document.createElement("canvas");texture.width=256;texture.height=128;

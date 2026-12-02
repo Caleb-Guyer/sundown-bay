@@ -256,8 +256,14 @@
       }e.preventDefault();e.stopPropagation();draw();
     });
     const observer=new ResizeObserver(draw);observer.observe(canvas);render();
-    const unlisten=friends?.listen(()=>{
-      if(data.pin?.kind==="friend-meetup")data.pin=friends.waypoint();
+    const unlisten=friends?.listen((movementOnly=false)=>{
+      const live=friends.position?.(),index=data.marks.findIndex(mark=>mark.type==="friend");
+      const previous=data.marks[index]?.pin;
+      if(live&&(!previous||Math.hypot(previous.x-live.x,previous.z-live.z)>3)){
+        if(previous)data.marks[index].pin=live;else data.marks.push({type:"friend",pin:live});
+      }else if(!live&&previous)data.marks.splice(index,1);
+      else if(movementOnly&&!(data.pin?.kind==="friend"&&data.pin!==friends.waypoint()))return;
+      if(data.pin?.kind==="friend-meetup"||data.pin?.kind==="friend")data.pin=friends.waypoint();
       message();draw();
     });
     return ()=>{disposed=true;cancelDrag();observer.disconnect();unlisten?.();if(queued)cancelAnimationFrame(queued);};

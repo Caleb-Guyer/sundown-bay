@@ -192,7 +192,7 @@
   }
   const textures=new WeakMap();
   function print(view,site,canvas,revision){
-    if(!canvas?.width||!view.gl||view.lost)return;
+    if(!canvas?.width||!view.gl&&!view.canvasOnly||view.lost)return;
     let copy=textures.get(view);
     if(!copy){const image=document.createElement("canvas");image.width=256;image.height=512;
       copy={image,ctx:image.getContext("2d"),serial:0};textures.set(view,copy);}

@@ -844,9 +844,9 @@
     const rotation=atlas?0:(opt.rotation||0),cs=Math.cos(rotation),sn=Math.sin(rotation);
     const screenX=(x,y)=>w/2+cs*(x-w/2)+sn*(y-h/2);
     const screenY=(x,y)=>h/2-sn*(x-w/2)+cs*(y-h/2);
-    const visible=(x,y,pad=15)=>{
+    const visible=(x,y,pad=15,padY=pad)=>{
       const a=rotation?screenX(x,y):x,b=rotation?screenY(x,y):y;
-      return a>=-pad&&a<=w+pad&&b>=-pad&&b<=h+pad;
+      return a>=-pad&&a<=w+pad&&b>=-padY&&b<=h+padY;
     };
     const ui=radar?Math.min(w,h)/165:atlas?Math.min(w,h)/370:Math.max(.85,h/600);
     ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.lineCap="butt";ctx.lineJoin="round";
@@ -925,7 +925,9 @@
       BayCoastArt.mapSurface(ctx,opt,px,py,visible);
       if(opt.sandBeach)BaySandArt.mapGround(ctx,px,py,s,opt.sandBeach,visible);
       if(opt.roadLights&&visible(px(149),py(243),95*s))BayCutArt.guideMap(ctx,px,py,s,opt.roadLights);
-      if(visible(px(12),py(44),55*s))BayHouseLights.overhead(ctx,px,py,s,opt.weather,streetTime,opt.houseMark);
+      const front=BayHouseLights.front,mark=opt.houseMark;
+      if(visible(px(front.x),py(front.z),10.3*s+2))BayHouseLights.overhead(ctx,px,py,s,opt.weather,streetTime);
+      if(mark&&visible(px(mark.x),py(mark.z),.5*s+2))BayHouseLights.cameraMark(ctx,px,py,s,mark);
       if(opt.recovery)BayRecoveryArt.groundMap(ctx,opt,px,py,s,visible);
       if(visible(px(BayTailgateArt.pad.x),py(BayTailgateArt.pad.z),11*s))
         BayTailgateArt.map(ctx,px,py,s,visible,opt.tailgateLevel,opt.tailgateBest);
@@ -1080,8 +1082,11 @@
     if(opt.starlite&&visible(px(opt.starlite.x),py(opt.starlite.z),s*16)){
       const site=opt.starlite;
       if(street){
-        const screen=BayDriving.world(site,0,opt.starliteVisit||opt.atProjector?7.55:8.67);
-        const film=visible(px(screen.x),py(screen.z),5.4*s+1)?opt.starliteFrame(opt.lowDetail?9.04*s:undefined,true):null;
+        const height=opt.starliteVisit||opt.atProjector?5.08:2.85;
+        const screen=BayDriving.world(site,0,10.09-height/2);
+        const turn=(site.yaw||0)-rotation,a=Math.abs(Math.cos(turn)),b=Math.abs(Math.sin(turn));
+        const film=visible(px(screen.x),py(screen.z),(4.52*a+height*.5*b)*s+1,(4.52*b+height*.5*a)*s+1)?
+          opt.starliteFrame(opt.lowDetail?9.04*s:undefined,true):null;
         if(opt.starliteVisit||opt.atProjector)focusedFilm=film;
         BayStarliteArt.overhead(ctx,px,py,s,site,streetTime,opt.starliteLit,film,opt.starliteVisit,opt.atProjector,opt.lowDetail,!!focusedFilm);
       }

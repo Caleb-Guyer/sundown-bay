@@ -1,0 +1,15 @@
+name: Check Canvas Street opening
+on:
+  push:
+    branches: [perf/canvas-street-opening]
+permissions:
+  contents: read
+jobs:
+  opening:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs street --canvas-street

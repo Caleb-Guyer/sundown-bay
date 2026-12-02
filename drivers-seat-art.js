@@ -545,7 +545,7 @@
     r.gateTime=gateTime;r.gate=gear;r.lit=bits;r.selected=vals.gear;return true;
   }
   function draw(view,model,v,ground,state={}){
-    if(!v||!view.gl||view.lost)return;
+    if(!v||!view.gl&&!view.canvasOnly||view.lost)return;
     const a=layout(v),key="driver-seat/"+a.kind,paint=v.color||a.s.paint,skin=key+"/hood"+paint,body=key+"/interior",dials=key+"/print";
     let cache=cabinCache.get(view);if(!cache){cache=new Map();cabinCache.set(view,cache);}
     if(!cache.has(body)){
