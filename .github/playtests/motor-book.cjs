@@ -16,7 +16,14 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
       BayRescue.Service.prototype.step=function(d,e){q.hero=e.hero;q.ground=e.ground;return step.apply(this,arguments);};
       BayLocals.animatePeople=function(ps,dt,car,cars){q.cars=cars;q.car=car;return people.apply(this,arguments);};
       const brief=BayCivicLife.brief;BayCivicLife.brief=function(r){q.room=r;return brief(r);};
-      const map=window.drawBayMap;window.drawBayMap=function(ctx,s){if(s.mode==="radar")q.target=s.target;return map.apply(this,arguments);};
+      const map=window.drawBayMap;window.drawBayMap=function(ctx,s){
+        const result=map.apply(this,arguments);
+        if(s.mode==="radar"){
+          q.target=s.target;
+          q.returnDraws=q.key&&s.target?.kind==="registered-car"&&s.target.key===q.key?(q.returnDraws||0)+1:0;
+        }
+        return result;
+      };
       document.querySelector("#play").click();true`);
     await waitFor("q.hero&&q.cars?.some(v=>v.clubBuild?.id==='mesa')");
     await js('q.truck=q.cars.find(v=>v.clubBuild?.id==="mesa");q.key=q.truck.garageKey;true');
@@ -76,7 +83,14 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
   await waitFor('!!document.querySelector("#panel[data-screen=motor-keys]:not([hidden])")');
   assert(await js(button(plate)+".textContent.includes('Water recovery')"));
   await click(plate);
-  await waitFor(saved+".civic.room===null&&!q.truck.wrecked&&q.target?.name?.includes("+JSON.stringify(plate)+")");
+  await waitFor(saved+".civic.room===null&&!q.truck.wrecked");
+  const seePickup=async()=>{
+    try{await waitFor("q.returnDraws>=3&&q.target?.name?.includes("+JSON.stringify(plate)+")");}
+    catch(e){throw Error(e.message+" "+JSON.stringify(await js("({radar:q.target,draws:q.returnDraws,car:[q.truck.x,q.truck.z],key:q.key,hero:[q.hero.x,q.hero.z],screen:document.querySelector('#panel').dataset.screen})")));}
+    await tap("KeyJ");await waitFor("document.querySelector('.atlas-location [role=status]')?.innerText.includes("+JSON.stringify(plate)+")");
+    await tap("Escape");await waitFor("document.querySelector('#panel').hidden");
+  };
+  await seePickup();
   const spot=await js("({x:q.truck.x,z:q.truck.z,yaw:q.truck.yaw})");
   assert(await js("Math.hypot(q.truck.x-q.home.x,q.truck.z-q.home.z)<22&&Math.hypot(q.target.x-q.truck.x,q.target.z-q.truck.z)<.1"));
   assert.equal(await js(saved+".wallet"),310,"Registered recovery is included");
@@ -85,8 +99,9 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
   assert.deepEqual(await js("({x:q.truck.x,z:q.truck.z,yaw:q.truck.yaw})"),spot);
   assert(await js("q.truck.color==='#9860a4'&&q.truck.upgrades.subwoofer&&q.truck.upgrades.engine&&q.truck.integrity===100"));
   assert.equal(await js("BayStreetCars.plateFor(q.truck)"),plate);
+  await seePickup();
   await js('Object.assign(q.hero,BayDriving.world(q.truck,-1.37,-.25),{yaw:q.truck.yaw});true');
-  await tap("KeyE");await waitFor("q.car===q.truck");await holdUntil("W","q.truck.speed>1");
+  await tap("KeyE");await waitFor("q.car===q.truck&&q.returnDraws===0");await holdUntil("W","q.truck.speed>1");
   assert(await js(saved+".motorBook.claims.keys"));await quiet();
   console.log("PASS",mode,"registered, painted and tuned the Mesa, claimed the reward, drove it off the gangway, bought Pelican Flats, walked to its key hooks and recovered the same plated truck. Drove it after reload; three recordings decoded without playback.");
 };

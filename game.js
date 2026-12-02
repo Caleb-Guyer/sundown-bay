@@ -4972,12 +4972,17 @@
     }
     return lastCivicLead.pin;
   }
+  function savedCityPin(pin){
+    const record={x:pin.x,z:pin.z,name:pin.name||"Map pin"};
+    if(pin.kind==="registered-car"){record.kind=pin.kind;record.key=pin.key;}
+    return record;
+  }
   function rememberCityPin(place){
     if(place?.kind==="friend-meetup"){routeToMeetup();return;}
     const casePin=place?.kind==="rent-case";
     waypoint=casePin?civicLead():place?{...place}:null;manualCityPin=waypoint;
-    if(casePin||save.civic.chapter&&civicLead()){
-      save.civic.nav=casePin?"case":waypoint?{x:waypoint.x,z:waypoint.z,name:waypoint.name||"Map pin"}:"off";
+    if(casePin||place?.kind==="registered-car"||save.civic.chapter&&civicLead()){
+      save.civic.nav=casePin?"case":waypoint?savedCityPin(waypoint):"off";
       civicSave();
     }else if(save.civic.nav){save.civic.nav=null;civicSave();}
     lastGuide=null;lastMap=lastHud=-10;
@@ -4990,7 +4995,7 @@
   function advanceCivicRoute(){
     if(waypoint?.kind==="friend-meetup")return;
     if(waypoint&&waypoint===manualCityPin&&waypoint.kind!=="rent-case"){
-      save.civic.nav={x:waypoint.x,z:waypoint.z,name:waypoint.name||"Map pin"};return;
+      save.civic.nav=savedCityPin(waypoint);return;
     }
     if(save.civic.nav==="off"||save.civic.nav&&typeof save.civic.nav==="object")return;
     const next=civicLead();
@@ -5001,7 +5006,12 @@
   function resumeCivicNavigation(){
     if(active||waypoint||room)return;
     const nav=save.civic.nav;
-    if(nav&&typeof nav==="object"){waypoint={...nav,kind:"map-pin"};manualCityPin=waypoint;}
+    if(nav?.kind==="registered-car"){
+      const v=cars.find(c=>c.garageKey===nav.key);
+      if(v&&v!==car&&save.motorBook.titles[nav.key])waypoint=motorPin(v);
+      else{save.civic.nav=null;civicSave();}
+      manualCityPin=waypoint;
+    }else if(nav&&typeof nav==="object"){waypoint={...nav,kind:"map-pin"};manualCityPin=waypoint;}
     else if(nav!=="off"&&(save.civic.chapter||nav==="case"))waypoint=civicLead();
   }
   function greetCivicNeighbor(){
@@ -8034,6 +8044,7 @@
     if(a.exiting){rememberCargoCar(v);if(rememberMotor(v))persist();}
     if(a.exiting){if((unit.met||!active&&campaign.book.intro)&&unitRoadCar(v))unit.remember(v,v);car=null;works.rearView=false;resetFeet();BayDriving.settle(v);if(v===workTruck||v===works.trailer.hitched)writeButtonwood();valet.leftCar(v,motorEnv);if(gull.record(v)||gull.saved.loan?.kind===v.stockId&&v.stockId){gull.remember(v);persist();}if(v===personalCar)BayMotelParking.write(v);if(v===spider)parkSpider();flushRoadDirt();return;}
     const borrowed=!!(a.takenFleet||a.owner||v.path||v.stockId&&!gull.keyFor(v)||v.cupNumber);v.path=null;v.roadside=v.wantsCurb=false;v.pullOver=null;v.used=true;car=v;
+    if(waypoint?.kind==="registered-car"&&waypoint.key===v.garageKey)forgetMotorRoute();
     if(a.passenger){beginMeet("photo");return;}
     v.manualKnown=false;loadSelector(v);
     const returned=save.meterCopy&&!save.meterCopy.found&&save.meterCopy.key===v.garageKey;
@@ -10044,6 +10055,7 @@
     else note("Clean slide",r.gates[r.i].name+" is next.",2);
   }
   function advanceJob(dt){
+    if(active&&save.civic.nav?.kind==="registered-car")forgetMotorRoute();
     if(active?.drift){advanceDrift(dt);return;}
     if(active?.job.id==="key-run"){advanceKeyRun(dt);return;}
     if(active?.bottles){advanceBottles(dt);return;}
@@ -10074,6 +10086,12 @@
       if(green.run?.accepted)return;
       if(waypoint?.kind==="rent-case")waypoint=civicLead();
       else if(!waypoint&&!heat)resumeCivicNavigation();
+      if(waypoint?.kind==="registered-car"){
+        if(trackedMotor?.garageKey!==waypoint.key)trackedMotor=cars.find(v=>v.garageKey===waypoint.key);
+        if(!trackedMotor||car===trackedMotor)forgetMotorRoute();
+        else if(waypoint.lost!==save.motorBook.titles[waypoint.key]?.lost)Object.assign(waypoint,motorPin(trackedMotor));
+        else if(!waypoint.lost){waypoint.x=trackedMotor.x;waypoint.z=trackedMotor.z;}
+      }
       if(waypoint?.kind==="seat-car"){
         const v=cars.find(c=>c.garageKey===waypoint.key);
         if(v){waypoint.x=v.x;waypoint.z=v.z;}
@@ -10085,7 +10103,7 @@
       if(waypoint?.kind==="june"){waypoint.x=band.june.x;waypoint.z=band.june.z;}
       if(waypoint?.kind==="neighbor"){const who=neighbors.byId(waypoint.id);if(who){waypoint.x=who.x;waypoint.z=who.z;}}
       if(waypoint?.kind==="neighbor-place"&&onStreetFeet()&&dist(hero,waypoint)<2.55&&neighbors.known(unit.lead,neighbors.byId(waypoint.id),"visited"))waypoint=null;
-    if(waypoint&&!["friend-meetup","rent-case","cheap-seats","house-copy","dive-site","neighbor","neighbor-place","street-response","shift-print","meter-car","seat-car","flower-call","unit-four","chapter-radio"].includes(waypoint.kind)&&!(waypoint.kind==="surf-tower"&&save.shore.carried)&&dist(p,waypoint)<5){
+    if(waypoint&&!["registered-car","friend-meetup","rent-case","cheap-seats","house-copy","dive-site","neighbor","neighbor-place","street-response","shift-print","meter-car","seat-car","flower-call","unit-four","chapter-radio"].includes(waypoint.kind)&&!(waypoint.kind==="surf-tower"&&save.shore.carried)&&dist(p,waypoint)<5){
         if(waypoint.kind!=="garage"||!car?.flatSide)note("City map","Waypoint reached.",1.7);
         if(waypoint.wakeCall===wakeBook.mark&&wakeBook.mark){wakeBook.mark=null;BayMarlinRoom.saveWake(wakeBook);}
         if(waypoint===manualCityPin&&save.civic.nav&&typeof save.civic.nav==="object"){save.civic.nav="off";civicSave();}
@@ -15195,8 +15213,8 @@
     closePanel();speak("Mara Vega",route==="live"?(story.pressAvailable()?"Jo’s still out in the red-sign van. Match her speed on my side and honk. Or take me straight to the Boardwalk.":"Sol FM’s van is on the North Boardwalk. Get me there before the weather."):"Cine Luna. Pull up by the yellow film slot. They’ll put this on the big screen.");
   }
   function privateMotor(v){
-    return !!v&&(streetFleet.has(v)&&v!==pressVan&&!v.freightRun||v.clubBuild||v.factoryTurbo||v===spider||v.cityLanes||gull.record(v))&&
-      !v.serviceCar&&!v.meetCar&&!v.guestId&&!v.washGuest&&!v.recoveryOwner&&!v.greenId;
+    if(!v||v===pressVan||v.freightRun||v.serviceCar||v.meetCar||v.guestId||v.washGuest||v.recoveryOwner||v.greenId)return false;
+    return !!(streetFleet.has(v)||v.clubBuild||v.factoryTurbo||v===spider||v.cityLanes||gull.record(v));
   }
   function rememberMotor(v,lost){
     const title=save.motorBook.titles[v?.garageKey];
@@ -15224,8 +15242,12 @@
       if(!title||!privateMotor(v))continue;
       // Earlier titles contained only a plate. Keep a parked car in place or take an old traffic car off its route.
       const p=title.park||{x:v.x,z:v.z,yaw:v.yaw,flat:v.flatSide||0,front:(v.flatAxle||0)>0};
-      if((remote||!title.lost)&&(car===v||otherCar===v||transfer?.v===v))continue;
-      const spot=title.lost?p:(title.park||!v.path)&&clearMotorSpot(v,p)?p:BayMotorBook.space(v,"yard",clearMotorSpot);
+      if((remote||!title.lost)&&(car===v||otherCar===v||transfer?.v===v)){
+        if(!remote&&p.integrity!==undefined)v.integrity=p.integrity;
+        continue;
+      }
+      const keepPlace=title.lost||(title.park||!v.path)&&clearMotorSpot(v,p);
+      const spot=keepPlace?p:BayMotorBook.space(v,"yard",clearMotorSpot);
       if(!spot)continue;
       if(v.owner?.phase==="drive"){
         const owner=v.owner,foot=motorEnv.sidewalk(v,-1);
@@ -15248,9 +15270,17 @@
     if(room?.kind==="civic"&&save.civic.houses.includes(room.place)&&roomAction()==="Check your car keys")return room.place;
     return null;
   }
+  let trackedMotor=null;
+  function forgetMotorRoute(){
+    if(waypoint?.kind==="registered-car")waypoint=null;
+    if(manualCityPin?.kind==="registered-car")manualCityPin=null;
+    trackedMotor=null;lastGuide=null;lastMap=lastHud=-10;
+    if(save.civic.nav?.kind==="registered-car"){save.civic.nav=null;civicSave();}
+  }
   function motorPin(v){
     const title=save.motorBook.titles[v.garageKey];
-    return title?.lost?{...dispatchPin,name:"Della Moss · Recover "+title.plate}:{x:v.x,z:v.z,name:formatVehicle(v)+" · "+BayStreetCars.plateFor(v)};
+    const place=title?.lost?dispatchPin:v,name=title?.lost?"Della Moss · Recover "+title.plate:formatVehicle(v)+" · "+BayStreetCars.plateFor(v);
+    return {kind:"registered-car",key:v.garageKey,x:place.x,z:place.z,name,lost:title?.lost};
   }
   function motorInUse(v){
     return v===car||v===otherCar||transfer?.v===v||v.onLift||v.streetClaim||v.downSeats?.[-1]||v.downSeats?.[1]||v.path||
@@ -15265,7 +15295,7 @@
     parkTitledMotor(v,p);BayMotorBook.record(title,v);
     if(v===personalCar)BayMotelParking.write(v);if(v===spider)parkSpider();
     if(gull.record(v))gull.remember(v);
-    for(const [who,record] of Object.entries(unit.motors))if(record.ride===key)Object.assign(record,p);
+    for(const record of Object.values(unit.motors))if(record.ride===key)Object.assign(record,p);
     unit.save();persist();closePanel();
     // Leaving a purchased home resumes its story GPS. Set the car destination after stepping outside.
     if(room)leaveRoom();rememberCityPin(motorPin(v));
