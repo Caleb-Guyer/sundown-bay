@@ -106,6 +106,11 @@
   }
   // Damaged buffers are disposable. The city's normal CPU buffer remains the
   // source after paint changes, repairs and WebGL context restoration.
+  function uploadDamage(view,data){
+    const gl=view.gl,buf=gl.createBuffer();if(!buf)return null;
+    gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);view.bound=null;
+    return buf;
+  }
   function buffer(view,name,car,side){
     const n=code(car.damage),original=view.models.get(name);
     if(!n||!original||!kinds.has(car.kind))return original;
@@ -122,15 +127,20 @@
     let model=part.variants.get(n);
     if(model){
       if(view.rasterActive&&!model.data)model.data=bake(part,p,levels(n));
+      if(!view.rasterActive&&!model.buf){
+        model.buf=uploadDamage(view,model.data);
+        if(!model.buf)return original;
+      }
       model.used=++cache.clock;return model;
     }
     const data=bake(part,p,levels(n)),gl=view.gl;
     while(cache.entries.size&&(cache.entries.size>=144||cache.bytes+data.byteLength>10*1024*1024)){
       let oldest=null;for(const e of cache.entries)if(!oldest||e.used<oldest.used)oldest=e;
-      oldest.part.variants.delete(oldest.code);cache.entries.delete(oldest);cache.bytes-=oldest.bytes;gl.deleteBuffer(oldest.buf);
+      oldest.part.variants.delete(oldest.code);cache.entries.delete(oldest);cache.bytes-=oldest.bytes;
+      if(oldest.buf)gl.deleteBuffer(oldest.buf);
     }
-    const buf=gl.createBuffer();if(!buf)return original;
-    gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);view.bound=null;
+    const buf=view.rasterActive?null:uploadDamage(view,data);
+    if(!view.rasterActive&&!buf)return original;
     model={buf,count:data.length/6,bytes:data.byteLength,used:++cache.clock,code:n,part,data:view.rasterActive?data:null};
     cache.entries.add(model);cache.bytes+=model.bytes;part.variants.set(n,model);return model;
   }

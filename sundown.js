@@ -37852,6 +37852,11 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   // Damaged buffers are disposable. The city's normal CPU buffer remains the
   // source after paint changes, repairs and WebGL context restoration.
+  function uploadDamage(view,data){
+    const gl=view.gl,buf=gl.createBuffer();if(!buf)return null;
+    gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);view.bound=null;
+    return buf;
+  }
   function buffer(view,name,car,side){
     const n=code(car.damage),original=view.models.get(name);
     if(!n||!original||!kinds.has(car.kind))return original;
@@ -37868,15 +37873,20 @@ window.buildBayCity = function buildBayCity(g,water) {
     let model=part.variants.get(n);
     if(model){
       if(view.rasterActive&&!model.data)model.data=bake(part,p,levels(n));
+      if(!view.rasterActive&&!model.buf){
+        model.buf=uploadDamage(view,model.data);
+        if(!model.buf)return original;
+      }
       model.used=++cache.clock;return model;
     }
     const data=bake(part,p,levels(n)),gl=view.gl;
     while(cache.entries.size&&(cache.entries.size>=144||cache.bytes+data.byteLength>10*1024*1024)){
       let oldest=null;for(const e of cache.entries)if(!oldest||e.used<oldest.used)oldest=e;
-      oldest.part.variants.delete(oldest.code);cache.entries.delete(oldest);cache.bytes-=oldest.bytes;gl.deleteBuffer(oldest.buf);
+      oldest.part.variants.delete(oldest.code);cache.entries.delete(oldest);cache.bytes-=oldest.bytes;
+      if(oldest.buf)gl.deleteBuffer(oldest.buf);
     }
-    const buf=gl.createBuffer();if(!buf)return original;
-    gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);view.bound=null;
+    const buf=view.rasterActive?null:uploadDamage(view,data);
+    if(!view.rasterActive&&!buf)return original;
     model={buf,count:data.length/6,bytes:data.byteLength,used:++cache.clock,code:n,part,data:view.rasterActive?data:null};
     cache.entries.add(model);cache.bytes+=model.bytes;part.variants.set(n,model);return model;
   }
@@ -82301,6 +82311,17 @@ window.buildBayCity = function buildBayCity(g,water) {
   }catch{/* The session can still use all camera controls. */}
   function saveCamera(){try{localStorage.setItem("sundownBay.camera",JSON.stringify({zoom:cameraRig.zoom,sensitivity:cameraRig.sensitivity,assist:cameraRig.assist,overhead:manualTop,seat:driverSeat.enabled,wipers:driverSeat.mode}));}catch{}}
   function model(name,build){if(rideScenery.collecting)rideScenery.remember(name,build);if(!view.gl||models.has(name))return;const g=new BayMesh();build(g);view.add(name,g);models.add(name);}
+  const pendingVenueModels=new Map();
+  function registerVenueModel(name,build){
+    if(rideScenery.collecting)rideScenery.remember(name,build);
+    if(!models.has(name))pendingVenueModels.set(name,build);
+  }
+  function buildVenueModels(list,first){
+    for(let i=first;i<list.length;i++){
+      const name=list[i][0],build=pendingVenueModels.get(name);
+      if(build){model(name,build);pendingVenueModels.delete(name);}
+    }
+  }
   function carSkin(kind,color){const key=kind+color;model(key,g=>buildBayCar(g,kind,color));return key;}
   function closedCarSkin(v){
     if(v.countyArmor)return BayPursuit.armorModel(model,v.countyArmor,v);
@@ -85199,7 +85220,8 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function drawGullMotors(list,see,t){
     if(see(gullSite.center,165)){
-      if(!gullArt){BayGullMotors.install(model);gullArt=true;}BayGullMotors.world(list,see,t,hours,{...gull.render,player:pos()});
+      if(!gullArt){BayGullMotors.install(registerVenueModel);gullArt=true;}
+      const first=list.length;BayGullMotors.world(list,see,t,hours,{...gull.render,player:pos()});buildVenueModels(list,first);
     }
     BayGullSales.marks(model,list,gull.drive);
     if(!gullActors.some(a=>see(a,100)))return;
@@ -85754,7 +85776,8 @@ window.buildBayCity = function buildBayCity(g,water) {
   function drawPalmScene(list,see,t,close=false){
     const houseVisible=see(palmSite.center,650),people=BayPalmRoom.nearPeople(palm,hero);
     if(!houseVisible&&!people.some(a=>see(a,85)))return;
-    if(!palmModels){BayPalmDiner.install(model);BayPalmTable.install(model);BayPalmPlayers.install(model);palmModels=true;}
+    if(!palmModels){BayPalmDiner.install(registerVenueModel);BayPalmTable.install(registerVenueModel);BayPalmPlayers.install(registerVenueModel);palmModels=true;}
+    const first=list.length;
     const observer=pos();if(houseVisible){
       const state=BayPalmRoom.frameState(palm,observer);
       if(close&&!state.cutaway){model("palm-camera-walls",BayPalmDiner.streetShell);list.push(["palm-camera-walls",0,0,0]);}
@@ -85773,6 +85796,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       else list.push([key,a.x,a.y+(a.motion.lift||0),a.z,a.yaw]);
       BayPalmPlayers.props(list,a,t,a.action,o,mesh);
     }
+    buildVenueModels(list,first);
   }
   function stepRescue(dt){
     if(unit4.streetClaim){rescue.placeSeats(dt,rescueEnv);rescue.placeLoaded(rescueEnv);return;}
@@ -99639,11 +99663,13 @@ window.buildBayCity = function buildBayCity(g,water) {
       // screen than drawing the city. Preserve the complete field of view.
       if(this.target===view&&view.softwareDisplay&&view.rasterDisplayed&&innerWidth>=1000&&innerHeight>=500){
         const fit=view.frameFit||1;
-        // On a software compositor, a stream of 33 ms frames leaves no room for a busy junction.
+        // Several late presentations within a slow window warrant one resize.
+        // A single texture upload or an occasional long callback can wait.
+        const struggling=mean>1/42&&this.late>=3&&late>.06;
         this.missedDisplayWindows=mean>1/48||late>.08?this.missedDisplayWindows+1:0;
-        if(this.missedDisplayWindows>=2&&fit>.61){
+        if((struggling||this.missedDisplayWindows>=2)&&fit>.61){
           this.missedDisplayWindows=0;
-          view.frameFit=fit>.83?.82:fit>.71?.70:.61;
+          view.frameFit=struggling?(fit>.71?.70:.61):fit>.83?.82:fit>.71?.70:.61;
           $("game").classList.toggle("street-fitted",true);
           $("game").style.setProperty("--street-fit",view.frameFit);
         }
