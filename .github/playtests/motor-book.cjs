@@ -14,7 +14,13 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
     await js(`window.registryQA={};const q=registryQA;
       const step=BayRescue.Service.prototype.step,people=BayLocals.animatePeople;
       BayRescue.Service.prototype.step=function(d,e){q.hero=e.hero;q.ground=e.ground;return step.apply(this,arguments);};
-      BayLocals.animatePeople=function(ps,dt,car,cars){q.cars=cars;q.car=car;return people.apply(this,arguments);};
+      BayLocals.animatePeople=function(ps,dt,car,cars){
+        q.cars=cars;q.car=car;q.streetFeet=arguments[9];
+        const feet=q.streetFeet;
+        q.stillFeet=feet&&feet.x===q.feetX&&feet.z===q.feetZ?q.stillFeet+1:0;
+        q.feetX=feet?.x;q.feetZ=feet?.z;
+        return people.apply(this,arguments);
+      };
       const brief=BayCivicLife.brief;BayCivicLife.brief=function(r){q.room=r;return brief(r);};
       const map=window.drawBayMap;window.drawBayMap=function(ctx,s){
         const result=map.apply(this,arguments);
@@ -116,7 +122,9 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
   await waitFor('document.querySelector("#panel").hidden&&q.target?.name==="Riva Faro Rallye"&&Math.hypot(q.target.x-'+faro+'.x,q.target.z-'+faro+'.z)<.2');
   await tap("KeyJ");await waitFor('document.querySelector(".atlas-location [role=status]")?.textContent==="Waypoint · Riva Faro Rallye"');
   await tap("Escape");await waitFor('document.querySelector("#panel").hidden&&q.car===q.truck');
-  await tap("KeyE");await waitFor("!q.car",15000);
+  // Nearby drivers stop reacting to the Mesa as soon as its door opens. Wait for the
+  // walker simulation to see the player on foot, after the entire exit animation.
+  await tap("KeyE");await waitFor("q.streetFeet===q.hero&&q.stillFeet>=2&&!q.car",15000);
   await js('q.faro='+faro+';const door=BayDriving.world(q.faro,-1.42,0);Object.assign(q.hero,door,{y:q.ground(door.x,door.z),yaw:q.faro.yaw});true');
   try{
     await waitFor('document.querySelector("#context").textContent.includes(q.faro.badge)');
