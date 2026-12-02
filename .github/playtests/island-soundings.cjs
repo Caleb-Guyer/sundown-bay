@@ -38,6 +38,13 @@ module.exports=async function soundings({js,boot,verify,tap,quiet,snap,mode,open
       return result;
     };
     q.helm=${helm.toString()};
+    q.walkKeys=${require("./soundings-walk.cjs").toString()};
+    q.nextStep=${require("./sidewalk.cjs").toString()};
+    const cityMap=window.drawBayMap;
+    window.drawBayMap=function(ctx,state){
+      if(state.mode==='street')q.people=state.peds;
+      return cityMap(ctx,state);
+    };
     q.press=function(codes){
       for(const code of q.held)if(!codes.includes(code))dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true,cancelable:true}));
       for(const code of codes)if(!q.held.has(code))dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true,cancelable:true}));
@@ -56,21 +63,16 @@ module.exports=async function soundings({js,boot,verify,tap,quiet,snap,mode,open
   async function advance(condition,timeout){
     try{await verify(condition,timeout);}
     catch(error){
-      const where=await js("({survey:q.survey?.snapshot(),hold:q.survey?.hold,events:q.events,keys:[...q.held],leg:q.leg,boat:q.boat&&[q.boat.x,q.boat.z,q.boat.speed],hero:q.h&&[q.h.x,q.h.z]})");
+      const where=await js(`({survey:q.survey?.snapshot(),hold:q.survey?.hold,events:q.events,keys:[...q.held],leg:q.leg,walk:q.walk,
+        traffic:q.radar?.cars.filter(v=>q.h&&Math.hypot(v.x-q.h.x,v.z-q.h.z)<6).map(v=>[v.kind,v.x,v.z,v.yaw,v.speed]),
+        boat:q.boat&&[q.boat.x,q.boat.z,q.boat.speed],hero:q.h&&[q.h.x,q.h.z]})`);
       throw Error(error.message+"\n"+JSON.stringify(where));
     }
   }
   async function walk(points,timeout){
-    await js(`q.leg=0;q.walkTo=${JSON.stringify(points)};
-      q.input=()=>{const p=q.walkTo[q.leg],h=q.h;if(!p||!h)return [];
-        const dx=p[0]-h.x,dz=p[1]-h.z,d=Math.hypot(dx,dz);
-        if(d<p[2]){q.leg++;return [];}
-        const y=q.radar.cameraYaw,f=dx*Math.sin(y)+dz*Math.cos(y),s=dx*Math.cos(y)-dz*Math.sin(y),k=[];
-        if(Math.abs(f)>d*.3)k.push(f>0?'KeyW':'KeyS');
-        if(Math.abs(s)>d*.3)k.push(s>0?'KeyD':'KeyA');
-        return k;
-      };true`);
-    await advance("q.leg==="+points.length,timeout);await js("q.input=null;q.press([]);true");
+    await js(`q.walk={leg:0,route:${JSON.stringify(points)}};
+      q.input=()=>q.walkKeys(q.walk,q.h,q.radar,q.people,performance.now(),q.nextStep);true`);
+    await advance("q.walk.leg==="+points.length,timeout);await js("q.input=null;q.press([]);true");
   }
   async function deliver(){
     await boot("",observe);
@@ -85,7 +87,7 @@ module.exports=async function soundings({js,boot,verify,tap,quiet,snap,mode,open
         if(k.includes('KeyF')){q.leg++;return [];}return k;};true`);
     await advance("q.leg===q.course.length",145000);
     await js("q.input=null;q.press([]);true");await tap("KeyE");await verify("!q.radar.aboard&&!q.boat&&q.h.z>320");
-    await walk([[249.5,320,.55],[211,320,.60],[197,320,1],[190.5,324.5,1],[193.6,332.7,.7]],50000);
+    await walk([[249.5,320,.85],[211,320,1],[194,334,2.1]],55000);
     await verify("document.querySelector('#context').innerText.includes('keeper’s copy')");
     await snap("keeper-delivery");await tap("KeyG");
   }
@@ -120,7 +122,7 @@ module.exports=async function soundings({js,boot,verify,tap,quiet,snap,mode,open
   if(!keeping&&!await js("!!q.chart"))await js("q.input=()=>['KeyC'];true");
   try{await advance(atChart,18000);}finally{await js("q.input=null;q.press([]);true");}
   const line=keeping?"Kit hung your original beside the keeper’s chart at the field station.":"Your channel chart hangs at Marlin Pier for anyone to copy.";
-  if(keeping)await walk([[195,332.8,.5]],10000);
+  if(keeping)await walk([[195.28,333.48,1.85]],12000);
   await tap("KeyG");await checkSheet("filed-soundings");await snap("filed-chart");await tap("Escape");
   if(!keeping){
     await tap("KeyF");await verify(open+".innerText.includes("+JSON.stringify(line)+")");

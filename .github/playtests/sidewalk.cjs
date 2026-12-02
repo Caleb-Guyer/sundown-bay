@@ -1,10 +1,10 @@
 // Plan short sidewalk legs around the street geometry returned by the map. Only
 // keyboard input moves the player. A moving runner can change our target each leg.
-function nextStep(at,target,r,map){
+function nextStep(at,target,r,map,walkable){
   const {solids,cars}=map,scale=.8;
   const blockers=solids.filter(o=>Math.abs(o.x-at.x)<65+o.w/2&&Math.abs(o.z-at.z)<90+o.d/2);
   const vehicles=cars.filter(o=>Math.abs(o.x-at.x)<65&&Math.abs(o.z-at.z)<90);
-  const clear=(x,z)=>!blockers.some(o=>Math.abs(x-o.x)<o.w/2+.51&&Math.abs(z-o.z)<o.d/2+.51)
+  const clear=(x,z)=>(!walkable||walkable(x,z))&&!blockers.some(o=>Math.abs(x-o.x)<o.w/2+.51&&Math.abs(z-o.z)<o.d/2+.51)
     &&!vehicles.some(o=>Math.abs(x-o.x)<5&&Math.abs(z-o.z)<5&&BayDriving.clearance(o,{x,z})<.43);
   const dist=(x,z)=>Math.hypot(target.x-x,target.z-z);
   const open=[{i:0,j:0,x:at.x,z:at.z,cost:0,score:dist(at.x,at.z),prev:null}],best=new Map([["0:0",0]]);
