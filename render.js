@@ -434,7 +434,7 @@
         const vertex=gl.createBuffer(),index=gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER,vertex);gl.bufferData(gl.ARRAY_BUFFER,this.vertices.byteLength+this.residentUpload.byteLength,gl.STREAM_DRAW);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,index);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,this.indices.byteLength,gl.STREAM_DRAW);
-        return {vertex,index,placements:new WeakMap(),residentEnd:0,uploaded:0,recycle:false,positions:{words:new Uint32Array(this.vertexWords.length),known:0},
+        return {vertex,index,placements:new WeakMap(),residentEnd:0,uploaded:0,full:false,draws:0,generation:1,reused:0,positions:{words:new Uint32Array(this.vertexWords.length),known:0},
           topology:{words:new Uint16Array(this.indices.length),known:0}};
       });
       this.nextBuffer=0;
@@ -480,11 +480,14 @@
       const slot=this.buffers[this.nextBuffer],n=vertices.length/6;
       if(n>this.residentCapacity)return -1;
       const known=slot.placements.get(vertices);
-      if(known!==undefined)return known;
-      if(slot.residentEnd+n>this.residentCapacity){slot.recycle=true;return -1;}
+      if(known){
+        if(known.generation!==slot.generation){known.generation=slot.generation;slot.reused+=n;}
+        return known.base;
+      }
+      if(slot.residentEnd+n>this.residentCapacity){slot.full=true;return -1;}
       const base=this.residentStart+slot.residentEnd;
       this.residentUpload.set(vertices,(slot.residentEnd-slot.uploaded)*6);
-      slot.placements.set(vertices,base);slot.residentEnd+=n;
+      slot.placements.set(vertices,{base,generation:0});slot.residentEnd+=n;
       return base;
     }
     flush(){
@@ -511,9 +514,13 @@
         if(view.glow!==this.glow){gl.uniform1f(view.u.glow,this.glow);view.glow=this.glow;}
       }
       gl.drawElements(gl.TRIANGLES,this.count,gl.UNSIGNED_SHORT,0);
-      // Earlier indices in this very draw can refer to any old placement.
-      // Reuse its addresses only after their draw command has been submitted.
-      if(slot.recycle){slot.placements=new WeakMap();slot.residentEnd=slot.uploaded=0;slot.recycle=false;}
+      // A busy street can fill the ring before the same placements come back.
+      // Keep the painted area while it earns its space, and stream overflow.
+      // After a camera move, reclaim cold addresses once their draw is submitted.
+      if(slot.full&&++slot.draws>=48){
+        if(slot.reused<this.residentCapacity/4){slot.placements=new WeakMap();slot.residentEnd=slot.uploaded=0;}
+        slot.full=false;slot.draws=slot.reused=0;slot.generation++;
+      }
       if(solid&&!view.inStreetList)gl.useProgram(view.program);
       view.bound=null;this.count=0;this.used=0;
     }
