@@ -1,0 +1,33 @@
+name: Verify the drive-in exit
+
+on:
+  push:
+    branches: [qa/extra-chair-pickup]
+    paths:
+      - .github/playtests/walk-home.cjs
+      - .github/workflows/drive-in-exit.yml
+
+permissions:
+  contents: read
+
+jobs:
+  drive-in:
+    name: Play Rabbit Ears in ${{ matrix.view }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [street, overhead]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --walk-home --frames ${{ matrix.view == 'overhead' && '--beside-speaker' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drive-in-${{ matrix.view }}
+          path: .github/playtests/curb-wire-proof/*-record-home-*.jpg
+          if-no-files-found: ignore
+          retention-days: 3

@@ -3,6 +3,8 @@ name: Verify Bea's pickup
 on:
   push:
     branches: [qa/extra-chair-pickup]
+    paths:
+      - .github/playtests/street-action.cjs
 
 permissions:
   contents: read
