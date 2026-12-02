@@ -26,9 +26,10 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await waitFor("recQA.sceneryReady");
     const scenery=await js("("+require("./scenery-indices.cjs").toString()+")(recQA.view,[...recQA.sceneryDraws.values()],recQA,comparePixels)");
     console.log("PERF scenery indices "+label,JSON.stringify(scenery));
-    if(scenery.pixels.painted){
+    if(scenery.pixels.painted||scenery.isolated.painted){
       assert(scenery.counts[1]<=scenery.counts[0]&&scenery.runs[1]<=scenery.runs[0]);
-      assert(scenery.pixels.silhouette<=Math.ceil(scenery.pixels.painted*.001)&&scenery.pixels.recolored<=Math.ceil(scenery.pixels.painted*.005));
+      for(const p of [scenery.isolated,scenery.pixels])
+        assert(p.silhouette<=Math.ceil(p.painted*.001)&&p.recolored<=Math.ceil(p.painted*.005));
     }
     await js(`{recQA.surfaceResult=null;recQA.wallResult=null;
       const omitted=new Map();let checked=0;
