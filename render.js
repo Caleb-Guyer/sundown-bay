@@ -857,10 +857,18 @@
       this.scale=1; this.maxWidth=1180; this.maxHeight=760; this.lost=false;
       try {
         this.gl=canvas.getContext("webgl",{alpha:true,depth:true,stencil:true,antialias:false,powerPreference:"low-power",preserveDrawingBuffer:false});
-        if(this.gl) this.setup();
+        if(this.gl)this.openSceneContext();
       } catch { this.gl=null; }
       canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();this.lost=true;});
-      canvas.addEventListener("webglcontextrestored",()=>{this.lost=false;this.models.clear();try{this.setup();for(const [name,data] of this.cpu)this.upload(name,data);}catch{this.gl=null;}});
+      canvas.addEventListener("webglcontextrestored",()=>{this.lost=false;this.models.clear();try{this.openSceneContext();for(const [name,data] of this.cpu)this.upload(name,data);}catch{this.gl=null;}});
+    }
+    openSceneContext(){
+      // Street can use its own rasterizer on software drivers. Keep the real
+      // context for effects such as the underwater pass and cinema projection.
+      const device=window.BayFrameCheck?.device(this.gl,globalThis.navigator?.userAgent||"");
+      this.deferScene=/SwiftShader|llvmpipe|softpipe/i.test(device||"");
+      this.program=null;
+      if(!this.deferScene)this.setup();
     }
     setup(){
       const gl=this.gl;
@@ -953,7 +961,7 @@
       this.upload(name,data,this.models.get(name));this.bound=null;
     }
     upload(name,data,previous=null){
-      if(this.rasterActive&&(!previous||previous.rasterOnly)){
+      if((this.rasterActive||this.deferScene)&&(!previous||previous.rasterOnly)){
         // A moving driver can uncover an entire shop in one frame. Its
         // software mesh needs neither a GPU allocation nor a second indexer.
         const pose=this.poseIndices?.get(name),surface=this.surfaces.has(name),actor=this.actors.has(name);
@@ -1168,6 +1176,7 @@
       this.streetWalls=null;
       const gl=this.gl,c=this.canvas, factor=Math.min(this.maxWidth/innerWidth,this.maxHeight/innerHeight,devicePixelRatio||1)*this.scale;
       const software=!!(allowRaster&&this.budgetStreet);
+      if(!software&&this.deferScene){this.setup();this.deferScene=false;}
       if(software){
         this.streetRaster??=new BayStreetRaster(document.getElementById("streetRaster"),this.softwareDisplay);
         if(inset&&!this.mirrorRaster){

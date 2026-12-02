@@ -18048,7 +18048,7 @@
   const softwareStreet=!!streetDriver&&/SwiftShader|llvmpipe|softpipe/i.test(streetDriver);
   if(smallDevice||softwareStreet){view.scale=.65;view.shadowSize=512;}
   if(softwareStreet){
-    useBudgetStreet(true);BayMapRaster.useCPU();$("mini").getContext("2d",{willReadFrequently:true});
+    useBudgetStreet(true);BayMapRaster.useCPU();$("mini").getContext("2d",{alpha:false,willReadFrequently:true});
   }
   class SceneResolution {
     constructor(target,floor,adaptiveWidth=false){this.target=target;this.floor=floor;this.adaptiveWidth=adaptiveWidth;this.reset();}

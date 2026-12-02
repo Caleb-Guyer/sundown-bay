@@ -154,6 +154,7 @@
       this.canvas=canvas;
       this.displaySurface=softwareDisplay&&canvas.id==="streetRaster"?canvas:null;
       const contextOptions={alpha:false,willReadFrequently:true};
+      if(this.displaySurface)contextOptions.desynchronized=true;
       const replaceSurface=()=>{
         const next=canvas.cloneNode(false);canvas.replaceWith(next);
         if(this.displaySurface)this.displaySurface=next;
