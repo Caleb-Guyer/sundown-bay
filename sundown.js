@@ -53516,10 +53516,16 @@ window.buildBayCity = function buildBayCity(g,water) {
       }else{
         const controls=this.manual?input:this.nani?.down?{power:-1,lift:0,steer:0}:this.automatic(env);
         if(this.phase!=="moor"){
+          // Taxi and wing contacts can stop the plane inside tickPlane. Judge the impact at entry.
+          const approachSpeed=Math.abs(p.speed),sink=-p.vy,wasFlying=p.airborne;
           const event=tickPlane(p,dt,controls,env);
           if(event==="grounded"){
             p.crashed=p.crashed||p.airborne||p.speed>14;this.phase="rescue";this.clock=0;
-            if(this.player){this.bagGrade=0;env.event("rescue");}
+            if(this.player){
+              this.bagGrade=0;
+              const severe=wasFlying?(approachSpeed>=16||sink>=6):approachSpeed>=24;
+              env.event(this.callsign&&severe?"crash":"rescue");
+            }
           }else if(event==="lift"){if(this.journey){this.journey.flown=true;this.journey.grade=0;this.journey.manual=false;}if(this.player)env.event("lift");}
           else if(event==="touch"){if(this.journey){this.journey.grade=this.manual?p.lastGrade:0;this.journey.manual=!!this.manual;}
             if(!this.manual)this.phase="taxi";if(this.player)env.event("touch",p.lastGrade);}
@@ -82158,6 +82164,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   const rentals=clubPlanes.concat([...BayMarlinField.landGates,...BayMarlinField.serviceGates].map(g=>new BayMarlinField.ClubPlane(g)));
   let parachute=null;
   const emptyAircraft=new Set();
+  const airRecoverySeconds=10;
   const airFleet=[mailLine,...rentals];
   for(const l of rentals)l.reader=mailLine.reader;
   locations.push(BayMarlinField.terminal,BayMarlinField.runwayPin);
@@ -83622,6 +83629,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   function playStart(){
     countyVest();
     if(play)return;play=true;gull.restore(cars,gullEnv);restoreBrisasCar();restoreButtonwood();$("intro").hidden=true;$("hud").hidden=false;document.activeElement?.blur();cameraSnap();
+    restoreClubWrecks();
     if(save.rescue.care){
       const records=save.rescue.care;
       rescue.restoreCare(records,[...jobContacts,...postActors,pierDJ,...fareRiders],streetAppearance,streetCasualties,rescueEnv);
@@ -84593,6 +84601,39 @@ window.buildBayCity = function buildBayCity(g,water) {
   function startMailJob(){
     active={airmail:true,job:{id:"pelican-post",name:"Gull Key Post",by:"Pelican Air"}};waypoint=null;
   }
+  const wreckKey=line=>"sundownBay.clubWreck."+line.callsign;
+  function groundClubWreck(line){
+    const p=line.plane;
+    Object.assign(p,{crashed:true,airborne:false,engine:0,throttle:0,speed:0,vx:0,vy:0,vz:0});
+    let floor=Math.max(.14,footLevel(p.x,p.z));
+    for(const roof of airRoofs){
+      if(roof.top<=p.y+.15&&Math.abs(roof.x-p.x)<roof.w/2&&Math.abs(roof.z-p.z)<roof.d/2)floor=Math.max(floor,roof.top);
+    }
+    line.wreckFloor=floor;line.phase="rescue";line.clock=0;line.parked=null;
+    emptyAircraft.add(line);
+  }
+  function restoreClubWrecks(){
+    for(const line of rentals)try{
+      const record=localStorage.getItem(wreckKey(line));if(!record)continue;
+      const crash=JSON.parse(record);
+      if(!crash||![crash.x,crash.y,crash.z,crash.yaw,crash.when].every(Number.isFinite)||
+        Math.abs(crash.x)>520||Math.abs(crash.z)>520||crash.y<0||crash.y>130||crash.when<=0)continue;
+      Object.assign(line.plane,{x:crash.x,y:crash.y,z:crash.z,yaw:crash.yaw});
+      groundClubWreck(line);line.wreckTicket=record;
+      line.clock=clamp((Date.now()-crash.when)/1000,0,airRecoverySeconds);
+    }catch{}
+  }
+  function crashClubFlight(line){
+    const p=line.plane;
+    line.player=line.transfer=line.journey=null;line.inside=false;airLine=mailLine;
+    groundClubWreck(line);
+    const wreck={x:p.x,y:Math.max(0,p.y),z:p.z,yaw:p.yaw,when:Date.now()};
+    line.wreckTicket=JSON.stringify(wreck);
+    try{localStorage.setItem(wreckKey(line),line.wreckTicket);}catch{}
+    streetAction.bursts.push({x:p.x,y:p.y+.6,z:p.z,life:.45});sound.cue("hit");
+    Object.assign(hero,{x:p.x,y:Math.max(line.wreckFloor,p.y),z:p.z,yaw:p.yaw});motion.reset();cameraSnap();
+    streetRisk.cool=0;trafficDamage(100,line.callsign+" aircraft crash");
+  }
   function airEvent(kind,v){
     const line=airLine,s=line.dock;
     if(kind==="bag"){
@@ -84616,7 +84657,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       Object.assign(hero,v.exit);resetFeet();cameraSnap();save.airmail.island=v.id==="key";persist();
       if(kind==="rescued")note("Back at "+v.name,"Nani called the dock launch."+(save.airmail.bag?" The mail is with you.":""),3.5);
       else if(line.mailTo===s)speak("Nani Flores",s.id==="key"?"Up the little ramp. Liv’s waiting at the window.":"Milo’s at the green dispatch shed.");
-    }else if(kind==="rescue")note(line.callsign||"Fern 3",line.callsign?"Flight ended · Returning to the club.":"Nani has the dock launch on the radio.",2);
+    }else if(kind==="crash")crashClubFlight(line);
+    else if(kind==="rescue")note(line.callsign||"Fern 3",line.callsign?"Flight ended · Returning to the club.":"Nani has the dock launch on the radio.",2);
     lastHud=lastMap=-10;
   }
   const airEnv={hero,time:0,dt:1/60,water:BayAirPost.water,runway:BayMarlinField.runway,obstacle:airCollision,event:airEvent,
@@ -84631,17 +84673,26 @@ window.buildBayCity = function buildBayCity(g,water) {
     rotorPad:(x,z)=>valid(x,z,1.7)&&!bay.landing(x,z)&&!BaySwimming.water(x,z)?Math.max(.14,footLevel(x,z)):null,
     boardPose:(line,a)=>BayAirPost.crossFloat(line,a,hero,airEnv.dt),seatedPose:line=>BayAirPost.seatActor(line,hero,airEnv.dt)};
   const airInput={power:0,turn:0,lift:0};
-  function stepAir(dt){
-    const line=airLine;
+  function stepEmptyAircraft(dt){
     for(const empty of emptyAircraft){
       const p=empty.plane;
       if(!p.crashed){
         p.vy-=dt*8;p.y+=p.vy*dt;p.x+=p.vx*dt;p.z+=p.vz*dt;p.pitch+=dt*.23;
         if(p.y<.16||airCollision(p.x,p.z,p.y,p.yaw)){p.y=Math.max(.14,p.y);p.crashed=true;empty.phase="rescue";empty.clock=0;}
-      }else if((empty.clock+=dt)>10&&dist(pos(),p)>45){
+      }else{
+        if(empty.wreckFloor!=null&&p.y>empty.wreckFloor){p.vy-=dt*9.8;p.y=Math.max(empty.wreckFloor,p.y+p.vy*dt);}
+        if((empty.clock+=dt)<=airRecoverySeconds||dist(pos(),p)<=45)continue;
+        if(empty.wreckTicket)try{
+          if(localStorage.getItem(wreckKey(empty))===empty.wreckTicket)localStorage.setItem(wreckKey(empty),"");
+        }catch{}
+        empty.wreckFloor=empty.wreckTicket=null;
         Object.assign(empty,new BayMarlinField.ClubPlane(empty.originalGate),{reader:mailLine.reader});emptyAircraft.delete(empty);
       }
     }
+  }
+  function stepAir(dt){
+    const line=airLine;
+    if(emptyAircraft.size)stepEmptyAircraft(dt);
     if(line.reserved&&!line.aboard){
       const s=BayPelicanAir.site(line.reserved.id);
       if((active&&!active.airmail||car||skiff||cycles.riding||room||Math.min(dist(hero,s.desk),dist(hero,s.exit))>38)&&!line.pending)line.reserved=null;
@@ -84701,7 +84752,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       return false;
     }
     if(["KeyJ","KeyM","Escape","KeyR","Equal","NumpadAdd","Minus","NumpadSubtract"].includes(code))return false;
-    if(l.transfer)return true;
+    if(l.transfer||l.phase==="rescue"||l.plane.crashed)return true;
     if(code==="KeyE"&&l.plane.airborne){
       const p=l.plane;parachute={open:false,deployed:0,vx:p.vx*.55,vz:p.vz*.55,vy:p.vy-.8};
       Object.assign(hero,{x:p.x+Math.cos(p.yaw)*2.7,z:p.z-Math.sin(p.yaw)*2.7,y:p.y+1.4,yaw:p.yaw});
@@ -100555,6 +100606,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(!panel)streetTime+=dt;
     if(play&&streetRisk.down&&!panel){
       const d=streetRisk.down;d.age+=dt;traffic(dt);motion.step(dt,0,0);
+      if(emptyAircraft.size)stepEmptyAircraft(dt);
+      if(streetAction.bursts.length)streetAction.tick(dt);
       if(d.age>=2.9)leaveClinic();
       renderWorld(dt,streetTime);return;
     }
@@ -100577,7 +100630,9 @@ window.buildBayCity = function buildBayCity(g,water) {
         const streetStep=step%2===0||step===steps?trafficTime:0;
         if(streetStep)trafficTime=0;
         iceVan.campanaDriver=!iceVan.streetClaim&&!campana.manual&&car!==iceVan&&transfer?.v!==iceVan;
-        stepSummer(d);stepSpur(d);campana.step(d,paletaEnv);radioStep(d);stepButtonwood(d);stepBridge(d);stepNeon(d);stepAir(d);stepRescue(d);sevenStep(d);brisasStep(d);palmUpdate(d);gull.step(d,gullEnv);stepMotorcycles(d);stepSkate(d);transit.step(d,transitEnv);
+        stepSummer(d);stepSpur(d);campana.step(d,paletaEnv);radioStep(d);stepButtonwood(d);stepBridge(d);stepNeon(d);stepAir(d);
+        if(streetRisk.down)break;
+        stepRescue(d);sevenStep(d);brisasStep(d);palmUpdate(d);gull.step(d,gullEnv);stepMotorcycles(d);stepSkate(d);transit.step(d,transitEnv);
         if(luz.book.pass)stepLuz(d);
         const onBoardwalk=!!(boardwalk.player||cycles.riding);stepCourts(d);boardwalkStep(d);
         stepAprons(d);

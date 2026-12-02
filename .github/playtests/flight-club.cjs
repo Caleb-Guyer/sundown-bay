@@ -11,9 +11,10 @@ module.exports=async function flightClub({js,key,tap,waitFor,errors,mode}){
   await waitFor("clubFlightQA.hero");
   const hint=text=>'document.querySelector("#context").textContent.includes('+JSON.stringify(text)+')';
   async function board(i){
+    const gate=await js('BayMarlinField.serviceGates['+i+'].name');
     await js('(()=>{const g=BayMarlinField.serviceGates['+i+'];Object.assign(clubFlightQA.hero,{x:g.x,z:g.z+2.15,y:.14,yaw:Math.PI/2});return true;})()');
-    await waitFor(hint(i?"Fly Baywatch":"Fly Sierra"));await tap("KeyE");
-    await waitFor('clubFlightQA.pilot?.manual&&clubFlightQA.pilot.plane.'+(i?'rotor':'jet'));
+    await waitFor(hint('Fly '+gate));await tap("KeyE");
+    await waitFor('clubFlightQA.pilot?.manual&&clubFlightQA.pilot.callsign==='+JSON.stringify(gate));
   }
   async function bail(){
     await tap("KeyE");await waitFor(hint("Deploy parachute"));await tap("Space");
@@ -28,6 +29,17 @@ module.exports=async function flightClub({js,key,tap,waitFor,errors,mode}){
   try{await waitFor("clubFlightQA.pilot.plane.airborne&&clubFlightQA.pilot.plane.y>9",25000);}
   finally{await key("keyUp","KeyW");await key("keyUp","Space");}
   assert(await js("clubFlightQA.pilot.plane.speed>19"));await bail();
+  // Start the last approach close to the hangar. Normal pilot input and world collisions own the impact.
+  await board(2);await key("keyDown","KeyW");
+  try{await waitFor('clubFlightQA.pilot.phase!=="dock"');}finally{await key("keyUp","KeyW");}
+  await js(`{const p=clubFlightQA.pilot.plane;Object.assign(p,{x:85,y:2.1,z:-221,yaw:0,yawRate:0,
+    speed:40,vx:0,vy:0,vz:40,airborne:true,throttle:.75,pitch:0,bank:0,trimBank:0,elevator:0});}`);
+  await waitFor('!document.getElementById("fatalScreen").hidden');
+  assert(await js('clubFlightQA.pilot.plane.crashed&&!clubFlightQA.pilot.aboard'));
+  await tap("KeyE");
+  const save='JSON.parse(localStorage.getItem("sundownBay.v1"))';
+  await waitFor(save+'.civic.room?.place==="ward"&&'+save+'.threads.wear.guest==="clinicgown"',20000);
+  assert.equal(await js('document.querySelector("#context").textContent.includes("Deploy parachute")'),false);
   assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);
-  console.log("PASS "+mode+" flew a helicopter and a jet from their stands, bailed out of each, opened and flared the parachute and reached the ground, muted and cursor-free.");
+  console.log("PASS "+mode+" flew a helicopter and a jet, bailed out of both, and flared the parachute. A second jet struck the hangar and its pilot woke up in the ward wearing the gown. Muted and cursor-free.");
 };

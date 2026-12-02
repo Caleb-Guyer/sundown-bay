@@ -9,7 +9,32 @@ module.exports=async function streetBudget(controls){
     console.log("PERF renderer CPU throttle 2x");
   }
   await js(`(()=>{
-    const probe=window.streetProbe={runs:{},painted:0,rainFrames:0};
+    const probe=window.streetProbe={runs:{},painted:0,rainFrames:0,launches:{}};
+    const hasLongFrames=window.PerformanceObserver?.supportedEntryTypes.includes("long-animation-frame")||false;
+    if(hasLongFrames){
+      // Chromium reports the script and rendering portions of long frames.
+      // Keep only the three longest entries overlapping each opening second.
+      const observer=new PerformanceObserver(list=>{
+        const launch=probe.launch;
+        if(!launch)return;
+        for(const entry of list.getEntries()){
+          const end=entry.startTime+entry.duration;
+          if(end<=launch.start||entry.startTime>=launch.start+1000)continue;
+          const longest=entry.scripts.reduce((prev,s)=>!prev||s.duration>prev.duration?s:prev,null);
+          launch.longFrames.push({startMs:Math.round(entry.startTime-launch.start),durationMs:Math.round(entry.duration),
+            renderTailMs:entry.renderStart?Math.round(end-entry.renderStart):null,
+            styleLayoutTailMs:entry.styleAndLayoutStart?Math.round(end-entry.styleAndLayoutStart):null,
+            longestScript:longest?{name:longest.sourceFunctionName||longest.invoker,durationMs:Math.round(longest.duration),
+              forcedStyleLayoutMs:Math.round(longest.forcedStyleAndLayoutDuration)}:null});
+          launch.longFrames.sort((a,b)=>b.durationMs-a.durationMs);launch.longFrames.length=Math.min(3,launch.longFrames.length);
+        }
+      });
+      observer.observe({type:"long-animation-frame"});
+    }
+    const start=BayFrameCheck.prototype.start;
+    BayFrameCheck.prototype.start=function(...args){
+      const request=performance.now();start.apply(this,args);this.run.requestTime=request;
+    };
     const rain=BayCoastArt.streetRain;
     BayCoastArt.streetRain=function(raster,weather,...args){
       if(weather?.rain>=.025){
@@ -32,7 +57,7 @@ module.exports=async function streetBudget(controls){
         probe.painted++;
         if(probe.timed){
           const end=performance.now();
-          probe.previousWork=end-probe.tickStart;probe.previousWorld=end-probe.worldStart;probe.previousUpload=end-before;
+          probe.previousWork=end-probe.tickStart;probe.previousWorld=end-probe.worldStart;probe.previousUpload=end-before;probe.presentAt=end;
         }
       }
     };
@@ -41,15 +66,20 @@ module.exports=async function streetBudget(controls){
       if(run&&run.framesAtStart==null){
         run.framesAtStart=probe.painted;run.rainAtStart=probe.rainFrames;run.stalls=[];
         run.previousStamp=args[0];probe.previousWork=probe.previousWorld=probe.previousUpload=0;
+        probe.launch=probe.launches[run.id]={start:args[0],firstCallbackAfterRequestMs:Math.round(performance.now()-run.requestTime),
+          hasLongFrames,longFrames:[]};
       }
       probe.timed=!!run;
       if(run){
+        const previousTick=probe.tickStart;
         probe.tickStart=performance.now();
         const gap=args[0]-run.previousStamp;run.previousStamp=args[0];
         if(gap>50&&(run.stalls.length<5||gap>run.stalls.at(-1).gapMs)){
           run.stalls.push({atMs:Math.round(run.ms),gapMs:Math.round(gap),x:Math.round(args[1].x),z:Math.round(args[1].z),
             previousGameToPresentMs:Math.round(probe.previousWork),previousWorldMs:Math.round(probe.previousWorld),
-            previousUploadMs:Math.round(probe.previousUpload),display:probe.view?.frameFit||1});
+            previousUploadMs:Math.round(probe.previousUpload),timeBetweenCallbacksMs:Math.round(probe.tickStart-previousTick),
+            afterPresentMs:Math.round(probe.tickStart-probe.presentAt),callbackDelayMs:Math.round(probe.tickStart-args[0]),
+            display:probe.view?.frameFit||1});
           run.stalls.sort((a,b)=>b.gapMs-a.gapMs);run.stalls.length=Math.min(5,run.stalls.length);
         }
       }
@@ -81,6 +111,8 @@ module.exports=async function streetBudget(controls){
   const rows=await js("streetProbe.runs");
   console.log("PERF painted Street frames",JSON.stringify(rows));
   console.log("PERF Street long frames",JSON.stringify(await js("streetProbe.stalls")));
+  const launches=await js("streetProbe.launches");
+  for(const [id,launch] of Object.entries(launches))console.log("PERF Street opening",id,JSON.stringify(launch));
   for(const id of ["Street walk","Street drive"]){
     const r=rows[id];
     assert(r&&r.painted>=r.measured-1&&r.coverage>.10,"Each measured frame must show a newly drawn Street scene: "+id);

@@ -324,10 +324,16 @@
       }else{
         const controls=this.manual?input:this.nani?.down?{power:-1,lift:0,steer:0}:this.automatic(env);
         if(this.phase!=="moor"){
+          // Taxi and wing contacts can stop the plane inside tickPlane. Judge the impact at entry.
+          const approachSpeed=Math.abs(p.speed),sink=-p.vy,wasFlying=p.airborne;
           const event=tickPlane(p,dt,controls,env);
           if(event==="grounded"){
             p.crashed=p.crashed||p.airborne||p.speed>14;this.phase="rescue";this.clock=0;
-            if(this.player){this.bagGrade=0;env.event("rescue");}
+            if(this.player){
+              this.bagGrade=0;
+              const severe=wasFlying?(approachSpeed>=16||sink>=6):approachSpeed>=24;
+              env.event(this.callsign&&severe?"crash":"rescue");
+            }
           }else if(event==="lift"){if(this.journey){this.journey.flown=true;this.journey.grade=0;this.journey.manual=false;}if(this.player)env.event("lift");}
           else if(event==="touch"){if(this.journey){this.journey.grade=this.manual?p.lastGrade:0;this.journey.manual=!!this.manual;}
             if(!this.manual)this.phase="taxi";if(this.player)env.event("touch",p.lastGrade);}
