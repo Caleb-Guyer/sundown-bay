@@ -62,7 +62,14 @@
     const titles=Object.create(null),claims=Object.create(null);
     for(const [key,r] of Object.entries(raw?.titles||{})){
       if(!/^[a-z]+@-?[\d.]+,-?[\d.]+$/.test(key)||typeof r?.plate!=="string"||typeof r.name!=="string")continue;
-      titles[key]={plate:r.plate.slice(0,8),name:r.name.slice(0,50)};
+      const title=titles[key]={plate:r.plate.slice(0,8),name:r.name.slice(0,50)};
+      if(Number.isSafeInteger(r.rev)&&r.rev>0)title.rev=r.rev;
+      if(r.lost==="fire"||r.lost==="water")title.lost=r.lost;
+      const p=r.park;
+      if(p&&[p.x,p.z,p.yaw].every(Number.isFinite)&&Math.abs(p.x)<1500&&Math.abs(p.z)<1500){
+        title.park={x:p.x,z:p.z,yaw:p.yaw,flat:[-1,1].includes(p.flat)?p.flat:0,front:p.front===true};
+        if(Number.isFinite(p.integrity))title.park.integrity=Math.max(0,Math.min(100,p.integrity));
+      }
     }
     for(const a of achievements)if(raw?.claims?.[a.id]===true)claims[a.id]=true;
     return {titles,claims};
@@ -72,5 +79,25 @@
     if(normal<12)return 0;
     return Math.min(112,(normal-12)**2*.14);
   }
-  window.BayMotorBook={fleet,fit,world,achievements,read,loss};
+  // Leave the traffic lanes and the two front doors clear. The next space is used if the first is taken.
+  const curbs={
+    flats:[77.2,12,Math.PI],
+    cottage:[-77,58,0],
+    yard:[-87,-24,Math.PI]
+  };
+  function space(v,id,clear){
+    const [x,z,yaw]=curbs[id];
+    for(const offset of [0,-7,7,-14,14]){
+      const spot={x,z:z+offset,yaw};
+      if(clear(v,spot))return spot;
+    }
+    return null;
+  }
+  function record(title,v,lost){
+    const previous=title.park,park={x:v.x,z:v.z,yaw:v.yaw,flat:v.flatSide||0,front:(v.flatAxle||0)>0,integrity:lost?0:v.integrity??100};
+    if(previous&&previous.x===park.x&&previous.z===park.z&&previous.yaw===park.yaw&&previous.flat===park.flat&&previous.front===park.front&&previous.integrity===park.integrity&&title.lost===lost)return false;
+    title.park=park;if(lost)title.lost=lost;else delete title.lost;
+    title.rev=(title.rev||0)+1;return true;
+  }
+  window.BayMotorBook={fleet,fit,world,achievements,read,loss,record,space};
 })();

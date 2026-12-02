@@ -1601,7 +1601,9 @@
       const p=opt.friend,x=px(p.x),y=py(p.z);
       if(radar||visible(x,y,14)){
         const at=radar?edgePoint(x,y,w,h,true,7*ui):[x,y];
-        if(street&&BayFriendDrive.cars.includes(p.kind))carSprite(ctx,{...p,color:BayFriendDrive.paints[p.paint]},x,y,s,streetTime);
+        if(street&&BayFriendDrive.cars.includes(p.kind)){
+          carSprite(ctx,p,x,y,s,streetTime);BayStreetCars.map(ctx,p,x,y,s,streetTime);
+        }
         else if(street&&BayMarlinField.remoteGate(p))BayMarlinField.planeMap(ctx,x,y,s,{...BayMarlinField.remoteGate(p),...p,prop:streetTime*40},false,true);
         else if(street&&p.kind==="chute"){
           ctx.save();ctx.translate(x,y);ctx.rotate(p.yaw);ctx.scale(s,s);ctx.fillStyle="#e0985c";ctx.beginPath();ctx.ellipse(0,0,2.7,1.06,0,0,Math.PI*2);ctx.fill();ctx.restore();

@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-  const colors={player:"#74e6db",friend:"#63c4ff",job:"#ffd87d",story:"#fa93b3",place:"#cbd5db",waypoint:BayStreetNames.waypointInk.line};
+  const colors={player:"#74e6db",friend:"#63c4ff",meetup:"#63c4ff",job:"#ffd87d",story:"#fa93b3",place:"#cbd5db",waypoint:BayStreetNames.waypointInk.line};
   const districts=[
     [-111,104,"OLD PALMS"],[-121,-97,"PORT SOL"],[-43,-164,"EL MERCADO"],
     [27,32,"NEON MILE"],[107,165,"BOARDWALK"],[169,57,"SOL BEACH"],
@@ -75,12 +75,29 @@
     const info=el("div","atlas-location"),area=el("strong","",data.area),status=el("span","");status.setAttribute("role","status");
     info.append(area,status);
     const clear=control(info,"Clear waypoint","Clear waypoint",()=>{if(actions.mark(null)){data.pin=null;message();draw();}});
+    const friends=actions.friends;
+    let shared,share,follow;
+    if(friends){
+      shared=el("span","atlas-meetup");info.append(shared);
+      share=control(info,"Share meetup","Share meetup",()=>{if(data.pin)friends.share(data.pin);});
+      follow=control(info,"Route to meetup","Route to meetup",()=>{
+        const pin=friends.route();if(pin){data.pin=pin;message();draw();}
+      });
+    }
     const foot=el("div","atlas-foot"),scaleBar=el("span","atlas-scale"),hint=el("span","atlas-hint","Drag to pan   ·   Click to mark");
     foot.append(scaleBar,hint);
     let routeTo,route=[];
     function message(words){
       status.textContent=words||(data.activity?data.activity.target:data.pin?"Waypoint · "+data.pin.name:"Your location");
       clear.hidden=!data.pin||!!data.activity;
+      if(friends){
+        const pin=friends.pin(),connected=friends.connected();
+        const selected=pin&&data.pin&&pin.x===data.pin.x&&pin.z===data.pin.z;
+        shared.hidden=!pin;
+        shared.textContent=pin?"Meetup · "+pin.name:"";
+        share.hidden=!connected||!data.pin||!!data.activity||!!selected;
+        follow.hidden=!pin||!!data.activity||data.pin?.kind==="friend-meetup";
+      }
       hint.textContent=data.activity?"Drag to pan":"Drag to pan   ·   Click to mark";
     }
     function changeZoom(factor,x=w/2,y=h/2){
@@ -121,6 +138,10 @@
         if(type==="player"){ctx.rotate(position.yaw||0);ctx.moveTo(0,-10);ctx.lineTo(8,8);ctx.lineTo(0,4);ctx.lineTo(-8,8);}
         else if(type==="waypoint"||type==="story"){const r=type==="waypoint"?10:7;ctx.moveTo(0,-r);ctx.lineTo(r,0);ctx.lineTo(0,r);ctx.lineTo(-r,0);}
         else if(type==="job"){ctx.roundRect(-7,-6,14,12,2);}
+        else if(type==="meetup"){
+          ctx.arc(0,0,12,0,Math.PI*2);ctx.strokeStyle="#152432";ctx.lineWidth=5;ctx.stroke();
+          ctx.strokeStyle=colors.meetup;ctx.lineWidth=2.5;ctx.stroke();ctx.restore();return;
+        }
         else ctx.arc(0,0,4,0,Math.PI*2);
         ctx.closePath();ctx.fill();ctx.stroke();
         if(type==="job"){ctx.fillStyle="#392f20";ctx.fillRect(-4,-1,8,1.5);}
@@ -135,7 +156,9 @@
         ctx.lineJoin="round";ctx.strokeStyle=BayStreetNames.waypointInk.edge;ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle=colors.waypoint;ctx.lineWidth=3;ctx.stroke();
       }
       for(const mark of data.marks)if(mark.pin!==data.pin)icon(mark.pin,mark.type);
-      if(data.pin)icon(data.pin,"waypoint");icon(position,"player");
+      if(data.pin)icon(data.pin,"waypoint");
+      const meetup=friends?.pin();if(meetup)icon(meetup,"meetup");
+      icon(position,"player");
       const metres=scale>2?25:scale<.7?100:50;
       scaleBar.style.width=Math.round(metres*scale)+"px";scaleBar.textContent=metres+" m";
     }
@@ -148,6 +171,8 @@
     function closestPin(wx,wz){
       let nearest=null,radius=12/scale;
       for(const {pin} of data.marks){const d=Math.hypot(wx-pin.x,wz-pin.z);if(d<=radius){nearest=pin;radius=d;}}
+      const meetup=friends?.pin();
+      if(meetup&&Math.hypot(wx-meetup.x,wz-meetup.z)<=radius)nearest=meetup;
       return nearest;
     }
     function mark(x,y){
@@ -203,7 +228,11 @@
       }e.preventDefault();e.stopPropagation();draw();
     });
     const observer=new ResizeObserver(draw);observer.observe(canvas);render();
-    return ()=>{disposed=true;cancelDrag();observer.disconnect();if(queued)cancelAnimationFrame(queued);};
+    const unlisten=friends?.listen(()=>{
+      if(data.pin?.kind==="friend-meetup")data.pin=friends.waypoint();
+      message();draw();
+    });
+    return ()=>{disposed=true;cancelDrag();observer.disconnect();unlisten?.();if(queued)cancelAnimationFrame(queued);};
   }
   window.BayPauseMap={show};
 })();

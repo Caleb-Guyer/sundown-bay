@@ -5,7 +5,7 @@
   function story(book){
     const charter=BayLandingOrder.charter(book);
     const done=charter?6:book.airings||book.hearing?5:book.trips||book.cut?4:book.stage==="filed"||book.pass?3:
-      book.stage==="return"||book.route?2:book.intro||book.morning||book.stage!=="arrival"?1:0;
+      book.stage==="return"||book.route?2:book.intro||book.stage!=="arrival"?1:0;
     const notes=[
       "Work the departure gate with Dalia at Marlin Pier.",
       "Mara Vega has one exposure left. Meet her outside the Marlin Motel.",

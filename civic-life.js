@@ -53,7 +53,8 @@
     const plan=plans[r.place];
     if(plan.stops.length){const step=plan.stops[r.step];return {...point(step),label:step[2]};}
     const bed={...point([1,1]),label:"Rest until morning"},rack={...point([3,1]),label:"Change clothes"},door={...point([2,4]),label:"Step outside"};
-    return [door,rack,bed].sort((a,b)=>gap(a,r)-gap(b,r))[0];
+    const keys={...point([3,3]),label:"Check your car keys"};
+    return [door,rack,bed,keys].sort((a,b)=>gap(a,r)-gap(b,r))[0];
   }
   function brief(r){
     const p=goal(r);return {p,near:gap(r,p)<2,metres:Math.round(gap(r,p))};
@@ -135,6 +136,15 @@
       if(home){
         g.box(15,1.51,3.35,1.5,.09,.08,"#795b43");
         for(let i=0;i<4;i++)g.box(14.42+i*.36,1.09,3.38,.29,.78,.14,["#608d94","#b77b62","#d7c487","#536b72"][i]);
+        // Della's brass key hooks sit on the entry wall beside a narrow hall table.
+        g.box(15,1.36,17.34,1.22,.43,.09,"#795a47");
+        for(let i=0;i<3;i++){
+          const x=14.58+i*.40;
+          g.box(x,1.45,17.23,.045,.07,.17,"#d4b57a");
+          g.box(x,1.32,17.16,.036,.23,.04,"#d9bd86");
+          g.box(x+.04,1.24,17.16,.09,.04,.04,"#cda873");
+          g.box(x+.09,1.33,17.17,.12,.16,.045,["#d2a86d","#9aaea3","#c77f66"][i]);
+        }
       }
       for(const [i,station] of loc.stops.entries()){
         const p=point(station),ink=i===loc.stops.length-1?"#749b78":"#507b91";
@@ -168,6 +178,9 @@
     const path=route(r);if(path.length>1){c.strokeStyle="#e3cc92";c.lineWidth=.06;c.beginPath();path.forEach((p,i)=>i?c.lineTo(p.x/tile+.5,p.z/tile+.5):c.moveTo(p.x/tile+.5,p.z/tile+.5));c.stroke();}
     const dot=(p,size,color)=>{c.fillStyle=color;c.beginPath();c.arc(p.x/tile+.5,p.z/tile+.5,size,0,Math.PI*2);c.fill();};
     for(const a of occupants(r))dot(a,a.down?.13:.105,a.down?"#82574e":"#444f51");
+    if(r.place==="flats"||r.place==="cottage"){
+      c.strokeStyle="#e9c782";c.lineWidth=.035;c.beginPath();c.arc(3.42,3.8,.085,0,Math.PI*2);c.moveTo(3.51,3.8);c.lineTo(3.75,3.8);c.lineTo(3.75,3.71);c.stroke();
+    }
     dot(goal(r),.20,"#ffc677");dot(r,.14,"#163d41");dot(r,.09,"#8cf0cf");c.restore();
   }
   function outside(list,model,see){

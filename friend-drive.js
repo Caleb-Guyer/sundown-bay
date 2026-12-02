@@ -5,11 +5,25 @@
   const gates=[{x:144,z:124,name:"Boardwalk intersection"},{x:74,z:144,name:"Marina bend"},{x:72,z:40,name:"Finish on Neon Mile"}];
   const cars=["coupe","hatch","cab","van","cruiser","cayo","marea","caleta","estate","solena","stepside","pumper","ambulance","wrecker"];
   const paints=["#d67761","#418f92","#365978","#dbaf64","#eee0bc","#423f4c","#8d6b95","#79a575"];
+  const knownCoats=new Set();
   const modes=new Set(["away","foot","ride","coach","paloma","heron","boat","plane","lark","kestrel","sierra","baywatch","chute",...cars]),gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   const now=()=>performance.now();
+  function validMeetup(p){
+    return p&&[p.x,p.z].every(n=>Number.isFinite(n)&&Math.abs(n)<=2048)&&
+      typeof p.name==="string"&&p.name.length>0&&p.name.length<=80&&!/[\u0000-\u001f\u007f]/.test(p.name);
+  }
   const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const inviteCode=value=>/^[A-HJ-NP-Z2-9]{8}$/.test(value)?value:"";
-  function linkCode(hash){return inviteCode((hash||"").replace(/^#drive=/i,"").toUpperCase());}
+  function linkCode(hash){
+    const match=/^#drive=([a-z2-9]{8})$/i.exec(hash||"");
+    return match?inviteCode(match[1].toUpperCase()):"";
+  }
+  function joinCode(input){
+    const value=String(input||"").trim();
+    const link=/^https?:\/\/[^#\s]+(#drive=[^#\s]+)$/i.exec(value);
+    if(link||value.startsWith("#"))return linkCode(link?link[1]:value);
+    return inviteCode(value.toUpperCase().replace(/^(.{4})[- ](.{4})$/,"$1$2"));
+  }
   let library;
   function loadBroker(){
     if(window.Peer)return Promise.resolve(window.Peer);
@@ -45,6 +59,7 @@
       this.change=change;this.event=event;this.clock=clock;this.phase="idle";this.code="";this.message="";
       this.pc=this.channel=this.remote=this.previous=this.local=null;this.role="";this.epoch=0;
       this.race=null;this.next=0;this.ready=this.theirReady=false;
+      this.meetup=null;this.meetupSerial=0;
     }
     close(message=""){
       this.epoch++;this.timer&&clearTimeout(this.timer);this.timer=0;this.cancelGather?.();this.cancelGather=null;
@@ -53,15 +68,18 @@
       if(pc){pc.onconnectionstatechange=pc.ondatachannel=null;pc.close();}
       const broker=this.broker;this.broker=null;this.lobbyId="";broker?.destroy();
       this.phase="idle";this.role="";this.message=message;this.code="";this.remote=this.previous=this.local=null;
-      this.ready=this.theirReady=false;this.race=null;this.next=0;this.change();
+      this.ready=this.theirReady=false;this.race=this.meetup=null;this.meetupSerial=0;this.next=0;this.change();
     }
     async lobby(code){
       const host=code===undefined;
-      if(!host&&!inviteCode(code.trim().toUpperCase()))throw Error("Enter the eight letters and numbers from your friend.");
+      const guestId=host?"":joinCode(code);
+      if(!host&&!guestId)throw Error("Enter your friend’s eight-character code or paste the invite link.");
       this.close();const epoch=this.epoch;
+      this.lastFailedLobby="";
       this.role=host?"host":"guest";this.phase="working";this.message=host?"Opening your lobby…":"Joining the drive…";this.change();
-      const id=host?Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>alphabet[b%alphabet.length]).join(""):code.trim().toUpperCase();
-      const fail=m=>{if(this.epoch===epoch)this.close(m);};
+      const id=host?Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>alphabet[b%alphabet.length]).join(""):guestId;
+      if(!host)this.lobbyId=id;
+      const fail=m=>{if(this.epoch===epoch){this.lastFailedLobby=guestId;this.close(m);}};
       try{
         const Peer=await loadBroker();if(this.epoch!==epoch)return;
         const peer=new Peer(host?"sb-drive-"+id:undefined,{debug:0,config:{iceServers:[{urls:"stun:stun.l.google.com:19302"}]}});
@@ -86,6 +104,7 @@
     start(role){
       if(!globalThis.RTCPeerConnection)throw Error("This browser cannot open a peer connection.");
       this.close();
+      this.lastFailedLobby="";
       const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
       this.pc=pc;this.role=role;this.phase="working";this.message="Preparing the connection…";this.change();
       pc.onconnectionstatechange=()=>{if(this.pc===pc&&["failed","closed"].includes(pc.connectionState))this.close("Connection ended. Start a new invitation to try again.");};
@@ -137,8 +156,23 @@
       let m;try{m=JSON.parse(raw);}catch{return;}if(!m||typeof m!=="object")return;
       if(m.t==="p"&&validPose(m)){
         const t=this.clock(),wasVisible=this.remote&&this.remote.kind!=="away"&&t-this.remote.at<=3500;
-        this.previous=this.remote;this.remote={x:m.x,y:m.y,z:m.z,yaw:m.yaw,kind:m.kind,paint:m.paint,paused:m.paused,at:t};
-        if(!!wasVisible!==(m.kind!=="away"))this.change();
+        const meetups=m.meetups===true;
+        this.previous=this.remote;this.remote={x:m.x,y:m.y,z:m.z,yaw:m.yaw,kind:m.kind,paint:m.paint,paused:m.paused,at:t,meetups};
+        if(cars.includes(m.kind)){
+          this.remote.color=knownCoats.has(m.coat)?m.coat:paints[m.paint];
+          this.remote.clubBuild=m.build?BayMotorBook.fleet.find(v=>v.id===m.build&&v.kind===m.kind):null;
+          if(m.bass===true&&m.kind==="stepside")this.remote.upgrades={subwoofer:true};
+        }
+        if(!!wasVisible!==(m.kind!=="away")||this.previous?.meetups!==meetups)this.change();
+      }else if(m.t==="meet-ask"&&this.role==="host"&&validMeetup(m)){
+        this.publishMeetup(m,"guest");
+      }else if(m.t==="meet-cancel"&&this.role==="host"&&this.meetup&&m.serial===this.meetupSerial){
+        this.finishMeetup(false);
+      }else if(m.t==="meet-pin"&&this.role==="guest"&&validMeetup(m)&&["guest","host"].includes(m.by)&&
+        Number.isSafeInteger(m.serial)&&m.serial>this.meetupSerial){
+        this.setMeetup(m,m.by,m.serial);
+      }else if(m.t==="meet-end"&&this.role==="guest"&&this.meetup&&m.serial===this.meetupSerial){
+        this.finishMeetup(m.arrived===true);
       }else if(m.t==="ready"){this.theirReady=m.yes===true;this.change();}
       else if(m.t==="race"&&this.role==="guest"&&["count","go","host","guest","tie","off"].includes(m.state)&&
         [m.host,m.guest].every(g=>Number.isInteger(g)&&g>=0&&g<=gates.length&&(m.state!=="go"||g<gates.length)&&(m.state!=="count"||g===0))){
@@ -158,6 +192,33 @@
       if(!this.local||gap(this.local,grid)>13||!cars.includes(this.local.kind))return false;
       this.ready=!this.ready;this.send({t:"ready",yes:this.ready});this.change();return this.ready;
     }
+    shareMeetup(pin){
+      if(this.phase!=="connected"||!this.remote?.meetups||!validMeetup(pin))return false;
+      if(this.role==="host")this.publishMeetup(pin,"host");
+      else this.send({t:"meet-ask",x:pin.x,z:pin.z,name:pin.name});
+      return true;
+    }
+    setMeetup(pin,by,serial){
+      this.meetupSerial=serial;
+      this.meetup={kind:"friend-meetup",x:pin.x,z:pin.z,name:pin.name,by,serial};
+      this.event((by===this.role?"Meetup shared":"Friend marked a meetup")+" · "+pin.name);
+      this.change();
+    }
+    publishMeetup(pin,by){
+      this.setMeetup(pin,by,this.meetupSerial+1);
+      this.send({...this.meetup,t:"meet-pin"});
+    }
+    cancelMeetup(){
+      if(!this.meetup)return;
+      if(this.role==="host")this.finishMeetup(false);
+      else this.send({t:"meet-cancel",serial:this.meetupSerial});
+    }
+    finishMeetup(arrived){
+      const pin=this.meetup;this.meetup=null;
+      if(this.role==="host")this.send({t:"meet-end",serial:pin.serial,arrived});
+      this.event(arrived?"Both at "+pin.name:"Meetup cancelled");
+      this.change();
+    }
     raceEvent(){const r=this.race;
       this.event(!r?"Sprint cancelled":r.state==="count"?"Ocean Drive Sprint · Three seconds":r.state==="go"?"Go · Boardwalk intersection":r.state==="tie"?"Dead heat":r.state===this.role?"You won the sprint":"Your friend won the sprint");
     }
@@ -166,11 +227,16 @@
     withdraw(){if(this.role==="host")this.endRace();else this.send({t:"withdraw"});}
     tick(t,pose){
       if(this.phase!=="connected"||t<this.next)return;
-      this.next=t+100;this.local=pose();this.send({...this.local,t:"p"});
+      this.next=t+100;this.local=pose();this.send({...this.local,t:"p",meetups:true});
       if(this.phase!=="connected")return;
       if(this.ready&&(gap(this.local,grid)>13||!cars.includes(this.local.kind))){this.ready=false;this.send({t:"ready",yes:false});this.change();}
       if(this.role!=="host")return;
       const a=this.local,b=this.remote,staged=p=>p&&cars.includes(p.kind)&&!p.paused&&gap(p,grid)<=13;
+      if(this.meetup&&b&&t-b.at<1500){
+        const here=p=>p.kind!=="away"&&!p.paused&&gap(p,this.meetup)<9;
+        const flying=p=>["plane","kestrel","lark","sierra","baywatch","chute"].includes(p.kind)&&p.y>4;
+        if(here(a)&&here(b)&&Math.abs(a.y-b.y)<3&&!flying(a)&&!flying(b))this.finishMeetup(true);
+      }
       if(this.ready&&this.theirReady&&staged(a)&&staged(b)&&t-b.at<1800){
         this.race={state:"count",host:0,guest:0,at:t};this.ready=this.theirReady=false;this.broadcast();this.raceEvent();this.change();
       }
@@ -188,5 +254,5 @@
     }
     target(){return this.race?.state==="go"?gates[this.race[this.role]]:this.ready||this.theirReady||this.race?.state==="count"?grid:null;}
   }
-  window.BayFriendDrive={Session,grid,gates,cars,paints,nearestPaint,linkCode};
+  window.BayFriendDrive={Session,grid,gates,cars,paints,knownCoats,nearestPaint,linkCode,joinCode};
 })();

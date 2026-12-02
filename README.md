@@ -4,7 +4,9 @@ At six sharp, Dalia Cruz has a ferry to dispatch and a passenger running late. Y
 
 [Play Sundown Bay](https://caleb-guyer.github.io/sundown-bay/)
 
-**Play with a friend.** Open **J → Settings → Play with a friend → Create lobby**. Send the invite link or read your friend the eight-character code. An invited player presses **Play** and joins from free roam. The **Manual invitation** option also supports exchanging a direct invitation and reply. A blue dot tracks your friend. Take two cars to the Ocean Drive grid and select **Ready to race** on both screens. The first driver through all three gates wins. Each player keeps their own traffic, story and save. Short codes use PeerJS Cloud for introductions and a WebRTC data channel for play. Some school networks restrict these connections.
+**Play with a friend.** Open **J → Settings → Play with a friend → Create lobby**. Share the link or read out the eight-character code. A first-time guest can press **Play** on the link and head straight to free roam, then start the opening from **J → Story** when ready. The lobby field also accepts a pasted invite link. Short codes use PeerJS Cloud and a WebRTC data channel. The **Manual invitation** option lets you exchange a direct invitation and reply.
+
+**Meet up and drive.** On the **J map**, mark a spot and choose **Share meetup**. Your friend sees a blue ring and can select **Route to meetup** for driving directions. When you both arrive, their previous GPS destination returns. You can see each other’s Portside paint, GT Cup wing and truck speaker box. For a race, take two cars to the Ocean Drive grid and choose **Ready to race** on both screens. The first through all three gates wins. Each player keeps their own traffic, story and save.
 
 **Canal Municipal Airport.** Follow Airport Road south of Canal Road to the club apron. Sierra 3 and Sierra 8 have separate parking stands. Take a jet onto the paved runway, or lift off in Baywatch 2 from the helicopter pad. The three floatplanes fly from the water. Press **E** in flight to bail out and **Space** to open the parachute.
 
@@ -13,6 +15,8 @@ At six sharp, Dalia Cruz has a ferry to dispatch and a passenger running late. Y
 **Occupied vehicles.** Walk up to the driver’s door of a stopped cab, ambulance, fire engine or meet car and press **E** to take the wheel. You can also interrupt people at the outdoor courts, Sound Shell and Palm Diner. Named characters return to their jobs after recovery. An interrupted Palm tournament keeps its unfinished rack.
 
 **Portside Tire.** Park in the service bay and press **F**. Vehicle registration costs $60. Find registered cars in **J → Achievements**, where each earned reward pays once. The street fleet includes the winged Marea Nine GT Cup 09, four other performance builds and two Cortez pickups. Pickups accept the twin ten-inch subwoofer box. Load a record and step out to hear it fade as you walk away.
+
+Your registered personal car remembers where you parked. Use the key hooks inside Pelican Flats or Hibiscus Bungalow after buying the home to have the car brought to a free space outside. Della Moss also handles collection at Portside Recovery. If your car burns or sinks, its entry under **J → Achievements** leads to Della. The same plate, paint and installed parts come back with the car.
 
 **Glovebox records.** Press **Shift + R** in a car to load the record deck. In Settings, use **Next record** to change tracks. *Funkorama* and *Funky Chunk* are original recordings by Kevin MacLeod, used under Creative Commons Attribution 4.0. The third selection is Scott Joplin’s *Maple Leaf Rag*, recorded by the U.S. Marine Band in 1906. Audio files load on playback and honor the master mute. [Funkorama](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100474) · [Funky Chunk](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500054) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 

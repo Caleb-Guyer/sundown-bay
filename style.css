@@ -291,6 +291,8 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
 .atlas-location strong,.atlas-location span {display:block}.atlas-location strong {font:800 clamp(1.1rem,2.5vw,1.65rem)/1.05 "Arial Narrow","Segoe UI",sans-serif;letter-spacing:-.035em}
 .atlas-location span {font-size:.76rem;color:#c9d1d0;margin-top:3px}
 .atlas-location button {margin-top:5px;padding:4px 0 1px;border:0;color:#d8bcff;background:none;font-size:.74rem;text-decoration:underline}
+.atlas-location .atlas-meetup {color:#8ad4ff}
+.atlas-location button+button {margin-left:12px}
 .atlas-foot {height:28px;box-sizing:border-box;position:absolute;bottom:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:0 3vw;background:#10151a;pointer-events:none}
 .atlas-scale {display:inline-block;text-align:center;border-bottom:2px solid #d2d8d7;white-space:nowrap}
 .pause-section-head {margin:0 0 17px}.pause-section-head small {font:700 .75rem/1.4 Consolas,monospace;text-transform:uppercase;letter-spacing:.12em;color:#a6b4b9}
