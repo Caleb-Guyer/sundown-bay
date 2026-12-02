@@ -2,8 +2,9 @@ const assert=require("node:assert/strict");
 
 module.exports=async function canvasStreet({js,send,tap,waitFor,mode}){
   const book='JSON.parse(localStorage.getItem("sundownBay.publicRecord.v1")||"{}")';
-  const street='!document.getElementById("streetRaster").hidden&&document.getElementById("overhead").hidden';
-  const overhead='!document.getElementById("overhead").hidden&&document.getElementById("streetRaster").hidden';
+  const visible=id=>'document.getElementById('+JSON.stringify(id)+').getClientRects().length>0';
+  const street=visible('streetRaster')+'&&!('+visible('overhead')+')';
+  const overhead=visible('overhead')+'&&!('+visible('streetRaster')+')';
   const camera='[...document.querySelectorAll("#panelBody button")].find(b=>b.textContent.includes("Camera view"))';
   assert.equal(await js('document.createElement("canvas").getContext("webgl")'),null);
   assert.deepEqual(await js('[navigator.hardwareConcurrency,navigator.deviceMemory]'),[2,4]);
