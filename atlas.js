@@ -1145,6 +1145,13 @@
         disc(ctx,x,y,(radar?2.0:2.55)*ui,ink);disc(ctx,x,y,(radar?1:1.38)*ui,"#e1d9b2");
       }
     }
+    if(opt.homeSites)for(const home of opt.homeSites){
+      const x=px(home.x),y=py(home.z);
+      if(!opt.ownedHomes.includes(home.id)||!visible(x,y))continue;
+      ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.scale(ui,ui);
+      path(ctx,[[0,-5.5],[5.6,-.7],[4,-.7],[4,4.3],[.8,4.3],[.8,1],[-1,1],[-1,4.3],[-4,4.3],[-4,-.7],[-5.6,-.7]],"#b3d7ac",ink,1.2);
+      ctx.restore();
+    }
     for(const site of opt.jobPins||empty){
       const x=px(site.x),y=py(site.z);if(!visible(x,y))continue;
       const r=(radar?4.0:3.55)*ui;

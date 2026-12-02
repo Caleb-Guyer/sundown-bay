@@ -84,7 +84,8 @@
     {id:"radio",name:"June on tape",hint:"Bring June her demo.",pay:100,earned:s=>s.juneReturned},
     {id:"three",name:"Three on the drive",hint:"Hold three vehicle registrations.",pay:200,earned:s=>Object.keys(s.motorBook.titles).length>=3},
     {id:"landing",name:"Public landing",hint:"File the public landing order.",pay:350,earned:(s,story)=>story.done>=6},
-    {id:"supper",name:"Room for two",hint:"Host supper at home and find what your guest left the next day.",pay:60,earned:s=>s.civic?.supper?.remembered===true}
+    {id:"supper",name:"Room for two",hint:"Host supper at home and find what your guest left the next day.",pay:60,earned:s=>s.civic?.supper?.remembered===true},
+    {id:"sleeve",name:"For the drive home",hint:"Trade a cassette between both drivers and keep the signed sleeve at home.",pay:45,earned:s=>!!(s.homeTapes?.flats?.kept||s.homeTapes?.cottage?.kept)}
   ];
   const patrolClasses={patrol:"Bay Patrol",beat:"Bay Patrol",carrier:"County Armored Carrier",tank:"Guard Saltpan Tank"};
   function patrolClass(key,r){
@@ -133,11 +134,19 @@
     }
     return null;
   }
+  function homeCurb(p){
+    if(!p)return null;
+    for(const id of ["flats","cottage"]){
+      const [x,z]=curbs[id];
+      if(Math.abs(p.x-x)<1.1&&Math.abs(p.z-z)<17)return id;
+    }
+    return null;
+  }
   function record(title,v,lost){
     const previous=title.park,park={x:v.x,z:v.z,yaw:v.yaw,flat:v.flatSide||0,front:(v.flatAxle||0)>0,integrity:lost?0:v.integrity??strength(v.countyArmor)};
     if(previous&&previous.x===park.x&&previous.z===park.z&&previous.yaw===park.yaw&&previous.flat===park.flat&&previous.front===park.front&&previous.integrity===park.integrity&&title.lost===lost)return false;
     title.park=park;if(lost)title.lost=lost;else delete title.lost;
     title.rev=(title.rev||0)+1;return true;
   }
-  window.BayMotorBook={fleet,fit,world,achievements,read,loss,record,space,strength,patrolClasses};
+  window.BayMotorBook={fleet,fit,world,achievements,read,loss,record,space,homeCurb,strength,patrolClasses};
 })();

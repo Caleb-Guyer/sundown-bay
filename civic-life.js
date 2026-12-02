@@ -50,6 +50,12 @@
     if(data.nav&&nav.kind==="job-post"&&typeof nav.id==="string"&&/^[a-z][a-z-]{0,35}$/.test(nav.id)){
       data.nav.kind="job-post";data.nav.id=nav.id;
     }
+    if(data.nav&&typeof data.nav==="object"&&(!nav.kind||nav.kind==="house")){
+      const home=sites.find(s=>s.kind==="house"&&(nav.kind==="house"?nav.id===s.id:
+        nav.x===s.x&&nav.z===s.z&&(nav.name===s.name||nav.name.startsWith(s.name+" · "))));
+      if(home)data.nav={kind:"house",id:home.id,x:home.x,z:home.z,name:home.name};
+      else if(nav.kind==="house")data.nav=null;
+    }
     if(data.chapter==="decide"&&!data.choice)data.chapter="parcel";
     data.cardsFound=["decide","return","closed"].includes(data.chapter)||data.chapter==="parcel"&&raw?.cardsFound===true;
     const pending=raw?.room;

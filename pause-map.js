@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-  const colors={player:"#74e6db",friend:"#63c4ff",meetup:"#63c4ff",job:"#ffd87d",away:"#a2a9ac",story:"#fa93b3",place:"#cbd5db",waypoint:BayStreetNames.waypointInk.line};
+  const colors={player:"#74e6db",friend:"#63c4ff",meetup:"#63c4ff",job:"#ffd87d",away:"#a2a9ac",story:"#fa93b3",place:"#cbd5db",home:"#b3d7ac",listing:"#d5c6b2",waypoint:BayStreetNames.waypointInk.line};
   const districts=[
     [-111,104,"OLD PALMS"],[-121,-97,"PORT SOL"],[-43,-164,"EL MERCADO"],
     [27,32,"NEON MILE"],[107,165,"BOARDWALK"],[169,57,"SOL BEACH"],
@@ -73,6 +73,25 @@
       const l=el("span","atlas-key "+type);l.append(el("i",""),el("span","",words));legend.append(l);return l;
     }
     for(const [type,words] of keys)legendKey(type,words);
+    const properties=data.marks.filter(m=>m.type==="listing"||m.type==="home");
+    // Leona and the Pelican Flats entrance can share a doorstep. Give each map target its own hit area.
+    const sharedDoors=new Set(properties.filter(({pin})=>data.marks.some(m=>m.type==="story"&&m.pin.x===pin.x&&m.pin.z===pin.z)).map(m=>m.pin.id));
+    const doorOffset=pin=>pin.kind==="house"&&sharedDoors.has(pin.id)?-15:0;
+    if(properties.length){
+      const row=legendKey("home","Properties");
+      if(!data.activity){
+        const select=el("select","atlas-properties");select.setAttribute("aria-label","Route to a property");
+        const heading=el("option","","Properties");heading.value="";select.append(heading);
+        for(const {pin} of properties){const option=el("option","",pin.name);option.value=pin.id;select.append(option);}
+        select.addEventListener("change",()=>{
+          const pin=properties.find(m=>m.pin.id===select.value)?.pin;
+          if(!pin||!actions.mark(pin))return;
+          data.pin=pin;cx=pin.x;cz=pin.z;message();draw();
+        });
+        select.addEventListener("blur",()=>{select.value="";});
+        row.replaceChildren(el("i",""),select);
+      }
+    }
     const north=el("span","atlas-north","▲ N");
     const info=el("div","atlas-location"),area=el("strong","",data.area),status=el("span","");status.setAttribute("role","status");
     info.append(area,status);
@@ -139,10 +158,14 @@
         const ax=X(x),ay=Y(z);ctx.strokeStyle="#172026";ctx.lineWidth=3;ctx.strokeText(name,ax,ay);ctx.fillStyle="#b5bebc";ctx.fillText(name,ax,ay);
       }
       function icon(p,type){
-        const x=X(p.x),y=Y(p.z);ctx.save();ctx.translate(x,y);ctx.fillStyle=colors[type];ctx.strokeStyle="#0c1015";ctx.lineWidth=2;ctx.beginPath();
+        const x=X(p.x)+doorOffset(p),y=Y(p.z);ctx.save();ctx.translate(x,y);ctx.fillStyle=colors[type];ctx.strokeStyle="#0c1015";ctx.lineWidth=2;ctx.beginPath();
         if(type==="player"){ctx.rotate(position.yaw||0);ctx.moveTo(0,-10);ctx.lineTo(8,8);ctx.lineTo(0,4);ctx.lineTo(-8,8);}
         else if(type==="waypoint"||type==="story"){const r=type==="waypoint"?10:7;ctx.moveTo(0,-r);ctx.lineTo(r,0);ctx.lineTo(0,r);ctx.lineTo(-r,0);}
         else if(type==="job"||type==="away"){ctx.roundRect(-7,-6,14,12,2);}
+        else if(type==="home"||type==="listing"){
+          ctx.moveTo(0,-9);ctx.lineTo(9,-1);ctx.lineTo(6,-1);ctx.lineTo(6,6);
+          ctx.lineTo(1.5,6);ctx.lineTo(1.5,1);ctx.lineTo(-1.5,1);ctx.lineTo(-1.5,6);ctx.lineTo(-6,6);ctx.lineTo(-6,-1);ctx.lineTo(-9,-1);
+        }
         else if(type==="meetup"){
           ctx.arc(0,0,12,0,Math.PI*2);ctx.strokeStyle="#152432";ctx.lineWidth=5;ctx.stroke();
           ctx.strokeStyle=colors.meetup;ctx.lineWidth=2.5;ctx.stroke();ctx.restore();return;
@@ -175,7 +198,7 @@
     }
     function closestPin(wx,wz){
       let nearest=null,radius=12/scale;
-      for(const {pin} of data.marks){const d=Math.hypot(wx-pin.x,wz-pin.z);if(d<=radius){nearest=pin;radius=d;}}
+      for(const {pin} of data.marks){const d=Math.hypot(wx-pin.x-doorOffset(pin)/scale,wz-pin.z);if(d<=radius){nearest=pin;radius=d;}}
       const meetup=friends?.pin();
       if(meetup&&Math.hypot(wx-meetup.x,wz-meetup.z)<=radius)nearest=meetup;
       return nearest;

@@ -143,9 +143,9 @@ async function run() {
     while (Date.now() < end) { if (await js(condition)) return; await delay(65); }
     throw Error("Timed out waiting for " + expression + "\n" + errors.join("\n"));
   }
-  function key(type, code) {
+  function key(type, code, modifiers=0) {
     const value = code.startsWith("Key") ? code.slice(3).toLowerCase() : code;
-    return send("Input.dispatchKeyEvent", { type, code, key: value, windowsVirtualKeyCode: code === "Escape" ? 27 : code.charCodeAt(3) });
+    return send("Input.dispatchKeyEvent", { type, code, key: value, modifiers, windowsVirtualKeyCode: code === "Escape" ? 27 : code.charCodeAt(3) });
   }
   async function tap(code) { await key("keyDown", code); await key("keyUp", code); }
   try {
@@ -235,8 +235,9 @@ async function run() {
     if(process.argv.includes("--shore-drive")){
       await require("./shore-drive.cjs")({js,key,tap,waitFor,mode});assert.deepEqual(errors,[]);return;
     }
-    if(["--civic-care","--annex-launch","--homes","--turnstile","--freight-counter","--dead-air"].some(flag=>process.argv.includes(flag))){
-      await require("./civic-care.cjs")({js,send,tap,key,waitFor,mode,annex:process.argv.includes("--annex-launch"),housing:process.argv.includes("--homes"),shop:process.argv.includes("--turnstile"),freightCounter:process.argv.includes("--freight-counter"),deadAir:process.argv.includes("--dead-air")});
+    if(["--civic-care","--annex-launch","--homes","--home-stereo","--turnstile","--freight-counter","--dead-air"].some(flag=>process.argv.includes(flag))){
+      const stereo=process.argv.includes("--home-stereo");
+      await require("./civic-care.cjs")({js,send,tap,key,waitFor,mode,annex:process.argv.includes("--annex-launch"),housing:stereo||process.argv.includes("--homes"),stereo,shop:process.argv.includes("--turnstile"),freightCounter:process.argv.includes("--freight-counter"),deadAir:process.argv.includes("--dead-air")});
       assert.equal(await js("audioStarts+cursorRequests+careMediaStarts"),0);assert.deepEqual(errors,[]);return;
     }
     if(process.argv.includes("--motor-book")){

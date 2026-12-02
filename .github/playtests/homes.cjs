@@ -67,7 +67,7 @@ function floorRoute(room,to,clear){
   throw Error("No floor route in "+room.place+" from "+id(room)+" to "+id(to));
 }
 
-module.exports=async function homes({js,key,tap,verify,boot:bootPage,quiet,snap,data,civic,mode}){
+module.exports=async function homes({js,key,tap,verify,boot:bootPage,quiet,snap,data,civic,mode,stereo}){
   const bill=mode==="street"?"file":"broadcast",lead=mode==="street"?"guest":"frankie";
   const other=lead==="guest"?"frankie":"guest",home=mode==="street"?"flats":"cottage";
   const empty="document.querySelector('#panel').hidden";
@@ -113,6 +113,19 @@ module.exports=async function homes({js,key,tap,verify,boot:bootPage,quiet,snap,
   async function leave(id){await useAt({x:10,z:20});await outside(id);}
   async function keyHooks(){await useAt({x:15,z:15});await verify(panel("motor-keys"));}
   async function dismiss(){if(!await js(empty))await tap("Escape");await verify(empty);}
+  async function markProperty(id,caption){
+    await tap("KeyJ");
+    const select="document.querySelector('select[aria-label=\"Route to a property\"]')";
+    await verify(select);
+    const label=await js(`[...${select}.options].find(option=>option.value===${JSON.stringify(id)})?.textContent`);
+    assert(label?.includes(caption),id+" property label: "+label);
+    await js(`{const picker=${select};picker.value=${JSON.stringify(id)};picker.dispatchEvent(new Event("change",{bubbles:true}));}`);
+    await verify(civic+".nav?.kind==='house'&&"+civic+".nav.id==="+JSON.stringify(id));
+    await dismiss();await verify("q.radar?.target?.kind==='house'&&q.radar.target.id==="+JSON.stringify(id));
+  }
+
+  if(stereo)return require("./home-stereo.cjs")({js,key,tap,verify,boot,quiet,snap,data,mode,
+    lead,other,home,location,inside,leave,door,panel,pressLabel,useAt,empty});
 
   // A new free-roam save with no deed still starts outside the Marlin Motel.
   await boot();await verify("q.h&&Math.hypot(q.h.x-151,q.h.z+27)<1&&!q.r");
@@ -121,6 +134,10 @@ module.exports=async function homes({js,key,tap,verify,boot:bootPage,quiet,snap,
     localStorage.setItem('sundownBay.v1',JSON.stringify(s));
     localStorage.setItem('sundownBay.secondUnit.v1',JSON.stringify({met:true,lead:'${lead}',guest:{x:151,z:-27,yaw:0},frankie:{x:140,z:-26,yaw:0}}));}`);
   await verify("q.h&&"+data+".wallet===1400");
+  await markProperty("flats","For sale");
+  await boot();await verify("q.h&&q.radar?.target?.id==='flats'&&q.radar.target.kind==='house'");
+  await js("{const p="+location("flats")+";Object.assign(q.h,{x:p.x,z:p.z+3.4,y:q.ground(p.x,p.z+3.4)});}");
+  await verify("Math.abs(q.h.z-"+location("flats")+".z-3.4)<.2&&q.radar?.target?.id==='flats'");
   for(const [id,balance] of [["flats",940],["cottage",160]]){
     await door(id);await pressLabel("Buy the property");await inside(id);
     assert.equal(await js(data+".wallet"),balance);assert(await js(owns(id)));
@@ -177,6 +194,7 @@ module.exports=async function homes({js,key,tap,verify,boot:bootPage,quiet,snap,
   await leave(home);
   // Check the route away from the front step, where arrival clears a nearby pin.
   await js("Object.assign(q.h,{x:151,z:-27,y:q.ground(151,-27)});true");
+  await markProperty(home,"Your address");
   await tap("KeyJ");const storyTab="document.querySelector('#pause-tab-story')";
   await verify(storyTab);await js(storyTab+".click()");
   const chapter="[...document.querySelectorAll('#panelBody li')].find(row=>row.querySelector('strong')?.textContent==='A Place at the Table')";

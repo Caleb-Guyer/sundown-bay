@@ -20,7 +20,7 @@ function roomPath(rows,from,to){
   throw Error("No walkable route to "+JSON.stringify(to));
 }
 
-module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,shop,freightCounter,deadAir}){
+module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,stereo,shop,freightCounter,deadAir}){
   const data='JSON.parse(localStorage.getItem("sundownBay.v1")||"{}")',civic=data+".civic";
   const setup=await send("Page.addScriptToEvaluateOnNewDocument",{source:`window.careMediaStarts=0;
     HTMLMediaElement.prototype.play=function(){careMediaStarts++;throw Error("Unexpected media playback");};`});
@@ -199,7 +199,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     else if(freightCounter)await require("./freight-counter.cjs")({js,tap,verify,boot,quiet,snap,data,mode});
     else if(deadAir)await require("./dead-air.cjs")({js,key,tap,verify,boot,quiet,snap,data,mode});
     else if(shop)await require("./turnstile-shop.cjs")({js,key,tap,verify,boot,quiet,snap,data,civic,mode});
-    else if(housing)await require("./homes.cjs")({js,key,tap,verify,boot,quiet,snap,data,civic,mode});
+    else if(housing)await require("./homes.cjs")({js,key,tap,verify,boot,quiet,snap,data,civic,mode,stereo});
     else{
       await ward();await county();await highWater();
       await require("./city-contacts.cjs")({js,key,tap,verify,boot,quiet,snap,mode,data});

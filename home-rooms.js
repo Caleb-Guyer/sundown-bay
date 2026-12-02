@@ -195,6 +195,17 @@
     for(const [i,col] of (flat?["#7e9ba0","#bb8b65"]:["#c39968","#758c85"]).entries()){
       box(coffeeX-.22+i*.035,.49+i*.042,coffeeZ-.07,.31,.041,.42,col);
     }
+    // A single combination deck fits beside the papers, facing the clear side of the table.
+    const deckX=coffeeX+.19;
+    box(deckX,.584,coffeeZ,.54,.24,.28,flat?"#44535a":"#8b6850");
+    for(const x of [deckX-.196,deckX+.196]){
+      box(x,.578,coffeeZ+.147,.105,.168,.014,"#303a3b");
+      for(let i=0;i<3;i++)box(x,.53+i*.04,coffeeZ+.156,.09,.008,.006,"#768177");
+    }
+    box(deckX,.602,coffeeZ+.149,.144,.081,.018,"#d7ba84");
+    box(deckX,.61,coffeeZ+.161,.095,.027,.008,"#365158");
+    for(let i=0;i<4;i++)box(deckX-.066+i*.042,.715,coffeeZ+.081,.03,.015,.062,i===0?"#a7644f":"#cac9b3");
+    h.deck={x:deckX,z:coffeeZ+1.02};
     const lampX=seatX+(flat?1.66:2.03);
     solid(lampX,seatZ,.63,.66,1.25);feet(lampX,seatZ,.62,.63,.58,wood);box(lampX,.62,seatZ,.64,.08,.65,wood);
     round(lampX,.706,seatZ,.14,.07,ink);box(lampX,.94,seatZ,.049,.43,.049,wood);round(lampX,1.25,seatZ,.22,.29,flat?"#d4ad75":"#e2bc7d");
@@ -269,6 +280,8 @@
     return !room(place).blocks.some(b=>Math.abs(x-b.x)<b.w*.5+r&&Math.abs(z-b.z)<b.d*.5+r);
   }
   const props={
+    sleeve(g){g.box(0,.016,0,.17,.031,.112,"#c1b7a0");g.box(0,.035,0,.14,.008,.089,"#f5e4bc");g.box(-.01,.041,-.018,.087,.005,.012,"#4a6a77");},
+    "pencil-note"(g){g.box(0,.008,0,.21,.013,.15,"#e9d7ad");for(let i=0;i<3;i++)g.box(-.018,.017,-.04+i*.026,.135-i*.022,.005,.006,"#717b71");},
     invite(g){g.box(0,.014,0,.31,.022,.24,"#ecd9ae");g.box(.05,.031,.024,.15,.013,.035,"#52818a");},
     recipe(g){g.box(0,.014,0,.37,.023,.26,"#ebd5a1");for(let i=0;i<3;i++)g.box(-.023,.030,-.08+i*.043,.18-i*.023,.009,.014,"#718079");},
     plates(g){for(let i=0;i<2;i++)g.cyl(0,.017+i*.035,0,.15,.13,.035,10,"#d3d5bf");},
@@ -277,6 +290,7 @@
     packed(g){g.box(0,.09,0,.32,.18,.23,"#929d98");g.box(0,.19,0,.34,.034,.25,"#b9bca8");g.box(.02,.218,0,.09,.021,.24,"#bf8059");}
   };
   function settings(r,show){
+    if(r.deckSleeve){const p=homes[r.place].deck;show(r.deckSleeve,p.x-.21,.472,p.z-.82);}
     const s=r.supper;if(!s)return;const h=homes[r.place],tb=h.table;
     if(s.phase==="invite")show("invite",h.note.x,.78,h.note.z);
     if(s.phase==="plates")show("plates",h.dish.x,1.047,h.dish.z);
@@ -304,5 +318,6 @@
     });c.restore();
   }
   window.BayHomeRooms={has:place=>Object.hasOwn(homes,place),supper:place=>homes[place].supper,fruit:place=>homes[place].fruit,
+    deck:place=>{room(place);return homes[place].deck;},
     walls:place=>room(place).blocks,clear,draw,map,supperDraw,supperMap};
 })();
