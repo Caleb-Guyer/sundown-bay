@@ -36,10 +36,11 @@ module.exports=async({js,waitFor:wait,tap,key,send,mode,errors})=>{
     function throttle(on){if(on===!!q.throttle)return;q.throttle=on;dispatchEvent(new KeyboardEvent(on?'keydown':'keyup',{code:'KeyW',key:'w'}));}
     requestAnimationFrame(function driveRoute(){
       if(!q.cruising||!q.car){throttle(false);return;}
-      if(dispatched){throttle(q.car.speed<8);}
+      if(dispatched){throttle(q.air?.sees&&q.car.speed<7);}
       else if(q.heat===5){
         q.parked.forEach((v,i)=>{BayDriving.settle(v);Object.assign(v,q.home[i]);});
-        q.place(q.car,q.car.x,q.car.z);q.car.speed=q.car.vz=8;dispatched=true;throttle(false);
+        const sight=q.chase.lastSeen;
+        q.place(q.car,sight.x,sight.z+8);dispatched=true;throttle(false);
       }else if(q.encounter<24&&((q.hits!==before&&performance.now()-(q.hitAt??-Infinity)>200)||performance.now()-attemptStart>3200)){
         before=q.hits;attemptStart=performance.now();
         const i=q.encounter++,[x,z]=blocks[i<blocks.length?i:3+(i-3)%(blocks.length-3)];
