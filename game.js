@@ -1709,7 +1709,13 @@
     for(const [key,title] of Object.entries(save.motorBook.titles))restoreTitledPatrol(key,title);
     if(unit.met||unit.solo&&campaign.book.intro)restoreCrew();
     restoreBaggageCars();markClaim();restoreMeterCar();restoreMotorTitles();
-    try{if(localStorage.getItem("sundownBay.countyWarrant.v1")==="issued")addHeat(6);}catch{}
+    try{
+      const warrant="sundownBay.countyWarrant.v1",admission=save.civic.room;
+      if(localStorage.getItem(warrant)==="issued"){
+        if(admission?.place==="ward"&&!admission.visit)localStorage.setItem(warrant,"");
+        else addHeat(6);
+      }
+    }catch{}
     if(save.shore.carried&&!active)waypoint={...BaySurfPatrol.tower};
     try{if(localStorage.getItem("sundownBay.audio")==="on"){radio=sound.setEnabled(true);$("audioKey").querySelector("span").textContent=radio?"Sound on":"Sound off";}}catch{}
     if(save.civic.room){
@@ -2673,6 +2679,13 @@
     lastHud=lastMap=-10;
   }
   const airEnv={hero,time:0,dt:1/60,water:BayAirPost.water,runway:BayMarlinField.runway,obstacle:airCollision,event:airEvent,
+    parkedContact:p=>airLine.manual&&p===airLine.plane?BayMarlinField.parkedContact(p,airFleet):null,
+    parkedImpact(p,other,hard){
+      if(!hard){note(airLine.callsign||"Fern 3","Taxi contact · Hold S to back clear.",2.4);return;}
+      if(other.plane.crashed)return;
+      if(other===mailLine){other.plane.crashed=true;other.phase="rescue";other.clock=0;}
+      else hurtVehicle(other.plane,110);
+    },
     field:(x,z)=>z< -204&&BayMarlinField.land(x,z,1.4),
     rotorPad:(x,z)=>valid(x,z,1.7)&&!bay.landing(x,z)&&!BaySwimming.water(x,z)?Math.max(.14,footLevel(x,z)):null,
     boardPose:(line,a)=>BayAirPost.crossFloat(line,a,hero,airEnv.dt),seatedPose:line=>BayAirPost.seatActor(line,hero,airEnv.dt)};
@@ -8570,6 +8583,8 @@
     const down={age:0,duration:6,reason};
     streetRisk.down=down;if(!car)hero.down=down;
     holdWardEffects();save.civic.discharges++;save.civic.room=BayCivicLife.record(BayCivicLife.spawn("ward"));civicSave();
+    // Admission is durable before the fade finishes. A reload must discharge the same warrant.
+    if(heat===6)try{localStorage.setItem("sundownBay.countyWarrant.v1","");}catch{}
     keys.clear();streetAction.equip(0);if(document.pointerLockElement)releaseMouse();
     if(car){
       BayDriving.settle(car);if(unitRoadCar(car))unit.remember(car,car);
@@ -15404,14 +15419,19 @@
     tailgateSet=new BaySoundcheck.Set(car,Number.isInteger(deck?.index)?deck.index:0);
     lastHud=-10;
   }
-  function stepTailgate(dt){
+  function stepTailgate(){
     const run=tailgateSet;
     if(!tailgateAvailable()||car!==run.vehicle||!tailgateParked()||car.wrecked){
       if(run.phase!=="done")note("Paz Moreno","We'll start fresh when you're back on the marks.",2.2);
       tailgateSet=null;lastHud=-10;return;
     }
     if(run.phase!=="play")return;
-    run.step(dt);
+    const deck=recordDeckFor(car);
+    if(!deck.station||deck.index!==run.index||deck.cue!==run.cueNumber){
+      tailgateSet=null;lastHud=-10;note("Paz Moreno","Different side. Pull up my crate when you're ready.",2.6);return;
+    }
+    // Physics may clamp a long frame. The record and Paz's hand share one playhead.
+    run.advanceTo(deck.offset);
     if(run.phase!=="done")return;
     const score=run.score(),index=run.index;
     exchangeSale(()=>{
@@ -15426,7 +15446,7 @@
     if(!["KeyF","KeyG","Space","Digit1","Digit2","Digit3","Numpad1","Numpad2","Numpad3"].includes(code))return false;
     const run=tailgateSet;
     if(run){
-      if(!tailgateAvailable()||!tailgateParked()||car!==run.vehicle){stepTailgate(0);return false;}
+      if(!tailgateAvailable()||!tailgateParked()||car!==run.vehicle){stepTailgate();return false;}
       if(code==="KeyG"){if(!ev.repeat){tailgateSet=null;lastHud=-10;}return true;}
       if(run.phase==="play"&&code==="Space"){if(!ev.repeat)run.tap();lastHud=-10;return true;}
       if(run.phase==="choose"&&/^(Digit|Numpad)[1-3]$/.test(code)){
@@ -15435,7 +15455,10 @@
       }
       if(code==="KeyF"){
         if(!ev.repeat){
-          if(run.phase==="choose"){selectGloveboxRecord(run.index,car);run.start();}
+          if(run.phase==="choose"){
+            if(!selectGloveboxRecord(run.index,car))return true;
+            run.cueNumber=recordDeckFor(car).cue;run.start();
+          }
           else if(run.phase==="done")openTailgateSet();
           lastHud=-10;
         }
@@ -16472,13 +16495,13 @@
     const p=pos(),book=campaign.book,story=BayCityJournal.story(book);
     story.notice=BayCivicStory.progress(save.civic);
     story.supper=BayHomeSupper.progress(save.civic.supper,hours.day);
-    const working=active?.job.name||(watchCrew.towing?"Lifeguard rescue":cabs.booking?"Bay Cab":windowRide?.brief.title||
+    const working=active?.job.name||(tailgateSet?"Saturday Soundcheck":watchCrew.towing?"Lifeguard rescue":cabs.booking?"Bay Cab":windowRide?.brief.title||
       (transit.engaged?"Route 6":luz.rider?"First Crossing":pickup?pickup.site.name:broadcastDesk.mix?"Boardwalk broadcast":
       airLine.aboard||airLine.reserved?"Pelican Air":green.trade||green.run?.accepted?"On Green":""));
     const engaged=working||(heat?"Wanted in "+district(p):"");
     const noticePin=engaged?null:civicLead();
     const supperHome=story.supper&&!engaged&&!room?civicBranch(save.civic.supper.home):null;
-    const target=working?currentTarget():null;
+    const target=tailgateSet?soundcheckPin:working?currentTarget():null;
     const activity=engaged?{name:engaged,target:active?.story?active.story.objective(car):target?.name||
       (heat?"Lose the patrol to pick up another job.":"Return to the city to continue.")}:null;
     const storyTarget=chapterTarget();
@@ -16488,7 +16511,7 @@
       BayCanalTraffic.pickup(car),!!save.collection.last,noticePin,!!save.civic.chapter);
     const marks=[];
     const add=(pin,type)=>{if(pin&&Number.isFinite(pin.x)&&Number.isFinite(pin.z))marks.push({pin,type});};
-    if(save.soundcheck.met)add(soundcheckPin,"place");
+    if(save.soundcheck.met&&!tailgateSet&&!leads.some(lead=>lead.id==="soundcheck"))add(soundcheckPin,"place");
     for(const s of BayCivicLife.sites)if(s.id!==noticePin?.id){
       if(s.price){
         const label=save.civic.addresses[unit.lead]===s.id?"Home":save.civic.houses.includes(s.id)?"Owned":cash(s.price);
@@ -17954,7 +17977,7 @@
         if(luz.book.pass)stepLuz(d);
         const onBoardwalk=!!(boardwalk.player||cycles.riding);stepCourts(d);boardwalkStep(d);
         stepAprons(d);
-        if(tailgateSet)stepTailgate(d);
+        if(tailgateSet)stepTailgate();
         if(car!==wrecker&&tow.busy)tow.step(d,towClear,recoveryEvent);
         if(room){walkRoom(d);if(streetStep)traffic(streetStep);beat.step(d,beatEnv);cupStep(d);bandSteps(d);cabs.step(d,cabEnvironment,cabEvent);recovery.step(d,recoveryEnv,recoveryEvent);stepBeach(d);continue;}
         if(aprons.round||aprons.phase==="collect"){/* The run-up moves the player's planted feet. */}

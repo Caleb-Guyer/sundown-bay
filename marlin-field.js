@@ -1,11 +1,11 @@
 /* Public pontoons east of the mail float. Each flying-club aircraft has its own berth. */
 (() => {
   "use strict";
-  const gates=[{z:-2,name:"Coral 7"},{z:12,name:"Bluebird 9"}];
+  const gates=[{z:.30,name:"Coral 7"},{z:12,name:"Bluebird 9"}];
   const terminal={x:217,z:-13.4,id:"marlin",name:"Marlin Seaplane Airport",kind:"air-dock"};
   const runwayPin={x:144,z:-210,id:"canal-airport",name:"Canal Municipal Airport",kind:"airport"};
-  const landGates=[{x:70,z:-216,name:"Lark 12",trim:"#be6148",sport:false},{x:97,z:-216,name:"Kestrel 4",trim:"#486aa1",sport:true}];
-  const serviceGates=[{x:117,z:-217,name:"Sierra 8",trim:"#617987",jet:true},
+  const landGates=[{x:70,z:-216,name:"Lark 12",trim:"#be6148",sport:false},{x:101,z:-216,name:"Kestrel 4",trim:"#486aa1",sport:true}];
+  const serviceGates=[{x:134,z:-217,name:"Sierra 8",trim:"#617987",jet:true},
     {x:46,z:-213,name:"Baywatch 2",trim:"#d36148",rotor:true},
     {x:38,z:-241,name:"Sierra 3",trim:"#b6654c",jet:true}];
   function remoteGate(p){
@@ -17,6 +17,51 @@
   const inside=(x,z,l,r,b,t,p=0)=>x>=l+p&&x<=r-p&&z>=b+p&&z<=t-p;
   const land=(x,z,p=0)=>inside(x,z,12,182,-248,-204,p)||inside(x,z,136,152,-219,-169,p);
   const runway=(x,z)=>inside(x,z,20,174,-237,-221)||inside(x,z,59,153,-223,-212)||inside(x,z,39,59,-223,-206)||inside(x,z,28,58,-246,-236);
+  // Local centers and half-extents of the fuselage, wings, tail and undercarriage.
+  // Separate pieces leave space under a high wing and ahead of a parked aircraft's nose.
+  const trainerBody=[[0,1.65,.55,.64,.74,1.91],[0,1.65,-2.21,.32,.46,1.32],
+    [0,1.57,-3.15,1.45,.10,.42],[0,.54,.44,.97,.49,1.02]];
+  const larkBody=[...trainerBody,[0,2.67,.22,4,.10,.68]];
+  const kestrelBody=[...trainerBody,[0,1.21,.22,3.70,.10,.68]];
+  const jetBody=[[0,1.19,-.05,.58,.58,2.55],[0,1.08,-1.19,3.41,.15,.51],[0,1.14,-.49,2.16,.16,.65],
+    [0,1.60,-2.85,1.26,.69,.49],[0,.48,.10,.75,.42,1.40]];
+  const rotorBody=[[0,1.32,.39,.84,.83,1.71],[0,1.51,-2.27,.24,.38,1.28],
+    [0,2.05,-3.46,.18,.76,.38],[0,.26,.22,1.06,.19,1.61]];
+  const floats=[[0,1.68,.38,.76,.75,2.18],[0,2.64,.24,4.05,.16,.78],
+    [0,1.85,-2.52,.32,.49,1.14],[0,2.22,-3.20,1.58,.18,.47],
+    [-1,.32,0,.26,.30,2.18],[1,.32,0,.26,.30,2.18]];
+  function contactParts(p){
+    const body=p.rotor?rotorBody:p.jet?jetBody:!p.wheels?floats:p.sport?kestrelBody:larkBody;
+    const parts=body.map(b=>worldPart(p,b,p.yaw));
+    if(p.rotor){
+      const yaw=p.yaw+(p.prop||0);
+      parts.push(worldPart(p,[0,2.68,0,4.8,.09,.10],yaw),worldPart(p,[0,2.68,0,.10,.09,4.8],yaw));
+    }
+    return parts;
+  }
+  function worldPart(p,[x,y,z,w,h,d],yaw){
+    const at=BayFloatplaneArt.point(p,x,y,z),pitch=p.pitch||0,bank=p.bank||0;
+    const cp=Math.abs(Math.cos(pitch)),sp=Math.abs(Math.sin(pitch)),cb=Math.abs(Math.cos(bank)),sb=Math.abs(Math.sin(bank));
+    return {x:at.x,y:at.y,z:at.z,w:w*cb+(h*cp+d*sp)*sb,h:w*sb+(h*cp+d*sp)*cb,d:d*cp+h*sp,
+      c:Math.cos(yaw),s:Math.sin(yaw)};
+  }
+  function overlaps(a,b){
+    if(Math.abs(a.y-b.y)>a.h+b.h)return false;
+    const x=b.x-a.x,z=b.z-a.z,c=Math.abs(a.c*b.c+a.s*b.s),s=Math.abs(a.c*b.s-a.s*b.c);
+    return Math.abs(x*a.c-z*a.s)<a.w+b.w*c+b.d*s&&Math.abs(x*a.s+z*a.c)<a.d+b.d*c+b.w*s&&
+      Math.abs(x*b.c-z*b.s)<b.w+a.w*c+a.d*s&&Math.abs(x*b.s+z*b.c)<b.d+a.d*c+a.w*s;
+  }
+  function parkedContact(p,fleet){
+    let moving;
+    for(const line of fleet){
+      const other=line.plane;
+      if(other===p||other.airborne||line.player||(!other.crashed&&line.phase!=="dock"&&line.phase!=="moor")||
+        Math.abs(p.y-other.y)>7||Math.abs(p.x-other.x)>11||Math.abs(p.z-other.z)>11)continue;
+      moving??=contactParts(p);
+      for(const part of contactParts(other))if(moving.some(a=>overlaps(a,part)))return line;
+    }
+    return null;
+  }
   function chart(box){
     box(12,-248,170,44,"#54614e");box(138,-213,12,42,"#767878");
     box(59,-223,94,11,"#89908a");box(20,-237,154,16,"#62686a");
@@ -51,7 +96,9 @@
         }
       }
       for(let x=23;x<175;x+=11)for(const z of [-237.3,-220.7])box(x,.25,z,.22,.3,.22,"#f2ca74");
-      for(const x of [70,97]){box(x,.147,-218,.16,.02,8,"#e5be68");box(x,.15,-215,5,.02,.21,"#e5be68");}
+      for(const gate of [...landGates,serviceGates[0]]){
+        box(gate.x,.147,gate.z-2,.16,.02,8,"#e5be68");box(gate.x,.15,gate.z+1,5,.02,.21,"#e5be68");
+      }
       for(const b of buildings){
         box(b.x,b.top/2+.10,b.z,b.w,b.top,b.d,"#bcbdab");box(b.x,b.top+.13,b.z,b.w+.5,.22,b.d+.5,"#667d77");
         box(b.x,2,b.z-b.d/2-.02,b.w-2.1,3.8,.08,b.w>14?"#627779":"#496967");
@@ -161,7 +208,7 @@
       model("marlin-field/pier",g=>{
         g.box(0,.33,0,28,.30,3.10,"#ad9274");
         for(let x=-13;x<=13;x+=2){g.box(x,.493,0,.035,.015,3.04,"#856e5b");if(x%4===-1||x%4===3)g.box(x,-.12,-1.35,.25,1.12,.24,"#6e6558");}
-        for(const x of [-4,10]){g.box(x,.51,-.6,1.1,.035,.23,"#f7c169");g.box(x,.51,.9,1.1,.035,.23,"#f7c169");}
+        for(const gate of gates){const x=gate.z-1.8;g.box(x,.51,-.6,1.1,.035,.23,"#f7c169");g.box(x,.51,.9,1.1,.035,.23,"#f7c169");}
       });
       model("marlin-field/hangar",g=>{
         g.box(0,1.54,0,7.5,3.08,5.2,"#a9b4a1");g.box(0,3.23,0,8.2,.34,5.8,"#427b79");
@@ -227,5 +274,5 @@
     });
     view.draw("marlin-field/horizon");
   }
-  window.BayMarlinField={gates,landGates,serviceGates,remoteGate,terminal,runwayPin,land,runway,buildings,chart,clubDockChart,landPlane,planeMap,ClubPlane,apron,canopy,horizon};
+  window.BayMarlinField={gates,landGates,serviceGates,remoteGate,terminal,runwayPin,land,runway,parkedContact,buildings,chart,clubDockChart,landPlane,planeMap,ClubPlane,apron,canopy,horizon};
 })();

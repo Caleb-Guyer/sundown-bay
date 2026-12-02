@@ -40,7 +40,19 @@
     p.rollTime=1.72;p.rollSide=side<0?-1:1;return true;
   }
   function tickPlane(p,dt,controls,env){
-    if(p.rotor)return tickRotor(p,dt,controls,env);
+    const x=p.x,y=p.y,z=p.z,yaw=p.yaw,pitch=p.pitch,bank=p.bank,airborne=p.airborne;
+    const event=p.rotor?tickRotor(p,dt,controls,env):tickFixedWing(p,dt,controls,env);
+    if(event==="grounded"||!env.parkedContact||(x===p.x&&y===p.y&&z===p.z&&yaw===p.yaw))return event;
+    const contact=env.parkedContact(p);
+    if(!contact)return event;
+    const speed=Math.hypot(p.vx,p.vz,p.vy),hard=airborne||p.airborne||speed>10;
+    Object.assign(p,{x,y,z,yaw,pitch,bank,airborne,speed:0,vx:0,vy:0,vz:0,yawRate:0,throttle:0});
+    p.crashed=hard;
+    // Keep the last clear position so reverse thrust can separate the two planes.
+    if(hard||speed>.4)env.parkedImpact?.(p,contact,hard);
+    return hard?"grounded":"";
+  }
+  function tickFixedWing(p,dt,controls,env){
     const ground=!p.airborne,oldVy=p.vy;
     const thrust=clamp(controls.power||0,-1,1),lift=clamp(controls.lift||0,-1,1);
     p.throttle=clamp(p.throttle+thrust*dt*.81,0,1);p.engine=ease(p.engine,1,3,dt);

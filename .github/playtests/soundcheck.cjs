@@ -42,7 +42,7 @@ module.exports = async function soundcheck({js, send, key, tap, waitFor, mode}) 
         soundQA.hero=env.hero;soundQA.ground=env.ground;return rescueStep.apply(this,arguments);
       };
       BayLocals.animatePeople=function(people,dt,car,cars){
-        soundQA.car=car;soundQA.cars=cars;return animatePeople.apply(this,arguments);
+        soundQA.car=car;soundQA.cars=cars;soundQA.onFoot=arguments[9];return animatePeople.apply(this,arguments);
       };
       document.querySelector("#play").click();true`);
     await waitFor("soundQA.hero&&soundQA.cars?.some(v=>v.clubBuild?.id==='mesa')");
@@ -51,6 +51,7 @@ module.exports = async function soundcheck({js, send, key, tap, waitFor, mode}) 
     assert.equal(await js('document.querySelector("#world").hidden'), mode==="overhead");
   }
   async function board(vehicle) {
+    await waitFor("soundQA.onFoot===soundQA.hero&&!soundQA.car",20000);
     await js("Object.assign(soundQA.hero,BayDriving.world("+vehicle+",-1.37,-.25),{y:soundQA.ground("+vehicle+".x,"+vehicle+".z),yaw:"+vehicle+".yaw});true");
     await tap("KeyE");
     await waitFor("soundQA.car==="+vehicle, 20000);
@@ -63,7 +64,9 @@ module.exports = async function soundcheck({js, send, key, tap, waitFor, mode}) 
   }
   async function leaveSeat() {
     await tap("KeyE");
-    await waitFor("!soundQA.car",20000);
+    // The traffic driver disappears as soon as the door opens. The walking
+    // actor only returns once the full exit animation has finished.
+    await waitFor("soundQA.onFoot===soundQA.hero&&!soundQA.car",20000);
   }
   async function verifyDecks(plate, firstRecord, wallet) {
     const primary = deck("soundQA.truck"), other = deck("soundQA.second");

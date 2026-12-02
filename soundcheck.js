@@ -28,9 +28,9 @@
       }
       this.phase="play";
     }
-    step(dt){
+    advanceTo(offset){
       if(this.phase!=="play")return;
-      this.age+=dt;
+      this.age=Math.max(this.age,offset);
       while(this.next<8&&this.age>this.reply[this.next]+windowTime){
         this.feedback="Missed";this.next++;
       }
