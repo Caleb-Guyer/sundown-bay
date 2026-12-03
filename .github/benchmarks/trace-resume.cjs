@@ -10,12 +10,19 @@ module.exports=async function traceResume(controls){
     const pause=async code=>{
       if(code==="Escape"&&!recording){
         recording=true;
-        await send("Tracing.start",{categories:"toplevel,devtools.timeline,blink.user_timing,v8,v8.execute,gpu,cc,viz,blink,renderer.scheduler",transferMode:"ReturnAsStream"});
+        await send("Tracing.start",{categories:"toplevel,devtools.timeline,blink.user_timing,gpu,cc,viz,blink,skia,disabled-by-default-skia,disabled-by-default-gpu.service",transferMode:"ReturnAsStream"});
         await js(`window.resumeGaps=[];let lastResumeFrame=0;
+          const latest=new Map();
+          window.resumeSurfaces=[];
+          function recordFrame(t){
+            const ids=["tireHaze","driverGlass","rain","maraFinder","context","speech","toast","speed","tireCall","targetTag","objective"];
+            for(const id of ids){const el=document.getElementById(id),v=el.hidden?"hidden":el.tagName==="CANVAS"?el.width+"x"+el.height:el.textContent.slice(0,55);
+              if(latest.get(id)!==v){resumeSurfaces.push([Math.round(t),id,v]);latest.set(id,v);}}
+          }
           function resumeFrame(t){const gap=t-lastResumeFrame;if(lastResumeFrame&&gap>70){
             const name="gap "+Math.round(gap)+" at "+Math.round(t);
             performance.mark(name);resumeGaps.push([name,t-gap,t]);}
-            lastResumeFrame=t;requestAnimationFrame(resumeFrame);}requestAnimationFrame(resumeFrame);
+            recordFrame(t);lastResumeFrame=t;requestAnimationFrame(resumeFrame);}requestAnimationFrame(resumeFrame);
           performance.mark("ordinary pause");true`);
         await tap(code);
         await delay(500);
@@ -48,6 +55,7 @@ module.exports=async function traceResume(controls){
           fs.writeSync(out,Buffer.from(chunk.data,chunk.base64Encoded?"base64":"utf8"));
         }while(!chunk.eof);}finally{fs.closeSync(out);await send("IO.close",{handle:global.traceStream});}
         console.log("PERF opening gaps",JSON.stringify(await js("resumeGaps")));
+        for(const row of await js("resumeSurfaces.slice(-90)"))console.log("PERF drive surface",JSON.stringify(row));
       }
       return controls.waitFor(exp,timeout);
     };
