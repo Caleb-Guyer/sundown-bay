@@ -925,6 +925,7 @@
         ctx.beginPath();r.points.forEach((p,i)=>i?ctx.lineTo(p.x,p.z):ctx.moveTo(p.x,p.z));
         ctx.strokeStyle=street?"#5b6262":"#adb2a6";ctx.lineWidth=2*r.halfWidth;ctx.lineJoin="round";ctx.stroke();
       }
+      if(opt.cz+reachZ>632&&opt.cz-reachZ<750)BayNorthCounty.chalkMap(ctx);
       ctx.restore();
     }
     if(opt.bridge&&visible(px(179),py(265),85*s)){

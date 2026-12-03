@@ -1,4 +1,5 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const driftPilot=require("./drift-pilot.cjs");
 
 module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
   await js(`window.countyQA={};const q=countyQA;
@@ -39,8 +40,23 @@ module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
   await js(`q.drift=q.cars.find(v=>v.clubBuild?.id==="switch");const spot=q.stand(q.drift,-1);
     q.at(q.h,spot.x,spot.z,q.drift.yaw);q.rig.reset(q.h,q.drift.yaw);true`);
   await tap("KeyE");await waitFor("q.car===q.drift",16000);
-  await key("keyDown","KeyW");try{await waitFor("q.drift.speed>9",10000);}finally{await key("keyUp","KeyW");}
+  await waitFor('document.querySelector("#context").textContent.includes("Chalk on the Cut")');
   await photo("old-quarry");
+  await js(`q.drive=(${driftPilot.toString()})(false);q.inputs=new Set();
+    q.hold=next=>{
+      for(const code of [...q.inputs])if(!next.includes(code)){window.dispatchEvent(new KeyboardEvent("keyup",{code,bubbles:true}));q.inputs.delete(code);}
+      for(const code of next)if(!q.inputs.has(code)){window.dispatchEvent(new KeyboardEvent("keydown",{code,bubbles:true}));q.inputs.add(code);}
+    };
+    const score=BayDriftCard.score;BayDriftCard.score=function(run,v,dt){
+      q.card=run;const result=score(run,v,dt);q.hold(result==="finish"?[]:q.drive(v,run));return result;
+    };true`);
+  await tap("KeyN");
+  try{
+    await waitFor('q.card?.points>0',60000);await photo("chalk-corner");
+    await waitFor('JSON.parse(localStorage.getItem("sundownBay.v1"))?.driftCards?.hill?.points>0',90000);
+  }catch(e){throw Error(e.message+" "+JSON.stringify(await js("({at:[q.drift.x,q.drift.z],speed:q.drift.speed,gate:q.card?.i,clock:q.card?.time,points:q.card?.points,text:document.querySelector('#objectiveText').textContent})")));}
+  finally{await js("q.hold([]);true");}
+  await photo("chalk-finish");
   await key("keyDown","Space");try{await waitFor("Math.abs(q.drift.speed)<.8",12000);}finally{await key("keyUp","Space");}
   await tap("KeyE");await waitFor('!q.car&&document.querySelector("#mode").textContent.toLowerCase().includes("foot")');
   await tap("KeyJ");await waitFor(selector);
