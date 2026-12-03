@@ -14,7 +14,7 @@
     {id:"salina",name:"Caleta Salina 500",kind:"caleta",paint:"#b95c42",accent:"#f1dbb5",x:-77,z:-94,yaw:Math.PI,top:65,power:24.5,grip:16.3,brake:21.8,
       card:"Palms Avenue, south of the market. Cream racing stripe on an orange spider. Pulls hardest on the straights."},
     {id:"switch",name:"Caleta Switchback · Drift 32",kind:"caleta",paint:"#8776af",accent:"#e2d8a9",x:146,z:636,yaw:Math.PI/2,top:52,power:24,grip:14.7,brake:21,drift:1,card:"Old Quarry on Lantern Ridge. Violet coupe with a short final drive."},
-    {id:"slide",name:"Solena Sidewinder",kind:"solena",paint:"#508e87",accent:"#eccb82",x:157,z:637,yaw:Math.PI/2,top:56,power:26,grip:13.9,brake:20,drift:1.25,card:"Old Quarry on Lantern Ridge. Teal fastback with the gold door flashes."},
+    {id:"slide",name:"Solena Sidewinder",kind:"solena",paint:"#508e87",accent:"#eccb82",x:157,z:637,yaw:Math.PI/2,top:56,power:26,grip:13.9,brake:20,drift:1.85,card:"Old Quarry on Lantern Ridge. Teal fastback with the gold door flashes."},
     {id:"mesa",name:"Cortez Mesa 4×4",kind:"stepside",paint:"#63857a",accent:"#e8cba0",x:-67,z:-43,yaw:Math.PI,top:36,power:15.2,grip:13.9,brake:17,truck:true},
     {id:"steps",name:"Cortez Stepside Sport",kind:"stepside",paint:"#984d40",accent:"#d7ac6d",x:-139,z:-101,yaw:0,top:44,power:17.5,grip:15.3,brake:18,truck:true}
   ];

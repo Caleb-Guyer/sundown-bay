@@ -103,12 +103,17 @@
     if(BayHomeRooms.has(r.place)&&!BayHomeRooms.clear(r.place,x,z,margin))return false;
     if(r.place==="county"&&Math.abs(x-BayFloodWatch.coach.x)<4.16+margin&&Math.abs(z-BayFloodWatch.coach.z)<1.19+margin)return false;
     if(r.place==="ward"&&Math.abs(x-16.6)<.74+margin&&Math.abs(z-10.6)<1.3+margin)return false;
+    if(r.place==="ward"&&x>23.5)for(const b of BayCountyVisits.beds){
+      if(Math.abs(x-b.x-1.55)<.53+margin&&Math.abs(z-b.z)<1.03+margin)return false;
+      if(Math.abs(x-b.x-2.75)<.36+margin&&Math.abs(z-b.z-.49)<.35+margin)return false;
+    }
     const rows=plans[r.place].plan;
     return [-margin,margin].every(dx=>[-margin,margin].every(dz=>rows[grid(z+dz)]?.[grid(x+dx)]==="."));
   }
   function goal(r){
     if(r.place==="store")return BayTurnstileFloor.goal(r);
     if(r.visiting)return {x:5,z:5,label:"Leave the visitors’ entrance"};
+    if(r.place==="ward"&&r.stairs)return {x:25,z:10,label:"Return to the ward stairs"};
     const plan=plans[r.place];
     if(r.place==="county"&&r.step>=3)return BayFloodWatch.goal(r);
     if(plan.stops.length){const step=plan.stops[r.step];return {...point(step),label:step[2]};}

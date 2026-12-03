@@ -31,14 +31,14 @@ if __name__ == "__main__":
             print("PERF proxy peak bytes", (group / "memory.peak").read_text().strip(), flush=True)
     else:
         view, build = sys.argv[1:]
-        assert view in ("street", "overhead") and build in ("public", "candidate")
+        assert view in ("street", "overhead", "automatic") and build in ("public", "candidate")
         command = [
             "sudo", "systemd-run", "--quiet", "--wait", "--pipe", "--collect",
             f"--uid={os.getuid()}", f"--gid={os.getgid()}", f"--working-directory={Path.cwd()}",
             f"--property=AllowedCPUs={two_cores()}", "--property=MemoryMax=4G", "--property=MemorySwapMax=0",
             "--setenv=GITHUB_ACTIONS=true", f"--setenv=HOME={os.environ['HOME']}",
             f"--setenv=RUNNER_TEMP={os.environ['RUNNER_TEMP']}", sys.executable, __file__, "--inside",
-            shutil.which("node"), ".github/playtests/live.cjs", view, "--pier-check",
+            shutil.which("node"), ".github/playtests/live.cjs", view, "--chromebook",
         ]
         if build == "public":
             command.append("--baseline")

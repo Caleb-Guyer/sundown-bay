@@ -385,7 +385,7 @@
       const lateral=line+v.lane-across;
       return vertical?Math.atan2(lateral,look*sign):Math.atan2(look*sign,lateral);
     }
-    move(v,heat,dt,clear,k=this.lastSeen){
+    move(v,heat,dt,clear,k=this.lastSeen,onContact=null){
       const goal=this.target(v,k,this.searching,dt),range=distance(v,goal);
       if(v.backing>0){
         const x=v.x-Math.sin(v.yaw)*3.7*dt,z=v.z-Math.cos(v.yaw)*3.7*dt;
@@ -415,7 +415,10 @@
         // A bumper can leave room to pull forward before there is room to turn.
         const sx=v.x+Math.sin(v.yaw)*step,sz=v.z+Math.cos(v.yaw)*step;
         if(step&&clear(v,sx,sz,v.yaw)){v.x=sx;v.z=sz;}
-        else{if(clear(v,v.x,v.z,yaw))v.yaw=yaw;v.speed=Math.max(0,v.speed-28*dt);blocked=true;}
+        else{
+          if(step&&onContact)onContact(v,x,z,yaw);
+          if(clear(v,v.x,v.z,yaw))v.yaw=yaw;v.speed=Math.max(0,v.speed-28*dt);blocked=true;
+        }
       }
       v.stuck=blocked&&pace>2.5?(v.stuck||0)+dt:0;
       if(v.stuck>.55&&range>8){v.backing=.85;v.stuck=0;v.trafficIn=0;}

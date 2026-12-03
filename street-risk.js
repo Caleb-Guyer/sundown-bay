@@ -43,6 +43,9 @@
       if(amount<=0||this.cool>0||this.down)return false;
       this.health=Math.max(0,this.health-Math.ceil(amount));this.cool=1.5;this.quiet=10;return true;
     }
+    recordWreck(speed,police=false){
+      if(speed>this.wreck){this.wreck=speed;this.rammed=police;}
+    }
     step(dt){
       this.cool=Math.max(0,this.cool-dt);this.quiet=Math.max(0,this.quiet-dt);
       if(!this.quiet&&this.health>0&&this.health<100)this.health=Math.min(100,this.health+5*dt);
