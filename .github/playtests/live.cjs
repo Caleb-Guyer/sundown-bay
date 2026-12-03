@@ -266,6 +266,11 @@ async function run() {
     if(process.argv.includes("--canal-airport")){
       await require("./airport.cjs")({js,send,waitFor,tap,errors,mode});return;
     }
+    const returnCheck=["club-chart","airport-car"].find(name=>process.argv.includes("--"+name));
+    if(returnCheck){
+      await require("./"+returnCheck+".cjs")({js,send,waitFor,key,tap,mode,errors});
+      assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
+    }
     if(process.argv.includes("--flight-club")){
       await require("./flight-club.cjs")({js,send,waitFor,key,tap,errors,mode});return;
     }

@@ -4,6 +4,52 @@
   const gates=[{z:.30,name:"Coral 7"},{z:12,name:"Bluebird 9"}];
   const terminal={x:217,z:-13.4,id:"marlin",name:"Marlin Seaplane Airport",kind:"air-dock"};
   const runwayPin={x:144,z:-210,id:"canal-airport",name:"Canal Municipal Airport",kind:"airport"};
+  const runwayEnds=[
+    {x:25,z:-229,id:"09",name:"Canal Municipal · Runway 09",kind:"runway-end",direction:1},
+    {x:169,z:-229,id:"27",name:"Canal Municipal · Runway 27",kind:"runway-end",direction:-1}
+  ];
+  function approachEnd(plane){
+    // From midfield there is room for either circuit; keep the pilot's heading.
+    if(Math.abs(plane.x-97)<30)return runwayEnds[Math.sin(plane.yaw)>=0?0:1];
+    return runwayEnds[plane.x<97?0:1];
+  }
+  function flightGuide(plane,target){
+    const points=[{x:plane.x,z:plane.z}];
+    let turn;
+    if(target.kind==="runway-end"){
+      const dir=target.direction,along=(plane.x-target.x)*dir,cross=plane.z-target.z;
+      const aligned=Math.sin(plane.yaw)*dir>.74&&Math.abs(cross)<14;
+      if(!plane.airborne){
+        points.push({x:target.x-dir*73,z:target.z});
+        turn="Approach "+target.id+" from the "+(dir===1?"west":"east");
+      }else if(aligned&&along>=0&&along<149){
+        points.push({x:target.x+dir*144,z:target.z});
+        return {points,turn:"Runway "+target.id+" · Over the strip",meters:Math.hypot(points[1].x-plane.x,cross)};
+      }else if(along<0&&along>=-99&&aligned){
+        turn="Runway "+target.id+" · Final";
+      }else{
+        const approach={x:target.x-dir*73,z:target.z};
+        if(along>-45){
+          const side=target.z+(cross<0?-36:57);
+          points.push({x:plane.x,z:side},{x:approach.x,z:side});
+        }
+        points.push(approach);turn="Join final from the "+(dir===1?"west":"east");
+      }
+    }else if(target.kind==="air-stand"&&plane.wheels&&!plane.airborne&&runway(plane.x,plane.z)){
+      // The runway connects every stand. Finish along that stand's open taxi lane.
+      if(Math.abs(plane.x-target.x)>5&&Math.abs(plane.z-target.z)>4){
+        points.push({x:plane.x,z:-229},{x:target.x,z:-229});
+      }
+      turn="Taxi to "+target.name;
+    }else{
+      const heading=(Math.round(Math.atan2(target.x-plane.x,target.z-plane.z)*180/Math.PI)+360)%360;
+      turn="Course "+String(heading).padStart(3,"0")+"°";
+    }
+    points.push(target);
+    let meters=0;
+    for(let i=1;i<points.length;i++)meters+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
+    return {points,turn,meters};
+  }
   const landGates=[{x:70,z:-216,name:"Lark 12",trim:"#be6148",sport:false},{x:101,z:-216,name:"Kestrel 4",trim:"#486aa1",sport:true}];
   const serviceGates=[{x:134,z:-217,name:"Sierra 8",trim:"#617987",jet:true},
     {x:46,z:-213,name:"Baywatch 2",trim:"#d36148",rotor:true},
@@ -61,6 +107,41 @@
       for(const part of contactParts(other))if(moving.some(a=>overlaps(a,part)))return line;
     }
     return null;
+  }
+  const walkingBodies=new WeakMap();
+  function parkedParts(p){
+    let cache=walkingBodies.get(p);
+    if(!cache||cache.x!==p.x||cache.y!==p.y||cache.z!==p.z||cache.yaw!==p.yaw||cache.pitch!==p.pitch||cache.bank!==p.bank||p.rotor&&cache.prop!==p.prop){
+      cache={x:p.x,y:p.y,z:p.z,yaw:p.yaw,pitch:p.pitch,bank:p.bank,prop:p.prop,parts:contactParts(p)};
+      walkingBodies.set(p,cache);
+    }
+    return cache.parts;
+  }
+  function partGap(part,x,z){
+    const dx=x-part.x,dz=z-part.z;
+    const side=Math.abs(dx*part.c-dz*part.s)-part.w,along=Math.abs(dx*part.s+dz*part.c)-part.d;
+    return side>0&&along>0?Math.hypot(side,along):Math.max(side,along);
+  }
+  function nearWheels(p,x,z){
+    return p.wheels&&!p.airborne&&Math.abs(x-p.x)<6&&Math.abs(z-p.z)<6;
+  }
+  function footGap(fleet,x,z,y){
+    let gap=Infinity;
+    for(const {plane:p} of fleet){
+      if(!nearWheels(p,x,z))continue;
+      for(const part of parkedParts(p)){
+        if(y+1.72>part.y-part.h&&y+.08<part.y+part.h)gap=Math.min(gap,partGap(part,x,z));
+      }
+    }
+    return gap;
+  }
+  function canopyFloor(fleet,x,z){
+    let floor=0;
+    for(const {plane:p} of fleet){
+      if(!nearWheels(p,x,z))continue;
+      for(const part of parkedParts(p))if(partGap(part,x,z)<.32)floor=Math.max(floor,part.y+part.h);
+    }
+    return floor;
   }
   function chart(box){
     box(12,-248,170,44,"#54614e");box(138,-213,12,42,"#767878");
@@ -184,7 +265,7 @@
         berth:{x:221.4,z:gate.z,yaw:Math.PI/2},exit:{x:217.2,y:.40,z:gate.z,yaw:Math.PI/2}};
       if(gate.x!=null){
         this.home={...this.home,...runwayPin,id:"marlin",wheels:true,trim:gate.trim,sport:gate.sport,jet:!!gate.jet,rotor:!!gate.rotor,
-          berth:{x:gate.x,z:gate.z,yaw:Math.PI/2},exit:{x:gate.x,z:gate.z+2.15,y:.13,yaw:Math.PI/2}};
+          berth:{x:gate.x,z:gate.z,yaw:Math.PI/2},exit:{x:gate.x+(gate.sport||gate.jet?1.5:0),z:gate.z+2.15,y:.13,yaw:Math.PI/2}};
       }
       Object.assign(this.plane,this.home.berth,{wheels:!!this.home.wheels,trim:this.home.trim,sport:this.home.sport,jet:!!gate.jet,rotor:!!gate.rotor,
         kind:this.home.wheels?"landplane":"floatplane",y:this.home.wheels?.14:0,onWater:!this.home.wheels});
@@ -274,5 +355,5 @@
     });
     view.draw("marlin-field/horizon");
   }
-  window.BayMarlinField={gates,landGates,serviceGates,remoteGate,terminal,runwayPin,land,runway,parkedContact,buildings,chart,clubDockChart,landPlane,planeMap,ClubPlane,apron,canopy,horizon};
+  window.BayMarlinField={gates,landGates,serviceGates,remoteGate,terminal,runwayPin,runwayEnds,approachEnd,flightGuide,land,runway,parkedContact,footGap,canopyFloor,buildings,chart,clubDockChart,landPlane,planeMap,ClubPlane,apron,canopy,horizon};
 })();

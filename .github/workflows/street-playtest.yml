@@ -15,6 +15,28 @@ permissions:
   contents: read
 
 jobs:
+  airfield-return:
+    name: Fly home to Canal Municipal in ${{ matrix.view }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [street, overhead]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --club-chart
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --airport-car
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: airfield-return-${{ matrix.view }}
+          path: .github/playtests/curb-wire-proof/*.jpg
+          retention-days: 3
+          if-no-files-found: ignore
   ocean-loop:
     name: Drive the Ocean Loop and visit its crew in ${{ matrix.view }}
     runs-on: ubuntu-latest

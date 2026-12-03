@@ -20,11 +20,16 @@
   }
   function crossFloat(line,a,actor,dt){
     const p=line.plane,entry=BayFloatplaneArt.entry;
-    const path=[a.from||line.dock.exit,...[entry.float,entry.step,entry.door].map(q=>BayFloatplaneArt.point(p,q.x,q.y,q.z)),actorSeat(line,a.seat)];
+    const exit=line.dock.exit;
+    const side=p.wheels&&BayDriving.local(p,exit.x,exit.z).x<0?-1:1;
+    const wingStep=p.wheels&&(p.sport||p.jet)?1.25:0;
+    const path=[a.from||exit,BayFloatplaneArt.point(p,side*entry.float.x,entry.float.y,entry.float.z+wingStep),
+      BayFloatplaneArt.point(p,side*entry.step.x,entry.step.y,entry.step.z+wingStep*.7),
+      BayFloatplaneArt.point(p,side*entry.door.x,entry.door.y,entry.door.z+wingStep*.3),actorSeat(line,a.seat)];
     const times=[0,.30,.52,.71,1];
     let i=0;while(i<3&&a.t>times[i+1])i++;
     const f=clamp((a.t-times[i])/(times[i+1]-times[i]),0,1),u=f*f*(3-2*f);
-    const b=path[i],c=path[i+1],seat=clamp((a.t-.57)/.43,0,1),facing=p.yaw-Math.PI/2;
+    const b=path[i],c=path[i+1],seat=clamp((a.t-.57)/.43,0,1),facing=p.yaw-side*Math.PI/2;
     actor.x=b.x+(c.x-b.x)*u;actor.z=b.z+(c.z-b.z)*u;
     actor.y=b.y+(c.y-b.y)*u+Math.sin(Math.PI*f)*(i===3?.065:.12);
     const start=path[0].yaw??facing;
