@@ -68,6 +68,8 @@
       view.replaceChildren();view.scrollTop=0;
       if(id==="map"){
         releaseMap=BayPauseMap.show(view,data,actions);
+      }
+      if(id==="map"&&!data.flight){
         const tray=el("aside","atlas-jobs"),toggle=button(data.activity?"Current job":"Jobs nearby","atlas-jobs-toggle",()=>{
           cards.hidden=!cards.hidden;toggle.setAttribute("aria-expanded",String(!cards.hidden));
         }),cards=el("div","atlas-job-cards");

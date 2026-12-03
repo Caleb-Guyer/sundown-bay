@@ -73,7 +73,23 @@
     function legendKey(type,words){
       const l=el("span","atlas-key "+type);l.append(el("i",""),el("span","",words));legend.append(l);return l;
     }
-    for(const [type,words] of keys)legendKey(type,words);
+    let runwaySelect;
+    for(const [type,words] of keys){
+      const row=legendKey(type,words);
+      if(type==="waypoint"&&data.runwayPilot){
+        runwaySelect=el("select","atlas-properties");runwaySelect.setAttribute("aria-label","Choose a runway approach");
+        const title=el("option","","Runways");title.value="";title.disabled=true;runwaySelect.append(title);
+        for(const end of BayMarlinField.runwayEnds){
+          const option=el("option","","Runway "+end.id+" · from the "+(end.direction>0?"west":"east"));
+          option.value=end.id;runwaySelect.append(option);
+        }
+        runwaySelect.addEventListener("change",()=>{
+          const end=BayMarlinField.runwayEnds.find(pin=>pin.id===runwaySelect.value);
+          if(end&&actions.mark(end)){data.pin=end;message();draw();}
+        });
+        row.replaceChildren(el("i",""),runwaySelect);
+      }
+    }
     const properties=data.marks.filter(m=>m.type==="listing"||m.type==="home");
     // Leona and the Pelican Flats entrance can share a doorstep. Give each map target its own hit area.
     const sharedDoors=new Set(properties.filter(({pin})=>data.marks.some(m=>m.type==="story"&&m.pin.x===pin.x&&m.pin.z===pin.z)).map(m=>m.pin.id));
@@ -112,6 +128,7 @@
     foot.append(scaleBar,hint);
     let routeTo,route=[];
     function message(words){
+      if(runwaySelect)runwaySelect.value=data.pin?.kind==="runway-end"?data.pin.id:"";
       status.textContent=words||(locked?data.activity.target:data.pin?(data.flight?"Flight plan · ":"Waypoint · ")+data.pin.name:"Your location");
       clear.hidden=!data.pin||!!locked||data.pin.kind==="air-stand";
       if(friends){

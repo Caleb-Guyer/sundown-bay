@@ -17530,7 +17530,7 @@
     if(!engaged&&story.done>0)add(storyTarget,"story");
     add(noticePin,"story");
     const pin=working?target:waypoint?.kind==="job-post"?{...updateJobPost(waypoint)}:waypoint?{...waypoint}:null;
-    if(working)add(pin,"waypoint");
+    if(working&&!flight)add(pin,"waypoint");
     disposePauseMenu=BayCityJournal.paint(body,{position:p,solids,marks,pin,area:district(p),time:BayHours.time(hours.minute),
       balance:cash(save.wallet),story,storyAction,noticePin,activity,leads,flight,runwayPilot,jobGPS:!!(working&&target&&!flight),
       awards:()=>BayMotorBook.achievements.map(a=>({...a,ready:a.earned(save,story),claimed:!!save.motorBook.claims[a.id]})),

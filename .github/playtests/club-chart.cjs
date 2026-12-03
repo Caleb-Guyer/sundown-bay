@@ -39,6 +39,13 @@ module.exports=async function clubChart({js,send,waitFor,tap,errors,mode}){
   await js('const gate=BayMarlinField.landGates[0];Object.assign(q.hero,{x:gate.x,z:gate.z+2.15,y:.14,yaw:Math.PI/2});true');
   await tap("KeyE");await waitFor("q.line?.manual");
   await tap("KeyJ");await waitFor('q.map.flight&&!!document.querySelector(".pause-canvas")');
+  assert.equal(await js('!!document.querySelector("#map-jobs")'),false);
+  await mark("runway-end","27");await waitFor('q.line.flightMark?.id==="27"');
+  const runway=`document.querySelector('select[aria-label="Choose a runway approach"]')`;
+  assert.equal(await js(runway+".value"),"27");
+  await js(runway+".focus();true");
+  for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"ArrowUp",code:"ArrowUp",windowsVirtualKeyCode:38});
+  await waitFor('q.line.flightMark?.id==="09"');
   await mark("runway-end","27");await waitFor('q.line.flightMark?.id==="27"');
   await mark("runway-end","09");await waitFor('q.line.flightMark?.id==="09"&&document.querySelector(".atlas-location").textContent.includes("Runway 09")');
   const dir=path.join(__dirname,"curb-wire-proof");fs.mkdirSync(dir,{recursive:true});
