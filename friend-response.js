@@ -1,7 +1,7 @@
 /* Police helicopters, harbor launches and dismounted officers use the same host
    clock as road units. Entity references keep their IDs when they turn or stop. */
 (() => {
-  const fields=["x","z","y","yaw","pitch","lean","rotor","spotX","spotZ","radius","light","beamFraction","speed"];
+  const fields=["x","z","y","yaw","pitch","lean","rotor","spotX","spotZ","radius","light","beamFraction","speed","spotY","sees"];
   const bounded=(n,limit)=>Number.isFinite(n)&&Math.abs(n)<=limit;
   class Response {
     constructor(){
@@ -23,7 +23,7 @@
       if(!Array.isArray(rows)||rows.length>96)return;
       const keep=new Set();
       for(const r of rows){
-        if(!Array.isArray(r)||r.length!==15||!Number.isSafeInteger(r[0])||r[0]<=0||keep.has(r[0])||
+        if(!Array.isArray(r)||(r.length!==15&&r.length!==17)||!Number.isSafeInteger(r[0])||r[0]<=0||keep.has(r[0])||
           !["air","boat","foot"].includes(r[1])||!r.slice(2).every(n=>bounded(n,4096)))return;
         keep.add(r[0]);
       }

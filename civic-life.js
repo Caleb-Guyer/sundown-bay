@@ -113,7 +113,7 @@
   function goal(r){
     if(r.place==="store")return BayTurnstileFloor.goal(r);
     if(r.visiting)return {x:5,z:5,label:"Leave the visitors’ entrance"};
-    if(r.place==="ward"&&r.stairs)return {x:25,z:10,label:"Return to the ward stairs"};
+    if(r.place==="ward"&&r.stairs)return {x:25,z:10,stairs:true,label:"Take the stairs to the street"};
     const plan=plans[r.place];
     if(r.place==="county"&&r.step>=3)return BayFloodWatch.goal(r);
     if(plan.stops.length){const step=plan.stops[r.step];return {...point(step),label:step[2]};}
@@ -131,7 +131,7 @@
     if(r.place==="ward"){
       const bed=occupants(r).slice(1).find(a=>gap(a,r)<1.95&&!a.down);
       if(bed)return {p:{patient:bed,label:"Visit "+bed.name},near:true,metres:0};
-      if(Math.hypot(r.x-25,r.z-10)<1.5)return {p:{stairs:true,label:"Take the stairs to the street"},near:true,metres:0};
+      if(Math.hypot(r.x-25,r.z-10)<2)return {p:{stairs:true,label:"Take the stairs to the street"},near:true,metres:0};
     }
     const byFish=r.place==="county"&&r.step>=2&&gap(r,BayHighWater.board)<1.85;
     const p=byFish?BayHighWater.board:BayWardEffects.atDesk(r)?BayWardEffects.counter:goal(r),distance=gap(r,p);
