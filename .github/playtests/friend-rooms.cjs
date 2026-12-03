@@ -1,5 +1,5 @@
 const assert=require("node:assert/strict");
-const {randomBytes}=require("node:crypto");
+const {randomBytes,createHash}=require("node:crypto");
 
 // Nine isolated storage profiles on the CI host. All room discovery and traffic use
 // production PeerJS signaling and distinct real WebRTC channels. Only the test's
@@ -121,7 +121,28 @@ module.exports=async function friendRooms({js,send,tap,site}){
 module.exports.cross=async function cross({js,tap,send}){
   const side=process.argv.at(-1);assert(["host","guest"].includes(side));assert(/^\d+$/.test(process.env.GITHUB_RUN_ID));
   const directory="sb-test-cross-"+process.env.GITHUB_RUN_ID+"-"+process.env.GITHUB_RUN_ATTEMPT;
+  const code=Array.from(createHash("sha256").update(directory).digest().subarray(0,8),n=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[n%32]).join("");
   await js(`BayFriendDirectory.id=${JSON.stringify(directory)};
+    window.linkQA=[];window.peerQA=[];
+    function inspect(ch,way){
+      const record={way,label:ch.label,who:ch.peer,ice:[],received:[],candidates:[]};linkQA.push(record);
+      const watch=setInterval(async()=>{
+        const pc=ch.peerConnection;if(!pc)return;
+        const state=pc.iceConnectionState;if(record.ice.at(-1)!==state)record.ice.push(state);
+        try{const all=[...(await pc.getStats()).values()];
+          for(const r of all)if(r.type==="local-candidate"||r.type==="remote-candidate"){
+            const key=[r.type,r.candidateType,r.protocol].join("/");if(!record.candidates.includes(key))record.candidates.push(key);
+          }
+        }catch{}
+      },650);
+      ch.on("close",()=>{clearInterval(watch);record.closed=true;});
+      ch.on("error",e=>{record.error=e.type||e.message;});
+      ch.on("data",m=>{const type=typeof m==="string"?JSON.parse(m).t:m.t;if(!record.received.includes(type))record.received.push(type);});
+    }
+    let wrappedPeer;Object.defineProperty(window,"Peer",{configurable:true,get:()=>wrappedPeer,set:P=>{
+      wrappedPeer=class extends P{constructor(...args){super(...args);const p={asked:args[0],opened:false,errors:[]};
+        peerQA.push(p);this.on("open",id=>{p.opened=true;});this.on("error",e=>{p.errors.push(e.type);});this.on("connection",ch=>inspect(ch,"in"));}
+        connect(...args){const ch=super.connect(...args);inspect(ch,"out");return ch;}};}});
     for(const k of ["browse","lobby","tick"]){const f=BayFriendDrive.Session.prototype[k];
       BayFriendDrive.Session.prototype[k]=function(...args){window.sessionQA=this;return f.apply(this,args);};}
     const read=BayFriendDrive.Session.prototype.receive;window.travelQA=new Map();
@@ -164,13 +185,14 @@ module.exports.cross=async function cross({js,tap,send}){
     await wait("window.iceQA?.state==='connected'");const result=await js("iceQA");
     assert.equal(result.service,"0.peerjs.com");return result;
   }
+  if(side==="host")await js(`localStorage.setItem("sundownBay.recentDrive.v1",JSON.stringify({code:${JSON.stringify(code)},role:"host",at:Date.now()}));
+    localStorage.setItem("sundownBay.hostRoom.v2",JSON.stringify({code:${JSON.stringify(code)},public:true,name:"Cross-run signal check"}));true`);
   await open();
   await name("Driver name",side==="host"?"Cross-run host":"Cross-run guest","Save driver name");
   try{
     if(side==="host"){
-      await click("Create public room");await wait("sessionQA.directory?.listed",50000);
-      await name("Room name","Cross-run signal check","Rename room");
-      await wait('sessionQA.names.get("guest1")==="Cross-run guest"',235000);
+      await click("Reopen room "+code);await wait("sessionQA.directory?.listed",50000);
+      await wait('sessionQA.names.get("guest1")==="Cross-run guest"',150000);
       const network=await stats();
       await wait('travelQA.get("guest1")?.metres>1.1',80000);await move();
       await name("Room name","Motion confirmed","Rename room");
@@ -178,18 +200,27 @@ module.exports.cross=async function cross({js,tap,send}){
       console.log("PASS cross-run host and guest physical movement through the public PeerJS service",JSON.stringify(network));
       await click("Leave drive");
     }else{
-      let row;const end=Date.now()+210000;
+      let row;const end=Date.now()+63000;
       while(!row&&Date.now()<end){
         await click("Browse public rooms");await wait('sessionQA.phase==="idle"',20000);
         row=await js('sessionQA.rows?.find(r=>r.name==="Cross-run signal check")');
         if(!row)await pause(1200);
       }
-      assert(row,"The host must advertise its real room");await click("Cross-run signal check");
+      if(row)await click("Cross-run signal check");
+      else{
+        console.log("PERF cross-run directory status",await js("sessionQA.message"),directory);
+        await js('document.querySelector("textarea[aria-label=\'Lobby code\']").value='+JSON.stringify(code));await click("Join lobby");
+      }
       await wait('sessionQA.phase==="connected"&&sessionQA.names.get("host")==="Cross-run host"',45000);
       const network=await stats();await move();await wait('travelQA.get("host")?.metres>1.1',80000);
       await wait('sessionQA.roomName==="Motion confirmed"');await name("Driver name","Motion received","Save driver name");
-      await wait('sessionQA.phase==="idle"');console.log("PASS cross-run room discovery, movement from a physically separate runner and host closure",JSON.stringify(network));
+      await wait('sessionQA.phase==="idle"');console.log("PASS cross-run data channel, movement from a physically separate runner and host closure",JSON.stringify(network));
+      assert(row,"Direct code worked; the public directory must also return the room");
     }
     assert.equal(await js("audioStarts+cursorRequests"),0);
-  }finally{await js('window.sessionQA?.close();true');}
+  }finally{
+    console.log("PERF cross-run signaling",side,directory,JSON.stringify(await js("peerQA.slice(-8)")));
+    for(const link of await js("linkQA.slice(-8)"))console.log("PERF cross-run transport",side,JSON.stringify(link));
+    await js('window.sessionQA?.close();true');
+  }
 };

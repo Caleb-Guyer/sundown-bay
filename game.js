@@ -17441,8 +17441,10 @@
       action("Join this drive",()=>f.join(box.value));while(details.nextElementSibling)details.append(details.nextElementSibling);return;
     }
     if(f.phase==="lobby"||f.phase==="connected"&&f.lobbyId){
+      const legacy=f.role==="guest"&&f.remote&&!f.isShared;
       const visibility=f.publicRoom?(f.directory&&!f.directory.listed?"Publishing…":"Public"):"Invite only";
-      b.append(el("h3",f.roomName),el("p",visibility+" · "+(f.names.size||1)+"/8"));
+      b.append(el("h3",f.roomName),el("p",visibility+" · "+(legacy?"2/2":(f.names.size||1)+"/8")));
+      action(room?"Return to room":"Return to city",closePanel);
       if(f.names.size){const roster=el("ul","");roster.setAttribute("aria-label","Drivers in this room");
         for(const [id,name] of f.names)roster.append(el("li",name+(id==="host"?" · Host":"")+(id===f.localId?" · You":"")));b.append(roster);}
       const code=el("strong",f.lobbyId);code.className="lobby-code";b.append(code);
@@ -17462,7 +17464,6 @@
         action("Rename room",()=>f.renameRoom(edit.value));
       }
       personalName();
-      if(f.phase==="lobby")action(room?"Return to room":"Return to city",closePanel);
     }
     if(f.code){
       const title=f.role==="host"?"Your invitation":"Your reply",out=field(title,f.code,true);
@@ -17472,9 +17473,10 @@
       const box=field("Reply from your friend","");action("Connect",()=>f.accept(box.value));
     }
     if(f.phase==="connected"){
-      const other=f.drawable();b.append(el("p",other?"Your friend is in "+district(other)+". Look for the blue dot on your map.":"Waiting for your friend to return to the street."));
+      const other=f.drawable();
+      if(f.names.size<=2)b.append(el("p",other?"Your friend is in "+district(other)+". Look for the blue dot on your map.":"Waiting for your friend to return to the street."));
       if(room)b.append(el("p","Step outside to appear on your friend’s map."));
-      action(room?"Return to room":"Return to city",closePanel);
+      if(!f.lobbyId)action(room?"Return to room":"Return to city",closePanel);
       if(f.meetup){
         b.append(el("p","Meetup · "+f.meetup.name));
         if(!active&&!heat&&!cabs.booking&&!watchCrew.towing)action("Route to meetup",()=>{if(routeToMeetup())closePanel();});
@@ -17496,7 +17498,7 @@
       }else{
         b.append(el("p",f.theirReady?"Your friend is ready at the grid.":"Bring two cars to the northbound grid. Race through Boardwalk and Marina Bend to Neon Mile."));
         action("Mark starting grid",()=>clockPin(grid));
-        if(!active&&!heat&&car&&!transfer&&Math.hypot(car.x-grid.x,car.z-grid.z)<=13)
+        if(f.sprintDriver()&&!active&&!heat&&car&&!transfer&&Math.hypot(car.x-grid.x,car.z-grid.z)<=13)
           action(f.ready?"Stand down":"Ready to race",()=>{f.local=friendPose();if(f.markReady())closePanel();});
       }
     }

@@ -341,12 +341,12 @@
         }
         if(!!wasVisible!==(m.kind!=="away")||prev?.meetups!==meetups)this.change();
       }else if(m.t==="meet-ask"&&this.role==="host"&&validMeetup(m)){
-        this.publishMeetup(m,"guest");
+        this.publishMeetup(m,"guest",sender);
       }else if(m.t==="meet-cancel"&&this.role==="host"&&this.meetup&&m.serial===this.meetupSerial){
         this.finishMeetup(false);
       }else if(m.t==="meet-pin"&&this.role==="guest"&&validMeetup(m)&&["guest","host"].includes(m.by)&&
         Number.isSafeInteger(m.serial)&&m.serial>this.meetupSerial){
-        this.setMeetup(m,m.by,m.serial);
+        this.setMeetup(m,m.by,m.serial,memberId(m.author)?m.author:null);
       }else if(m.t==="meet-end"&&this.role==="guest"&&this.meetup&&m.serial===this.meetupSerial){
         this.finishMeetup(m.arrived===true);
       }else if(m.t==="ready"&&(!sender||sender===this.primary())){this.theirReady=m.yes===true;this.change();}
@@ -369,24 +369,26 @@
       const poses=[];for(const id of this.peers.keys()){const p=this.drawable(t,id);if(p)poses.push(p);}return poses;
     }
     markReady(){
-      if(this.role==="guest"&&this.sharedPeers.size&&this.localId!==[...this.names.keys()].find(id=>id!=="host"))return false;
+      if(!this.sprintDriver())return false;
       if(!this.local||gap(this.local,grid)>13||!cars.includes(this.local.kind))return false;
       this.ready=!this.ready;this.send({t:"ready",yes:this.ready});this.change();return this.ready;
     }
+    sprintDriver(){return this.role!=="guest"||!this.sharedPeers.size||this.localId===[...this.names.keys()].find(id=>id!=="host");}
     shareMeetup(pin){
       if(this.phase!=="connected"||!this.remote?.meetups||!validMeetup(pin))return false;
-      if(this.role==="host")this.publishMeetup(pin,"host");
+      if(this.role==="host")this.publishMeetup(pin,"host","host");
       else this.send({t:"meet-ask",x:pin.x,z:pin.z,name:pin.name});
       return true;
     }
-    setMeetup(pin,by,serial){
+    setMeetup(pin,by,serial,author){
       this.meetupSerial=serial;
-      this.meetup={kind:"friend-meetup",x:pin.x,z:pin.z,name:pin.name,by,serial};
-      this.event((by===this.role?"Meetup shared":"Friend marked a meetup")+" · "+pin.name);
+      this.meetup={kind:"friend-meetup",x:pin.x,z:pin.z,name:pin.name,by,serial,author};
+      const ours=author&&this.localId?author===this.localId:by===this.role;
+      this.event((ours?"Meetup shared":"Friend marked a meetup")+" · "+pin.name);
       this.change();
     }
-    publishMeetup(pin,by){
-      this.setMeetup(pin,by,this.meetupSerial+1);
+    publishMeetup(pin,by,author){
+      this.setMeetup(pin,by,this.meetupSerial+1,author);
       this.send({...this.meetup,t:"meet-pin"});
     }
     cancelMeetup(){
@@ -397,7 +399,7 @@
     finishMeetup(arrived){
       const pin=this.meetup;this.meetup=null;
       if(this.role==="host")this.send({t:"meet-end",serial:pin.serial,arrived});
-      this.event(arrived?"Both at "+pin.name:"Meetup cancelled");
+      this.event(arrived?(this.names.size>2?"Everyone at ":"Both at ")+pin.name:"Meetup cancelled");
       this.change();
     }
     raceEvent(){const r=this.race;
