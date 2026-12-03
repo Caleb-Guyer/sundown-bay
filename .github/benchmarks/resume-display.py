@@ -2,7 +2,34 @@ from pathlib import Path
 import sys
 
 mode = sys.argv[1]
-if mode in ("split-scene","split-full"):
+if mode in ("sample-coverage","flat-colors","coverage-colors","front-groups"):
+    file=Path("street-raster.js")
+    source=file.read_text()
+    if mode in ("sample-coverage","coverage-colors"):
+        before='if(Math.max(ax,bx,cx)<0||Math.min(ax,bx,cx)>=w||Math.max(ay,by,cy)<0||Math.min(ay,by,cy)>=h)return;'
+        assert source.count(before)==1
+        source=source.replace(before,'''const leftmost=Math.max(0,Math.ceil(Math.min(ax,bx,cx)-.5));
+      const start=Math.max(0,Math.ceil(Math.min(ay,by,cy)-.5)),end=Math.min(h,Math.ceil(Math.max(ay,by,cy)-.5));
+      if(start>=end||leftmost>=w||leftmost+.5>=Math.max(ax,bx,cx))return;''')
+        source=source.replace('const start=Math.max(0,Math.ceil(ay-.5)),end=Math.min(h,Math.ceil(cy-.5)),depth=this.depth,pixels=this.pixels;', 'const depth=this.depth,pixels=this.pixels;')
+        source=source.replace('let z=za+(sy-ay)*dzdy','if(right<=left)continue;\n        let z=za+(sy-ay)*dzdy')
+    if mode in ("flat-colors","coverage-colors"):
+        source=source.replace('for(let j=0;j<indices.length;j+=stride){','let previousRed=NaN,previousGreen,previousBlue,color;\n        for(let j=0;j<indices.length;j+=stride){')
+        start=source.index('const v=data[ia+3],material=')
+        end=source.index('const opacity=',start)
+        source=source[:start]+'''const v=data[ia+3],g=data[ia+4],bl=data[ia+5];
+          if(v!==previousRed||g!==previousGreen||bl!==previousBlue){
+            previousRed=v;previousGreen=g;previousBlue=bl;
+            const material=Math.floor((v+.25)*.5),lamp=material>=4&&material<=6?dark*.50:0;
+            color=rgba((v-2*material)*(red+lamp*255)*light+fog*135,g*(green+lamp*220)*light+fog*146,bl*(blue+lamp*165)*light+fog*150);
+          }
+          '''+source[end:]
+    if mode=="front-groups":
+        source=source.replace('const packed=!!group.offsets,stride=packed?1:3;', 'const packed=!!group.offsets,stride=packed?1:3,front=!changing&&gap>near;')
+        source=source.replace('if(a[2]<=near&&b[2]<=near&&c[2]<=near)','if(!front&&a[2]<=near&&b[2]<=near&&c[2]<=near)')
+        source=source.replace('if(a[2]>near&&b[2]>near&&c[2]>near)','if(front||a[2]>near&&b[2]>near&&c[2]>near)')
+    file.write_text(source);css=""
+elif mode in ("split-scene","split-full"):
     file=Path("street-raster.js")
     source=file.read_text()
     marker='this.displaySurface=softwareDisplay&&canvas.id==="streetRaster"?canvas:null;'
