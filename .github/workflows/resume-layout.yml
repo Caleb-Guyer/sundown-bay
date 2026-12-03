@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        display: [software-canvas, software-layer, keep-hud, instruments]
+        display: [opaque-bitmap, synchronized-layer, transfer-write, native-texture]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 7bce7c65e9ade3650990749ea687f85b94ecc889
+          ref: d5d02289a7aaa1291544f0cfab074aa1c3c88c5e
           path: baseline-release
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -34,8 +34,9 @@ jobs:
           cp baseline-release/.github/benchmarks/{drive,street-budget}.cjs .github/benchmarks/
           cp .github/benchmarks/street-budget.cjs .github/benchmarks/chromebook.cjs
           cp baseline-release/.github/playtests/coast-driver.cjs .github/playtests/coast-driver.cjs
-          for version in released ${{ matrix.display }}; do
+          for version in ${{ matrix.display }} released; do
             echo "PERF variant $version"
+            git -C baseline-release restore street-raster.js index.html sundown.js
             (cd baseline-release && python3 ../experiment/.github/benchmarks/resume-display.py "$version" && python3 build_bundle.py)
             python3 .github/benchmarks/chromebook-runner.py street public
           done

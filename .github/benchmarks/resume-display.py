@@ -2,7 +2,34 @@ from pathlib import Path
 import sys
 
 mode = sys.argv[1]
-if mode == "layout":
+if mode in ("opaque-bitmap", "synchronized-layer", "transfer-write", "native-texture"):
+    file=Path("street-raster.js")
+    source=file.read_text()
+    guard='if(this.displaySurface&&typeof canvas.transferControlToOffscreen==="function"){'
+    assert source.count(guard)==1
+    if mode == "synchronized-layer":
+        source=source.replace(guard,'if(this.displaySurface)this.ctx=canvas.getContext("2d",contextOptions);\n      '+guard.replace('if(this.displaySurface','if(!this.ctx&&this.displaySurface'))
+    elif mode == "transfer-write":
+        source=source.replace('output.getContext("2d",{...contextOptions,desynchronized:true})','output.getContext("2d",{alpha:false,desynchronized:true})')
+    elif mode == "native-texture":
+        source=source.replace(guard,'if(false){').replace('if(this.displaySurface&&!this.ctx)this.ctx=canvas.getContext("2d",contextOptions);','')
+    else:
+        source=source.replace(guard,'''if(this.displaySurface){
+          const bitmap=canvas.getContext("bitmaprenderer",{alpha:false});
+          if(bitmap){
+            const scratch=new OffscreenCanvas(1,1);
+            this.ctx=scratch.getContext("2d",contextOptions);
+            this.bitmapSurface={bitmap,scratch};
+          }
+        }
+        '''+guard.replace('if(this.displaySurface','if(!this.ctx&&this.displaySurface'))
+        source=source.replace('this.width=width;this.height=height;canvas.bayFrameAspect=width/height;',
+          'if(this.bitmapSurface){this.bitmapSurface.scratch.width=width;this.bitmapSurface.scratch.height=height;}\n        this.width=width;this.height=height;canvas.bayFrameAspect=width/height;')
+        source=source.replace('else this.ctx.putImageData(this.image,0,0);',
+          'else{this.ctx.putImageData(this.image,0,0);if(this.bitmapSurface)this.bitmapSurface.bitmap.transferFromImageBitmap(this.bitmapSurface.scratch.transferToImageBitmap());}')
+    file.write_text(source)
+    css=""
+elif mode == "layout":
     css = """
 @media(min-width:1000px) and (min-height:500px){
   #game.budget-street.street-fitted:has(#world:not([hidden])) #sceneFrame{will-change:auto}
