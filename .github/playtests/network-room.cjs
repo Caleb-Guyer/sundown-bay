@@ -91,6 +91,28 @@ module.exports=async function networkRoom({js,key,tap}){
       await wait('sharedFleet.occupant('+v+',"driver")==="guest1"');await tap("KeyE");await wait('s.local?.seat==="passenger"');
     }
     await wait('sharedFleet.occupant('+v+',"driver")==="guest1"&&sharedFleet.occupant('+v+',"passenger")==="guest2"');
+    if(side===1||side===2){
+      await tap("KeyJ");await wait('document.querySelector(".atlas-county")');
+      const place=side===1?"quarry-sheds":"ridge-lookout";
+      await js(`(()=>{const menu=document.querySelector(".atlas-county");menu.value=${JSON.stringify(place)};menu.dispatchEvent(new Event("change"));return true;})()`);
+      const route='document.querySelector(".atlas-location [role=status]")?.textContent';
+      if(side===2){
+        await wait(route+'?.includes("Driver’s GPS · Old Quarry")');
+        const suggest=`document.querySelector('button[aria-label="Suggest stop to driver"]')`;
+        await wait(suggest);await js(suggest+'.click()');
+        await wait(route+'?.includes("Driver’s GPS · Lantern Ridge")');
+        await mark("rider-got-route");
+      }else{
+        const accept=`document.querySelector('button[aria-label="Take passenger’s route"]')`;
+        await wait(accept+'?.textContent.includes("Lantern Ridge")');
+        assert((await js(route)).includes("Waypoint · Old Quarry"));
+        await js(accept+'.click()');await readMark("rider-got-route");
+      }
+      await tap("KeyJ");await wait('document.querySelector("#panel").hidden');
+    }else{
+      await readMark("rider-got-route");
+      assert(!await js('sharedFleet.receivedRoute||sharedFleet.stopRequest'),"Only the occupied front seats get directions");
+    }
     const start=await js("({x:"+v+".x,z:"+v+".z})"),distance="Math.hypot("+v+".x-"+JSON.stringify(start.x)+","+v+".z-("+JSON.stringify(start.z)+"))";
     await mark("in-car-"+side);
     if(side===1){
@@ -109,6 +131,6 @@ module.exports=async function networkRoom({js,key,tap}){
     await wait("sharedFleet.vehicles.has("+JSON.stringify(unit)+")");assert.equal(await js("audioStarts+cursorRequests"),0);await mark("done-"+side);
     if(!side){for(const i of [1,2,3])await readMark("done-"+i);await panel();await click("Leave drive");}
     else{await wait('s.phase==="idle"');}
-    console.log("PASS "+mode+" four network stacks, typed private and public rooms, rename, roster, two occupied seats in moving car, common patrol "+unit+" and helicopter. Muted.");
+    console.log("PASS "+mode+" four network stacks, typed private and public rooms, rejoin, rename, roster, passenger suggested a stop and received the accepted route, shared car, common patrol "+unit+" and helicopter. Muted.");
   }finally{await js('window.s?.close();true');}
 };
