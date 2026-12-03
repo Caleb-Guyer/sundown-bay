@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        display: [sample-coverage, flat-colors, coverage-colors, front-groups]
+        display: [pixel-grid, full-grid, still-menu, stable-hud]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: d5d02289a7aaa1291544f0cfab074aa1c3c88c5e
+          ref: ac37e7dd2134e69b58b4d17e4937cb3abcbb56ec
           path: baseline-release
           persist-credentials: false
       - uses: actions/checkout@v4

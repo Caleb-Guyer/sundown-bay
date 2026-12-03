@@ -2,7 +2,43 @@ from pathlib import Path
 import sys
 
 mode = sys.argv[1]
-if mode in ("sample-coverage","flat-colors","coverage-colors","front-groups"):
+if mode in ("pixel-grid","full-grid"):
+    file=Path("street-raster.js")
+    source=file.read_text()
+    first=source.index("const width=inset?.w||")
+    end=source.index("\n",first)
+    line=source[first:end].replace("const width=","let width=")
+    fit="1" if mode=="full-grid" else "(innerWidth>=1000&&innerHeight>=500&&!document.getElementById('game').classList.contains('in-chapter')?(view.frameFit||1):1)"
+    line+='''\n      if(!inset&&this.displaySurface){
+        const screenScale=FIT*(devicePixelRatio||1),pixelSize=Math.max(1,Math.round(innerWidth*screenScale/width));
+        width=Math.max(2,Math.round(innerWidth*screenScale/pixelSize));
+        height=Math.max(2,Math.round(innerHeight*screenScale/pixelSize));
+      }'''.replace("FIT",fit)
+    file.write_text(source[:first]+line+source[end:])
+    css=""
+    if mode=="full-grid":
+        game=Path("game.js")
+        game.write_text(game.read_text().replace("this.target===view&&view.softwareDisplay&&view.rasterDisplayed","false&&this.target===view&&view.softwareDisplay&&view.rasterDisplayed"))
+elif mode=="still-menu":
+    file=Path("game.js")
+    source=file.read_text()
+    marker="if(panel&&now-lastMenuPaint<(skateProof?120:300))return;"
+    assert marker in source
+    file.write_text(source.replace("let last=performance.now(),lastIntroPaint=0,lastMenuPaint=0;","let last=performance.now(),lastIntroPaint=0,lastMenuPaint=0,stillScene=null;").replace(marker,'''if((panel==="pause"||panel==="journal")&&!friendDrive.isShared){
+      const state=[panel,innerWidth,innerHeight,devicePixelRatio,isTop(),cameraRig.zoom].join("/");
+      if(stillScene===state)return;
+      stillScene=state;lastMenuPaint=-Infinity;
+    }else stillScene=null;
+    '''+marker));css=""
+elif mode=="stable-hud":
+    file=Path("game.js")
+    source=file.read_text()
+    import re
+    a=source.index("function renderWorld(dt,t)")
+    b=source.index("function closePanel()",a)
+    changed,n=re.subn(r'\$\("([\w-]+)"\)\.hidden=([^;\n=][^;\n]*);',lambda m: m[0] if ".hidden=" in m[2] else 'visibleState($("'+m[1]+'"),'+m[2]+');',source[a:b])
+    file.write_text(source[:a]+'function visibleState(el,hidden){const next=!!hidden;if(el.hidden!==next)el.hidden=next;}\n  '+changed+source[b:]);css=""
+elif mode in ("sample-coverage","flat-colors","coverage-colors","front-groups"):
     file=Path("street-raster.js")
     source=file.read_text()
     if mode in ("sample-coverage","coverage-colors"):
