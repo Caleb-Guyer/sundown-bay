@@ -78077,10 +78077,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     const foot=el("div","atlas-foot"),scaleBar=el("span","atlas-scale"),hint=el("span","atlas-hint","Drag to pan   ·   Click to mark");
     foot.append(scaleBar,hint);
     let routeTo,route=[];
+    let carGPS=friends?.cabin?.();
     function message(words){
       if(runwaySelect)runwaySelect.value=data.pin?.kind==="runway-end"?data.pin.id:"";
-      status.textContent=words||(locked?data.activity.target:data.pin?(data.flight?"Flight plan · ":"Waypoint · ")+data.pin.name:"Your location");
+      status.textContent=words||(carGPS?"Driver’s GPS · "+carGPS.pin.name:locked?data.activity.target:data.pin?(data.flight?"Flight plan · ":"Waypoint · ")+data.pin.name:"Your location");
       clear.hidden=!data.pin||!!locked||data.pin.kind==="air-stand";
+      const clearLabel=carGPS&&data.pin?"Clear my pin · "+data.pin.name:clearText;
+      clear.textContent=clear.title=clearLabel;clear.setAttribute("aria-label",clearLabel);
       if(friends){
         const pin=friends.pin(),connected=friends.connected();
         const selected=pin&&data.pin&&pin.x===data.pin.x&&pin.z===data.pin.z;
@@ -78160,12 +78163,14 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(routeTo!==data.pin){
         routeTo=data.pin;route=routeTo?actions.route(routeTo):[];
       }
-      if(route.length){
-        ctx.beginPath();route.forEach((p,i)=>i?ctx.lineTo(X(p.x),Y(p.z)):ctx.moveTo(X(p.x),Y(p.z)));
+      const line=carGPS?carGPS.guide.points:route;
+      if(line.length){
+        ctx.beginPath();line.forEach((p,i)=>i?ctx.lineTo(X(p.x),Y(p.z)):ctx.moveTo(X(p.x),Y(p.z)));
         ctx.lineJoin="round";ctx.strokeStyle=BayStreetNames.waypointInk.edge;ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle=colors.waypoint;ctx.lineWidth=3;ctx.stroke();
       }
       for(const mark of data.marks)if(mark.pin!==data.pin)icon(mark.pin,mark.type);
-      if(data.pin)icon(data.pin,data.pin.away||data.pin.kind==="handoff-away"?"away":"waypoint");
+      if(carGPS)icon(carGPS.pin,"waypoint");
+      else if(data.pin)icon(data.pin,data.pin.away||data.pin.kind==="handoff-away"?"away":"waypoint");
       const meetup=friends?.pin();if(meetup)icon(meetup,"meetup");
       icon(position,"player");
       const metres=scale>2?25:scale<.7?100:50;
@@ -78239,12 +78244,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     });
     const observer=new ResizeObserver(draw);observer.observe(canvas);render();
     const unlisten=friends?.listen((movementOnly=false)=>{
+      const nextGPS=friends.cabin?.(),gpsChanged=nextGPS!==carGPS;carGPS=nextGPS;
       const live=friends.position?.(),index=data.marks.findIndex(mark=>mark.type==="friend");
       const previous=data.marks[index]?.pin;
       if(live&&(!previous||Math.hypot(previous.x-live.x,previous.z-live.z)>3)){
         if(previous)data.marks[index].pin=live;else data.marks.push({type:"friend",pin:live});
       }else if(!live&&previous)data.marks.splice(index,1);
-      else if(movementOnly&&!(data.pin?.kind==="friend"&&data.pin!==friends.waypoint()))return;
+      else if(movementOnly&&!gpsChanged&&!(data.pin?.kind==="friend"&&data.pin!==friends.waypoint()))return;
       if(data.pin?.kind==="friend-meetup"||data.pin?.kind==="friend")data.pin=friends.waypoint();
       message();draw();
     });
@@ -78631,6 +78637,13 @@ window.buildBayCity = function buildBayCity(g,water) {
   const participant=id=>id==="host"||/^guest[1-7]$/.test(id);
   const within=(n,limit)=>Number.isFinite(n)&&Math.abs(n)<=limit;
   const round=(n,scale)=>Math.round((n||0)*scale)/scale;
+  const chartPoint=p=>Array.isArray(p)&&p.length===2&&p.every(n=>within(n,2048));
+  const chartText=(s,limit)=>typeof s==="string"&&s.length<=limit&&!/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(s);
+  function validRoute(r){
+    return r===null||r&&chartPoint(r.end)&&chartText(r.name,96)&&r.name.length>0&&chartText(r.turn,160)&&
+      within(r.meters,20000)&&r.meters>=0&&Array.isArray(r.line)&&r.line.length<=512&&r.line.every(chartPoint)&&
+      (!r.bend||chartPoint(r.bend.point)&&within(r.bend.exit,7));
+  }
   const position=(v)=>[round(v.x,100),round(v.z,100),round(v.yaw,1000),round(v.speed,100),round(v.steer,1000)];
   const validMotion=a=>Array.isArray(a)&&a.length===5&&within(a[0],2048)&&within(a[1],2048)&&within(a[2],1e5)&&within(a[3],150)&&within(a[4],6);
   const liveKinds=new Set(["coupe","hatch","cab","van","cruiser","cayo","marea","caleta","estate","solena","stepside","pumper","ambulance","wrecker"]);
@@ -78658,6 +78671,46 @@ window.buildBayCity = function buildBayCity(g,water) {
     get me(){return this.session.localId;}
     key(v){return v&&this.ids.get(v)||"";}
     occupant(v,side){return this.seats.get(this.key(v))?.[side==="passenger"?1:0]||"";}
+    passengerRoute(v){
+      const gps=this.receivedRoute;
+      if(!gps||!v||this.key(v)!==gps.key)return null;
+      const seats=this.seats.get(gps.key);
+      return seats?.[0]===gps.driver&&seats[1]===this.me?gps:null;
+    }
+    publishRoute(v,pin,guide){
+      const key=this.key(v),seats=this.seats.get(key);
+      if(!this.live||seats?.[0]!==this.me||!seats[1]){this.sentRoute=null;return;}
+      let route=null;
+      if(pin){
+        const xy=p=>[round(p.x,10),round(p.z,10)];
+        const points=guide?.points||[],line=[];
+        const count=Math.min(512,points.length);
+        for(let i=0;i<count;i++)line.push(xy(points[Math.round(i*(points.length-1)/Math.max(1,count-1))]));
+        route={end:xy(pin),name:(pin.name||"Destination").slice(0,96),meters:Math.round(guide?.meters??Math.hypot(v.x-pin.x,v.z-pin.z)),
+          turn:(guide?.turn||"").slice(0,160),line};
+        const turn=guide?.maneuver;
+        if(turn?.point&&Number.isFinite(turn.exit))route.bend={point:xy(turn.point),exit:round(turn.exit,1000)};
+        if(!validRoute(route))return;
+      }
+      const now=this.env.now(),state=JSON.stringify(route),last=this.sentRoute;
+      if(last&&last.key===key&&last.rider===seats[1]&&last.state===state&&now-last.at<1500)return;
+      if(this.session.sendWorld({op:"gps",key,driver:this.me,rider:seats[1],route},this.host?seats[1]:"host"))
+        this.sentRoute={key,rider:seats[1],state,at:now};
+    }
+    receiveRoute(sender,p){
+      if(!validId(p.key)||!validRoute(p.route))return;
+      const seats=this.seats.get(p.key);
+      if(!seats||!seats[0]||!seats[1]||seats[0]!==p.driver||seats[1]!==p.rider)return;
+      if(this.host?sender!==p.driver:sender!=="host")return;
+      if(p.rider!==this.me){
+        if(this.host)this.session.sendWorld(p,p.rider);
+        return;
+      }
+      const r=p.route;
+      this.receivedRoute=r?{key:p.key,driver:p.driver,pin:{kind:"car-gps",x:r.end[0],z:r.end[1],name:r.name},
+        guide:{meters:r.meters,turn:r.turn,points:r.line.map(([x,z])=>({x,z})),
+          maneuver:r.bend?{point:{x:r.bend.point[0],z:r.bend.point[1]},exit:r.bend.exit}:null}}:null;
+    }
     seat(id=this.me){
       for(const [key,pair] of this.seats){
         const side=pair.indexOf(id);
@@ -78706,6 +78759,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     leave(who){
       const s=this.seat(who);if(!s)return;
+      if(this.receivedRoute?.key===s.key)this.receivedRoute=null;
+      if(this.sentRoute?.key===s.key)this.sentRoute=null;
       const pair=this.seats.get(s.key);pair[s.side==="driver"?0:1]="";
       if(!pair[0]&&!pair[1])this.seats.delete(s.key);
       if(s.side==="driver"){this.samples.delete(s.key);if(this.host&&s.v)this.env.park?.(s.v);}
@@ -78720,12 +78775,14 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     release(){
       if(!this.live)return;
+      this.receivedRoute=this.sentRoute=null;
       if(this.host)this.leave(this.me);
       else {this.session.sendWorld({op:"leave"});const s=this.seat();if(s)this.seats.get(s.key)[s.side==="driver"?0:1]="";}
     }
     receive(sender,p){
       if(!this.session.isShared||!p||typeof p!=="object")return;
       this.start();
+      if(p.op==="gps"){this.receiveRoute(sender,p);return;}
       if(this.host){
         if(!participant(sender)||sender==="host")return;
         if(p.op==="contact"){this.contacts.accept(sender,p);return;}
@@ -78756,6 +78813,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(driver||rider)nextSeats.set(key,[driver,rider]);
       }
       this.lastFrame=p.n;this.seats=nextSeats;
+      if(this.receivedRoute&&!this.passengerRoute(this.vehicles.get(this.receivedRoute.key)))this.receivedRoute=null;
       this.env.readResponse?.(p.response);
       const now=this.env.now();
       for(const [key,kind,color,motion,flags,armor,driver,,brakes,equipment,wear,rev] of p.rows){
@@ -78804,6 +78862,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       for(const key of this.spawned)this.env.remove(this.vehicles.get(key));
       this.env.stop?.();this.vehicles.clear();this.ids=new WeakMap();this.seats.clear();this.samples.clear();this.spawned.clear();this.original.clear();
       this.pending=null;this.lastFrame=this.epoch=this.next=this.serial=0;
+      this.receivedRoute=this.sentRoute=null;
       this.contacts.reset();
     }
     tick(now){
@@ -79167,7 +79226,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     get isShared(){return this.sharedPeers.size>0||this.role==="host"&&this.publicRoom;}
     transmit(ch,msg){
-      const superseded=msg.t==="p"||msg.t==="world"&&(msg.p?.op==="fleet"||msg.p?.op==="wheel");
+      const superseded=msg.t==="p"||msg.t==="world"&&(msg.p?.op==="fleet"||msg.p?.op==="wheel"||msg.p?.op==="gps");
       if(ch?.readyState!=="open"||superseded&&ch.bufferedAmount>=65536)return false;
       try{ch.send(JSON.stringify(msg));return true;}catch{ch.onclose?.();return false;}
     }
@@ -93584,6 +93643,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     return {x:pin.x,z:pin.z,kind:"handoff-away",name:absenceLabel(away)+" · "+postName};
   }
   function streetTarget(){
+    const gps=cabinNavigation();if(gps)return gps.pin;
     if(annexBoat)return currentTarget();
     if(!active&&friendDrive.target())return friendDrive.target();
     if(active?.haul&&active.haul.handling.berth>=0)return null;
@@ -97183,6 +97243,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(skate.rider)skate.rider.shirt=BayCourtPlayers.kitColors[worn()];
     const take=active?.take,field=active?.story?.field,driving=(!!car||!!take)&&!transfer&&!field;
     const displayCar=paintPreview||car;
+    const gps=cabinNavigation();
     const allTraffic=modeName==="atlas"?patrol:cars.filter(v=>!driving||v!==car||ridingWithJules()).concat(patrol);
     const p=field?active.story.mara:transfer||deckStep||cabs.playerHeld?hero:pos();
     if(exchangingKey())Object.assign(keyMapActor,{x:hero.x,y:hero.y,z:hero.z,yaw:hero.yaw,kit:worn()});
@@ -97252,7 +97313,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       meterFare:active?.meter,fareLedger,
       aprons:play&&modeName==="street"?aprons:null,
       halfMoon:play&&halfMoon.stage>=1&&halfMoon.stage<=3?halfMoon:null,
-      tapes:tapes.filter((_,i)=>!save.tapes.includes(i)),target:take||modeName==="street"&&(shooting()||listening())?null:modeName==="street"?streetTarget():currentTarget(),route:modeName==="street"?null:roadGuide(currentTarget()),mara:play?maraOnBreak():null,places:locations,elapsed,time:streetTime,
+      tapes:tapes.filter((_,i)=>!save.tapes.includes(i)),target:take||modeName==="street"&&(shooting()||listening())?null:gps?.pin||(modeName==="street"?streetTarget():currentTarget()),route:modeName==="street"?null:gps?.guide||roadGuide(currentTarget()),mara:play?maraOnBreak():null,places:locations,elapsed,time:streetTime,
       minuteRun:play?active?.minute:null,publicBoat:play&&luz.book.pass?luz:null,record:play&&modeName==="street"?campaign.book:null,sandBeach:play&&modeName==="street"?sandBeach:null,rankPhones:play?rankPhones:null,linenParcel:play&&modeName==="street"?linenParcel():null,roadLights:modeName==="street"?roadLights:null,arcadeSong:play&&modeName==="street"&&dist(p,BayNeedle.site)<85?needleSong().r:null,
       meet:meet.rival?meet:null,dusk:cityDusk(),weather:hours,houseMark:houseLights.mark,indoors:!!room,plate:active?.plate,lastDiner:recentDiner,
       personal:carPin(),copies:save.copies,tireCloud:elapsed-puffAt<1.55?tireCloud:null,
@@ -97287,6 +97348,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       span=115+2*Math.abs(radarLead);
     }
     const state=collectMap("radar",x,z,c.width/span);
+    if(car&&!roomPassenger&&friendWorld?.live)friendWorld.publishRoute(car,state.target,state.route);
     state.rotation=driving?radarYaw:0;
     if(driving||radarCar){
       const north=$("radarNorth"),yaw=state.rotation;
@@ -99936,6 +99998,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     else if(car&&!active&&Math.abs(car.speed)<.7&&elapsed<23)contextHint("E","Step out");
     else if(skateCarried()&&!active)contextHint("K","Put your board down");
     else contextHint("","");
+    const gps=cabinNavigation();
+    if(gps){
+      $("objective").hidden=false;$("objectiveTag").textContent="Driver’s GPS";
+      $("objectiveText").textContent=gps.pin.name+" · "+gps.guide.meters+" m";
+      $("roadTurn").textContent=gps.guide.turn;
+    }
     if(!$("toast").hidden&&elapsed>toastTill)$("toast").hidden=true;
     tailgateHud();
     if(!$("speech").hidden&&elapsed>speechTill)$("speech").hidden=true;
@@ -101077,6 +101145,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(transfer?.roomRide){transfer.v.passengerDoor=0;transfer=null;resetFeet();}
     roomPassenger=roomCar=null;
   }
+  function cabinNavigation(){
+    return roomPassenger&&car===roomPassenger&&!transfer?friendWorld.passengerRoute(car):null;
+  }
   friendWorld=new BayFriendWorld.World(friendDrive,{
     now:()=>performance.now(),fleet:()=>cars.concat(patrol),exists:v=>cars.includes(v)||patrol.includes(v),police:v=>patrol.includes(v),
     passengerFree:v=>!cabinActor(v,1),
@@ -101457,7 +101528,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       supper:supperHome?()=>clockPin(supperHome):null,
       soundings:!engaged?()=>clockPin(soundingPin):null,
       friends:friendDrive.phase!=="connected"?null:{
-        pin:()=>friendDrive.meetup,position:liveFriendPin,connected:()=>friendDrive.phase==="connected"&&friendDrive.remote?.meetups,
+        pin:()=>friendDrive.meetup,position:liveFriendPin,cabin:cabinNavigation,connected:()=>friendDrive.phase==="connected"&&friendDrive.remote?.meetups,
         route:()=>{if(routeToMeetup())return waypoint;},waypoint:()=>waypoint,
         share:pin=>friendDrive.shareMeetup(pin),
         listen:fn=>{refreshFriendMap=fn;return ()=>{if(refreshFriendMap===fn)refreshFriendMap=null;};}
@@ -101476,7 +101547,12 @@ window.buildBayCity = function buildBayCity(g,water) {
           airLine.flightMark=place?.kind==="airport"&&runwayPilot?BayMarlinField.approachEnd(airLine.plane):place;
           lastHud=lastMap=-10;return airLine.flightMark||true;
         }
-        if(engaged)return false;rememberCityPin(place);return true;
+        if(engaged)return false;
+        rememberCityPin(place);
+        if(car&&!roomPassenger&&friendWorld?.occupant(car,"passenger")){
+          const target=currentTarget();friendWorld.publishRoute(car,target,roadGuide(target));
+        }
+        return true;
       }
     },tab);
   }

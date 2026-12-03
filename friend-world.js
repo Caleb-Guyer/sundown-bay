@@ -6,6 +6,13 @@
   const participant=id=>id==="host"||/^guest[1-7]$/.test(id);
   const within=(n,limit)=>Number.isFinite(n)&&Math.abs(n)<=limit;
   const round=(n,scale)=>Math.round((n||0)*scale)/scale;
+  const chartPoint=p=>Array.isArray(p)&&p.length===2&&p.every(n=>within(n,2048));
+  const chartText=(s,limit)=>typeof s==="string"&&s.length<=limit&&!/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(s);
+  function validRoute(r){
+    return r===null||r&&chartPoint(r.end)&&chartText(r.name,96)&&r.name.length>0&&chartText(r.turn,160)&&
+      within(r.meters,20000)&&r.meters>=0&&Array.isArray(r.line)&&r.line.length<=512&&r.line.every(chartPoint)&&
+      (!r.bend||chartPoint(r.bend.point)&&within(r.bend.exit,7));
+  }
   const position=(v)=>[round(v.x,100),round(v.z,100),round(v.yaw,1000),round(v.speed,100),round(v.steer,1000)];
   const validMotion=a=>Array.isArray(a)&&a.length===5&&within(a[0],2048)&&within(a[1],2048)&&within(a[2],1e5)&&within(a[3],150)&&within(a[4],6);
   const liveKinds=new Set(["coupe","hatch","cab","van","cruiser","cayo","marea","caleta","estate","solena","stepside","pumper","ambulance","wrecker"]);
@@ -33,6 +40,46 @@
     get me(){return this.session.localId;}
     key(v){return v&&this.ids.get(v)||"";}
     occupant(v,side){return this.seats.get(this.key(v))?.[side==="passenger"?1:0]||"";}
+    passengerRoute(v){
+      const gps=this.receivedRoute;
+      if(!gps||!v||this.key(v)!==gps.key)return null;
+      const seats=this.seats.get(gps.key);
+      return seats?.[0]===gps.driver&&seats[1]===this.me?gps:null;
+    }
+    publishRoute(v,pin,guide){
+      const key=this.key(v),seats=this.seats.get(key);
+      if(!this.live||seats?.[0]!==this.me||!seats[1]){this.sentRoute=null;return;}
+      let route=null;
+      if(pin){
+        const xy=p=>[round(p.x,10),round(p.z,10)];
+        const points=guide?.points||[],line=[];
+        const count=Math.min(512,points.length);
+        for(let i=0;i<count;i++)line.push(xy(points[Math.round(i*(points.length-1)/Math.max(1,count-1))]));
+        route={end:xy(pin),name:(pin.name||"Destination").slice(0,96),meters:Math.round(guide?.meters??Math.hypot(v.x-pin.x,v.z-pin.z)),
+          turn:(guide?.turn||"").slice(0,160),line};
+        const turn=guide?.maneuver;
+        if(turn?.point&&Number.isFinite(turn.exit))route.bend={point:xy(turn.point),exit:round(turn.exit,1000)};
+        if(!validRoute(route))return;
+      }
+      const now=this.env.now(),state=JSON.stringify(route),last=this.sentRoute;
+      if(last&&last.key===key&&last.rider===seats[1]&&last.state===state&&now-last.at<1500)return;
+      if(this.session.sendWorld({op:"gps",key,driver:this.me,rider:seats[1],route},this.host?seats[1]:"host"))
+        this.sentRoute={key,rider:seats[1],state,at:now};
+    }
+    receiveRoute(sender,p){
+      if(!validId(p.key)||!validRoute(p.route))return;
+      const seats=this.seats.get(p.key);
+      if(!seats||!seats[0]||!seats[1]||seats[0]!==p.driver||seats[1]!==p.rider)return;
+      if(this.host?sender!==p.driver:sender!=="host")return;
+      if(p.rider!==this.me){
+        if(this.host)this.session.sendWorld(p,p.rider);
+        return;
+      }
+      const r=p.route;
+      this.receivedRoute=r?{key:p.key,driver:p.driver,pin:{kind:"car-gps",x:r.end[0],z:r.end[1],name:r.name},
+        guide:{meters:r.meters,turn:r.turn,points:r.line.map(([x,z])=>({x,z})),
+          maneuver:r.bend?{point:{x:r.bend.point[0],z:r.bend.point[1]},exit:r.bend.exit}:null}}:null;
+    }
     seat(id=this.me){
       for(const [key,pair] of this.seats){
         const side=pair.indexOf(id);
@@ -81,6 +128,8 @@
     }
     leave(who){
       const s=this.seat(who);if(!s)return;
+      if(this.receivedRoute?.key===s.key)this.receivedRoute=null;
+      if(this.sentRoute?.key===s.key)this.sentRoute=null;
       const pair=this.seats.get(s.key);pair[s.side==="driver"?0:1]="";
       if(!pair[0]&&!pair[1])this.seats.delete(s.key);
       if(s.side==="driver"){this.samples.delete(s.key);if(this.host&&s.v)this.env.park?.(s.v);}
@@ -95,12 +144,14 @@
     }
     release(){
       if(!this.live)return;
+      this.receivedRoute=this.sentRoute=null;
       if(this.host)this.leave(this.me);
       else {this.session.sendWorld({op:"leave"});const s=this.seat();if(s)this.seats.get(s.key)[s.side==="driver"?0:1]="";}
     }
     receive(sender,p){
       if(!this.session.isShared||!p||typeof p!=="object")return;
       this.start();
+      if(p.op==="gps"){this.receiveRoute(sender,p);return;}
       if(this.host){
         if(!participant(sender)||sender==="host")return;
         if(p.op==="contact"){this.contacts.accept(sender,p);return;}
@@ -131,6 +182,7 @@
         if(driver||rider)nextSeats.set(key,[driver,rider]);
       }
       this.lastFrame=p.n;this.seats=nextSeats;
+      if(this.receivedRoute&&!this.passengerRoute(this.vehicles.get(this.receivedRoute.key)))this.receivedRoute=null;
       this.env.readResponse?.(p.response);
       const now=this.env.now();
       for(const [key,kind,color,motion,flags,armor,driver,,brakes,equipment,wear,rev] of p.rows){
@@ -179,6 +231,7 @@
       for(const key of this.spawned)this.env.remove(this.vehicles.get(key));
       this.env.stop?.();this.vehicles.clear();this.ids=new WeakMap();this.seats.clear();this.samples.clear();this.spawned.clear();this.original.clear();
       this.pending=null;this.lastFrame=this.epoch=this.next=this.serial=0;
+      this.receivedRoute=this.sentRoute=null;
       this.contacts.reset();
     }
     tick(now){

@@ -290,7 +290,7 @@
     }
     get isShared(){return this.sharedPeers.size>0||this.role==="host"&&this.publicRoom;}
     transmit(ch,msg){
-      const superseded=msg.t==="p"||msg.t==="world"&&(msg.p?.op==="fleet"||msg.p?.op==="wheel");
+      const superseded=msg.t==="p"||msg.t==="world"&&(msg.p?.op==="fleet"||msg.p?.op==="wheel"||msg.p?.op==="gps");
       if(ch?.readyState!=="open"||superseded&&ch.bufferedAmount>=65536)return false;
       try{ch.send(JSON.stringify(msg));return true;}catch{ch.onclose?.();return false;}
     }
