@@ -38,7 +38,10 @@
       }
       return null;
     }
-    attach(key,v){this.ids.set(v,key);this.vehicles.set(key,v);}
+    attach(key,v){
+      const old=this.vehicles.get(key);if(old&&old!==v)this.ids.delete(old);
+      this.ids.set(v,key);this.vehicles.set(key,v);
+    }
     scan(){
       for(const v of this.env.fleet()){
         if(this.ids.has(v)||!liveKinds.has(v.kind))continue;
@@ -60,7 +63,7 @@
       // nobody has claimed that car. Occupied vehicles and units always lead.
       const items=[...this.vehicles].sort(([a,v],[b,w])=>Number(this.seats.has(b)||this.env.police(w))-Number(this.seats.has(a)||this.env.police(v)));
       const rows=items.slice(0,192).map(([key,v])=>this.row(key,v));
-      this.session.sendWorld({op:"fleet",n:++this.epoch,rows},target);
+      this.session.sendWorld({op:"fleet",n:++this.epoch,rows,response:this.env.response?.()},target);
     }
     claim(who,key){
       const v=this.vehicles.get(key),old=this.seat(who);
@@ -68,13 +71,17 @@
       if(!v||v.wrecked)return "";
       const seats=this.seats.get(key)||["",""],index=seats[0]?1:0;
       if(seats[index]||index===1&&!this.env.passengerFree(v))return "";
+      if(index===0&&who!==this.me){
+        const replacement=this.env.remoteDriver?.(v);
+        if(replacement&&replacement!==v)this.attach(key,replacement);
+      }
       seats[index]=who;this.seats.set(key,seats);return index?"passenger":"driver";
     }
     leave(who){
       const s=this.seat(who);if(!s)return;
       const pair=this.seats.get(s.key);pair[s.side==="driver"?0:1]="";
       if(!pair[0]&&!pair[1])this.seats.delete(s.key);
-      if(s.side==="driver")this.samples.delete(s.key);
+      if(s.side==="driver"){this.samples.delete(s.key);if(this.host&&s.v)this.env.park?.(s.v);}
       if(this.host)this.broadcast();
     }
     ask(v,done){
@@ -119,17 +126,20 @@
         if(driver||rider)nextSeats.set(key,[driver,rider]);
       }
       this.lastFrame=p.n;this.seats=nextSeats;
+      this.env.readResponse?.(p.response);
       const now=this.env.now();
       for(const [key,kind,color,motion,flags,armor,driver,,brakes,equipment] of p.rows){
         let v=this.vehicles.get(key);
         if(v&&!this.env.exists(v)){this.ids.delete(v);this.vehicles.delete(key);v=null;}
         if(!v){v=this.env.create(key,kind,color,motion,!!(flags&4));if(!v)continue;this.attach(key,v);this.spawned.add(key);}
+        else if(this.env.police(v)!==!!(flags&4))this.env.reclass?.(v,!!(flags&4));
         if(driver===this.me){this.samples.delete(key);continue;}
         if(!this.spawned.has(key)&&!this.original.has(key)){
-          const fields=["x","z","yaw","speed","vx","vz","steer","color","wrecked","windshieldBroken","countyArmor","brakes","model","upgrades","flatSide","flatAxle","flatLoad"];
+          const fields=["x","z","yaw","speed","vx","vz","steer","color","wrecked","windshieldBroken","countyArmor","brakes","model","upgrades","flatSide","flatAxle","flatLoad","roomTrafficDriver"];
           this.original.set(key,Object.fromEntries(fields.map(k=>[k,v[k]])));
         }
         this.env.appearance(v,color,armor);v.wrecked=!!(flags&1);v.windshieldBroken=!!(flags&2);v.brakes=brakes;fit(v,equipment);
+        v.roomTrafficDriver=!!(flags&8);
         this.sample(key,motion,now);
       }
       for(const key of this.spawned)if(!present.has(key)){this.env.remove(this.vehicles.get(key));this.spawned.delete(key);this.samples.delete(key);this.vehicles.delete(key);}

@@ -44,6 +44,55 @@
     return .62+3.9*Math.max(0,1-p);
   }
   const bands=["#98966e","#92976d","#849168","#89946a","#909368","#96946e"];
+  const groves=[
+    [118,488,23,19],[56,521,28,13],[-51,583,35,13],[203,604,32,20],
+    [115,604,18,13],[120,625,16,8],[179,646,21,15],[159,659,16,10],[-49,650,33,21],
+    [-161,717,22,12],[-109,727,30,9],[56,710,31,17],[142,760,33,18],[-89,807,32,17],
+    [26,841,19,12],[75,855,18,11],[-38,907,25,14],[44,922,19,11]
+  ];
+  const treesByGrove=[];
+  function trees(patch,index){
+    if(treesByGrove[index])return treesByGrove[index];
+    const result=[];
+    let seed=12731+index*5119;
+    const next=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+    for(let i=0;i<18;i++){
+      const x=patch[0]+(next()-.5)*patch[2]*2,z=patch[1]+(next()-.5)*patch[3]*2,road=BayCut.nearest(x,z);
+      if(road.d<road.route.halfWidth+3.2||!land(x,z,3)||Math.hypot(x-quarry.x,z-quarry.z)<15)continue;
+      result.push({x,z,y:height(x,z),h:4+next()*5});
+    }
+    return treesByGrove[index]=result;
+  }
+  function timber(g,patch,index){
+    for(const {x,z,y,h} of trees(patch,index)){
+      const r=1.1+h*.16;
+      g.box(x,y+h*.30,z,.30,h*.63,.31,"#736949");
+      g.cyl(x,y+h*.51,z,.55*r,r,h*.55,6,"#536d55");g.cyl(x,y+h*.78,z,.09,r*.73,h*.54,6,index%3?"#718261":"#637b65");
+    }
+  }
+  function yardPad(g){
+    g.quad([138,height(138,633)+.12,633],[138,height(138,649)+.12,649],
+      [169,height(169,649)+.12,649],[169,height(169,633)+.12,633],"#aaa18a");
+  }
+  function quarryYard(g){
+    function yardQuad(x,z,w,d,lift,color){
+      g.quad([x,height(x,z)+lift,z],[x,height(x,z+d)+lift,z+d],
+        [x+w,height(x+w,z+d)+lift,z+d],[x+w,height(x+w,z)+lift,z],color);
+    }
+    yardPad(g);
+    for(const x of [145,153,161])yardQuad(x,633.3,.14,5.4,.15,"#ead4a3");
+    for(const [x,z,r] of [[183,627,3.8],[188,633,5],[192,629,3.6],[172,649,2.2]]){
+      const y=height(x,z);g.cyl(x,y+.9,z,r*.70,r,2.15,7,"#9c927a");g.cyl(x,y+2.23,z,r*.32,r*.72,1.1,7,"#b5ab91");
+    }
+    for(const x of [148.2,151.7,158.9,163]){const z=643.37,y=height(x,z);
+      g.box(x,y+1.1,z,2.31,2.14,.12,"#576b66");
+      for(let j=0;j<5;j++)g.box(x,y+.38+j*.34,z-.067,2.22,.044,.07,"#87958a");
+    }
+    for(const x of [139,167]){const z=635,y=height(x,z);
+      g.box(x,y+1.83,z,.14,3.7,.16,"#6b6050");g.box(x,y+3.34,z,1.31,.58,.11,"#d9b964");
+      g.box(x,y+3.34,z-.073,.78,.13,.04,"#445557");
+    }
+  }
   function face(g,x,z){return [x,height(x,z),z];}
   function terrain(g,z0,z1){
     for(let z=z0;z<z1;z+=8){
@@ -55,7 +104,7 @@
       }
     }
   }
-  function roadModel(g,route,first,last){
+  function roadModel(g,route,first,last,surfaceOnly=false){
     const points=route.points,rails=route.id==="quarry"||route.id==="summit",w=route.halfWidth;
     function normal(i){
       const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],n=Math.hypot(b.x-a.x,b.z-a.z);
@@ -64,17 +113,48 @@
     for(let i=first;i<last;i++){
       const a=points[i],b=points[i+1],n=normal(i),m=normal(i+1);
       const steps=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/6);
-      function at(t,d,y){const x=a.x+(b.x-a.x)*t+(n[0]+(m[0]-n[0])*t)*d,z=a.z+(b.z-a.z)*t+(n[1]+(m[1]-n[1])*t)*d;return [x,height(x,z)+y,z];}
+      function at(t,d,y){
+        const x=a.x+(b.x-a.x)*t+(n[0]+(m[0]-n[0])*t)*d,z=a.z+(b.z-a.z)*t+(n[1]+(m[1]-n[1])*t)*d;
+        const join=Math.max(0,Math.min(1,(424-z)/10));return [x,height(x,z)+y-Math.min(y,.232)*join,z];
+      }
       for(let j=0;j<steps;j++){
         const t=j/steps,s=(j+1)/steps;
-        g.quad(at(t,-w-.7,.22),at(s,-w-.7,.22),at(s,w+.7,.22),at(t,w+.7,.22),"#b3a58b");
+        g.quad(at(t,-w-.7,.012),at(s,-w-.7,.012),at(s,-w,.26),at(t,-w,.26),"#b3a58b");
+        g.quad(at(t,w,.26),at(s,w,.26),at(s,w+.7,.012),at(t,w+.7,.012),"#b3a58b");
         g.quad(at(t,-w,.26),at(s,-w,.26),at(s,w,.26),at(t,w,.26),"#5c6261");
+        if(surfaceOnly)continue;
         if(!(j%2))g.quad(at(t,-.10,.28),at(s,-.10,.28),at(s,.10,.28),at(t,.10,.28),"#d6c385");
         if(rails&&j%3===0){
           const p=at(t,w+.44,.67);g.box(p[0],p[1],p[2],.22,.95,.22,"#e0d7b9");
         }
       }
     }
+  }
+  // Index the same pavement triangles as the renderer. Only cells visited by a wheel, foot or camera are built.
+  const surfaceCells=new Map();
+  function surfaceCell(cx,cz){
+    const faces=[],left=cx*20,right=left+20,near=cz*20,far=near+20;
+    function face(a,b,c){
+      if(Math.max(a[0],b[0],c[0])<left||Math.min(a[0],b[0],c[0])>right||Math.max(a[2],b[2],c[2])<near||Math.min(a[2],b[2],c[2])>far)return;
+      const bx=b[0]-a[0],bz=b[2]-a[2],dx=c[0]-a[0],dz=c[2]-a[2],det=bx*dz-bz*dx;
+      if(Math.abs(det)>.00001)faces.push({x:a[0],z:a[2],y:a[1],ux:dz/det,uz:-dx/det,vx:-bz/det,vz:bx/det,uy:b[1]-a[1],vy:c[1]-a[1]});
+    }
+    const g={quad(a,b,c,d){face(a,b,c);face(a,c,d);}};
+    for(const r of BayCut.routes)if(r.northern)for(let i=0;i<r.segments.length;i++){
+      const {a,b}=r.segments[i],w=r.halfWidth+1;
+      if(Math.max(a.x,b.x)+w<left||Math.min(a.x,b.x)-w>right||Math.max(a.z,b.z)+w<near||Math.min(a.z,b.z)-w>far)continue;
+      roadModel(g,r,i,i+1,true);
+    }
+    if(right>=138&&left<=169&&far>=633&&near<=649)yardPad(g);
+    return faces;
+  }
+  function floor(x,z){
+    const cx=Math.floor(x/20),cz=Math.floor(z/20),key=cz*64+cx;
+    let faces=surfaceCells.get(key);if(!faces){faces=surfaceCell(cx,cz);surfaceCells.set(key,faces);}
+    let y=height(x,z);
+    for(const f of faces){const dx=x-f.x,dz=z-f.z,u=f.ux*dx+f.uz*dz,v=f.vx*dx+f.vz*dz;
+      if(u>=-.00001&&v>=-.00001&&u+v<=1.00001)y=Math.max(y,f.y+u*f.uy+v*f.vy);}
+    return y;
   }
   function watchtower(g,x,y,z){
     for(const dx of [-1.45,1.45])for(const dz of [-1.3,1.3])g.box(x+dx,y+4,z+dz,.26,8,.26,"#73644f");
@@ -111,13 +191,31 @@
       const k="ridge/road-"+r.id+"-"+i;model(k,g=>roadModel(g,r,i,last));list.push([k,0,0,0]);
     }
     if(see(prison,165)||see(lookout,120)||see(quarry,120)){model("ridge/landmarks",buildings);list.push(["ridge/landmarks",0,0,0]);}
+    if(see(quarry,120)){model("ridge/quarry-yard",quarryYard);list.push(["ridge/quarry-yard",0,0,0]);}
+    for(let i=0;i<groves.length;i++){
+      const patch=groves[i];
+      if(!see({x:patch[0],z:patch[1]},120))continue;
+      const k="ridge/timber-"+i;model(k,g=>timber(g,patch,i));list.push([k,0,0,0]);
+    }
   }
   function chart(c){
     c.beginPath();rows.forEach(([z,l],i)=>i?c.lineTo(l,z):c.moveTo(l,z));for(let i=rows.length-1;i>=0;i--)c.lineTo(rows[i][2],rows[i][0]);
     c.closePath();c.fillStyle="#6c795c";c.fill();
+    c.fillStyle="#626f53";
+    for(const [x,z,rx,rz] of groves){c.beginPath();c.ellipse(x,z,rx,rz,-.22,0,Math.PI*2);c.fill();}
+    c.fillStyle="#9d947d";c.fillRect(138,633,31,16);
     c.beginPath();c.ellipse(437,70,25,16,0,0,Math.PI*2);c.fillStyle="#80856b";c.fill();c.fillStyle="#a39077";c.fillRect(402,52.4,26,7.2);
     for(const b of walls.concat(islandWalls)){c.fillStyle="#ab9e87";c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);}
   }
-  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,section,land,height,islandLand,islandFloor,world,chart,
-    blocks:walls.concat(islandWalls).map(b=>({...b,top:(b.z>414?height(b.x,b.z):islandFloor(b.x,b.z))+5,streetProp:true}))};
+  function obstacles(){
+    return walls.concat(islandWalls,[{x:150,z:646,w:8,d:5},{x:161,z:646,w:8,d:5}]).map(b=>({...b,top:(b.z>414?height(b.x,b.z):islandFloor(b.x,b.z))+5,streetProp:true}));
+  }
+  function treeContact(x,z,r,y){
+    for(const [i,patch] of groves.entries()){
+      if(Math.abs(x-patch[0])>patch[2]+r+1||Math.abs(z-patch[1])>patch[3]+r+1)continue;
+      for(const t of trees(patch,i))if(Math.abs(x-t.x)<r+.23&&Math.abs(z-t.z)<r+.23&&(y==null||y<t.y+t.h))return true;
+    }
+    return false;
+  }
+  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,section,land,height,floor,islandLand,islandFloor,world,chart,obstacles,treeContact};
 })();

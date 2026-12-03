@@ -10,7 +10,15 @@ module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
   await waitFor("q.h&&q.rig&&q.cars");
   const folder=path.join(__dirname,"curb-wire-proof");fs.mkdirSync(folder,{recursive:true});
   async function photo(name){const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:85});fs.writeFileSync(path.join(folder,mode+"-county-"+name+".jpg"),Buffer.from(data,"base64"));}
-  await js("q.at(q.h,-102.2,59.5,Math.PI);q.rig.reset(q.h,Math.PI);true");
+  await js("q.at(q.h,-94.60,62.2,Math.PI);q.rig.reset(q.h,Math.PI);true");
+  async function walkTo(x,z){
+    await js(`q.rig.reset(q.h,Math.atan2(${x}-q.h.x,${z}-q.h.z));true`);
+    await key("keyDown","KeyW");
+    try{await waitFor(`Math.hypot(q.h.x-(${x}),q.h.z-(${z}))<.37`,8000);}
+    finally{await key("keyUp","KeyW");}
+  }
+  await walkTo(-94.60,58.57);await walkTo(-102.2,58.57);
+  await js("q.rig.reset(q.h,Math.PI);true");
   await key("keyDown","KeyW");
   try{await waitFor('q.h.y>3.85&&document.querySelector("#context").textContent.includes("upstairs")',14000);}
   finally{await key("keyUp","KeyW");}

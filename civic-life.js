@@ -241,6 +241,12 @@
       if(hospital)for(const b of BayCountyVisits.beds){
         g.box(b.x+1.55,.39,b.z,1.05,.42,2.03,"#8ca8a0");g.box(b.x+1.55,.66,b.z,1.04,.16,2.06,"#d7d6bd");
         g.box(b.x+1.55,.79,b.z+.62,.86,.12,.58,"#eee5cf");g.box(b.x+1.55,.76,b.z-.4,1.06,.07,1.05,"#63a49e");
+        const z=b.z,x=b.x+2.75;
+        g.box(x,.43,z+.49,.67,.85,.68,"#8c806d");g.box(x,.89,z+.49,.75,.08,.75,"#c2b099");
+        g.box(x,.96,z+.47,.23,.06,.34,b.id==="window"?"#a46353":"#5f8490");
+        g.box(x+.12,1.15,z+.62,.055,.52,.055,"#6b796f");g.cyl(x+.12,1.39,z+.62,.13,.20,.24,8,"#ead4a2");
+        g.box(27.38,1.98,z,.11,1.19,2.37,"#80a9a5");g.box(27.30,1.98,z,.09,1.20,.056,"#eae3cb");
+        g.box(27.30,1.36,z,.17,.08,2.5,"#eae3cb");
       }
       BayCountyVisits.fixtures(g,r);
     });
@@ -292,6 +298,7 @@
   }
   function outside(list,model,see){
     BayWardEffects.exterior(list,model,see);
+    if(see(BayLockup.door,76))BayLockup.exterior(list,model);
     BayTurnstileFloor.exterior(model,list,see,sites[0]);
     for(const s of sites){
       if(s.id==="store"||!see(s,68))continue;

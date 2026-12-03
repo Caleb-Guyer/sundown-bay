@@ -1624,8 +1624,8 @@
         else BayFloatplaneArt.map(ctx,opt,px,py,s,p,streetTime,BayAirPost.flags(l,false,l===opt.airLine));
       }
     }
-    if(opt.air){
-      const a=opt.air,x=px(a.x),y=py(a.z);
+    for(const a of opt.airUnits||(opt.air?[opt.air]:[])){
+      const x=px(a.x),y=py(a.z);
       if(radar||visible(x,y,7*s)){
         const marker=radar?edgePoint(x,y,w,h,true,8*ui):[x,y];airSprite(ctx,a,marker[0],marker[1],s,street,ui);
       }

@@ -26,6 +26,7 @@
     road("east-span","Lantern Key Highway",5.5,[[154,414],[169,402],[180,379],[181,360],[170,343],[165,329],[168,314]])
   ];
   for(const args of BayNorthCounty.roads){const r=road(...args);r.northern=true;routes.push(r);}
+  const shellInterior=new Set(routes.find(r=>r.id==="shell").points.slice(1,-1));
   const coastPoints=[[180,213],[207,214],[232,206],[257,207],[279,216],[297,215],[307,221],[320,226.8],[337,220],[347,211],[359,200]];
   function coast(z){
     for(let i=1;i<coastPoints.length;i++){const [az,ax]=coastPoints[i-1],[bz,bx]=coastPoints[i];
@@ -48,7 +49,7 @@
   const ellipse=(p,x,z,r)=>((x-p.x)/(p.rx-r))**2+((z-p.z)/(p.rz-r))**2<=1;
   const smooth=v=>{const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t);};
   function height(x,z){
-    if(z>=414&&BayNorthCounty.land(x,z,-2))return BayNorthCounty.height(x,z);
+    if(z>=414&&BayNorthCounty.land(x,z,-2))return BayNorthCounty.floor(x,z);
     if(z<182)return .041;
     if(x>164&&x<187&&z>238&&z<259){
       const platform=window.BayDrawbridgeArt?.platformY(x,z);if(platform!=null)return platform;
@@ -103,5 +104,5 @@
       return point(p.x+1.20*dz/length,p.z-1.20*dx/length);
     });
   }
-  window.BayCut={gate,camp,pads,keys,station,dock,routes,coast,nearest,area,height,grade,land,surface,route,circuit,setSpanSignal(fn){closedSpan=fn;}};
+  window.BayCut={gate,camp,pads,keys,station,dock,routes,coast,nearest,area,height,grade,land,surface,route,circuit,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
 })();

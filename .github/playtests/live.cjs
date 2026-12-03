@@ -266,6 +266,9 @@ async function run() {
     if(process.argv.includes("--friend-rooms")){
       await require("./friend-rooms.cjs")({js,send,tap,site});assert.deepEqual(errors,[]);return;
     }
+    if(process.argv.includes("--cross-rooms")){
+      await require("./friend-rooms.cjs").cross({js,send,tap});assert.deepEqual(errors,[]);return;
+    }
     if(process.argv.includes("--canal-airport")){
       await require("./airport.cjs")({js,send,waitFor,tap,errors,mode});return;
     }

@@ -79,7 +79,7 @@
     for(const [type,words] of keys){
       const row=legendKey(type,words);
       if(type==="waypoint"&&data.runwayPilot){
-        runwaySelect=el("select","atlas-properties");runwaySelect.setAttribute("aria-label","Choose a runway approach");
+        runwaySelect=el("select","atlas-runways");runwaySelect.setAttribute("aria-label","Choose a runway approach");
         const title=el("option","","Runways");title.value="";title.disabled=true;runwaySelect.append(title);
         for(const end of BayMarlinField.runwayEnds){
           const option=el("option","","Runway "+end.id+" · from the "+(end.direction>0?"west":"east"));
@@ -95,7 +95,7 @@
     const properties=data.marks.filter(m=>m.type==="listing"||m.type==="home");
     const countyPlaces=data.marks.filter(m=>["institution","clinic-stairs","drift-yard","lookout"].includes(m.pin.kind));
     if(countyPlaces.length&&!data.activity){
-      const row=legendKey("place","County places"),select=el("select","atlas-properties");
+      const row=legendKey("place","County places"),select=el("select","atlas-county");
       select.setAttribute("aria-label","Route to a county destination");
       const title=el("option","","County places");title.value="";select.append(title);
       for(const {pin} of countyPlaces){const o=el("option","",pin.name);o.value=pin.id;select.append(o);}
