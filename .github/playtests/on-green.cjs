@@ -3,6 +3,12 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("n
 const oceanDriver=require("./ocean-driver.cjs");
 const stageOceanGrid=require("./ocean-grid.cjs");
 const observeOceanStreet=require("./ocean-sight.cjs");
+function marlinProgress(storage,restore){
+  const keys=Array.from({length:storage.length},(_,i)=>storage.key(i)).filter(k=>k.startsWith("sundownBay."));
+  if(!restore)return keys.map(k=>[k,storage.getItem(k)]);
+  for(const k of keys)storage.removeItem(k);
+  for(const [k,value] of restore)storage.setItem(k,value);
+}
 module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
   const delay=ms=>new Promise(r=>setTimeout(r,ms)),held=new Set();
   async function controls(...next){
@@ -88,8 +94,8 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
   async function lineUp(){
     let q;const deadline=Date.now()+65000;
     while(Date.now()<deadline){
-      q=await js("({d:BayOnGreen.line-ride.z,v:ride.speed,x:ride.x,stage:club.run?.phase,heat:document.querySelector('#stars').getAttribute('aria-label')})");
-      if(Math.abs(q.d)<1.3&&Math.abs(q.v)<.55){await controls();return;}
+      q=await js("({d:BayOnGreen.line-ride.z,v:ride.speed,x:ride.x,yaw:ride.yaw,lined:BayOnGreen.lined(site.route,ride),stage:club.run?.phase})");
+      if(Math.abs(q.d)<1.3&&Math.abs(q.v)<.55&&q.lined){await controls();return;}
       const target=Math.abs(q.d)<.70?0:Math.sign(q.d)*Math.min(4.3,Math.sqrt(5*Math.abs(q.d)));
       if(q.v<target-.35)await controls("KeyW");else if(q.v>target+.35)await controls("KeyS");else await controls();
       await delay(55);
@@ -144,6 +150,7 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
     return staged;
   }
   try{
+    const startSave=await js("("+marlinProgress.toString()+")(localStorage)");
     let staged;
     for(let attempt=1;;attempt++){
       staged=await startFromMarlin(attempt);
@@ -155,8 +162,14 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
         "Race ended before the player's bumper reached the clock · "+JSON.stringify(stop));
       assert.deepEqual(errors,[]);
       console.log("Real gridlock at",e.clock.toFixed(2),"s; starting another drive from the Marlin.",JSON.stringify(stop));
-      await controls();await send("Page.reload");
-      await waitFor("!window.site&&document.readyState==='complete'&&typeof BayOnGreen==='object'&&!document.querySelector('#intro').hidden");
+      await controls();
+      // pagehide saves the driver's current street position. Restore our actual
+      // starting save during the next boot, before Play reads that position.
+      const prepared=await send("Page.addScriptToEvaluateOnNewDocument",{source:"("+marlinProgress.toString()+")(localStorage,"+JSON.stringify(startSave)+")"});
+      try{
+        await send("Page.reload");
+        await waitFor("!window.site&&document.readyState==='complete'&&typeof BayOnGreen==='object'&&!document.querySelector('#intro').hidden");
+      }finally{await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:prepared.identifier});}
       await js("document.querySelector('#play').click()");await waitFor("!document.querySelector('#hud').hidden");
     }
     assert.deepEqual(await js("window.oceanContacts||[]"),[],"The race driver clears all pedestrians");
@@ -229,3 +242,4 @@ module.exports=async({js,send,key,tap,waitFor,mode,errors})=>{
     throw Error(error.message+" · driver inputs "+JSON.stringify(observations)+" · timing camera state "+JSON.stringify(state),{cause:error});
   }finally{await controls();}
 };
+module.exports.marlinProgress=marlinProgress;
