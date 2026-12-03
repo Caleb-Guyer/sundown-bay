@@ -17471,7 +17471,8 @@
     if(story.soundings&&!soundings)add(soundingPin,"story");
     if(save.civic.effects[unit.lead])add(BayWardEffects.windowPin,"place");
     for(const site of [garage,BayCab.cinema,BayMarlinField.runwayPin,...airPins,...shorePins,...BayTransit.stops,carPin()])add(site,"place");
-    if(flight)for(const end of BayMarlinField.runwayEnds)add(end,"place");
+    const runwayPilot=flight&&airLine.plane.wheels&&!airLine.plane.rotor;
+    if(runwayPilot)for(const end of BayMarlinField.runwayEnds)add(end,"place");
     for(const v of cars){
       if(save.motorBook.titles[v.garageKey])add(motorPin(v),"place");
       else if(v.clubBuild?.track||v.clubBuild?.truck)add({x:v.x,z:v.z,name:formatVehicle(v)},"place");
@@ -17487,7 +17488,7 @@
     const pin=working?target:waypoint?.kind==="job-post"?{...updateJobPost(waypoint)}:waypoint?{...waypoint}:null;
     if(working)add(pin,"waypoint");
     disposePauseMenu=BayCityJournal.paint(body,{position:p,solids,marks,pin,area:district(p),time:BayHours.time(hours.minute),
-      balance:cash(save.wallet),story,storyAction,noticePin,activity,leads,flight,jobGPS:!!(working&&target&&!flight),
+      balance:cash(save.wallet),story,storyAction,noticePin,activity,leads,flight,runwayPilot,jobGPS:!!(working&&target&&!flight),
       awards:()=>BayMotorBook.achievements.map(a=>({...a,ready:a.earned(save,story),claimed:!!save.motorBook.claims[a.id]})),
       titles:Object.entries(save.motorBook.titles)},{
       claim:(id,paid)=>exchangeSale(()=>{
@@ -17519,7 +17520,10 @@
       route:pin=>(working?roadGuide(pin):streetDirections(p,pin,true))?.points||[],
       defaultPin:flight?clubStand(airLine):null,
       mark:place=>{
-        if(flight){airLine.flightMark=place;lastHud=lastMap=-10;return true;}
+        if(flight){
+          airLine.flightMark=place?.kind==="airport"&&runwayPilot?BayMarlinField.approachEnd(airLine.plane):place;
+          lastHud=lastMap=-10;return airLine.flightMark||true;
+        }
         if(engaged)return false;rememberCityPin(place);return true;
       }
     },tab);

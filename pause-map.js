@@ -124,7 +124,7 @@
         const label=pin?"Replace meetup":"Share meetup";share.textContent=share.title=label;share.setAttribute("aria-label",label);
         follow.hidden=!pin||!!data.activity||data.pin?.kind==="friend-meetup";
       }
-      hint.textContent=locked?"Drag to pan":data.flight?"Click a destination or runway end":"Drag to pan   ·   Click to mark";
+      hint.textContent=locked?"Drag to pan":data.runwayPilot?"Click a destination or runway end":data.flight?"Click a flight destination":"Drag to pan   ·   Click to mark";
     }
     function changeZoom(factor,x=w/2,y=h/2){
       const old=zoom;zoom=clamp(zoom*factor,.52,4.6);
@@ -218,7 +218,8 @@
       const wx=cx+(x-w/2)/scale,wz=cz-(y-h/2)/scale;
       const pin=closestPin(wx,wz)||actions.resolve(wx,wz);
       if(!pin){message("Choose a point inside the playable city or bay.");return;}
-      if(actions.mark(pin)){data.pin=pin;message();draw();}
+      const selected=actions.mark(pin);
+      if(selected){data.pin=typeof selected==="object"?selected:pin;message();draw();}
     }
     canvas.addEventListener("pointerdown",e=>{
       if(e.button!==0||drag)return;e.preventDefault();syncCamera();hover.hidden=true;canvas.focus({preventScroll:true});

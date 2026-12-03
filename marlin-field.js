@@ -8,6 +8,11 @@
     {x:25,z:-229,id:"09",name:"Canal Municipal · Runway 09",kind:"runway-end",direction:1},
     {x:169,z:-229,id:"27",name:"Canal Municipal · Runway 27",kind:"runway-end",direction:-1}
   ];
+  function approachEnd(plane){
+    // From midfield there is room for either circuit; keep the pilot's heading.
+    if(Math.abs(plane.x-97)<30)return runwayEnds[Math.sin(plane.yaw)>=0?0:1];
+    return runwayEnds[plane.x<97?0:1];
+  }
   function flightGuide(plane,target){
     const points=[{x:plane.x,z:plane.z}];
     let turn;
@@ -15,6 +20,7 @@
       const dir=target.direction,along=(plane.x-target.x)*dir,cross=plane.z-target.z;
       const aligned=Math.sin(plane.yaw)*dir>.74&&Math.abs(cross)<14;
       if(!plane.airborne){
+        points.push({x:target.x-dir*73,z:target.z});
         turn="Approach "+target.id+" from the "+(dir===1?"west":"east");
       }else if(aligned&&along>=0&&along<149){
         points.push({x:target.x+dir*144,z:target.z});
@@ -349,5 +355,5 @@
     });
     view.draw("marlin-field/horizon");
   }
-  window.BayMarlinField={gates,landGates,serviceGates,remoteGate,terminal,runwayPin,runwayEnds,flightGuide,land,runway,parkedContact,footGap,canopyFloor,buildings,chart,clubDockChart,landPlane,planeMap,ClubPlane,apron,canopy,horizon};
+  window.BayMarlinField={gates,landGates,serviceGates,remoteGate,terminal,runwayPin,runwayEnds,approachEnd,flightGuide,land,runway,parkedContact,footGap,canopyFloor,buildings,chart,clubDockChart,landPlane,planeMap,ClubPlane,apron,canopy,horizon};
 })();

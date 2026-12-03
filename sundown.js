@@ -77586,7 +77586,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         const label=pin?"Replace meetup":"Share meetup";share.textContent=share.title=label;share.setAttribute("aria-label",label);
         follow.hidden=!pin||!!data.activity||data.pin?.kind==="friend-meetup";
       }
-      hint.textContent=locked?"Drag to pan":data.flight?"Click a destination or runway end":"Drag to pan   ·   Click to mark";
+      hint.textContent=locked?"Drag to pan":data.runwayPilot?"Click a destination or runway end":data.flight?"Click a flight destination":"Drag to pan   ·   Click to mark";
     }
     function changeZoom(factor,x=w/2,y=h/2){
       const old=zoom;zoom=clamp(zoom*factor,.52,4.6);
@@ -77680,7 +77680,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       const wx=cx+(x-w/2)/scale,wz=cz-(y-h/2)/scale;
       const pin=closestPin(wx,wz)||actions.resolve(wx,wz);
       if(!pin){message("Choose a point inside the playable city or bay.");return;}
-      if(actions.mark(pin)){data.pin=pin;message();draw();}
+      const selected=actions.mark(pin);
+      if(selected){data.pin=typeof selected==="object"?selected:pin;message();draw();}
     }
     canvas.addEventListener("pointerdown",e=>{
       if(e.button!==0||drag)return;e.preventDefault();syncCamera();hover.hidden=true;canvas.focus({preventScroll:true});
@@ -78895,6 +78896,11 @@ window.buildBayCity = function buildBayCity(g,water) {
     {x:25,z:-229,id:"09",name:"Canal Municipal · Runway 09",kind:"runway-end",direction:1},
     {x:169,z:-229,id:"27",name:"Canal Municipal · Runway 27",kind:"runway-end",direction:-1}
   ];
+  function approachEnd(plane){
+    // From midfield there is room for either circuit; keep the pilot's heading.
+    if(Math.abs(plane.x-97)<30)return runwayEnds[Math.sin(plane.yaw)>=0?0:1];
+    return runwayEnds[plane.x<97?0:1];
+  }
   function flightGuide(plane,target){
     const points=[{x:plane.x,z:plane.z}];
     let turn;
@@ -78902,6 +78908,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       const dir=target.direction,along=(plane.x-target.x)*dir,cross=plane.z-target.z;
       const aligned=Math.sin(plane.yaw)*dir>.74&&Math.abs(cross)<14;
       if(!plane.airborne){
+        points.push({x:target.x-dir*73,z:target.z});
         turn="Approach "+target.id+" from the "+(dir===1?"west":"east");
       }else if(aligned&&along>=0&&along<149){
         points.push({x:target.x+dir*144,z:target.z});
@@ -79236,7 +79243,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     });
     view.draw("marlin-field/horizon");
   }
-  window.BayMarlinField={gates,landGates,serviceGates,remoteGate,terminal,runwayPin,runwayEnds,flightGuide,land,runway,parkedContact,footGap,canopyFloor,buildings,chart,clubDockChart,landPlane,planeMap,ClubPlane,apron,canopy,horizon};
+  window.BayMarlinField={gates,landGates,serviceGates,remoteGate,terminal,runwayPin,runwayEnds,approachEnd,flightGuide,land,runway,parkedContact,footGap,canopyFloor,buildings,chart,clubDockChart,landPlane,planeMap,ClubPlane,apron,canopy,horizon};
 })();
 
 ;
@@ -99599,7 +99606,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(story.soundings&&!soundings)add(soundingPin,"story");
     if(save.civic.effects[unit.lead])add(BayWardEffects.windowPin,"place");
     for(const site of [garage,BayCab.cinema,BayMarlinField.runwayPin,...airPins,...shorePins,...BayTransit.stops,carPin()])add(site,"place");
-    if(flight)for(const end of BayMarlinField.runwayEnds)add(end,"place");
+    const runwayPilot=flight&&airLine.plane.wheels&&!airLine.plane.rotor;
+    if(runwayPilot)for(const end of BayMarlinField.runwayEnds)add(end,"place");
     for(const v of cars){
       if(save.motorBook.titles[v.garageKey])add(motorPin(v),"place");
       else if(v.clubBuild?.track||v.clubBuild?.truck)add({x:v.x,z:v.z,name:formatVehicle(v)},"place");
@@ -99615,7 +99623,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const pin=working?target:waypoint?.kind==="job-post"?{...updateJobPost(waypoint)}:waypoint?{...waypoint}:null;
     if(working)add(pin,"waypoint");
     disposePauseMenu=BayCityJournal.paint(body,{position:p,solids,marks,pin,area:district(p),time:BayHours.time(hours.minute),
-      balance:cash(save.wallet),story,storyAction,noticePin,activity,leads,flight,jobGPS:!!(working&&target&&!flight),
+      balance:cash(save.wallet),story,storyAction,noticePin,activity,leads,flight,runwayPilot,jobGPS:!!(working&&target&&!flight),
       awards:()=>BayMotorBook.achievements.map(a=>({...a,ready:a.earned(save,story),claimed:!!save.motorBook.claims[a.id]})),
       titles:Object.entries(save.motorBook.titles)},{
       claim:(id,paid)=>exchangeSale(()=>{
@@ -99647,7 +99655,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       route:pin=>(working?roadGuide(pin):streetDirections(p,pin,true))?.points||[],
       defaultPin:flight?clubStand(airLine):null,
       mark:place=>{
-        if(flight){airLine.flightMark=place;lastHud=lastMap=-10;return true;}
+        if(flight){
+          airLine.flightMark=place?.kind==="airport"&&runwayPilot?BayMarlinField.approachEnd(airLine.plane):place;
+          lastHud=lastMap=-10;return airLine.flightMark||true;
+        }
         if(engaged)return false;rememberCityPin(place);return true;
       }
     },tab);

@@ -18,6 +18,8 @@ jobs:
         with:
           persist-credentials: false
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --club-chart
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --airport-car
+        if: ${{ !cancelled() }}
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --flight-club
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
