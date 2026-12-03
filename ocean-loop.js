@@ -162,7 +162,7 @@
       const at=BayDriving.local(b,p.x,p.z);
       if(at.x<1.15||at.x>3.2||Math.abs(at.z-doors.front)>1.10||Math.abs(p.y-b.y)>.65)return null;
       const door=env.exit(b,doors.front);
-      return door&&gap(p,door)<1.30?door:null;
+      return door&&gap(p,door)<1.30&&env.approach(b,p,door)?door:null;
     }
     relieve(env){
       const entry=this.reliefDoor(env);if(!entry||!env.reliefFree()||!env.clearDriverSeat())return false;
@@ -223,7 +223,13 @@
       return true;
     }
     wantOut(env){
-      const p=this.player;if(!p||p.stage!=="ride")return false;
+      const p=this.player;if(!p)return false;
+      if(p.stage==="queue"&&this.phase==="relief"){
+        this.player=null;this.shift=null;this.inside=false;this.phase=this.atServiceStop?"dwell":"handoff";
+        if(!this.operatorOut){this.driver.stage="standing";this.driver.nextSeat=driverSeat;}
+        env.left(null,null);return true;
+      }
+      if(p.stage!=="ride")return false;
       if(this.phase==="evacuate")return true;
       if(this.operatorOut&&!this.shift){
         if(Math.abs(this.bus.speed)>.46)return false;
@@ -323,7 +329,9 @@
         }
         const stage=p.stage;
         if(stage==="alight"&&p.exitDoor!=null&&p.path.length===1){
-          const end=env.exit(b,p.exitDoor);if(!end)continue;p.path[0]=end;
+          const end=env.exit(b,p.exitDoor);
+          if(!end){p.stage="exit-wait";continue;}
+          p.path[0]=end;
         }
         const walking=stage==="back"||stage==="street";
         const rate=stage==="board"||stage==="alight"||stage==="trade"?2.05:1.42;
@@ -411,7 +419,10 @@
         const p=this.player;
         if(this.phase==="relief"){
           if(!p){this.phase="handoff";return;}
-          if(p.stage==="queue")this.beginBoard(p,env);
+          if(p.stage==="queue"){
+            const front=env.exit(b,doors.front);
+            if(front&&env.approach(b,p,front)){p.entry=front;this.beginBoard(p,env);}
+          }
           else if(p.stage==="ride"){this.phase=this.atServiceStop?"dwell":"close";this.dwell=4.4;}
         }else if(p?.stage==="ride"){p.stage="standing";p.nextSeat=null;}
         else if(!p)this.phase=this.atServiceStop?"dwell":"handoff";

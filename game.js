@@ -4733,6 +4733,11 @@
   }
   function chooseTransit(s,role){
     if(!transitFree()||transit.near(hero)!==s)return;
+    if(transit.operatorOut){
+      closePanel();
+      if(role==="driver"&&transit.relieve(transitEnv)){lastHud=lastMap=-10;return;}
+      note("Route 6","Operator unavailable. Approach the stopped coach’s front door to take the wheel.",4);return;
+    }
     closePanel();waypoint=null;
     if(transit.docked(s)){
       if(!transit.board(transitEnv,role))speak("Marta Leal","Meet me on the sidewalk by the front door.");
@@ -4813,14 +4818,14 @@
     }
     v.yaw=oldYaw;BayDriving.settle(v);v.brakes=1;
   }
+  function coachFootClear(b,q,r){
+    if(!valid(q.x,q.z,r)||openToSwim(q.x,q.z,0)&&!bay.landing(q.x,q.z)||Math.abs(footLevel(q.x,q.z)-b.y)>.64)return false;
+    return ![cars,patrol,motos.all].some(group=>group.some(v=>Math.abs(v.x-q.x)<6&&Math.abs(v.z-q.z)<6&&BayDriving.clearance(v,q)<r+.05));
+  }
   function transitExit(b,z){
     for(const along of [z,z+.45,z-.45])for(const side of [2.35,2.72,1.91]){
-      const q=BayDriving.world(b,side,along),mid=BayDriving.world(b,1.60,along);
-      if(!valid(q.x,q.z,.31)||!valid(mid.x,mid.z,.20)||openToSwim(q.x,q.z,0)&&!bay.landing(q.x,q.z))continue;
-      if(Math.abs(footLevel(q.x,q.z)-b.y)>.64)continue;
-      if([cars,patrol,motos.all].some(group=>group.some(v=>Math.abs(v.x-q.x)<6&&Math.abs(v.z-q.z)<6&&
-        (BayDriving.clearance(v,q)<.36||BayDriving.clearance(v,mid)<.26))))continue;
-      return {...q,y:footLevel(q.x,q.z)};
+      const q=BayDriving.world(b,side,along);
+      if(coachFootClear(b,q,.31)&&coachFootClear(b,BayDriving.world(b,1.60,along),.20))return {...q,y:footLevel(q.x,q.z)};
     }
     return null;
   }
@@ -4831,6 +4836,10 @@
       const vertical=crossing?Math.abs(Math.cos(b.yaw))>Math.abs(Math.sin(b.yaw)):chase.road(b).vertical;
       const dir=vertical?(Math.cos(b.yaw)>=0?0:2):(Math.sin(b.yaw)>=0?1:3);
       return {at:0,path:BayCab.route({x:b.x,z:b.z,dir},s.berth)};
+    },
+    approach(b,p,door){
+      for(const f of [.25,.5,.75])if(!coachFootClear(b,{x:p.x+(door.x-p.x)*f,z:p.z+(door.z-p.z)*f},.20))return false;
+      return true;
     },
     line(name,line){if(transit.player||transit.flag)speak(name,line);},
     cue(name){sound.cue(name,{distance:dist(pos(),transit.bus)});},
@@ -8965,6 +8974,7 @@
     }
     const down={age:0,duration:6,reason};
     streetRisk.down=down;if(!car)hero.down=down;
+    if(transit.engaged)transit.releaseForBust();
     holdWardEffects();save.civic.discharges++;save.civic.room=BayCivicLife.record(BayCivicLife.spawn("ward"));civicSave();
     // Admission is durable before the fade finishes. A reload must discharge the same warrant.
     if(heat===6)try{localStorage.setItem("sundownBay.countyWarrant.v1","");}catch{}
@@ -9738,6 +9748,7 @@
     for(const p of streetCasualties){
       const d=p.down;if(!d){streetCasualties.delete(p);continue;}
       if(d.seatedIn)continue;
+      if(p.stage!=="care"&&transitCast.includes(p))transit.removeForCare(p);
       d.age+=dt;if(d.assigned||d.inCare||d.age<d.duration)continue;
       p.down=null;streetCasualties.delete(p);
       if(p===absentFerryRider)absentFerryRider=null;
@@ -10047,7 +10058,10 @@
   function coachGuide(){
     const b=transit.bus,stop=transit.target,track=BayTransit.track;
     const curbRange=dist(b,stop.berth);
-    if(curbRange<20)return {points:[b,stop.berth],meters:curbRange,turn:transit.dockHint()};
+    if(curbRange<20&&Math.abs(angle(b.yaw,stop.yaw))<.9){
+      const curb=BayDriving.local(stop.berth,b.x,b.z);
+      if(Math.abs(curb.x)<4.75&&curb.z<6)return {points:[b,stop.berth],meters:curbRange,turn:transit.dockHint()};
+    }
     let path=track,from=transit.at,meters=track.forward(from,stop.at);
     const lane=track.sample(from);
     const scheduled=dist(b,lane)<=6&&Math.abs(angle(b.yaw,lane.yaw))<1.03&&meters<=track.forward(transit.stop.at,stop.at)+6;
@@ -10056,7 +10070,7 @@
     }else if(transit.driving&&!scheduled){
       // The cab grid ends at the city avenues. Use the county road network to get back to town.
       if(Math.abs(b.x)>152||Math.abs(b.z)>152)return streetDirections(b,stop.berth,false);
-      let projection=coachDetour?.stop===stop?coachDetour.path.closest(b,coachDetour.at):null;
+      const projection=coachDetour?.stop===stop?coachDetour.path.closest(b,coachDetour.at):null;
       if(!projection||projection.gap>5.5||Math.abs(angle(b.yaw,coachDetour.path.sample(projection.at).yaw))>1.15){
         coachDetour={...transitEnv.rejoin(b,stop),stop};from=0;
       }else from=projection.at;
@@ -14244,6 +14258,7 @@
       const offset=besideTicket?w*.14/scale:0;
       const state=collectMap("street",p.x+Math.sin(yaw)*ahead-offset,p.z+Math.cos(yaw)*ahead,scale,true);
       state.lowDetail=overheadQuality.scale<=.8;
+      state.onFoot=onStreetFeet();
       rainWalk.zoom=ease(rainWalk.zoom||0,rainWalk.trip?1:0,4,dt);
       if(rainWalk.zoom>.003){
         state.scale+=(h/(13*cameraRig.zoom)-state.scale)*rainWalk.zoom;
@@ -15131,14 +15146,15 @@
     const moving=Math.round(away?transit.nextDistance():0);
     let call,detail,action="",hint="";
     if(flag){
-      call=flag.s.short;detail="Coach 608 · "+Math.ceil(transit.distanceTo(flag.s))+" m along the loop";
+      call=flag.s.short;detail=transit.operatorOut?"Coach stopped · Operator unavailable":"Coach 608 · "+Math.ceil(transit.distanceTo(flag.s))+" m along the loop";
       action="E";hint="Leave the stop";$("mode").textContent="Waiting for Route 6";
     }else{
       $("mode").textContent=driver?"Route 6 · Driver":"Route 6 · Passenger";
       $("speed").innerHTML=driver&&p.stage==="ride"?'<em class="gear">'+(b.reversing?"R":"D"+b.gear)+'</em>'+Math.round(Math.abs(b.speed)*2.237)+"<small>MPH</small>":"";
       if(p.stage!=="ride"){
-        call=["standing","alight"].includes(p.stage)?"Stepping off":"Boarding Coach 608";
+        call=p.stage==="exit-wait"?"Waiting for a clear door":["standing","alight"].includes(p.stage)?"Stepping off":"Boarding Coach 608";
         detail=p.roadExit?"Roadside exit":transit.shift?.emergency?"Relief driver · Front door":driver?"Marta’s changeover":transit.stop.short;
+        if(p.stage==="queue"&&transit.phase==="relief"){action="E";hint="Cancel boarding";}
       }else if(!driver&&transit.operatorOut){
         call="Coach stopped";detail="Operator unavailable";action="E";hint="Open a clear door and get off";
       }else if(driver&&transit.phase==="manual"){
