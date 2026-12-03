@@ -1703,7 +1703,8 @@
       this.canvas=canvas;
       this.displaySurface=softwareDisplay&&canvas.id==="streetRaster"?canvas:null;
       const contextOptions={alpha:false,willReadFrequently:true};
-      if(this.displaySurface)contextOptions.desynchronized=true;
+      // Keep the visible 2D frame in the page compositor with its HUD.
+      // A low-latency front buffer can disappear under a transformed game frame.
       const replaceSurface=()=>{
         const next=canvas.cloneNode(false);canvas.replaceWith(next);
         if(this.displaySurface)this.displaySurface=next;

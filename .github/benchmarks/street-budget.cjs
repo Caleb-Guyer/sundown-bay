@@ -98,6 +98,24 @@ module.exports=async function streetBudget(controls){
   async function screenshot(name){
     const shot=await send("Page.captureScreenshot",{format:"jpeg",quality:90});
     fs.writeFileSync(name,Buffer.from(shot.data,"base64"));
+    // Check the actual browser composite. Counting triangles or reading the
+    // source canvas can't detect a missing Street surface beneath a working HUD.
+    const {result,exceptionDetails}=await send("Runtime.evaluate",{awaitPromise:true,returnByValue:true,expression:`(async()=>{
+      const picture=new Image();picture.src="data:image/jpeg;base64,${shot.data}";await picture.decode();
+      const box=document.getElementById("streetRaster").getBoundingClientRect();
+      const sx=picture.naturalWidth/innerWidth,sy=picture.naturalHeight/innerHeight;
+      const sample=document.createElement("canvas");sample.width=64;sample.height=32;
+      const ctx=sample.getContext("2d");ctx.drawImage(picture,(box.x+box.width*.26)*sx,(box.y+box.height*.35)*sy,
+        box.width*.48*sx,box.height*.33*sy,0,0,64,32);
+      const data=ctx.getImageData(0,0,64,32).data,bins=new Map();
+      for(let i=0;i<data.length;i+=4){
+        const color=(data[i]>>4)*256+(data[i+1]>>4)*16+(data[i+2]>>4);bins.set(color,(bins.get(color)||0)+1);
+      }
+      return {colors:bins.size,dominant:Math.max(...bins.values())/(64*32)};
+    })()`});
+    assert(!exceptionDetails,"Could not decode the Street screenshot");
+    const sample=result.value;console.log("PERF visible Street scene",name,JSON.stringify(sample));
+    assert(sample.colors>=8&&sample.dominant<.85,"Missing city in browser screenshot: "+name);
   }
   console.log("PERF Street output",await js("streetProbe.view.streetRaster.presenter?'opaque WebGL texture':'opaque Canvas 2D'"));
   await screenshot("street-budget.jpg");
