@@ -10475,7 +10475,10 @@
       }
       if((personal||driver===hero)&&(dist(driver,start)>=34||dist(target,end)>=34))return null;
       road=[];
-      for(const point of [start,...chase.route({...start,yaw:driver.yaw},end)]){
+      // At driving speed it can be quicker to use the next cross street than
+      // to stop and turn around. Keep a short U-turn when it saves a full block.
+      const turnAroundCost=driver===car&&driver.speed>2?Math.min(78,20+driver.speed*3):0;
+      for(const point of [start,...chase.route({...start,yaw:driver.yaw},end,turnAroundCost)]){
         const a=road.at(-2),b=road.at(-1);
         if(b&&dist(b,point)<.1)continue;
         if(a&&((a.x===b.x&&b.x===point.x)||(a.z===b.z&&b.z===point.z))&&
@@ -15816,6 +15819,10 @@
       if(active?.job.id==="tape")verb=active.index===0?"Meet Nia at ":"Meet the DJ at ";
       const destination=ferry?ferry.objective(car,skiff):story?story.objective(car):active?.job.id==="dash"?"Meet the lifeguards at the chalk line":verb+tar.name;
       const guide=roadGuide(tar);
+      if(story&&!panel&&!campaign.scene&&!campaign.table){
+        const line=story.callCorner(car,guide,!transfer&&!heat&&!streetRisk.down&&!namedStreet.mara.down&&elapsed>=speechTill);
+        if(line){speak("Mara Vega",line);speechTill=elapsed+2.9;}
+      }
       const meters=Math.round(guide?.meters??dist(p,tar));
       $("objectiveText").textContent=destination+(ferry&&meters<10?"":"  ·  "+meters+" m");
       if(tar.kind==="waiting-ride")$("objectiveText").textContent="Return to your passenger’s car  ·  "+meters+" m";
