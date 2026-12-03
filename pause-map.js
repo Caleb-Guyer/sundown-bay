@@ -128,26 +128,29 @@
     const info=el("div","atlas-location"),area=el("strong","",data.area),status=el("span","");status.setAttribute("role","status");
     info.append(area,status);
     const clearText=data.flight?"Return to stand":"Clear waypoint";
-    const clear=control(info,clearText,clearText,()=>{if(actions.mark(null)){data.pin=actions.defaultPin||null;message();draw();}});
+    const buttons=el("div","atlas-actions");
+    const clear=control(buttons,clearText,clearText,()=>{if(actions.mark(null)){data.pin=actions.defaultPin||null;message();draw();}});
     const friends=actions.friends;
     let shared,share,follow,meetupKey,askDriver,acceptStop,dismissStop;
     if(friends){
       meetupKey=legendKey("meetup","Meetup");
       shared=el("span","atlas-meetup");info.append(shared);
-      share=control(info,"Share meetup","Share meetup",()=>{if(data.pin)friends.share(data.pin);});
-      follow=control(info,"Route to meetup","Route to meetup",()=>{
+      share=control(buttons,"Share meetup","Share meetup",()=>{if(data.pin)friends.share(data.pin);});
+      follow=control(buttons,"Route to meetup","Route to meetup",()=>{
         const pin=friends.route();if(pin){data.pin=pin;message();draw();}
       });
-      askDriver=control(info,"Suggest stop to driver","Suggest stop to driver",()=>{
+      askDriver=control(buttons,"Suggest stop to driver","Suggest stop to driver",()=>{
         if(friends.suggest(data.pin))message("Sent to your driver · "+data.pin.name);
       });
-      acceptStop=control(info,"Take passenger’s route","",()=>{
+      acceptStop=control(buttons,"Take passenger’s route","",()=>{
         const stop=friends.suggestion();if(!stop)return;
-        const pin={x:stop.x,z:stop.z,name:stop.name};
+        const place=data.marks.find(({pin})=>pin.x===stop.x&&pin.z===stop.z&&pin.name===stop.name);
+        const pin=place?.pin||{x:stop.x,z:stop.z,name:stop.name};
         if(actions.mark(pin)){data.pin=pin;friends.dismiss();message();draw();}
       });
-      dismissStop=control(info,"Dismiss passenger’s stop","Dismiss stop",()=>{friends.dismiss();message();});
+      dismissStop=control(buttons,"Dismiss passenger’s stop","Dismiss stop",()=>{friends.dismiss();message();});
     }
+    info.append(buttons);
     const foot=el("div","atlas-foot"),scaleBar=el("span","atlas-scale"),hint=el("span","atlas-hint","Drag to pan   ·   Click to mark");
     foot.append(scaleBar,hint);
     let routeTo,route=[];

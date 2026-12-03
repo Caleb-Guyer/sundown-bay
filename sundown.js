@@ -1868,7 +1868,11 @@
       let za=1/a[2],zb=1/b[2],zc=1/c[2];
       let ax=w*.5+a[0]*f*za,bx=w*.5+b[0]*f*zb,cx=w*.5+c[0]*f*zc;
       let ay=h*.5-a[1]*f*za,by=h*.5-b[1]*f*zb,cy=h*.5-c[1]*f*zc;
-      if(Math.max(ax,bx,cx)<0||Math.min(ax,bx,cx)>=w||Math.max(ay,by,cy)<0||Math.min(ay,by,cy)>=h)return;
+      // Spans include the left sample and exclude the right. Distant trim often
+      // sits entirely between pixel centers and needs no slopes or depth test.
+      const firstColumn=Math.max(0,Math.ceil(Math.min(ax,bx,cx)-.5));
+      const start=Math.max(0,Math.ceil(Math.min(ay,by,cy)-.5)),end=Math.min(h,Math.ceil(Math.max(ay,by,cy)-.5));
+      if(start>=end||firstColumn>=w||firstColumn+.5>=Math.max(ax,bx,cx))return;
       let t;
       if(ay>by){t=ay;ay=by;by=t;t=ax;ax=bx;bx=t;t=za;za=zb;zb=t;t=a;a=b;b=t;}
       if(by>cy){t=by;by=cy;cy=t;t=bx;bx=cx;cx=t;t=zb;zb=zc;zc=t;t=b;b=c;c=t;}
@@ -1877,7 +1881,7 @@
       if(Math.abs(area)<.14||dy<.001)return;
       const dzdx=((zb-za)*dy-(zc-za)*(by-ay))/area,dzdy=((bx-ax)*(zc-za)-(cx-ax)*(zb-za))/area;
       const long=(cx-ax)/dy,upper=by>ay?(bx-ax)/(by-ay):0,lower=cy>by?(cx-bx)/(cy-by):0;
-      const start=Math.max(0,Math.ceil(ay-.5)),end=Math.min(h,Math.ceil(cy-.5)),depth=this.depth,pixels=this.pixels;
+      const depth=this.depth,pixels=this.pixels;
       const texture=this.texture;let ua,va,ux,uy,vx,vy;
       if(texture){
         ua=a[3]*za;va=a[4]*za;
@@ -1888,6 +1892,7 @@
       for(let row=start;row<end;row++){
         const sy=row+.5,l=ax+(sy-ay)*long,r=sy<by?ax+(sy-ay)*upper:bx+(sy-by)*lower;
         const left=Math.max(0,Math.ceil(Math.min(l,r)-.5)),right=Math.min(w,Math.ceil(Math.max(l,r)-.5));
+        if(right<=left)continue;
         let z=za+(sy-ay)*dzdy+(left+.5-ax)*dzdx;
         if(texture){
           let u=ua+(sy-ay)*uy+(left+.5-ax)*ux,v=va+(sy-ay)*vy+(left+.5-ax)*vx;
@@ -78063,26 +78068,29 @@ window.buildBayCity = function buildBayCity(g,water) {
     const info=el("div","atlas-location"),area=el("strong","",data.area),status=el("span","");status.setAttribute("role","status");
     info.append(area,status);
     const clearText=data.flight?"Return to stand":"Clear waypoint";
-    const clear=control(info,clearText,clearText,()=>{if(actions.mark(null)){data.pin=actions.defaultPin||null;message();draw();}});
+    const buttons=el("div","atlas-actions");
+    const clear=control(buttons,clearText,clearText,()=>{if(actions.mark(null)){data.pin=actions.defaultPin||null;message();draw();}});
     const friends=actions.friends;
     let shared,share,follow,meetupKey,askDriver,acceptStop,dismissStop;
     if(friends){
       meetupKey=legendKey("meetup","Meetup");
       shared=el("span","atlas-meetup");info.append(shared);
-      share=control(info,"Share meetup","Share meetup",()=>{if(data.pin)friends.share(data.pin);});
-      follow=control(info,"Route to meetup","Route to meetup",()=>{
+      share=control(buttons,"Share meetup","Share meetup",()=>{if(data.pin)friends.share(data.pin);});
+      follow=control(buttons,"Route to meetup","Route to meetup",()=>{
         const pin=friends.route();if(pin){data.pin=pin;message();draw();}
       });
-      askDriver=control(info,"Suggest stop to driver","Suggest stop to driver",()=>{
+      askDriver=control(buttons,"Suggest stop to driver","Suggest stop to driver",()=>{
         if(friends.suggest(data.pin))message("Sent to your driver · "+data.pin.name);
       });
-      acceptStop=control(info,"Take passenger’s route","",()=>{
+      acceptStop=control(buttons,"Take passenger’s route","",()=>{
         const stop=friends.suggestion();if(!stop)return;
-        const pin={x:stop.x,z:stop.z,name:stop.name};
+        const place=data.marks.find(({pin})=>pin.x===stop.x&&pin.z===stop.z&&pin.name===stop.name);
+        const pin=place?.pin||{x:stop.x,z:stop.z,name:stop.name};
         if(actions.mark(pin)){data.pin=pin;friends.dismiss();message();draw();}
       });
-      dismissStop=control(info,"Dismiss passenger’s stop","Dismiss stop",()=>{friends.dismiss();message();});
+      dismissStop=control(buttons,"Dismiss passenger’s stop","Dismiss stop",()=>{friends.dismiss();message();});
     }
+    info.append(buttons);
     const foot=el("div","atlas-foot"),scaleBar=el("span","atlas-scale"),hint=el("span","atlas-hint","Drag to pan   ·   Click to mark");
     foot.append(scaleBar,hint);
     let routeTo,route=[];
@@ -98911,7 +98919,10 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function contextHint(k,label){
     const c=neighbors.chat,loose=walletAtFeet();
-    if(loose){k="F";label="Pick up "+neighbors.byId(loose.id).name+"’s wallet";}
+    if(roomPassenger&&car===roomPassenger&&!transfer){
+      const moving=Math.abs(car.speed)>4;k=moving?"J":"E";
+      label=moving?"Open the map to suggest a stop":"Leave the passenger seat · J to suggest a stop";
+    }else if(loose){k="F";label="Pick up "+neighbors.byId(loose.id).name+"’s wallet";}
     else if(c?.pocket&&localInReach){
       const amount=cash(BayPocketFinds.items[c.p.neighbor.id].amount);
       k="1";label=c.pocket==="short"?"Repay "+amount+"  ·  2  Another time":"Return wallet with "+amount+"  ·  2  Give back the keepsake only";
@@ -99125,7 +99136,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     let next="",bit=0;
     if(play&&!panel&&!transfer&&!tailgateSet&&!campaign.scene&&!campaign.table&&!streetRisk.down){
       if(!car&&actionFeet()&&!(learned&1)){next="WASD move · E take a car · B punch";bit=1;}
-      if(car&&!serviceVehicle&&!active?.take){
+      if(car&&playerSeatSide()===-1&&!serviceVehicle&&!active?.take){
         if(!(learned&2)&&Math.abs(car.speed)<6){next="W accelerate · A/D steer · S brake";bit=2;}
         else if(!(learned&4)&&car.speed>5){
           const ns=Math.abs(Math.cos(car.yaw))>.70,along=ns?car.z:car.x;
@@ -99144,6 +99155,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function hud(){
     greetCivicNeighbor();
+    $("hud").classList.toggle("friend-passenger",!!roomPassenger&&!transfer);
     const race=friendDrive.race;
     if(race||$("friendRace")){
       let badge=$("friendRace");

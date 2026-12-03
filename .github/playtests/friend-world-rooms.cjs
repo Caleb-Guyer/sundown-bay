@@ -41,6 +41,8 @@ async function check({host,mover,spectator,wait,click,menu}){
     await wait(spectator,mapStatus+"==="+JSON.stringify("Waypoint · "+own));
     await selectDestination(mover,"quarry-sheds");await mover.tap("KeyJ");await spectator.tap("KeyJ");
     await wait(spectator,'document.querySelector("#objectiveTag").textContent==="Driver’s GPS"&&document.querySelector("#objectiveText").textContent.includes('+JSON.stringify(stop)+')');
+    assert(await spectator.read('document.querySelector("#firstControls").hidden&&document.querySelector("#context").textContent.includes("suggest a stop")'));
+    assert(await spectator.read('(()=>{const card=document.querySelector("#receiverCard"),a=card.getBoundingClientRect(),b=document.querySelector("#objective").getBoundingClientRect();return card.hidden||a.left>=b.right||a.right<=b.left||a.bottom<=b.top||a.top>=b.bottom;})()'));
     await spectator.capture?.("meetup-passenger-gps.jpg");
     assert(!await host.read("sharedFleet.receivedRoute"),"Only the passenger adopts this GPS");
     const start=await mover.read("({x:"+v+".x,z:"+v+".z})");

@@ -15434,7 +15434,10 @@
   }
   function contextHint(k,label){
     const c=neighbors.chat,loose=walletAtFeet();
-    if(loose){k="F";label="Pick up "+neighbors.byId(loose.id).name+"’s wallet";}
+    if(roomPassenger&&car===roomPassenger&&!transfer){
+      const moving=Math.abs(car.speed)>4;k=moving?"J":"E";
+      label=moving?"Open the map to suggest a stop":"Leave the passenger seat · J to suggest a stop";
+    }else if(loose){k="F";label="Pick up "+neighbors.byId(loose.id).name+"’s wallet";}
     else if(c?.pocket&&localInReach){
       const amount=cash(BayPocketFinds.items[c.p.neighbor.id].amount);
       k="1";label=c.pocket==="short"?"Repay "+amount+"  ·  2  Another time":"Return wallet with "+amount+"  ·  2  Give back the keepsake only";
@@ -15648,7 +15651,7 @@
     let next="",bit=0;
     if(play&&!panel&&!transfer&&!tailgateSet&&!campaign.scene&&!campaign.table&&!streetRisk.down){
       if(!car&&actionFeet()&&!(learned&1)){next="WASD move · E take a car · B punch";bit=1;}
-      if(car&&!serviceVehicle&&!active?.take){
+      if(car&&playerSeatSide()===-1&&!serviceVehicle&&!active?.take){
         if(!(learned&2)&&Math.abs(car.speed)<6){next="W accelerate · A/D steer · S brake";bit=2;}
         else if(!(learned&4)&&car.speed>5){
           const ns=Math.abs(Math.cos(car.yaw))>.70,along=ns?car.z:car.x;
@@ -15667,6 +15670,7 @@
   }
   function hud(){
     greetCivicNeighbor();
+    $("hud").classList.toggle("friend-passenger",!!roomPassenger&&!transfer);
     const race=friendDrive.race;
     if(race||$("friendRace")){
       let badge=$("friendRace");

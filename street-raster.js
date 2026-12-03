@@ -319,7 +319,11 @@
       let za=1/a[2],zb=1/b[2],zc=1/c[2];
       let ax=w*.5+a[0]*f*za,bx=w*.5+b[0]*f*zb,cx=w*.5+c[0]*f*zc;
       let ay=h*.5-a[1]*f*za,by=h*.5-b[1]*f*zb,cy=h*.5-c[1]*f*zc;
-      if(Math.max(ax,bx,cx)<0||Math.min(ax,bx,cx)>=w||Math.max(ay,by,cy)<0||Math.min(ay,by,cy)>=h)return;
+      // Spans include the left sample and exclude the right. Distant trim often
+      // sits entirely between pixel centers and needs no slopes or depth test.
+      const firstColumn=Math.max(0,Math.ceil(Math.min(ax,bx,cx)-.5));
+      const start=Math.max(0,Math.ceil(Math.min(ay,by,cy)-.5)),end=Math.min(h,Math.ceil(Math.max(ay,by,cy)-.5));
+      if(start>=end||firstColumn>=w||firstColumn+.5>=Math.max(ax,bx,cx))return;
       let t;
       if(ay>by){t=ay;ay=by;by=t;t=ax;ax=bx;bx=t;t=za;za=zb;zb=t;t=a;a=b;b=t;}
       if(by>cy){t=by;by=cy;cy=t;t=bx;bx=cx;cx=t;t=zb;zb=zc;zc=t;t=b;b=c;c=t;}
@@ -328,7 +332,7 @@
       if(Math.abs(area)<.14||dy<.001)return;
       const dzdx=((zb-za)*dy-(zc-za)*(by-ay))/area,dzdy=((bx-ax)*(zc-za)-(cx-ax)*(zb-za))/area;
       const long=(cx-ax)/dy,upper=by>ay?(bx-ax)/(by-ay):0,lower=cy>by?(cx-bx)/(cy-by):0;
-      const start=Math.max(0,Math.ceil(ay-.5)),end=Math.min(h,Math.ceil(cy-.5)),depth=this.depth,pixels=this.pixels;
+      const depth=this.depth,pixels=this.pixels;
       const texture=this.texture;let ua,va,ux,uy,vx,vy;
       if(texture){
         ua=a[3]*za;va=a[4]*za;
@@ -339,6 +343,7 @@
       for(let row=start;row<end;row++){
         const sy=row+.5,l=ax+(sy-ay)*long,r=sy<by?ax+(sy-ay)*upper:bx+(sy-by)*lower;
         const left=Math.max(0,Math.ceil(Math.min(l,r)-.5)),right=Math.min(w,Math.ceil(Math.max(l,r)-.5));
+        if(right<=left)continue;
         let z=za+(sy-ay)*dzdy+(left+.5-ax)*dzdx;
         if(texture){
           let u=ua+(sy-ay)*uy+(left+.5-ax)*ux,v=va+(sy-ay)*vy+(left+.5-ax)*vx;
