@@ -42,7 +42,14 @@ async function check({host,mover,spectator,wait,click,menu}){
     await selectDestination(mover,"quarry-sheds");await mover.tap("KeyJ");await spectator.tap("KeyJ");
     await wait(spectator,'document.querySelector("#objectiveTag").textContent==="Driver’s GPS"&&document.querySelector("#objectiveText").textContent.includes('+JSON.stringify(stop)+')');
     assert(await spectator.read('document.querySelector("#firstControls").hidden&&document.querySelector("#context").textContent.includes("suggest a stop")'));
-    assert(await spectator.read('(()=>{const card=document.querySelector("#receiverCard"),a=card.getBoundingClientRect(),b=document.querySelector("#objective").getBoundingClientRect();return card.hidden||a.left>=b.right||a.right<=b.left||a.bottom<=b.top||a.top>=b.bottom;})()'));
+    const clear=async(first,second)=>spectator.read(`(()=>{
+      const a=document.querySelector(${JSON.stringify(first)}).getBoundingClientRect();
+      const b=document.querySelector(${JSON.stringify(second)}).getBoundingClientRect();
+      return !a.width||!b.width||a.left>=b.right||a.right<=b.left||a.bottom<=b.top||a.top>=b.bottom;
+    })()`);
+    assert(await clear("#receiverCard","#objective"),"Passenger radio and route must stay legible");
+    assert(await clear("#context",".vehicle"),"Exit hint must leave room for the speedometer");
+    assert(await clear("#context",".radar"),"Exit hint must leave room for the minimap");
     await spectator.capture?.("meetup-passenger-gps.jpg");
     assert(!await host.read("sharedFleet.receivedRoute"),"Only the passenger adopts this GPS");
     const start=await mover.read("({x:"+v+".x,z:"+v+".z})");
