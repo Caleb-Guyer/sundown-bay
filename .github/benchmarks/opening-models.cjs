@@ -10,19 +10,34 @@ function install() {
     source = source.replace(from, () => to);
   }
   replace("async({js,tap,waitFor,mode})", "async({js,send,tap,waitFor,mode})");
-  replace('await tap("Escape");', 'const openingModels=require("./opening-models.cjs");await openingModels.arm(js,send);await tap("Escape");');
+  replace('await js(`const v=pair.map.streetCar', 'const openingModels=require("./opening-models.cjs");await openingModels.arm(js,send);await js(`const v=pair.map.streetCar');
+  replace('await waitFor("stageDrive(pair.map,v)",20000);', 'await waitFor("stageDrive(pair.map,v)&&(openingModels.staged=performance.now())",20000);');
   replace('  const row="JSON.parse', '  await openingModels.read(js,send,waitFor);\n  const row="JSON.parse');
   fs.writeFileSync(file, source);
 }
 
 function observeOpening() {
-  const q = window.openingModels = {rows: [], active: null};
+  const q = window.openingModels = {rows: [], active: null, checked: 0};
+  const request = window.requestAnimationFrame;
+  let tick, observedTick;
+  window.requestAnimationFrame = function(fn) {
+    if (fn.name !== "tick") return request.call(window,fn);
+    if (!tick) {
+      tick=fn;
+      observedTick=function(stamp) {
+        if (!q.staged || q.checked >= 6 || q.rows.length >= 90) return tick(stamp);
+        const row=q.active={start:performance.now(),stamp,newModels:[],updates:[],draws:[]};
+        q.rows.push(row);
+        try {return tick(stamp);} finally {
+          row.end=performance.now(); q.active=null;
+        }
+      };
+    }
+    return request.call(window,observedTick);
+  };
   const frame = BayFrameCheck.prototype.frame;
   BayFrameCheck.prototype.frame = function(...args) {
-    if (this.run?.id === "Street drive" && q.rows.length < 6) {
-      q.active = {start: performance.now(), stamp: args[0], newModels: [], updates: [], draws: []};
-      q.rows.push(q.active);
-    }
+    if (this.run?.id === "Street drive" && q.active) q.active.checked=++q.checked;
     return frame.apply(this, args);
   };
   const view = streetProbe.view;
@@ -55,10 +70,7 @@ function observeOpening() {
   };
   raster.present = function() {
     const result = present.apply(this, arguments);
-    if (q.active) {
-      q.active.end = performance.now();
-      q.active = null;
-    }
+    if (q.active) q.active.present = performance.now();
     return result;
   };
   return true;
@@ -96,21 +108,25 @@ function sampleWindow(profile, origin, from, to) {
 }
 
 async function read(js, send, waitFor) {
-  await waitFor("openingModels.rows[5]?.end", 12000);
+  await waitFor("openingModels.checked >= 6 && !openingModels.active", 15000);
   const {profile} = await send("Profiler.stop");
   const {metrics} = await send("Performance.getMetrics");
   const origin = metrics.find(m => m.name === "NavigationStart").value * 1000;
   const rows = await js("openingModels.rows");
+  const drawing=rows.filter(row=>row.present);
+  const slowest=drawing.reduce((best,row)=>!best||row.end-row.start>best.end-best.start?row:best,null);
+  let firstChecked=rows.find(row=>row.checked);
   for (const [index, row] of rows.entries()) {
     const timed = sampleWindow(profile, origin, row.start, row.end);
-    assert(timed.samples > 0 && Math.abs(timed.represented - (row.end - row.start)) < .1, "Map samples into the game frame");
+    if (row.present && row.end-row.start>1) assert(timed.samples > 0 && Math.abs(timed.represented - (row.end - row.start)) < .1, "Map samples into the game frame");
     function longest(entries, column) {
       return entries.sort((a, b) => b[column] - a[column]).slice(0, 10)
         .map(entry => entry.map(n => typeof n === "number" ? Number(n.toFixed(2)) : n));
     }
-    console.log("PERF opening models", index, JSON.stringify({duration: Number((row.end-row.start).toFixed(2)), registered: row.newModels.length,
+    console.log("PERF opening models", index, JSON.stringify({checked:row.checked||0,present:!!row.present,duration: Number((row.end-row.start).toFixed(2)), registered: row.newModels.length,
       calls: row.draws.length, coldDraws: row.draws.filter(r => r[2]).length, updateCount: row.updates.length, sampled: timed.samples}));
-    if (index === 0) {
+    if (row === drawing[0] || row === slowest || row === firstChecked) {
+      console.log("PERF opening breakdown index",index);
       console.log("PERF opening functions self", JSON.stringify(timed.self));
       console.log("PERF opening functions inclusive", JSON.stringify(timed.inclusive));
       console.log("PERF opening slow draws", JSON.stringify(longest(row.draws, 1)));

@@ -1,7 +1,7 @@
 name: Measure the first Street driving frames
 on:
   push:
-    branches: [perf/street-opening-models]
+    branches: [perf/street-transition-source]
 permissions:
   contents: read
 jobs:
