@@ -17253,7 +17253,7 @@
     const credits=document.createElement("details"),head=document.createElement("summary");head.textContent="Music credits";
     credits.append(head);const text=document.createElement("p");text.textContent="Funkorama and Funky Chunk by Kevin MacLeod (incompetech.com). Original recordings, used under CC BY 4.0. Maple Leaf Rag by Scott Joplin, performed by the U.S. Marine Band in 1906.";
     const license=document.createElement("a");license.href="https://creativecommons.org/licenses/by/4.0/";license.textContent="Creative Commons Attribution 4.0";license.target="_blank";license.rel="noopener";credits.append(text,license);b.append(credits);
-    b.append(makeButton("Play with a friend","Cruise together or race from Ocean Drive to Neon Mile.",friendDrive.phase==="connected"?"Connected":"Two players",()=>openPanel("friend-drive")));
+    b.append(makeButton("Play with a friend","Join a public room or invite friends by code.",friendDrive.phase==="connected"?"Connected":"1–8 players",()=>openPanel("friend-drive")));
     const id=frameCheckId(),running=frameCheck.run;
     const detail=running?running.id+" · "+Math.ceil((60000-running.ms)/1000)+" seconds left. Resume to continue.":
       frameCheck.records[id]?frameCheck.describe(frameCheck.records[id]):
@@ -17414,22 +17414,37 @@
       action("Keep current drive",closePanel);return;
     }
     if(!campaign.book.intro)b.append(el("p","Your opening chapter is waiting in J · Story."));
+    const personalName=()=>{
+      const edit=field("Driver name",f.name);edit.rows=1;edit.maxLength=20;edit.placeholder="Your display name";
+      action("Save driver name",()=>f.rename(edit.value));
+    };
     if(f.phase==="idle"){
       if(!globalThis.RTCPeerConnection){b.append(el("p","Peer connections are unavailable in this browser."));return;}
       const recent=BayFriendDrive.recentRoom();
       if(recent)action((recent.role==="host"?"Reopen room ":"Rejoin room ")+recent.code,()=>f.rejoin(recent));
       if(f.lastFailedLobby&&f.message&&!(recent?.role==="guest"&&recent.code===f.lastFailedLobby))action("Retry "+f.lastFailedLobby,()=>f.lobby(f.lastFailedLobby));
-      action("Create lobby",()=>f.lobby());
+      action("Quickplay",()=>f.browse(true));action("Browse public rooms",()=>f.browse());
+      if(f.rows){
+        for(const row of f.rows){
+          const open=action(row.name+" · "+row.count+"/8 · "+row.code,()=>f.lobby(row.code));open.disabled=row.count>=8;
+        }
+      }
+      action("Create public room",()=>f.lobby(undefined,false,true));action("Create lobby",()=>f.lobby());
       const join=field("Lobby code",f.lastFailedLobby&&f.message?f.lastFailedLobby:"");
       join.rows=1;join.maxLength=2048;join.autocapitalize="characters";join.placeholder="Code or invite link";
       const submit=action("Join lobby",()=>f.lobby(join.value));
       join.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();if(!e.repeat)submit.click();}});
+      personalName();
       const details=el("details",""),summary=el("summary","Manual invitation");details.append(summary);b.append(details);
       action("Host a drive",()=>f.invite());
       const box=field("Invitation from your friend","");
       action("Join this drive",()=>f.join(box.value));while(details.nextElementSibling)details.append(details.nextElementSibling);return;
     }
-    if(f.phase==="lobby"){
+    if(f.phase==="lobby"||f.phase==="connected"&&f.lobbyId){
+      const visibility=f.publicRoom?(f.directory&&!f.directory.listed?"Publishing…":"Public"):"Invite only";
+      b.append(el("h3",f.roomName),el("p",visibility+" · "+(f.names.size||1)+"/8"));
+      if(f.names.size){const roster=el("ul","");roster.setAttribute("aria-label","Drivers in this room");
+        for(const [id,name] of f.names)roster.append(el("li",name+(id==="host"?" · Host":"")+(id===f.localId?" · You":"")));b.append(roster);}
       const code=el("strong",f.lobbyId);code.className="lobby-code";b.append(code);
       const link=new URL(location.href);link.hash="drive="+f.lobbyId;
       const box=field("Invite link",link.href,true);
@@ -17442,6 +17457,12 @@
           selectedCode.focus();selectedCode.select();message.textContent="Room code selected. Press Ctrl+C to copy.";
         }
       });
+      if(f.role==="host"){
+        const edit=field("Room name",f.roomName);edit.rows=1;edit.maxLength=38;
+        action("Rename room",()=>f.renameRoom(edit.value));
+      }
+      personalName();
+      if(f.phase==="lobby")action(room?"Return to room":"Return to city",closePanel);
     }
     if(f.code){
       const title=f.role==="host"?"Your invitation":"Your reply",out=field(title,f.code,true);
@@ -17660,7 +17681,7 @@
       kicker=desk==="yard"?"Portside Recovery":BayCivicLife.plans[desk].name;showMotorKeys(b);
     }
     else if(next==="weapon-wheel"){title="Weapons";kicker="Select a slot · 0–4";drawWeaponWheel(b);}
-    else if(next==="friend-drive"){title="Play with a friend";kicker="Two-player free roam";drawFriendPanel(b);}
+    else if(next==="friend-drive"){title="Play with a friend";kicker="Online free roam";drawFriendPanel(b);}
     else if(next==="half-moon"&&halfMoon.stage===5){
       title="Marta’s transfer";kicker="Ocean Loop / Lost property";BayHalfMoon.ticket(b,halfMoon);
       b.append(makeButton("Ada’s silent print","Bring the punch to Ada’s projection booth at the Starlite on Gantry Street.","Mark Starlite",()=>clockPin(starliteBooth)));
