@@ -20,6 +20,23 @@ elif mode == "hardware":
     css=""
 elif mode == "hud":
     css=".budget-street #hud { will-change:transform }"
+elif mode == "instruments":
+    css=".budget-street .radar,.budget-street .vehicle,.budget-street #context{will-change:transform}"
+elif mode == "keep-hud":
+    css="""
+.budget-street #hud{will-change:opacity}
+.budget-street #hud[hidden]{display:block!important;opacity:0;visibility:hidden}
+"""
+elif mode in ("software-canvas","software-layer"):
+    file=Path("street-raster.js")
+    source=file.read_text()
+    a='if(softwareDisplay&&canvas.id==="streetRaster"&&typeof canvas.transferControlToOffscreen==="function"){'
+    assert source.count(a)==1
+    source=source.replace(a,'if(this.displaySurface){this.ctx=canvas.getContext("2d",contextOptions);}\n      if(!this.ctx&&'+a[3:])
+    if mode=="software-layer":
+        source=source.replace('style.transformOrigin="0 0";style.willChange="transform";','style.transformOrigin="0 0";')
+    file.write_text(source)
+    css=""
 else:
     assert mode == "released"
     css=""

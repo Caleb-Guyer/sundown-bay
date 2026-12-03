@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        display: [hardware, layout, hud]
+        display: [software-canvas, software-layer, keep-hud, instruments]
     steps:
       - uses: actions/checkout@v4
         with:
