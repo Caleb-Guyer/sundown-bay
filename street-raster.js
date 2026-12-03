@@ -162,22 +162,18 @@
         this.canvas=canvas=next;this.presenter=null;this.ctx=next.getContext("2d",contextOptions);
         this.width=this.height=0;
       };
-      // The software scene is already a complete opaque image. Paint it directly
-      // into the visible canvas so Chromium can reuse its backing between frames.
-      if(this.displaySurface){
-        try{this.ctx=canvas.getContext("2d",contextOptions);}catch{/* Try the transferred surface below. */}
-      }
-      if(this.displaySurface&&!this.ctx&&typeof canvas.transferControlToOffscreen==="function"){
+      if(this.displaySurface&&typeof canvas.transferControlToOffscreen==="function"){
         let output;
         try{
           output=canvas.transferControlToOffscreen();
-          this.ctx=output.getContext("2d",contextOptions);
+          this.ctx=output.getContext("2d",{...contextOptions,desynchronized:true});
         }catch{/* An embedded browser can expose transfer but refuse the context. */}
         if(this.ctx){
           this.canvas=output;
           output.addEventListener("contextlost",replaceSurface,{once:true});
         }else if(output)replaceSurface();
       }
+      if(this.displaySurface&&!this.ctx)this.ctx=canvas.getContext("2d",contextOptions);
       if(!this.ctx&&canvas.id==="streetRaster"){
         const gl=canvas.getContext("webgl",{alpha:false,antialias:false,depth:false,stencil:false,desynchronized:true,powerPreference:"low-power"});
         if(gl){
@@ -197,7 +193,7 @@
       if(!inset&&this.displaySurface&&(this.width!==width||this.height!==height||this.displayWidth!==innerWidth||this.displayHeight!==innerHeight)){
         const style=this.displaySurface.style;
         style.width=width+"px";style.height=height+"px";
-        style.transformOrigin="0 0";
+        style.transformOrigin="0 0";style.willChange="transform";
         style.transform="scale("+innerWidth/width+","+innerHeight/height+")";
         this.displayWidth=innerWidth;this.displayHeight=innerHeight;
       }
