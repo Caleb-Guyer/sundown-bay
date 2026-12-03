@@ -119,6 +119,23 @@ module.exports=async function friendRooms({js,send,tap,site}){
     await click(host,"Reopen room "+code);await wait(host,'s.directory?.listed&&s.roomName==="Dawn patrol"');
     await click(joiner,"Browse public rooms");await wait(joiner,'s.rows?.some(r=>r.name==="Dawn patrol"&&r.count===1&&r.code==='+JSON.stringify(code)+')');
     await click(host,"Cancel invitation");assert.equal(await js("audioStarts+cursorRequests"),0);
+    await click(host,"Create lobby");await wait(host,'s.phase==="lobby"&&!s.publicRoom');
+    const privateCode=await host.read("s.lobbyId"),crew=people.slice(1,4);
+    for(let i=0;i<crew.length;i++){
+      await field(crew[i],"Lobby code",privateCode);await click(crew[i],"Join lobby");await settled(host,i+2);
+    }
+    for(const p of crew)await settled(p,4);
+    for(const p of crew)await click(p,"Leave drive");
+    await wait(host,'s.phase==="lobby"&&s.names.size===1&&s.links.size===0');
+    assert.equal(await host.read("s.lobbyId"),privateCode);
+    await click(host,"Return to city");
+    for(const p of crew)await click(p,"Rejoin room "+privateCode);
+    for(const p of [host,...crew])await settled(p,4);
+    for(const p of crew)assert.equal(await p.read("unwanted"),0);
+    await menu(host);await click(host,"Leave drive");
+    for(const p of crew)await wait(p,'s.phase==="idle"&&!s.peers.size');
+    assert.equal(await js("audioStarts+cursorRequests"),0);
+    console.log("PASS three friends left an invite-only room, then rejoined its original code while the host was in free roam. Closing it at the host disconnected all guests.");
     console.log("PASS eight named players shared seven real WebRTC guest links. Public discovery, quickplay, copied code, host rename, guest movement, refusing a ninth without losing its previous invite, slot reuse and independent saves all passed. The host reloaded and reopened its named public room under the same code. Zero audio starts and cursor requests.");
   }finally{for(const browserContextId of contexts)await send("Target.disposeBrowserContext",{browserContextId},"");}
 };

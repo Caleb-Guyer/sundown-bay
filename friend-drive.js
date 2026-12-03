@@ -225,12 +225,16 @@
         const first=id===this.primary();
         this.links.delete(id);this.names.delete(id);this.peers.delete(id);this.priorPoses.delete(id);this.onPeerLeave?.(id);
         this.sharedPeers.delete(id);
-        if(this.role!=="host"||!this.links.size&&!this.publicRoom&&accepted){this.close("Your friend disconnected.");return;}
+        if(this.role!=="host"){
+          if(!this.confirmedRoom)this.lastFailedLobby=this.lobbyId;
+          this.close(this.confirmedRoom?"Your friend disconnected.":"Couldn’t connect to the host. Check that the room is open and try the same Wi-Fi.");
+          return;
+        }
         this.channel=this.links.get(this.primary())||null;this.syncPrimary();
         if(this.race&&this.raceGuest===id)this.endRace();
         if(first){this.ready=this.theirReady=false;}
         if(!this.links.size){this.phase="lobby";this.race=this.meetup=null;this.ready=this.theirReady=false;}
-        this.message=this.links.size?"A driver left the room.":this.publicRoom?"Your public room is open.":"Share the link or read your friend this code.";
+        this.message=this.links.size?"A driver left the room.":this.publicRoom?"Your public room is open.":"Your room is open. Friends can join with the same code.";
         this.roster();this.directory?.advertise();this.change();
       };
     }

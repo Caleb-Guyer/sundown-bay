@@ -200,7 +200,7 @@ module.exports=async function({js,send,tap,site}){
     assert.deepEqual(await guest("({x:observedTarget.x,z:observedTarget.z,name:observedTarget.name})"),personalRoute);
     console.log("PASS the host shared its physical curb from the lobby. The guest followed its moving marker on the open map, then got the personal GPS route back.");
     await settings(guest,guestMenu);await click(guest,"Leave drive");
-    await until(js,'driveObservation.phase==="idle"');assert.equal(await guest("unwantedInputs"),0);
+    await until(js,'driveObservation.phase==="lobby"&&!driveObservation.drawable()');assert.equal(await guest("unwantedInputs"),0);
     await guest('document.querySelector("#closePanel").click()');await guestMenu();
     await until(guest,'!!document.querySelector("#pause-tab-story")');await guest('document.querySelector("#pause-tab-story").click()');
     await click(guest,"Play the opening");await until(guest,"document.querySelector('#chapterLine').textContent.includes('H rings Luz out now')");
@@ -209,7 +209,7 @@ module.exports=async function({js,send,tap,site}){
     const departure=await guest(book+".morning");
     console.log("PASS a first-time guest opened the share link, joined immediately, kept the current drive on a second invitation and played the original ferry departure afterward.");
 
-    await settings(js,()=>tap("KeyJ"));await click(js,"Create lobby");
+    await settings(js,()=>tap("KeyJ"));await click(js,"Cancel invitation");await click(js,"Create lobby");
     await until(js,'document.querySelector(".lobby-code")?.textContent.length===8');
     const freshCode=await js('document.querySelector(".lobby-code").textContent');
     assert.match(freshCode,/^[A-HJ-NP-Z2-9]{8}$/);assert.notEqual(freshCode,new URL(url).hash.slice(7));
@@ -240,19 +240,21 @@ module.exports=async function({js,send,tap,site}){
       await until(js,"driveObservation.remote.x+','+driveObservation.remote.z!=="+JSON.stringify(before));
     }finally{await send("Input.dispatchKeyEvent",{type:"keyUp",...walk},sessionId);}
     await settings(guest,guestMenu);await click(guest,"Leave drive");
-    for(const read of [js,guest])await until(read,'driveObservation.phase==="idle"&&!driveObservation.drawable()');
+    await until(guest,'driveObservation.phase==="idle"&&!driveObservation.drawable()');
+    await until(js,'driveObservation.phase==="lobby"&&!driveObservation.drawable()');
     assert.equal(await guest("unwantedInputs"),0);assert.equal(await js("audioStarts+cursorRequests"),0);
     assert.deepEqual(await guest(book+".morning"),departure);
-    console.log("PASS a returning player entered the eight-character code, saw guest movement on the host, kept the saved departure and disconnected both muted profiles.");
-    await settings(js,()=>tap("KeyJ"));await click(js,"Reopen room "+freshCode);
+    console.log("PASS a returning player entered the eight-character code, moved on the host screen and kept the saved departure. The host kept the empty room open.");
+    await settings(js,()=>tap("KeyJ"));
     await until(js,'document.querySelector(".lobby-code")?.textContent==='+JSON.stringify(freshCode));
     await activateButton(guest,"Rejoin room "+freshCode,sessionId);
     for(const read of [js,guest])await until(read,'driveObservation.phase==="connected"');
     await click(guest,"Leave drive");
-    for(const read of [js,guest])await until(read,'driveObservation.phase==="idle"');
+    await until(guest,'driveObservation.phase==="idle"');
+    await until(js,'driveObservation.phase==="lobby"');await click(js,"Cancel invitation");await until(js,'driveObservation.phase==="idle"');
     assert.deepEqual(await guest(book+".morning"),departure);
     assert.equal(await guest("unwantedInputs"),0);assert.equal(await js("audioStarts+cursorRequests"),0);
-    console.log("PASS keyboard room-code selection, host reopening its code and one-key guest rejoin in two muted profiles.");
+    console.log("PASS keyboard room-code selection and guest rejoin while the host kept its private room, followed by explicit host closure.");
     const homeSave=await send("Page.addScriptToEvaluateOnNewDocument",{source:`
       const saved=JSON.parse(localStorage.getItem("sundownBay.v1")||"{}");
       saved.civic={...saved.civic,houses:["flats"],addresses:{guest:"flats"},room:{place:"flats",x:10,z:19.5,yaw:0,step:0}};
