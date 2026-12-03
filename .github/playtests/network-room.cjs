@@ -50,7 +50,12 @@ module.exports=async function networkRoom({js,key,tap}){
       await wait("s.names.size===4",90000);await roomTitle("Back lot, closing");
       for(const i of [1,2,3])await readMark("private-saw-"+i);await click("Leave drive");
       await click("Create public room");await wait("s.directory?.listed",45000);await roomTitle("Portside after work");await mark("public-code",await js("s.lobbyId"));
-      await wait("s.names.size===4",95000);await roomTitle("Last ferry");
+      await wait("s.names.size===4",95000);
+      const edit='document.querySelector(\'textarea[aria-label="Room name"]\')';
+      await js(edit+'.focus();'+edit+'.value="Last ferry";'+edit+'.setSelectionRange(2,6);true');
+      await mark("editing-name");await wait('s.names.get("guest3")==="Quay driver"');
+      assert.deepEqual(await js('['+edit+'.value,'+edit+'===document.activeElement,'+edit+'.selectionStart,'+edit+'.selectionEnd]'),["Last ferry",true,2,6]);
+      await click("Rename room");await wait('s.roomName==="Last ferry"');
     }else{
       const code=await readMark("private-code");if(side>1)await readMark("private-joined-"+(side-1));
       if(side===1){await click("Browse public rooms");await wait('s.phase==="idle"&&Array.isArray(s.rows)');assert(!(await js("s.rows.length")));}
@@ -59,6 +64,7 @@ module.exports=async function networkRoom({js,key,tap}){
       const pub=await readMark("public-code");if(side>1)await readMark("public-joined-"+(side-1));
       await click("Browse public rooms");await wait("s.rows?.some(r=>r.code==="+JSON.stringify(pub)+'&&r.name==="Portside after work")');
       await join(pub);await wait('s.localId==="guest'+side+'"');await mark("public-joined-"+side);
+      if(side===3){await readMark("editing-name");await field("Driver name","Quay driver");await click("Save driver name");}
       await wait('s.roomName==="Last ferry"');
     }
     await wait("s.names.size===4");await selected();await click("Return to city");await wait('sharedFleet.live&&s.local?.kind==="foot"&&!s.local.paused');

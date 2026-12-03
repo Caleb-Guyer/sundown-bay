@@ -96,7 +96,12 @@ module.exports=async function friendRooms({js,send,tap,site}){
     finally{await mover.key("keyUp","KeyW");}
     await menu(mover);
     await sharedWorld.check({host,mover,spectator,wait,click,menu});
-    await field(host,"Room name","Dawn patrol");await click(host,"Rename room");
+    const roomEdit='document.querySelector(\'textarea[aria-label="Room name"]\')';
+    await field(host,"Room name","Dawn patrol");await js(roomEdit+".focus();"+roomEdit+".setSelectionRange(2,5);true");
+    await field(people[4],"Driver name","Canal crew");await click(people[4],"Save driver name");
+    await wait(host,'s.names.get("guest4")==="Canal crew"');
+    assert.deepEqual(await js("["+roomEdit+".value,"+roomEdit+"===document.activeElement,"+roomEdit+".selectionStart,"+roomEdit+".selectionEnd]"),["Dawn patrol",true,2,5]);
+    await click(host,"Rename room");
     for(const p of people.slice(1,8))await wait(p,'s.roomName==="Dawn patrol"');
     const joiner=people[8];await click(people[2],"Leave drive");
     await settled(host,7);await settled(spectator,7);await field(joiner,"Lobby code",code);await click(joiner,"Join lobby");
