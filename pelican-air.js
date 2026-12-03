@@ -58,8 +58,8 @@
     p.throttle=clamp(p.throttle+thrust*dt*.81,0,1);p.engine=ease(p.engine,1,3,dt);
     p.prop=(p.prop+dt*(13+54*p.throttle)*p.engine)%(Math.PI*2);
     let turn=clamp(controls.turn||0,-1,1);
-    if(!ground&&(p.x< -214||p.x>448||p.z< -280||p.z>460)){
-      const home=Math.atan2(112-p.x,56-p.z),error=angle(p.yaw,home);
+    if(!ground&&(p.x< -416||p.x>542||p.z< -320||p.z>1055)){
+      const home=Math.atan2(105-p.x,Math.min(915,Math.max(-175,p.z))-p.z),error=angle(p.yaw,home);
       if(Math.abs(error)>.36)turn=clamp(error*1.7,-1,1);
     }
     p.elevator=ease(p.elevator,lift,5.4,dt);p.steer=ease(p.steer,turn,5,dt);
@@ -91,7 +91,7 @@
       }
     }else{
       p.x=nx;p.z=nz;p.airTime+=dt;p.wake=ease(p.wake,0,2.5,dt);
-      const ceiling=p.jet?118:83,stall=clamp(((p.jet?18:12.3)-p.speed)/(p.jet?7:4.7),0,1),upper=clamp((ceiling-p.y)/8,0,1);
+      const ceiling=p.jet?365:245,stall=clamp(((p.jet?18:12.3)-p.speed)/(p.jet?7:4.7),0,1),upper=clamp((ceiling-p.y)/8,0,1);
       p.stall=stall;
       let vertical=p.elevator*(p.elevator>=0?(p.jet?16:8.8)*upper*(1-stall):p.jet?13:8.1)-stall*5.0-Math.abs(p.trimBank)*.36;
       if(p.wheels&&p.throttle<.38)vertical-=1.9*(1-p.throttle/.38);
@@ -103,7 +103,7 @@
       p.vy=ease(p.vy,vertical,1.92,dt);p.y=Math.max(0,p.y+p.vy*dt);
       p.pitch=ease(p.pitch,-Math.atan2(p.vy,Math.max(8,p.speed))-.042*p.elevator+.073*stall,3.2,dt);
       const touchdown=p.wheels?.19:.075;
-      if(p.y<57&&env.obstacle(p.x,p.z,p.wheels?Math.max(.14,p.y):p.y,p.yaw))return "grounded";
+      if((p.y<57||p.z>=414)&&env.obstacle(p.x,p.z,p.wheels?Math.max(.14,p.y):p.y,p.yaw))return "grounded";
       if(p.y<=touchdown&&p.vy<=0){
         const sink=Math.max(0,-oldVy),bank=Math.abs(angle(0,p.bank));
         const grass=p.wheels&&!env.runway(p.x,p.z)&&env.field?.(p.x,p.z);
@@ -129,9 +129,9 @@
     p.yawRate=ease(p.yawRate,rudder*1.55,3.6,dt);p.yaw+=p.yawRate*dt;
     p.vx=ease(p.vx,Math.sin(p.yaw)*p.speed,2.1,dt);p.vz=ease(p.vz,Math.cos(p.yaw)*p.speed,2.1,dt);
     p.pitch=ease(p.pitch,p.speed*.012,3.3,dt);p.bank=ease(p.bank,rudder*Math.min(.32,Math.abs(p.speed)*.018),3.3,dt);
-    p.vy=ease(p.vy,lift>0?lift*9*clamp((89-p.y)/5,0,1):lift*(ground!=null&&p.y-ground<2?1.3:6),2.7,dt);
+    p.vy=ease(p.vy,lift>0?lift*9*clamp((210-p.y)/5,0,1):lift*(ground!=null&&p.y-ground<2?1.3:6),2.7,dt);
     const x=p.x+p.vx*dt,z=p.z+p.vz*dt,y=p.y+p.vy*dt;
-    if(x< -210||x>445||z< -277||z>453){p.speed=p.vx=p.vz=0;}else{p.x=x;p.z=z;}
+    if(x< -416||x>542||z< -320||z>1055){p.speed=p.vx=p.vz=0;}else{p.x=x;p.z=z;}
     const h=env.rotorPad?.(p.x,p.z)??(env.runway(p.x,p.z)?.14:null);
     if(y>.35&&env.obstacle(p.x,p.z,y,p.yaw))return "grounded";
     p.y=y;

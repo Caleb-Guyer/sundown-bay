@@ -124,7 +124,8 @@
     const dryGrip=spec.grip*surface*(1-.12*flat),weightShift=.045*v.brakes-.02*v.throttle;
     const water=v.waterLoad,planing=clamp((speed-5)/18,0,1)*(v.upgrades?.tires ? .67 : 1);
     const frontGrip=dryGrip*(spec.balance+weightShift)*(v.hydraulic?.grip(true)??1)*(1-.44*planing*(water?.front||0));
-    const rearGrip=dryGrip*(1-spec.balance-weightShift)*(1-.76*v.handbrake)*(1-.43*v.burn)*(v.hydraulic?.grip(false)??1)*(1-.38*planing*(water?.rear||0));
+    const driftLoad=(v.clubBuild?.drift||0)*v.throttle*clamp((speed-5)/9,0,1)*Math.min(1,Math.abs(v.steer)*3+v.handbrake);
+    const rearGrip=dryGrip*(1-spec.balance-weightShift)*(1-.76*v.handbrake)*(1-.43*v.burn)*(1-.28*driftLoad)*(v.hydraulic?.grip(false)??1)*(1-.38*planing*(water?.rear||0));
     const turnSin=Math.sin(v.steer),turnCos=Math.cos(v.steer);
     const frontSlip=(lateral+frontArm*v.yawRate)*turnCos-forward*turnSin;
     const rearSlip=lateral-rearArm*v.yawRate;

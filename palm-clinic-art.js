@@ -21,7 +21,7 @@
     const shape={x,z,w,d,bottom,top,streetProp:true};cameraBlocks.push(shape);if(body)blocks.push(shape);
   }
   // Each span is solid at a pedestrian's height. Windows share that footprint; doorways have no sill.
-  const walls=[[-99.60,49.45,.22,19.92],[-94.625,39.60,10.17,.22],[-97.89,59.30,3.64,.22],[-91.37,59.30,3.66,.22],
+  const walls=[[-99.60,48.31,.22,17.64],[-94.625,39.60,10.17,.22],[-97.89,59.30,3.64,.22],[-91.37,59.30,3.66,.22],
     [-89.65,45.005,.22,10.81],[-89.65,56.75,.22,5.10],[-96.52,54.70,6.16,.14]];
   for(const [x,z,w,d] of walls)block(x,z,w,d,.15,3.53);
   block(-94.60,56.83,3.14,.53,.16,1.18);
@@ -181,7 +181,8 @@
       uncoveredBay(g,false);
       pylon(g,true);interior(g,true);return;
     }
-    g.box(-99.60,1.845,49.45,.22,3.37,19.92,color.wall);g.box(-94.625,1.845,39.60,10.17,3.37,.22,color.wall);
+    g.box(-99.60,1.845,48.31,.22,3.37,17.64,color.wall);g.box(-99.60,3.05,58.22,.22,.96,2.20,color.wall);
+    g.box(-94.625,1.845,39.60,10.17,3.37,.22,color.wall);
     ribbonWindow(g,-97.89,59.30,3.64,true,detail);ribbonWindow(g,-91.37,59.30,3.66,true,detail);
     ribbonWindow(g,-89.65,42.19,5.18,false,detail);ribbonWindow(g,-89.65,47.60,5.65,false,detail);ribbonWindow(g,-89.65,56.75,5.10,false,detail);
     g.box(-96.52,1.01,54.70,6.16,1.70,.14,color.cream);g.box(-96.52,3.29,54.70,6.16,.47,.14,color.wall);
@@ -374,6 +375,10 @@
     const rect=(x,z,w,d,fill)=>{c.fillStyle=fill;c.fillRect(x-w/2,z-d/2,w,d);};
     const showInside=street&&interiorVisible(opt.player),openBay=street&&(showInside||inBay(opt.rescue?.v)||opt.cars?.some(v=>inBay(v)));
     c.save();c.translate(px(0),py(0));c.scale(s,-s);
+    rect(-101.52,51.24,3.99,16.49,color.teal);
+    rect(-101.59,51.24,3.61,16.20,color.mint);
+    rect(-101.51,58.45,3.96,1.68,color.floor);
+    if(street)for(let i=0;i<20;i++)rect(-102.2,58.5-i*.595,2.34,.09,color.steel);
     if(street){
       const plate=planPlate(showInside,openBay);
       if(plate){

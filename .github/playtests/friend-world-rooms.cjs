@@ -1,0 +1,65 @@
+const assert=require("node:assert/strict");
+const observe="if(window.BayFriendWorld&&!window.worldObserved){window.worldObserved=true;const original=BayFriendWorld.World.prototype.tick;BayFriendWorld.World.prototype.tick=function(t){window.sharedFleet=this;return original.call(this,t);};}";
+const car=id=>"sharedFleet.vehicles.get("+JSON.stringify(id)+")";
+const distance=(value,p)=>"Math.hypot("+value+".x-("+p.x+"),"+value+".z-("+p.z+"))";
+async function check({host,mover,spectator,wait,click,menu}){
+  for(const p of [host,mover,spectator])await click(p,"Return to city");
+  try{
+    for(const p of [host,mover,spectator])await wait(p,'window.sharedFleet?.live&&s.local?.kind==="foot"&&!s.local.paused');
+    await wait(host,'[...sharedFleet.vehicles.values()].some(v=>v.path&&Math.abs(v.speed)>2)');
+    const ambient=await host.read('(()=>{const [id,v]=[...sharedFleet.vehicles].find(([,v])=>v.path&&Math.abs(v.speed)>2);return {id,x:v.x,z:v.z,kind:v.kind};})()');
+    for(const p of [mover,spectator]){
+      const v=car(ambient.id);
+      await wait(p,v+"?.kind==="+JSON.stringify(ambient.kind)+"&&"+distance(v,ambient)+">1.25");
+    }
+    const moverId=await mover.read("s.localId"),riderId=await spectator.read("s.localId");
+    const feet=await Promise.all([mover,spectator].map(p=>p.read("({x:s.local.x,z:s.local.z})")));
+    const motel="coupe@149.00,-22.80",first=car(motel);
+    await host.read("(()=>{const v="+first+",p="+JSON.stringify(feet)+";if(p.some(q=>Math.hypot(v.x-q.x,v.z-q.z)>4.9)){BayDriving.settle(v);v.x=(p[0].x+p[1].x)*.5-1.7;v.z=(p[0].z+p[1].z)*.5+.5;}return true;})()");
+    await wait(mover,distance(first,feet[0])+"<5.05");
+    await mover.tap("KeyE");await wait(mover,'s.local?.seat==="driver"');
+    const key=await mover.read("s.local.vehicleId"),v=car(key);
+    await wait(spectator,"sharedFleet.occupant("+v+",'driver')==="+JSON.stringify(moverId));
+    await spectator.tap("KeyE");await wait(spectator,'s.local?.seat==="passenger"');
+    await wait(host,'s.peers.get('+JSON.stringify(riderId)+')?.vehicleId==='+JSON.stringify(key));
+    const start=await mover.read("({x:"+v+".x,z:"+v+".z})");
+    await mover.key("keyDown","KeyW");
+    try{await wait(mover,distance(v,start)+">2.2");}finally{await mover.key("keyUp","KeyW");}
+    await mover.key("keyDown","Space");
+    try{
+      for(const p of [spectator,host])await wait(p,distance(v,start)+">1.5&&Math.abs("+v+".speed)<3.6");
+      await spectator.tap("KeyE");await wait(spectator,'s.local?.kind==="foot"&&!sharedFleet.seat()');
+    }finally{await mover.key("keyUp","Space");}
+    // Bring a second parked car to the curb. Once both players have boarded
+    // with E, stage their full-size cars on an empty road before the impact.
+    const foot=await spectator.read("({x:s.local.x,z:s.local.z,yaw:s.local.yaw})");
+    const second=await host.read("(()=>{const p="+JSON.stringify(foot)+";const [id,v]=[...sharedFleet.vehicles].find(([id,v])=>id!=="+JSON.stringify(key)+"&&v.kind==='hatch'&&!v.path&&!v.owner&&!v.serviceCar&&!v.stockId&&!v.meetCar&&!v.guestId&&!v.greenId);BayDriving.settle(v);Object.assign(v,BayDriving.world(p,2.0,0),{yaw:p.yaw});return id;})()");
+    const other=car(second);await wait(spectator,distance(other,foot)+"<3.1");
+    await spectator.tap("KeyE");await wait(spectator,'s.local?.vehicleId==='+JSON.stringify(second)+'&&s.local.seat==="driver"');
+    const line=await host.read("(()=>{const cars=[...sharedFleet.vehicles].filter(([k])=>!"+JSON.stringify([key,second])+".includes(k)).map(e=>e[1]);for(const x of [1.25,73.25,-70.75,145.25])for(let z=-124;z<112;z+=5){if(cars.every(v=>Math.abs(v.x-x)>4||v.z<z-6||v.z>z+31))return {x,z};}throw Error('Occupied collision fixture');})()");
+    const stage=(vehicle,z)=>"(()=>{const v="+vehicle+";BayDriving.settle(v);Object.assign(v,{x:"+line.x+",z:"+z+",yaw:0});return true;})()";
+    await spectator.read(stage(other,line.z+24));await mover.read(stage(v,line.z));
+    await wait(host,distance(v,line)+"<.2&&"+distance(other,{x:line.x,z:line.z+24})+"<.2");
+    await wait(mover,distance(other,{x:line.x,z:line.z+24})+"<.2");
+    await mover.key("keyDown","KeyW");
+    try{await wait(host,"sharedFleet.contacts.revision("+JSON.stringify(key)+")>0",45000);}
+    finally{await mover.key("keyUp","KeyW");}
+    for(const p of [mover,spectator,host]){
+      await wait(p,v+".damage?.front>.1&&"+other+".damage?.rear>.1");
+      await wait(p,other+".z>"+(line.z+24.1));
+    }
+    const damage=await host.read("["+v+".damage.front,"+other+".damage.rear]");
+    // Stage the wanted signal at the guest's normal outgoing pose boundary.
+    // The host must dispatch the real road and air units and send their motion
+    // across RTC. The six-star gameplay suite covers earning the signal.
+    await spectator.read("window.restoreWantedSend=s.send;s.send=function(m){return restoreWantedSend.call(this,m.t==='p'?{...m,wanted:5}:m);};true");
+    try{
+      for(const p of [mover,spectator])await wait(p,"[...sharedFleet.vehicles.keys()].some(id=>id.startsWith('unit:'))");
+      const id=await host.read("[...sharedFleet.vehicles.keys()].find(id=>id.startsWith('unit:'))");
+      await wait(host,"sharedFleet.env.response().some(row=>row[1]==='air')");
+      for(const p of [mover,spectator])await wait(p,"sharedFleet.vehicles.has("+JSON.stringify(id)+")&&sharedFleet.env.response().some(row=>row[1]==='air')");
+    }finally{await spectator.read("s.send=restoreWantedSend;true");}
+    console.log("PASS real RTC traffic, both front doors, two human-driven cars collided, police and helicopter",JSON.stringify({ambient:ambient.id,key,second,damage,moverId,riderId}));
+  }finally{for(const p of [host,mover,spectator])await menu(p);}
+}
+module.exports={observe,check};

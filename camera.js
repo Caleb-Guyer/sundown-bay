@@ -104,7 +104,7 @@
       const xOff=-sn*flat+cs*shoulder,zOff=-cs*flat-sn*shoulder;
       const yOff=Math.sin(this.elevation)*radius+.20*b;
       const minHeight=swim&&!swim.exit ? .40 : ground+.46;
-      const eyeHeight=(x,z,y)=>this.diving?clamp(y,Math.min(-.17,BaySwimming.floor(x,z)+.29),-.15):Math.max(minHeight,y);
+      const eyeHeight=(x,z,y)=>this.diving?clamp(y,Math.min(-.17,BaySwimming.floor(x,z)+.29),-.15):Math.max(minHeight,y,options.terrain?options.terrain(x,z)+.46:-Infinity);
       const ideal={x:pivot.x+xOff,z:pivot.z+zOff};
       ideal.y=eyeHeight(ideal.x,ideal.z,pivot.y+yOff);
       let clearance=safeFraction(pivot,ideal,nearby(pivot,ideal))*radius;
@@ -118,7 +118,7 @@
       eye.y=eyeHeight(eye.x,eye.z,pivot.y+yOff*ratio+lift);
       const safe=safeFraction(pivot,eye,nearby(pivot,eye));
       out.x=pivot.x+(eye.x-pivot.x)*safe;out.y=pivot.y+(eye.y-pivot.y)*safe;out.z=pivot.z+(eye.z-pivot.z)*safe;
-      if(swim)out.y=eyeHeight(out.x,out.z,out.y);
+      if(swim||options.terrain)out.y=eyeHeight(out.x,out.z,out.y);
       const lead=b*(.70+pace*2.25), ahead=.38+lead;
       const aimX=pivot.x+sn*ahead+cs*shoulder*.75,aimZ=pivot.z+cs*ahead-sn*shoulder*.75;
       const aimY=pivot.y+(swim?0:.27+b*.24);

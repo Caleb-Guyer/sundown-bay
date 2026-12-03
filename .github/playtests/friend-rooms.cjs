@@ -1,5 +1,6 @@
 const assert=require("node:assert/strict");
 const {randomBytes,createHash}=require("node:crypto");
+const sharedWorld=require("./friend-world-rooms.cjs");
 
 // Nine isolated storage profiles on the CI host. All room discovery and traffic use
 // production PeerJS signaling and distinct real WebRTC channels. Only the test's
@@ -10,7 +11,7 @@ module.exports=async function friendRooms({js,send,tap,site}){
     for(const name of ["browse","lobby","rename","tick"]){
       const fn=BayFriendDrive.Session.prototype[name];
       BayFriendDrive.Session.prototype[name]=function(...args){window.s=this;return fn.apply(this,args);};
-    }true`;
+    }${sharedWorld.observe};true`;
   const host={read:js,key:async(type,code)=>send("Input.dispatchKeyEvent",{type,code,key:code.slice(3).toLowerCase(),windowsVirtualKeyCode:code.charCodeAt(3)}),tap};
   const people=[host],sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   async function wait(p,condition,ms=35000){
@@ -94,6 +95,7 @@ module.exports=async function friendRooms({js,send,tap,site}){
     try{await wait(spectator,`Math.hypot(s.peers.get("guest3").x-${start.x},s.peers.get("guest3").z-(${start.z}))>1.1`);}
     finally{await mover.key("keyUp","KeyW");}
     await menu(mover);
+    await sharedWorld.check({host,mover,spectator,wait,click,menu});
     await field(host,"Room name","Dawn patrol");await click(host,"Rename room");
     for(const p of people.slice(1,8))await wait(p,'s.roomName==="Dawn patrol"');
     const joiner=people[8];await click(people[2],"Leave drive");
