@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        display: [opaque-bitmap, synchronized-layer, transfer-write, native-texture]
+        display: [split-scene, split-full, pause-card, scene-plane]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,7 +36,7 @@ jobs:
           cp baseline-release/.github/playtests/coast-driver.cjs .github/playtests/coast-driver.cjs
           for version in ${{ matrix.display }} released; do
             echo "PERF variant $version"
-            git -C baseline-release restore street-raster.js index.html sundown.js
+            git -C baseline-release restore street-raster.js game.js style.css index.html sundown.js
             (cd baseline-release && python3 ../experiment/.github/benchmarks/resume-display.py "$version" && python3 build_bundle.py)
             python3 .github/benchmarks/chromebook-runner.py street public
           done

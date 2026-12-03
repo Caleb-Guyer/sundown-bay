@@ -2,7 +2,28 @@ from pathlib import Path
 import sys
 
 mode = sys.argv[1]
-if mode in ("opaque-bitmap", "synchronized-layer", "transfer-write", "native-texture"):
+if mode in ("split-scene","split-full"):
+    file=Path("street-raster.js")
+    source=file.read_text()
+    marker='this.displaySurface=softwareDisplay&&canvas.id==="streetRaster"?canvas:null;'
+    assert source.count(marker)==1
+    file.write_text(source.replace(marker,marker+'\n      if(this.displaySurface){const frame=document.getElementById("sceneFrame");frame.before(canvas);}'))
+    css='#game:has(#world[hidden]) > #streetRaster{display:none}\n'
+    if mode=="split-scene":
+        css+='''
+        @media(min-width:1000px) and (min-height:500px){
+          #game.budget-street.street-fitted:not(.in-chapter) > #streetRaster{
+            left:calc(50% - 50% * var(--street-fit));top:calc(50% - 50% * var(--street-fit));scale:var(--street-fit)
+          }
+        }
+        '''
+    else:
+        css+='#game.budget-street.street-fitted:has(#world:not([hidden])):not(.in-chapter) #sceneFrame{will-change:auto;transform:none}'
+elif mode=="pause-card":
+    css='.budget-street .panel[data-screen="pause"]{box-shadow:4px 5px #263d3a}'
+elif mode=="scene-plane":
+    css='.budget-street #sceneFrame{transform-style:preserve-3d}.budget-street #streetRaster{backface-visibility:hidden}'
+elif mode in ("opaque-bitmap", "synchronized-layer", "transfer-write", "native-texture"):
     file=Path("street-raster.js")
     source=file.read_text()
     guard='if(this.displaySurface&&typeof canvas.transferControlToOffscreen==="function"){'
