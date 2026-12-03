@@ -510,7 +510,16 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
       assert(traffic.cached>0&&traffic.metres>12&&traffic.frames.every(n=>n>=40));
     }
     await parkAt({x:-149.5,z:-91});await waitFor("document.querySelector('#context').innerText.includes('Mara’s camera')");
-    await tap("KeyF");await waitFor("recQA.map.story?.field==='walk'&&recQA.map.story.progress===0");
+    await tap("KeyF");await waitFor("recQA.map.story?.field||recQA.map.story?.waitingForDoor");
+    // A car can stop beside the passenger during the minute-long traffic sample.
+    // Pull forward into the adjacent space if the passenger is still waiting.
+    for(const z of [-87,-95]){
+      if(!(await js("!!recQA.map.story?.waitingForDoor")))break;
+      await waitFor("document.querySelector('#context').textContent.includes('passenger door')||!!recQA.map.story?.field");
+      if(await js("!!recQA.map.story?.waitingForDoor"))await parkAt({x:-149.5,z});
+      await new Promise(resolve=>setTimeout(resolve,550));
+    }
+    await waitFor("recQA.map.story?.field==='walk'&&recQA.map.story.progress===0");
     await js(`recQA.walkMara=(x,z)=>{
       let held=new Set();recQA.atMark=false;
       const tick=()=>{const a=recQA.map.story.mara,yaw=recQA.rig.yaw,dx=x-a.x,dz=z-a.z;
@@ -816,7 +825,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);
     console.log("PASS",mode,"Six Sharp departure, gangway or sailing bell, carbon and Mara callback; Public Record, First Crossing, Room Tone edit, car radio broadcast and Dalia’s response",route,credit);
   }catch(e){
-    console.log("Campaign state",await js("JSON.stringify({book:"+book+",who:document.querySelector('#chapterWho').textContent,line:document.querySelector('#chapterLine').textContent,hint:document.querySelector('#context').innerText,at:window.recQA?.hero&&[recQA.hero.x,recQA.hero.z],goal:window.recQA?.goal,panel:document.querySelector('#panelTitle').innerText})"));
+    console.log("Campaign state",await js("JSON.stringify({book:"+book+",who:document.querySelector('#chapterWho').textContent,line:document.querySelector('#chapterLine').textContent,hint:document.querySelector('#context').innerText,toast:document.querySelector('#toast').innerText,field:window.recQA?.map?.story?.field,waitingForDoor:window.recQA?.map?.story?.waitingForDoor,at:window.recQA?.hero&&[recQA.hero.x,recQA.hero.z],goal:window.recQA?.goal,panel:document.querySelector('#panelTitle').innerText})"));
     if(errors.length)console.log("Runtime errors",errors.slice(0,3));
     await snap("failure");throw e;
   }

@@ -10826,8 +10826,24 @@
     speak("Marta Leal",BayExposure.interviewCopy(book.coachPending).line);
     note("Mara’s field tape","Interview saved · Take Mara to Lot 14",4);
   }
+  function atPhotoCurb(story){
+    return story?.phase==="port"&&!story.field&&car&&story.ride===car&&!transfer&&
+      dist(car,BayExposure.dock)<9&&Math.hypot(car.vx,car.vz)<2.2;
+  }
+  function letMaraOut(story){
+    if(!story.leaveForPicture(car,doorPlan))return false;
+    story.waitingForDoor=false;
+    if(story.coachTape){story.coachTape=null;campaign.book.coachLead="";campaign.book.coachBed=null;campaign.write();}
+    BayDriving.settle(car);keys.clear();lastHud=lastMap=-10;
+    cameraRig.recenter(Math.atan2(BayLotNegative.notice.x-car.x,BayLotNegative.notice.z-car.z),elapsed);
+    return true;
+  }
   function advanceExposure(dt){
     const story=active.story,wasMarked=story.photoRoad;
+    if(story.waitingForDoor){
+      if(heat||!atPhotoCurb(story))story.waitingForDoor=false;
+      else if((story.doorPoll-=dt)<=0){story.doorPoll=.18;letMaraOut(story);}
+    }
     const tape=story.coachTape;
     if(tape&&story.phase==="port"&&car===story.ride&&car&&!heat&&!transfer&&!story.field&&tape.step(dt,car)){
       campaign.book.coachLead="stop";campaign.book.coachBed=tape.bed.slice();campaign.write();lastHud=lastMap=-10;
@@ -16492,7 +16508,12 @@
     else if(car&&ferry?.holds(car))contextHint("","Inez Cruz  ·  Passenger door");
     else if(car&&ferry?.phase==="pier")contextHint("E","Get out and follow Inez down the pier");
     else if(car&&ferry?.phase==="pickup"&&dist(car,ferry.rider)<12)contextHint("","Stop with room by the passenger door");
-    else if(active?.story?.interaction(car))contextHint("F",active.story.phase==="choice"?"Choose where to deliver the photo":"Take Mara’s camera out on location");
+    else if(atPhotoCurb(active?.story)){
+      if(heat)contextHint("","Lose the patrol before Mara steps out");
+      else if(active.story.waitingForDoor)contextHint("","Mara’s waiting · Keep her passenger door clear");
+      else contextHint("F","Take Mara’s camera out on location");
+    }
+    else if(active?.story?.interaction(car))contextHint("F",active.story.phase==="choice"?"Choose where to deliver the photo":"Frame the notice");
     else if(car&&active?.story?.holds(car))contextHint("","Mara Vega  ·  "+(active.story.progress===0&&active.story.phase==="handoff"?"Delivering the photo":"Passenger door"));
     else if(car&&active?.story&&dist(car,tar)<12)contextHint("",active.story.phase==="port"?"Stop beside the red sign":"Stop with room by the passenger door");
     else if(boxed>1)contextHint("","Patrol closing in  ·  "+Math.max(1,Math.ceil((chase.boxedOnFoot?2.8:5.3)-boxed))+" s");
@@ -19117,13 +19138,13 @@
       }
     }
     if(active?.story?.field&&maraKey(active.story,ev.code))return;
-    if(ev.code==="KeyF"&&!transfer&&active?.story?.interaction(car)==="viewfinder"){
+    if(ev.code==="KeyF"&&atPhotoCurb(active?.story)){
       const a=active.story;
       if(heat){note("Mara Vega","Lose the patrol before we step out.",3);return;}
-      if(!a.leaveForPicture(car,doorPlan)){note("Passenger door","Park with enough room for Mara to get out.",3);return;}
-      if(a.coachTape){a.coachTape=null;campaign.book.coachLead="";campaign.book.coachBed=null;campaign.write();}
-      BayDriving.settle(car);keys.clear();lastHud=lastMap=-10;
-      cameraRig.recenter(Math.atan2(BayLotNegative.notice.x-car.x,BayLotNegative.notice.z-car.z),elapsed);
+      if(!letMaraOut(a)){
+        a.waitingForDoor=true;a.doorPoll=.18;lastHud=-10;
+        note("Mara Vega","I’ll get out when we stop and there’s room on my side.",3);
+      }
       return;
     }
     if(ev.code==="KeyN"&&ev.shiftKey&&canReadRoadMap()){enterFilm("road-map");return;}
