@@ -63,10 +63,11 @@
     }
     const position=data.position;
     let cx=45,cz=6,zoom=1,scale=1,w=1,h=1,queued=0,drag=null,disposed=false;
-    if(position.z>198||position.x>265){cx=position.x;cz=position.z;}
+    if(data.flight||position.z>198||position.z< -185||position.x>265){cx=position.x;cz=position.z;}
+    const locked=data.activity&&!data.flight;
     const legend=el("aside","atlas-legend");
     legend.setAttribute("aria-label","Map legend");
-    const keys=[["player","Player"],["place","Place"],["waypoint",data.jobGPS?"Job GPS":"Waypoint"]];
+    const keys=[["player","Player"],["place","Place"],["waypoint",data.flight?"Flight plan":data.jobGPS?"Job GPS":"Waypoint"]];
     if(!data.activity)keys.splice(1,0,["story","Story"],["job","Job"]);
     if(data.marks.some(mark=>mark.type==="away")||data.pin?.kind==="handoff-away")keys.push(["away","Contact away"]);
     function legendKey(type,words){
@@ -95,7 +96,8 @@
     const north=el("span","atlas-north","▲ N");
     const info=el("div","atlas-location"),area=el("strong","",data.area),status=el("span","");status.setAttribute("role","status");
     info.append(area,status);
-    const clear=control(info,"Clear waypoint","Clear waypoint",()=>{if(actions.mark(null)){data.pin=null;message();draw();}});
+    const clearText=data.flight?"Return to stand":"Clear waypoint";
+    const clear=control(info,clearText,clearText,()=>{if(actions.mark(null)){data.pin=actions.defaultPin||null;message();draw();}});
     const friends=actions.friends;
     let shared,share,follow,meetupKey;
     if(friends){
@@ -110,8 +112,8 @@
     foot.append(scaleBar,hint);
     let routeTo,route=[];
     function message(words){
-      status.textContent=words||(data.activity?data.activity.target:data.pin?"Waypoint · "+data.pin.name:"Your location");
-      clear.hidden=!data.pin||!!data.activity;
+      status.textContent=words||(locked?data.activity.target:data.pin?(data.flight?"Flight plan · ":"Waypoint · ")+data.pin.name:"Your location");
+      clear.hidden=!data.pin||!!locked||data.pin.kind==="air-stand";
       if(friends){
         const pin=friends.pin(),connected=friends.connected();
         const selected=pin&&data.pin&&pin.x===data.pin.x&&pin.z===data.pin.z;
@@ -122,7 +124,7 @@
         const label=pin?"Replace meetup":"Share meetup";share.textContent=share.title=label;share.setAttribute("aria-label",label);
         follow.hidden=!pin||!!data.activity||data.pin?.kind==="friend-meetup";
       }
-      hint.textContent=data.activity?"Drag to pan":"Drag to pan   ·   Click to mark";
+      hint.textContent=locked?"Drag to pan":data.flight?"Click a destination or runway end":"Drag to pan   ·   Click to mark";
     }
     function changeZoom(factor,x=w/2,y=h/2){
       const old=zoom;zoom=clamp(zoom*factor,.52,4.6);
@@ -162,6 +164,7 @@
         if(type==="player"){ctx.rotate(position.yaw||0);ctx.moveTo(0,-10);ctx.lineTo(8,8);ctx.lineTo(0,4);ctx.lineTo(-8,8);}
         else if(type==="waypoint"||type==="story"){const r=type==="waypoint"?10:7;ctx.moveTo(0,-r);ctx.lineTo(r,0);ctx.lineTo(0,r);ctx.lineTo(-r,0);}
         else if(type==="place"&&p.kind==="bus-stop"){ctx.roundRect(-5.5,-6,11,12,2);}
+        else if(type==="place"&&p.kind==="runway-end"){ctx.roundRect(-9,-6,18,12,2);}
         else if(type==="job"||type==="away"){ctx.roundRect(-7,-6,14,12,2);}
         else if(type==="home"||type==="listing"){
           ctx.moveTo(0,-9);ctx.lineTo(9,-1);ctx.lineTo(6,-1);ctx.lineTo(6,6);
@@ -175,6 +178,9 @@
         ctx.closePath();ctx.fill();ctx.stroke();
         if(type==="place"&&p.kind==="bus-stop"){
           ctx.font="bold 10px Arial, sans-serif";ctx.fillStyle="#192629";ctx.fillText("6",0,.5);
+        }
+        if(type==="place"&&p.kind==="runway-end"){
+          ctx.font="bold 10px Arial, sans-serif";ctx.fillStyle="#192629";ctx.fillText(p.id,0,.5);
         }
         if(type==="job"||type==="away"){ctx.fillStyle="#392f20";ctx.fillRect(-4,-1,8,1.5);}
         if(type==="waypoint"){ctx.fillStyle="#292239";ctx.fillRect(-2,-2,4,4);}
@@ -208,7 +214,7 @@
       return nearest;
     }
     function mark(x,y){
-      if(data.activity)return;
+      if(locked)return;
       const wx=cx+(x-w/2)/scale,wz=cz-(y-h/2)/scale;
       const pin=closestPin(wx,wz)||actions.resolve(wx,wz);
       if(!pin){message("Choose a point inside the playable city or bay.");return;}
