@@ -183,7 +183,11 @@
           ctx.font="bold 10px Arial, sans-serif";ctx.fillStyle="#192629";ctx.fillText(p.id,0,.5);
         }
         if(type==="job"||type==="away"){ctx.fillStyle="#392f20";ctx.fillRect(-4,-1,8,1.5);}
-        if(type==="waypoint"){ctx.fillStyle="#292239";ctx.fillRect(-2,-2,4,4);}
+        if(type==="waypoint"){
+          ctx.fillStyle="#241b2f";
+          if(p.kind==="runway-end"){ctx.font="bold 9px Arial, sans-serif";ctx.fillText(p.id,0,.5);}
+          else ctx.fillRect(-2,-2,4,4);
+        }
         ctx.restore();
       }
       if(routeTo!==data.pin){

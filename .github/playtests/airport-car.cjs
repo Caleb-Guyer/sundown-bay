@@ -42,7 +42,7 @@ module.exports=async function airportCar({js,send,key,tap,waitFor,mode,errors}){
         return people.apply(this,arguments);
       };
       const map=window.drawBayMap;
-      window.drawBayMap=function(ctx,s){if(s.mode==="radar")q.target=s.target;return map.apply(this,arguments);};
+      window.drawBayMap=function(ctx,s){if(s.mode==="radar"){q.target=s.target;q.guide=s.route;}return map.apply(this,arguments);};
       document.querySelector("#play").click();true`);
     await wait("q.hero&&q.truck&&q.still>=2");
     assert.equal(await js("document.querySelector('#world').hidden"),mode==="overhead");
@@ -97,6 +97,7 @@ module.exports=async function airportCar({js,send,key,tap,waitFor,mode,errors}){
   await tap("KeyJ");await wait("document.querySelector('#pause-tab-achievements')");
   await js('document.querySelector("#pause-tab-achievements").click()');await click(plate);
   await wait("q.target?.kind==='registered-car'&&q.target.key===q.truck.garageKey&&q.target.name.includes("+JSON.stringify(plate)+")");
+  await wait("q.guide?.points?.length>=2&&q.guide.meters<30&&BayDriving.clearance(q.truck,q.guide.points.at(-1))>.24");
   await hold("KeyW","q.hero.x>=77.65");await wait("q.still>=2");
   assert(await js("Math.hypot(q.hero.x-q.truck.x,q.hero.z-q.truck.z)<2.6"));
   await tap("KeyE");await wait("q.car===q.truck&&q.target?.kind!=='registered-car'");

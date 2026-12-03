@@ -77645,7 +77645,11 @@ window.buildBayCity = function buildBayCity(g,water) {
           ctx.font="bold 10px Arial, sans-serif";ctx.fillStyle="#192629";ctx.fillText(p.id,0,.5);
         }
         if(type==="job"||type==="away"){ctx.fillStyle="#392f20";ctx.fillRect(-4,-1,8,1.5);}
-        if(type==="waypoint"){ctx.fillStyle="#292239";ctx.fillRect(-2,-2,4,4);}
+        if(type==="waypoint"){
+          ctx.fillStyle="#241b2f";
+          if(p.kind==="runway-end"){ctx.font="bold 9px Arial, sans-serif";ctx.fillText(p.id,0,.5);}
+          else ctx.fillRect(-2,-2,4,4);
+        }
         ctx.restore();
       }
       if(routeTo!==data.pin){
@@ -84970,13 +84974,14 @@ window.buildBayCity = function buildBayCity(g,water) {
       save.wallet+=slip.pay;save.paid++;persist();sound.cue("paid");
       speak(clerk(dest).name,BayPelicanAir.letters[from][slip.number][2]);note("Signed by "+clerk(dest).name,cash(slip.pay)+(slip.grade?" · Landing "+slip.grade+"/100":"")+" · Receipt on your phone",4.4);
     }else if(kind==="seated"){
-      if(line.callsign)line.flightMark=null;
+      if(line.callsign){line.flightMark=null;line.landedHere=false;}
       cameraRig.reset(line.plane);
-      if(line.callsign)note(line.callsign,line.plane.rotor?"Space climb · W/S forward and back · A/D turn · Shift descend":line.plane.wheels?"Runway 09/27 · W throttle · A/D taxi · Space rotate":"Flying club · W throttle · Space lift",3.2);
+      if(line.callsign)note(line.callsign,line.plane.rotor?"Space climb · W/S travel · Shift descend · J flight plan":line.plane.wheels?"W throttle · A/D taxi · Space rotate · J for runway 09/27":"W throttle · Space lift · J flight plan",4);
       else if(!line.nani?.down)speak("Nani Flores",line.manual?"Ease the throttle up. Pull back when the floats are running clean.":"Got your belt? We’ll go up Ocean Drive on our way across.");
-    }else if(kind==="lift"){if(line.manual)note(line.callsign||"Fern 3","Airborne · Release Space to level off.",2.7);}
+    }else if(kind==="lift"){line.landedHere=false;if(line.manual)note(line.callsign||"Fern 3","Airborne · Release Space to level off.",2.7);}
     else if(kind==="touch"){
       const p=line.plane;
+      if(line.callsign)line.landedHere=true;
       if(line.flightMark?.kind==="runway-end"&&Math.abs(p.z+229)<8&&p.x>=20&&p.x<=174)line.flightMark=null;
       if(!p.wheels)sound.cue("splash");if(line.manual)note(p.wheels?"Wheels down":"On the floats","Landing "+v+"/100 · Hold S to slow, then taxi to "+(p.wheels?"your stand.":"the dock."),3.1);
     }
@@ -88963,7 +88968,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(action){lastHud=lastMap=-10;}
     return true;
   }
-  function recoveryWalkway(a,b,v,via=[],nearby=null,includeWrecker=true){
+  function recoveryWalkway(a,b,v,via=[],nearby=null,includeWrecker=true,walkable=null){
     const obstacles=[v,includeWrecker&&wrecker,...(nearby||[])].filter((o,i,list)=>o&&list.indexOf(o)===i);
     const footRadius=nearby ? .29 : .23,carGap=nearby ? .28 : .21;
     // A long walk checks thousands of points. Each 12 m square only needs the
@@ -88977,7 +88982,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         const cars=vehicles.filter(o=>Math.abs(o.v.x-cx)<=6+o.r&&Math.abs(o.v.z-cz)<=6+o.r);
         cell={blocks,cars};cells.set(key,cell);
       }
-      return valid(x,z,footRadius,cell.blocks)&&(!BayRooftops.near(x,z)||stairBlocks.every(o=>Math.abs(x-o.x)>=o.w/2+footRadius||Math.abs(z-o.z)>=o.d/2+footRadius))&&
+      return (!walkable||walkable(x,z))&&valid(x,z,footRadius,cell.blocks)&&(!BayRooftops.near(x,z)||stairBlocks.every(o=>Math.abs(x-o.x)>=o.w/2+footRadius||Math.abs(z-o.z)>=o.d/2+footRadius))&&
         cell.cars.every(o=>BayDriving.clearance(o.v,{x,z})>carGap);
     }
     const nodes=[a,b,...via.filter(n=>clear(n.x,n.z))];
@@ -92202,6 +92207,48 @@ window.buildBayCity = function buildBayCity(g,water) {
     return target&&(active?.neon||active?.wash||active?.band||active?.valet||active?.relay||active?.recovery||target===freeTowTarget||["sign-shop","drawbridge","car-wash","sound-shell","june","valet-stand","recovery-desk"].includes(target.kind))&&dist(pos(),target)<14?null:target;
   }
   let lastGuide=null,cityLeg=null;
+  let apronWalk=null;
+  function onApronWalk(target){
+    return target?.kind==="registered-car"&&!target.lost&&onStreetFeet()&&BayMarlinField.land(hero.x,hero.z)&&BayMarlinField.land(target.x,target.z);
+  }
+  function apronCarGuide(target){
+    const v=cars.find(v=>v.garageKey===target.key);if(!v)return null;
+    const start={x:hero.x,z:hero.z},same=apronWalk?.car===v&&apronWalk.x===v.x&&apronWalk.z===v.z&&apronWalk.yaw===v.yaw;
+    let path=same?apronWalk.path:null;
+    if(path){
+      let gap=Infinity,next=1;
+      for(let i=1;i<path.length;i++){
+        const a=path[i-1],b=path[i],dx=b.x-a.x,dz=b.z-a.z;
+        const t=clamp(((hero.x-a.x)*dx+(hero.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
+        const d=Math.hypot(hero.x-a.x-t*dx,hero.z-a.z-t*dz);
+        if(d<=gap){gap=d;next=i;}
+      }
+      path=gap<1.2?[start,...path.slice(next)]:null;
+    }
+    if(!path){
+      if(same&&!apronWalk.path&&elapsed<apronWalk.retry)return null;
+      const via=[];
+      for(const h of BayMarlinField.buildings)for(const x of [-1,1])for(const z of [-1,1])
+        via.push({x:h.x+x*(h.w/2+.85),z:h.z+z*(h.d/2+.85)});
+      for(const line of airFleet){
+        const p=line.plane;
+        if(!p.wheels||p.airborne||!BayMarlinField.land(p.x,p.z))continue;
+        for(const x of [-5.8,5.8])for(const z of [-5.2,5.2])via.push(BayDriving.world(p,x,z));
+      }
+      const parked=cars.filter(other=>other!==v&&!other.path&&BayMarlinField.land(other.x,other.z));
+      const walkable=(x,z)=>BayMarlinField.land(x,z,.28)&&BayMarlinField.footGap(airFleet,x,z,footLevel(x,z))>.32;
+      const layout=bayCarLayout(v.kind);
+      for(const side of [-1,1]){
+        const local=BayCarAccess.outside(layout,side),door=BayDriving.world(v,local.x+side*.18,local.z);
+        const steps=recoveryWalkway(start,door,v,via,parked,false,walkable);
+        if(steps){path=[start,...steps];break;}
+      }
+      apronWalk={car:v,x:v.x,z:v.z,yaw:v.yaw,path,retry:elapsed+1};
+      if(!path)return null;
+    }
+    let meters=0;for(let i=1;i<path.length;i++)meters+=dist(path[i-1],path[i]);
+    return {points:path,meters,turn:meters<2?"E to enter "+formatVehicle(v):"Walk to "+formatVehicle(v)};
+  }
   let coachDetour=null;
   function coachGuide(){
     const b=transit.bus,stop=transit.target,track=BayTransit.track;
@@ -92242,6 +92289,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function roadGuide(target){
     if(!target)return null;
+    if(onApronWalk(target))return apronCarGuide(target);
     if(active?.bottles){
       const run=active.bottles,p=pos();
       if(run.phase==="carry"){
@@ -97381,7 +97429,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     else if(f.jet&&stopped&&l.manual)guide="Taxi onto 09/27 · W throttle · At 37 kn hold Space to rotate";
     if(clubPilot()&&f.stall<=.22){
       const target=airTarget(),route=BayMarlinField.flightGuide(f,target);
-      if(l.flightMark||f.airborne||!stopped&&target.kind==="air-stand"){
+      if(l.flightMark||f.airborne||l.landedHere&&!stopped){
         leg=target.name+" · "+Math.round(route.meters)+" m";
         if(l.flightMark||!f.airborne)guide=route.turn;
       }
@@ -99652,7 +99700,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(BayCut.area({x,z})){const n=BayCut.nearest(x,z);if(n.d<=16)return {x:n.x,z:n.z,name:n.route.name};}
         const n=BayCityEdge.closest(point);return n.d<=22?{x:n.x,z:n.z,name:BayStreetNames.mapLabel(n)||district(n)}:null;
       },
-      route:pin=>(working?roadGuide(pin):streetDirections(p,pin,true))?.points||[],
+      route:pin=>(working||onApronWalk(pin)?roadGuide(pin):streetDirections(p,pin,true))?.points||[],
       defaultPin:flight?clubStand(airLine):null,
       mark:place=>{
         if(flight){
