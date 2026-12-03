@@ -421,7 +421,7 @@
       if(this.phase==="toTruck"){this.beginRail(true,env);return true;}
       if(this.phase==="toPatient"){if(this.call.source?.down)this.call.source.down.inCare=true;this.recordCare(this.call,"aboard");this.go("transfer");this.patient.action="transfer";}
       else{
-        this.go("handoff");this.cot.occupied=false;this.releaseStreet(this.recovering);this.recovering=null;
+        this.go("handoff");this.cot.occupied=false;this.releaseStreet(this.recovering,env);this.recovering=null;
         if(this.call.homePost&&this.call.source.down)this.call.source.down.atClinic=true;
         Object.assign(this.patient,this.site.cot,{y:env.ground(this.site.cot.x,this.site.cot.z)});this.patient.seatHeight=this.site.cot.y-this.patient.y;this.patient.action="transfer";
       }return true;
@@ -611,11 +611,12 @@
       if(p==="close"){if(this.boardCrew(dt,env)){v.rearOpen=Math.max(0,v.rearOpen-dt*1.4);if(v.rearOpen===0)this.go("rest");}return;}
       if(p==="rest"&&this.age>this.wait){if(!this.call.source)this.index=(this.index+1)%cases.length;this.startCase();this.wait=4;}
     }
-    releaseStreet(a){
+    releaseStreet(a,env){
       if(!a?.source?.down)return;
       const p=a.source;
       if(a.look){Object.assign(p,p.streetPost);p.motion?.reset?.();}
       p.down=null;p.wait=1;p.moving=false;
+      env.released?.(p);
       this.recordCare(a.careCall,null,null,"bed");
     }
     dischargePatient(dt,env){
@@ -625,8 +626,8 @@
       if(!a.dischargePath)a.dischargePath=dischargeWalk.slice();
       const stop=a.dischargePath[0];if(!this.walk(a,stop,dt,env,1.2))return;
       a.dischargePath.shift();if(a.dischargePath.length)return;
-      if(a.look)this.releaseStreet(a);
-      else{Object.assign(a,waitingSeat,{seatHeight:.51,action:"sit"});this.releaseStreet(this.waiting);this.waiting=a;}
+      if(a.look)this.releaseStreet(a,env);
+      else{Object.assign(a,waitingSeat,{seatHeight:.51,action:"sit"});this.releaseStreet(this.waiting,env);this.waiting=a;}
       this.recovering=null;
     }
     map(c,opt,px,py,s,visible,t){

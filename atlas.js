@@ -1082,12 +1082,13 @@
     if(opt.starlite&&visible(px(opt.starlite.x),py(opt.starlite.z),s*16)){
       const site=opt.starlite;
       if(street){
-        const height=opt.starliteVisit||opt.atProjector?5.08:2.85;
+        const focused=!!(opt.starliteVisit||opt.atProjector),height=focused?5.08:2.85;
         const screen=BayDriving.world(site,0,10.09-height/2);
         const turn=(site.yaw||0)-rotation,a=Math.abs(Math.cos(turn)),b=Math.abs(Math.sin(turn));
+        const width=!focused&&(opt.onFoot||opt.lowDetail)?9.04*s:undefined;
         const film=visible(px(screen.x),py(screen.z),(4.52*a+height*.5*b)*s+1,(4.52*b+height*.5*a)*s+1)?
-          opt.starliteFrame(opt.lowDetail?9.04*s:undefined,true):null;
-        if(opt.starliteVisit||opt.atProjector)focusedFilm=film;
+          opt.starliteFrame(width,true):null;
+        if(focused)focusedFilm=film;
         BayStarliteArt.overhead(ctx,px,py,s,site,streetTime,opt.starliteLit,film,opt.starliteVisit,opt.atProjector,opt.lowDetail,!!focusedFilm);
       }
       else if(atlas){disc(ctx,px(site.x),py(site.z),3.1*ui,"#b56247");ctx.save();ctx.textAlign="center";ctx.fillStyle="#533b31";ctx.font="bold "+Math.round(9*ui)+"px sans-serif";ctx.fillText("STARLITE",px(site.x),py(site.z)-5*ui);ctx.restore();}

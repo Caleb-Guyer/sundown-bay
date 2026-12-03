@@ -15,6 +15,30 @@ permissions:
   contents: read
 
 jobs:
+  ocean-loop:
+    name: Drive the Ocean Loop and visit its crew in ${{ matrix.view }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [street, overhead]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --coach-detour
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --coach-relief
+        if: ${{ !cancelled() }}
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --coach-patient
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coach-detour-${{ matrix.view }}
+          path: .github/playtests/curb-wire-proof/*-coach-*.jpg
+          retention-days: 3
+          if-no-files-found: ignore
   canvas-street:
     name: Play the opening and drive in Street with WebGL blocked
     runs-on: ubuntu-latest

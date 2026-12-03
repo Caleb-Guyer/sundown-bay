@@ -274,6 +274,11 @@ async function run() {
       const scenario=process.argv.includes("--armed-response")?test.response:process.argv.includes("--route-six-windshield")?test.bus:test;
       await scenario({js,send,waitFor,tap,errors,mode});return;
     }
+    const coachCheck=["coach-detour","coach-relief","coach-patient"].find(name=>process.argv.includes("--"+name));
+    if(coachCheck){
+      await require("./"+coachCheck+".cjs")({js,send,waitFor,key,tap,mode,errors});
+      assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
+    }
     if(process.argv.includes("--hot-heels")){
       await require("./hot-heels.cjs")({js,send,waitFor,tap,errors,mode});return;
     }

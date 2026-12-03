@@ -131,6 +131,7 @@
     get target(){return stops[this.next];}
     get driving(){return !!this.player&&this.player.seat===driverSeat&&this.player.stage==="ride"&&!!this.shift;}
     get aboard(){return !!this.player;}
+    get operatorOut(){return !!this.driver.down||this.driver.stage==="care";}
     get engaged(){return !!(this.player||this.flag);}
     near(p,r=3.6){return stops.find(s=>gap(s,p)<r);}
     nextDistance(){return this.phase==="road"||this.phase==="manual"?track.forward(this.at,this.target.at):0;}
@@ -146,7 +147,7 @@
     cancelFlag(){this.flag=null;this.waitFast=false;}
     board(env,role="rider"){
       const s=this.stop,b=this.bus,p=env.hero;
-      if(this.player||this.driver.down||!this.docked(s)||gap(p,s)>4.10||!env.free())return false;
+      if(this.player||this.operatorOut||!this.docked(s)||gap(p,s)>4.10||!env.free())return false;
       const at=BayDriving.local(b,p.x,p.z);
       if(at.x<.82)return false;
       this.cancelFlag();this.inside=false;this.pan=.15;this.tilt=-.07;
@@ -155,21 +156,58 @@
       this.dwell=Math.max(this.dwell,2);env.line("Marta Leal",role==="driver"?"Your turn. Close the doors with F when the aisle’s clear. I’ll call out the stops.":"Grab the window seat. Pull the cord with F before your stop.");
       return true;
     }
+    reliefDoor(env){
+      const b=this.bus,p=env.hero;
+      if(this.player||!this.operatorOut||Math.abs(b.speed)>.46||gap(p,b)>5.7)return null;
+      const at=BayDriving.local(b,p.x,p.z);
+      if(at.x<1.15||at.x>3.2||Math.abs(at.z-doors.front)>1.10||Math.abs(p.y-b.y)>.65)return null;
+      const door=env.exit(b,doors.front);
+      return door&&gap(p,door)<1.30&&env.approach(b,p,door)?door:null;
+    }
+    relieve(env){
+      const entry=this.reliefDoor(env);if(!entry||!env.reliefFree()||!env.clearDriverSeat())return false;
+      const b=this.bus,p=env.hero;
+      this.cancelFlag();this.inside=false;this.pan=.15;this.tilt=-.07;
+      this.player={id:"player",x:p.x,y:p.y,z:p.z,yaw:p.yaw,motion:env.motion,path:[],sit:0,role:"driver",stage:"queue",seat:driverSeat,from:this.current,ridden:0,entry};
+      this.shift={origin:this.current,served:0,rough:0,delivered:0,release:false,emergency:true};
+      this.atServiceStop=this.docked(this.stop);
+      this.requested=b.request=false;this.phase="relief";BayDriving.settle(b);env.cue("bus-door");
+      return true;
+    }
+    removeForCare(p){
+      if(p!==this.driver&&!this.people.includes(p))return false;
+      p.stage="care";p.path=[];p.seat=null;p.sit=0;p.bench=null;p.motion.ride=null;
+      return true;
+    }
+    returnFromCare(p){
+      if(p.stage!=="care"||p.down)return false;
+      if(p===this.driver){
+        p.seat=this.shift?crewSeat:driverSeat;p.stage="ride";p.sit=1;p.yaw=this.bus.yaw;
+        seatPose(p,this.bus,0);
+      }else if(this.people.includes(p)){
+        const i=p.home,q=queue(stops[i],p.order);
+        Object.assign(p,q,{from:i,destination:p.to,stage:"wait",y:stops[i].y,yaw:stops[i].yaw-Math.PI/2});
+      }else return false;
+      return true;
+    }
     beginBoard(p,env){
       const b=this.bus,s=this.stop,front=doors.front;
-      const sidewalk=world(b,s.right,front);
+      const sidewalk=p.entry||world(b,s.right,front);
       const path=[{...sidewalk,y:env.ground(sidewalk.x,sidewalk.z)},spot(b,1.33,front,.21),spot(b,.86,front),spot(b,.08,front),
         spot(b,.08,p.seat.z),spot(b,p.seat.x,p.seat.z)];
       if(p.bench){setPath(p,"rising",[p.bench.approach,...path]);return;}
       setPath(p,"board",path);
     }
     beginOut(p,env){
-      const b=this.bus,z=p.role==="driver"?doors.front:doors.rear,curb=world(b,this.stop.right,z);
-      const end=env.exit(b,z)||{...curb,y:env.ground(curb.x,curb.z)};
+      const b=this.bus,z=p.exitDoor??(p.role==="driver"?doors.front:doors.rear),curb=world(b,this.stop.right,z);
+      let end=env.exit(b,z);
+      if(!end&&p.exitDoor!=null){p.stage="exit-wait";return;}
+      end??={...curb,y:env.ground(curb.x,curb.z)};
       setPath(p,"alight",[spot(b,.05,p.seat.z),spot(b,.05,z),spot(b,.88,z),spot(b,1.33,z,.21),end]);
     }
     ring(env){
       if(this.player?.stage!=="ride"||this.shift)return false;
+      if(this.operatorOut)return this.wantOut(env);
       if(this.phase==="dwell"&&this.bus.door>.94)return this.wantOut(env);
       if(!this.requested){
         const s=this.phase==="open"?this.stop:this.target;
@@ -185,27 +223,41 @@
       return true;
     }
     wantOut(env){
-      const p=this.player;if(!p||p.stage!=="ride")return false;
+      const p=this.player;if(!p)return false;
+      if(p.stage==="queue"&&this.phase==="relief"){
+        this.player=null;this.shift=null;this.inside=false;this.phase=this.atServiceStop?"dwell":"handoff";
+        if(!this.operatorOut){this.driver.stage="standing";this.driver.nextSeat=driverSeat;}
+        env.left(null,null);return true;
+      }
+      if(p.stage!=="ride")return false;
+      if(this.phase==="evacuate")return true;
+      if(this.operatorOut&&!this.shift){
+        if(Math.abs(this.bus.speed)>.46)return false;
+        const door=[doors.rear,doors.front].find(z=>env.exit(this.bus,z));
+        if(door==null){env.line("Route 6","Both doors are blocked. Wait for the lane to clear.");return false;}
+        this.atServiceStop=this.docked(this.stop);p.exitDoor=door;p.roadExit=!this.atServiceStop;
+        this.requested=this.bus.request=false;this.inside=false;this.phase="evacuate";env.cue("bus-door");return true;
+      }
       if(this.phase==="dwell"&&this.bus.door>.94){
-        if(this.shift&&this.shift.origin!==this.current){env.line("Marta Leal","Let the last person through. I’ll sign your trip here.");return false;}
+        if(this.shift&&this.shift.origin!==this.current){env.line(this.operatorOut?"Bay Transit":"Marta Leal",this.operatorOut?"Let the last passenger through to finish your trip.":"Let the last person through. I’ll sign your trip here.");return false;}
         p.stage="standing";p.nextSeat=null;this.inside=false;this.waitFast=false;this.requested=this.bus.request=false;return true;
       }
       if(!this.shift)return this.ring(env);
-      if(Math.abs(this.bus.speed)>.46){env.line("Marta Leal","Bring us to a stop first. I’ll take the seat back.");return false;}
-      if(!env.exit(this.bus,doors.front)){env.line("Marta Leal","Give the door a bit of space on the right.");return false;}
-      this.shift.release=true;this.phase="handoff";this.requested=false;this.inside=false;return true;
+      if(Math.abs(this.bus.speed)>.46){env.line(this.operatorOut?"Bay Transit":"Marta Leal",this.operatorOut?"Pull over before leaving the wheel.":"Bring us to a stop first. I’ll take the seat back.");return false;}
+      if(!env.exit(this.bus,doors.front)){env.line(this.operatorOut?"Bay Transit":"Marta Leal","Give the door a bit of space on the right.");return false;}
+      p.exitDoor=doors.front;this.shift.release=true;this.phase="handoff";this.requested=false;this.inside=false;return true;
     }
     takeDoors(env){
       if(!this.driving)return false;
       if(this.phase==="dwell"){
-        if(this.busy()||this.pending()){env.line("Marta Leal","Hold the doors. Someone’s still coming through.");return true;}
+        if(this.busy()||this.pending()){env.line(this.operatorOut?"Bay Transit":"Marta Leal","Hold the doors. Someone’s still coming through.");return true;}
         this.service(env);
         this.phase="close";env.cue("bus-door");return true;
       }
       if(this.phase!=="manual")return true;
       const q=stopOffset(this.bus,this.target);
       if(Math.abs(this.bus.speed)>.62||Math.abs(q.side)>1.18||Math.abs(q.along)>2.85||Math.abs(q.angle)>.26){
-        env.line("Marta Leal",this.dockHint());return true;
+        env.line(this.operatorOut?"Bay Transit":"Marta Leal",this.dockHint());return true;
       }
       const clean=100-17*Math.abs(q.side)-5*Math.abs(q.along)-25*Math.abs(q.angle)-4*this.shift.rough;
       this.dockScore=Math.round(clamp(clean,0,100));this.arrive(env);return true;
@@ -219,8 +271,8 @@
       if(q.side>1.18)return "Ease left off the sidewalk.";
       return Math.abs(this.bus.speed)>.62?"Brake to stop beside the pole.":"F opens the doors.";
     }
-    busy(){return !!(this.player&&this.player.stage!=="ride"||this.driver.stage!=="ride"||this.people.some(p=>mounted(p)&&p.stage!=="ride"));}
-    pending(){return this.people.some(p=>p.stage==="ride"&&p.destination===this.current||p.stage==="wait"&&p.from===this.current&&this.emptySeat());}
+    busy(){return !!(this.player&&this.player.stage!=="ride"||!this.operatorOut&&this.driver.stage!=="ride"||this.people.some(p=>!p.down&&mounted(p)&&p.stage!=="ride"));}
+    pending(){return this.people.some(p=>!p.down&&(p.stage==="ride"&&p.destination===this.current||p.stage==="wait"&&p.from===this.current&&this.emptySeat()));}
     emptySeat(){return seats.find(s=>!this.people.some(p=>p.seat===s));}
     arrive(env){
       this.current=this.next;this.next=(this.current+1)%stops.length;this.at=this.stop.at;this.phase="open";this.dwell=4.4;this.passUntil=this.offset=0;
@@ -245,7 +297,13 @@
     peopleStep(dt,env){
       const b=this.bus,travellers=this.player?[this.driver,...this.people,this.player]:[this.driver,...this.people];
       for(const p of travellers){
+        if(p.stage==="care")continue;
         if(p.down){if(p.stage==="ride")seatPose(p,b,0);continue;}
+        if(p.stage==="exit-wait"){
+          const other=p.exitDoor===doors.rear?doors.front:doors.rear;
+          if(!env.exit(b,p.exitDoor)&&env.exit(b,other))p.exitDoor=other;
+          this.beginOut(p,env);continue;
+        }
         if(p.stage==="ride"){seatPose(p,b,dt);continue;}
         if(p.stage==="rising"||p.stage==="wait"&&p.bench){
           if(p.stage==="rising")p.sit=Math.max(0,p.sit-dt/.44);
@@ -270,6 +328,11 @@
           continue;
         }
         const stage=p.stage;
+        if(stage==="alight"&&p.exitDoor!=null&&p.path.length===1){
+          const end=env.exit(b,p.exitDoor);
+          if(!end){p.stage="exit-wait";continue;}
+          p.path[0]=end;
+        }
         const walking=stage==="back"||stage==="street";
         const rate=stage==="board"||stage==="alight"||stage==="trade"?2.05:1.42;
         if(!approach(p,dt,walking?rate*(env.walkPace?.(p)??1):rate))continue;
@@ -278,9 +341,9 @@
         else if(stage==="back"){p.stage="wait";p.yaw=stops[p.from].yaw-Math.PI/2;}
         else if(stage==="alight"&&p===this.player){
           Object.assign(env.hero,{x:p.x,y:p.y,z:p.z,yaw:b.yaw+Math.PI/2});env.motion.ride=null;env.motion.reset();
-          const punched=p.role==="rider"&&p.ridden>0;
+          const punched=p.role==="rider"&&p.ridden>0&&!p.roadExit;
           if(punched){this.memory.rides++;if(!this.memory.stamps.includes(this.stop.id))this.memory.stamps.push(this.stop.id);env.save();}
-          if(this.shift){this.shift=null;this.driver.stage="standing";this.driver.nextSeat=driverSeat;}
+          if(this.shift){this.shift=null;if(!this.operatorOut){this.driver.stage="standing";this.driver.nextSeat=driverSeat;}}
           this.player=null;this.inside=false;this.dwell=Math.max(this.dwell,1.5);env.left(punched?this.stop:null,p.connection);
         }else if(stage==="alight"){
           if(this.shift){this.shift.delivered++;if(gap(env.hero,p)<12)env.line(p.name,p.thanks);}
@@ -309,11 +372,11 @@
       this.cancelFlag();this.requested=this.bus.request=false;
       if(!this.player)return;
       const driver=!!this.shift;this.player=null;this.shift=null;this.inside=false;
-      if(driver){
+      if(driver&&!this.operatorOut){
         this.driver.motion.ride=null;this.driver.seat=driverSeat;
         const b=this.bus,p=this.driver;setPath(p,"trade",[spot(b,.06,p.seat.z),spot(b,p.seat.x,p.seat.z)]);p.sit=0;
         this.phase="handoff";BayDriving.settle(b);
-      }
+      }else if(driver){BayDriving.settle(this.bus);this.phase="handoff";}
     }
     resumeRoute(env){
       const b=this.bus,at=track.closest(b),lane=track.sample(at),offset=BayDriving.local(lane,b.x,b.z);
@@ -350,7 +413,22 @@
     }
     step(dt,env){
       const b=this.bus;b.y=env.ground(b.x,b.z);this.peopleStep(dt,env);
-      if(this.driver.down&&!this.driving){b.speed=0;b.brakes=b.brake=1;return;}
+      if(this.phase==="relief"||this.phase==="evacuate"){
+        b.speed=b.vx=b.vz=0;b.brakes=b.brake=1;b.door=Math.min(1,b.door+dt/.82);
+        if(b.door<1)return;
+        const p=this.player;
+        if(this.phase==="relief"){
+          if(!p){this.phase="handoff";return;}
+          if(p.stage==="queue"){
+            const front=env.exit(b,doors.front);
+            if(front&&env.approach(b,p,front)){p.entry=front;this.beginBoard(p,env);}
+          }
+          else if(p.stage==="ride"){this.phase=this.atServiceStop?"dwell":"close";this.dwell=4.4;}
+        }else if(p?.stage==="ride"){p.stage="standing";p.nextSeat=null;}
+        else if(!p)this.phase=this.atServiceStop?"dwell":"handoff";
+        return;
+      }
+      if(this.operatorOut&&!this.driving&&this.phase!=="handoff"){b.speed=b.vx=b.vz=0;b.brakes=b.brake=1;return;}
       if(this.phase==="road")this.autoDrive(dt,env);
       else if(this.phase==="manual"){
         const before=b.speed;env.drive(dt,this);this.scan-=dt;
@@ -364,7 +442,7 @@
           if(b.door===1&&this.phase==="open")this.phase="dwell";
           if(b.door===1&&this.phase==="handoff"){
             if(this.player?.stage==="ride"){this.player.stage="standing";this.player.nextSeat=null;}
-            if(!this.player&&this.driver.stage==="ride")this.resumeRoute(env);
+            if(!this.player&&!this.operatorOut&&this.driver.stage==="ride")this.resumeRoute(env);
           }
         }else if(this.phase==="dwell"){
           this.service(env);
