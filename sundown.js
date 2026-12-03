@@ -26167,6 +26167,55 @@ window.buildBayCity = function buildBayCity(g,water) {
     const dx=Math.sin(yaw)*1.63,dz=Math.cos(yaw)*1.63;
     return navigable(x,z)&&navigable(x+dx,z+dz)&&navigable(x-dx,z-dz);
   }
+  // Soundings in open water and just outside each pier. Endpoints move with the boat.
+  const soundings=[
+    [227,-156],[273,-132],[312,-92],[347,-35],[372,-22],[413,12],[392,35],[416,35],
+    [379,66],[394,69],[339,48],[309,72],[269,85],[246,99],[279,116],[372,118],
+    [277,168],[333,171],[301,206],[268,259],[303,288],[273,320],[278,343],
+    [231,-80],[252,-24],[268,25],[231,53]
+  ].map(([x,z])=>({x,z}));
+  function clearCourse(a,b){
+    const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);
+    if(length<.1)return true;
+    const steps=Math.ceil(length/1.65),sx=dz/length,sz=-dx/length;
+    for(let i=0;i<=steps;i++){
+      const t=i/steps,x=a.x+dx*t,z=a.z+dz*t;
+      // The two ends can sit close alongside a pier. Leave turning room offshore.
+      const beam=Math.min(2.5,t*length*.35,(1-t)*length*.35);
+      if(!navigable(x,z)||!navigable(x+sx*beam,z+sz*beam)||!navigable(x-sx*beam,z-sz*beam))return false;
+    }
+    return true;
+  }
+  let channels;
+  function chartCourse(start,end){
+    const from={x:start.x,z:start.z};
+    if(clearCourse(from,end))return [from,end];
+    if(!channels){
+      channels=soundings.map(()=>[]);
+      for(let a=0;a<soundings.length;a++)for(let b=0;b<a;b++){
+        if(dist(soundings[a],soundings[b])>145||!clearCourse(soundings[a],soundings[b]))continue;
+        channels[a].push(b);channels[b].push(a);
+      }
+    }
+    const n=soundings.length,visited=new Set(),via=new Array(n).fill(-1);
+    const cost=soundings.map(p=>clearCourse(from,p)?dist(from,p):Infinity);
+    let best=Infinity,last=-1;
+    while(visited.size<n){
+      let next=-1,score=best;
+      for(let i=0;i<n;i++)if(!visited.has(i)&&cost[i]<score){next=i;score=cost[i];}
+      if(next<0)break;
+      visited.add(next);
+      const p=soundings[next],total=score+dist(p,end);
+      if(total<best&&clearCourse(p,end)){best=total;last=next;}
+      for(const i of channels[next]){
+        const distance=score+dist(p,soundings[i]);
+        if(distance<cost[i]){cost[i]=distance;via[i]=next;}
+      }
+    }
+    if(last<0)return [];
+    const points=[end];for(let i=last;i>=0;i=via[i])points.push(soundings[i]);
+    points.push(from);return points.reverse();
+  }
   function helm(v,dt,gas,back,steer,trim,t){
     const spec=hulls[v.kind],cs=Math.cos(v.yaw),sn=Math.sin(v.yaw);
     let f=v.vx*sn+v.vz*cs,side=v.vx*cs-v.vz*sn;
@@ -26316,7 +26365,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(Number.isFinite(value)&&value>0&&value<86400)result[key]=value;
     }return result;
   }
-  window.BayMarina={docks,beacon,hulls,courses,perimeter,sails,start,deck,landing,landingHeight,driveShore,berth,moor,vessel,pose,helm,disturb,separate,clearWorkingHull,navigable,fits,follow,crossing,Race,readRecords,setChannelGate(fn){gateOpen=fn;}};
+  window.BayMarina={docks,beacon,hulls,courses,perimeter,sails,start,deck,landing,landingHeight,driveShore,berth,moor,vessel,pose,helm,disturb,separate,clearWorkingHull,navigable,fits,chartCourse,follow,crossing,Race,readRecords,setChannelGate(fn){gateOpen=fn;}};
 })();
 
 ;
@@ -77888,7 +77937,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
     }
     const properties=data.marks.filter(m=>m.type==="listing"||m.type==="home");
-    const countyPlaces=data.marks.filter(m=>["institution","clinic-stairs","drift-yard","lookout"].includes(m.pin.kind));
+    const countyPlaces=data.marks.filter(m=>["institution","clinic-stairs","drift-yard","lookout","visitor-pier"].includes(m.pin.kind));
     if(countyPlaces.length&&!data.activity){
       const row=legendKey("place","County places"),select=el("select","atlas-county");
       select.setAttribute("aria-label","Route to a county destination");
@@ -83366,6 +83415,10 @@ window.buildBayCity = function buildBayCity(g,water) {
   boats.forEach((v,i)=>bay.moor(v,i===2?BayCut.dock:bay.docks[0],i===1?1:-1));
   bay.moor(postalSkiff,BayGullKey.sites[0],1);boats.push(postalSkiff);
   bay.moor(manta,BayManta.home,0);boats.push(manta);
+  const visitorsPier=bay.docks.find(d=>d.id==="alcatraz-slip"),visitorMooringsKey="sundownBay.alcatrazMoorings.v1";
+  const mainlandPier={kind:"visitor-pier",id:"marlin-landing",name:"Marlin Pier · mainland landing",x:bay.docks[0].footX,z:bay.docks[0].z};
+  let plottedCrossing=null;
+  const visitorHull=new Map([[boats[0],"marlin-needle"],[boats[1],"marlin-mako"],[boats[2],"cut-needle"],[postalSkiff,"postal-mako"],[manta,"manta"]]);
   Object.assign(clubBoat,{x:298,z:34,yaw:0});
   const cruiseMarks=[{x:298,z:126},{x:372,z:135},{x:387,z:-91},{x:307,z:-81}];
   let skiff=null,deckStep=null,cruiseLeg=0,regattaResult=null,chartMode="city",hullChoice="needle",courseChoice="jetty";
@@ -85058,7 +85111,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function playStart(){
     countyVest();
-    if(play)return;play=true;gull.restore(cars,gullEnv);restoreBrisasCar();restoreButtonwood();$("intro").hidden=true;$("hud").hidden=false;document.activeElement?.blur();cameraSnap();
+    if(play)return;play=true;gull.restore(cars,gullEnv);restoreBrisasCar();restoreButtonwood();restoreVisitorMoorings();$("intro").hidden=true;$("hud").hidden=false;document.activeElement?.blur();cameraSnap();
     restoreClubWrecks();
     if(save.rescue.care){
       const records=save.rescue.care;
@@ -88582,7 +88635,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(place?.kind==="friend"){routeWithFriend(liveFriendPin());return;}
     const casePin=place?.kind==="rent-case";
     waypoint=casePin?civicLead():place?{...place}:null;manualCityPin=waypoint;
-    if(casePin||["registered-car","job-post","house","bus-stop"].includes(place?.kind)||save.civic.soundingFile==="letter"||save.civic.chapter&&civicLead()){
+    if(casePin||visitorPort(place)||["registered-car","job-post","house","bus-stop"].includes(place?.kind)||save.civic.soundingFile==="letter"||save.civic.chapter&&civicLead()){
       save.civic.nav=casePin?"case":waypoint?savedCityPin(waypoint):"off";
       civicSave();
     }else if(save.civic.nav){save.civic.nav=null;civicSave();}
@@ -91029,10 +91082,33 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(dock.guest&&v&&(v.kind==="pip")!==(side>0))return false;
     return !boats.some(o=>o!==v&&o.dock===dock&&(o.side===side||dock.skiff&&!dock.guest||dock===BayDrawbridge.iceDock));
   }
+  function visitorMoorings(){
+    try{const row=JSON.parse(localStorage.getItem(visitorMooringsKey));if(Array.isArray(row)&&row.length===2)return row;}catch{}
+    return [null,null];
+  }
+  function recordVisitorMooring(v){
+    const id=visitorHull.get(v),slots=visitorMoorings(),prior=slots.indexOf(id);
+    if(v.dock!==visitorsPier&&prior<0)return;
+    if(prior>=0)slots[prior]=null;
+    if(v.dock===visitorsPier)slots[v.side<0?0:1]=id||null;
+    try{localStorage.setItem(visitorMooringsKey,JSON.stringify(slots));}catch{}
+  }
+  function restoreVisitorMoorings(){
+    const slots=visitorMoorings();
+    for(const [v,id] of visitorHull){
+      const slot=slots.indexOf(id),side=slot===0?-1:1;
+      if(slot>=0&&vacant(v,visitorsPier,side))bay.moor(v,visitorsPier,side);
+    }
+    // Previous releases saved the visitor's feet or gallery room but no return boat.
+    const visit=save.civic.room,at=unit.places[unit.lead];
+    if((visit?.place==="island"&&visit.visiting||!visit&&BayNorthCounty.islandLand(at.x,at.z))&&!boats.some(v=>v.dock===visitorsPier)){
+      bay.moor(boats[0],visitorsPier,-1);recordVisitorMooring(boats[0]);
+    }
+  }
   function returnBoat(v,first){
-    if(v===manta){bay.moor(v,BayManta.home,0);return;}
+    if(v===manta){bay.moor(v,BayManta.home,0);recordVisitorMooring(v);return;}
     for(const d of [first,...bay.docks.filter(d=>d!==first)])for(const side of [-1,1]){
-      if(vacant(v,d,side)){bay.moor(v,d,side);return;}
+      if(vacant(v,d,side)){bay.moor(v,d,side);recordVisitorMooring(v);return;}
     }
   }
   function nearestMooring(v){
@@ -91175,8 +91251,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(a.f<1)return;
     if(v.annex){if(v.survey)finishSoundings();else finishAnnexLanding();return;}
     if(a.entering){skiff=v;v.dock=null;if(v===pip)works.dirty=true;else if(v!==manta)hullChoice=v.kind;active?.ferry?.reserveBoat(v,d,a.side);note(bay.hulls[v.kind].name,v===manta?"W throttle · Hold Space into the striped ramp for more air":"W to open the throttle  ·  Space to trim out",3.5);}
-    else{bay.moor(v,d,a.side);skiff=null;regattaResult=null;resetFeet();save.airmail.island=d===airStops[1];persist();note(d.name,"Lines secured.",2);}
+    else{bay.moor(v,d,a.side);recordVisitorMooring(v);skiff=null;regattaResult=null;resetFeet();save.airmail.island=d===airStops[1];persist();note(d.name,"Lines secured.",2);}
     deckStep=null;lastHud=lastMap=-10;
+    if(!a.entering&&d===visitorsPier)saveCrewPlace();
   }
   function openRaceSheet(){
     if(transfer||deckStep)return;
@@ -93506,8 +93583,79 @@ window.buildBayCity = function buildBayCity(g,water) {
     points.push(stop.berth);
     return {points,meters,maneuver,turn:maneuver?.text||"Continue to "+stop.short};
   }
+  function visitorPort(pin){
+    if(!pin)return null;
+    if(pin.x===BayNorthCounty.island.x&&pin.z===BayNorthCounty.island.z)return visitorsPier;
+    return pin.x===mainlandPier.x&&pin.z===mainlandPier.z?bay.docks[0]:null;
+  }
+  function visitorLeg(points,turn){
+    let meters=0;
+    for(let i=1;i<points.length;i++)meters+=dist(points[i-1],points[i]);
+    return {points,meters,turn};
+  }
+  function waterDirections(dock){
+    const v=skiff,side=[v.side<0?-1:1,v.side<0?1:-1].find(s=>vacant(v,dock,s));
+    const end=side?bay.berth(dock,side):{x:dock.x+dock.headW/2+6,z:dock.z};
+    let path=plottedCrossing;
+    if(path&&path.boat===v&&path.dock===dock&&path.side===side){
+      const a=path.line[path.index-1],b=path.line[path.index];
+      if(b&&dist(v,b)<6&&path.index<path.line.length-1)path.index++;
+      else if(b){
+        const dx=b.x-a.x,dz=b.z-a.z,t=clamp(((v.x-a.x)*dx+(v.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
+        if(Math.hypot(v.x-a.x-dx*t,v.z-a.z-dz*t)>9)path=null;
+      }else if(dist(v,path.start)>3)path=null;
+    }else path=null;
+    if(!path)path=plottedCrossing={boat:v,dock,side,start:{x:v.x,z:v.z},line:bay.chartCourse(v,end),index:1};
+    const turn=side?(dist(v,end)<13?"Ease below 4 knots · E to tie up":"Follow the channel to "+dock.name):
+      "Berths full · Stop off the pier and press E to swim to the ladder";
+    return path.line.length?visitorLeg([v,...path.line.slice(path.index)],turn):visitorLeg([],"Steer clear of the pier to pick up the channel");
+  }
+  function visitorDirections(target,destination){
+    if(skiff)return waterDirections(destination);
+    if(room||airLine.aboard||parachute)return null;
+    const p=pos(),atIsland=bay.landing(p.x,p.z)===visitorsPier||BayNorthCounty.islandLand(p.x,p.z);
+    if(swim){
+      const d=atIsland||dist(p,visitorsPier)<48?visitorsPier:bay.docks.slice(0,2).reduce((a,b)=>dist(p,a)<dist(p,b)?a:b);
+      const ladder=BaySwimming.ladders.find(l=>l.dock===d);
+      return visitorLeg([p,ladder],"Swim to the ladder at "+d.name+" · E to climb");
+    }
+    if(atIsland&&destination===visitorsPier){
+      const points=[p];if(p.x<target.x-1)points.push({x:p.x,z:visitorsPier.z},{x:target.x,z:visitorsPier.z});
+      return visitorLeg([...points,target],"Walk to the visitors’ door · F to enter");
+    }
+    const needBoat=atIsland||destination===visitorsPier;
+    const publicDocks=atIsland?[visitorsPier]:[bay.docks[0],bay.docks[1],BayCut.dock];
+    let boat=null;
+    if(needBoat){
+      for(const v of boats)if(publicDocks.includes(v.dock)&&(!boat||dist(p,v)<dist(p,boat)))boat=v;
+      if(!boat)return visitorLeg([],"No boats at the public piers");
+    }
+    const dock=boat?.dock||destination,foot={x:dock.footX,z:dock.z},head={x:dock.x+.7,z:dock.z};
+    const boarding=boat?.side===0?{x:dock.x+dock.headW/2-.65,z:dock.z}:
+      {x:head.x,z:dock.z+(boat?.side||1)*(dock.headD/2-.77)};
+    if(atIsland)return visitorLeg([p,{x:p.x,z:dock.z},head,boarding],"Take the "+bay.hulls[boat.kind].name+" at the visitors’ pier · E to board");
+    const curb=dock===BayCut.dock?{x:foot.x-4,z:foot.z}:{x:150,z:dock.z};
+    const turn=car?"Park at "+dock.name+" and continue on foot":boat?"Walk to the "+bay.hulls[boat.kind].name+" at "+dock.name+" · E to board":"Walk to Marlin Pier";
+    if(car||p.x<curb.x-2){
+      const street=streetDirections(p,curb,true);
+      if(street)return {...street,turn:dist(p,curb)>20&&street.turn?street.turn:turn};
+      if(car)return visitorLeg([p,curb],turn);
+    }
+    const points=[p];
+    if(boat){
+      if(p.x<dock.x-dock.headW/2)points.push({x:Math.max(p.x,foot.x),z:dock.z});
+      if(Math.abs(p.x-head.x)>1.4)points.push(head);
+      points.push(boarding);
+    }else{
+      if(bay.landing(p.x,p.z)===dock&&Math.abs(p.z-dock.z)>.25)points.push({x:p.x,z:dock.z});
+      points.push(target);
+    }
+    return visitorLeg(points,turn);
+  }
   function roadGuide(target){
     if(!target)return null;
+    const destination=visitorPort(target);
+    if(destination&&!active&&!clubPilot()&&!annexBoat&&!soundings)return visitorDirections(target,destination);
     if(onApronWalk(target))return apronCarGuide(target);
     if(active?.bottles){
       const run=active.bottles,p=pos();
@@ -94571,7 +94719,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(waypoint?.kind==="neighbor"){const who=neighbors.byId(waypoint.id);if(who){waypoint.x=who.x;waypoint.z=who.z;}}
       if(waypoint?.kind==="neighbor-place"&&onStreetFeet()&&dist(hero,waypoint)<2.55&&neighbors.known(unit.lead,neighbors.byId(waypoint.id),"visited"))waypoint=null;
     if(waypoint&&!airLine.aboard&&!parachute&&!(waypoint.kind==="job-post"&&jobContactAway(waypoint.id))&&!["registered-car","friend","friend-meetup","rent-case","cheap-seats","house-copy","dive-site","neighbor","neighbor-place","street-response","shift-print","meter-car","seat-car","flower-call","unit-four","chapter-radio"].includes(waypoint.kind)&&!(waypoint.kind==="surf-tower"&&save.shore.carried)&&dist(p,waypoint)<5&&
-      (waypoint.kind!=="house"||civicDoor()?.id===waypoint.id)&&(waypoint.kind!=="bus-stop"||routeStop()?.id===waypoint.id)){
+      (!visitorPort(waypoint)||onStreetFeet()&&dist(p,waypoint)<1.95)&&(waypoint.kind!=="house"||civicDoor()?.id===waypoint.id)&&(waypoint.kind!=="bus-stop"||routeStop()?.id===waypoint.id)){
         if(waypoint.kind!=="garage"||!car?.flatSide)note("City map","Waypoint reached.",1.7);
         if(waypoint.wakeCall===wakeBook.mark&&wakeBook.mark){wakeBook.mark=null;BayMarlinRoom.saveWake(wakeBook);}
         if(waypoint===manualCityPin&&save.civic.nav&&typeof save.civic.nav==="object"){save.civic.nav="off";civicSave();}
@@ -100973,6 +101121,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     return pose;
   }
   function drawFriendPanel(b){
+    const drafts=new Map();
+    for(const box of b.querySelectorAll?.("textarea")||[]){
+      if(box.lobbyEpoch!==friendDrive.epoch||box.readOnly)continue;
+      const focused=box===document.activeElement;
+      if(focused||box.value!==box.defaultValue)drafts.set(box.getAttribute("aria-label"),{base:box.defaultValue,value:box.value,
+        focused,start:box.selectionStart,end:box.selectionEnd,direction:box.selectionDirection});
+    }
     b.replaceChildren();
     const f=friendDrive,el=(tag,words)=>{const x=document.createElement(tag);x.textContent=words;return x;};
     const message=el("p",replacementLobby?"Join "+replacementLobby+" and leave this drive?":f.message||"Create a lobby, or paste a friend’s code or invite link.");message.setAttribute("role","status");b.append(message);
@@ -100980,7 +101135,11 @@ window.buildBayCity = function buildBayCity(g,water) {
       try{await fn();}catch(e){f.message=e.message;drawFriendPanel(b);}
     });b.append(btn);return btn;};
     const field=(label,value,locked=false)=>{const wrap=el("label",label),box=el("textarea","");box.setAttribute("aria-label",label);
-      box.rows=2;box.spellcheck=false;box.maxLength=24000;box.value=value;box.readOnly=locked;wrap.append(box);b.append(wrap);return box;};
+      const draft=drafts.get(label);
+      box.rows=2;box.spellcheck=false;box.maxLength=24000;box.defaultValue=value;box.lobbyEpoch=f.epoch;
+      box.value=draft?.base===value?draft.value:value;box.readOnly=locked;wrap.append(box);b.append(wrap);
+      if(draft?.focused&&!locked){box.focus({preventScroll:true});box.setSelectionRange(draft.start,draft.end,draft.direction);}
+      return box;};
     if(replacementLobby){
       action("Join new lobby",()=>{const code=replacementLobby;replacementLobby="";return f.lobby(code);});
       action("Keep current drive",closePanel);return;
@@ -101109,7 +101268,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(save.civic.floodStop)add(BayFloodWatch.curbs[save.civic.floodStop],"place");
     if(story.soundings&&!soundings)add(soundingPin,"story");
     if(save.civic.effects[unit.lead])add(BayWardEffects.windowPin,"place");
-    for(const site of [garage,BayCab.cinema,clinic,BayCountyVisits.stairs,BayMarlinField.runwayPin,...BayNorthCounty.places,...airPins,...shorePins,...BayTransit.stops,carPin()])add(site,"place");
+    for(const site of [garage,BayCab.cinema,clinic,BayCountyVisits.stairs,BayMarlinField.runwayPin,...BayNorthCounty.places,mainlandPier,...airPins,...shorePins,...BayTransit.stops,carPin()])add(site,"place");
     const runwayPilot=flight&&airLine.plane.wheels&&!airLine.plane.rotor;
     if(runwayPilot)for(const end of BayMarlinField.runwayEnds)add(end,"place");
     for(const v of cars){
@@ -101156,7 +101315,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(BayCut.area({x,z})){const n=BayCut.nearest(x,z);if(n.d<=16)return {x:n.x,z:n.z,name:n.route.name};}
         const n=BayCityEdge.closest(point);return n.d<=22?{x:n.x,z:n.z,name:BayStreetNames.mapLabel(n)||district(n)}:null;
       },
-      route:pin=>(working||onApronWalk(pin)?roadGuide(pin):streetDirections(p,pin,true))?.points||[],
+      route:pin=>(working||visitorPort(pin)||onApronWalk(pin)?roadGuide(pin):streetDirections(p,pin,true))?.points||[],
       defaultPin:flight?clubStand(airLine):null,
       mark:place=>{
         if(flight){

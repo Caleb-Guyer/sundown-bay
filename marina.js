@@ -76,6 +76,55 @@
     const dx=Math.sin(yaw)*1.63,dz=Math.cos(yaw)*1.63;
     return navigable(x,z)&&navigable(x+dx,z+dz)&&navigable(x-dx,z-dz);
   }
+  // Soundings in open water and just outside each pier. Endpoints move with the boat.
+  const soundings=[
+    [227,-156],[273,-132],[312,-92],[347,-35],[372,-22],[413,12],[392,35],[416,35],
+    [379,66],[394,69],[339,48],[309,72],[269,85],[246,99],[279,116],[372,118],
+    [277,168],[333,171],[301,206],[268,259],[303,288],[273,320],[278,343],
+    [231,-80],[252,-24],[268,25],[231,53]
+  ].map(([x,z])=>({x,z}));
+  function clearCourse(a,b){
+    const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);
+    if(length<.1)return true;
+    const steps=Math.ceil(length/1.65),sx=dz/length,sz=-dx/length;
+    for(let i=0;i<=steps;i++){
+      const t=i/steps,x=a.x+dx*t,z=a.z+dz*t;
+      // The two ends can sit close alongside a pier. Leave turning room offshore.
+      const beam=Math.min(2.5,t*length*.35,(1-t)*length*.35);
+      if(!navigable(x,z)||!navigable(x+sx*beam,z+sz*beam)||!navigable(x-sx*beam,z-sz*beam))return false;
+    }
+    return true;
+  }
+  let channels;
+  function chartCourse(start,end){
+    const from={x:start.x,z:start.z};
+    if(clearCourse(from,end))return [from,end];
+    if(!channels){
+      channels=soundings.map(()=>[]);
+      for(let a=0;a<soundings.length;a++)for(let b=0;b<a;b++){
+        if(dist(soundings[a],soundings[b])>145||!clearCourse(soundings[a],soundings[b]))continue;
+        channels[a].push(b);channels[b].push(a);
+      }
+    }
+    const n=soundings.length,visited=new Set(),via=new Array(n).fill(-1);
+    const cost=soundings.map(p=>clearCourse(from,p)?dist(from,p):Infinity);
+    let best=Infinity,last=-1;
+    while(visited.size<n){
+      let next=-1,score=best;
+      for(let i=0;i<n;i++)if(!visited.has(i)&&cost[i]<score){next=i;score=cost[i];}
+      if(next<0)break;
+      visited.add(next);
+      const p=soundings[next],total=score+dist(p,end);
+      if(total<best&&clearCourse(p,end)){best=total;last=next;}
+      for(const i of channels[next]){
+        const distance=score+dist(p,soundings[i]);
+        if(distance<cost[i]){cost[i]=distance;via[i]=next;}
+      }
+    }
+    if(last<0)return [];
+    const points=[end];for(let i=last;i>=0;i=via[i])points.push(soundings[i]);
+    points.push(from);return points.reverse();
+  }
   function helm(v,dt,gas,back,steer,trim,t){
     const spec=hulls[v.kind],cs=Math.cos(v.yaw),sn=Math.sin(v.yaw);
     let f=v.vx*sn+v.vz*cs,side=v.vx*cs-v.vz*sn;
@@ -225,5 +274,5 @@
       if(Number.isFinite(value)&&value>0&&value<86400)result[key]=value;
     }return result;
   }
-  window.BayMarina={docks,beacon,hulls,courses,perimeter,sails,start,deck,landing,landingHeight,driveShore,berth,moor,vessel,pose,helm,disturb,separate,clearWorkingHull,navigable,fits,follow,crossing,Race,readRecords,setChannelGate(fn){gateOpen=fn;}};
+  window.BayMarina={docks,beacon,hulls,courses,perimeter,sails,start,deck,landing,landingHeight,driveShore,berth,moor,vessel,pose,helm,disturb,separate,clearWorkingHull,navigable,fits,chartCourse,follow,crossing,Race,readRecords,setChannelGate(fn){gateOpen=fn;}};
 })();

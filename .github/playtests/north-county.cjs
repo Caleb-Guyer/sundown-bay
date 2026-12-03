@@ -40,6 +40,19 @@ module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
     q.at(q.h,spot.x,spot.z,q.drift.yaw);q.rig.reset(q.h,q.drift.yaw);true`);
   await tap("KeyE");await waitFor("q.car===q.drift",16000);
   await key("keyDown","KeyW");try{await waitFor("q.drift.speed>9",10000);}finally{await key("keyUp","KeyW");}
-  await photo("old-quarry");assert.equal(await js("audioStarts+cursorRequests"),0);
-  console.log("PASS",mode,"walked the hospital staircase, greeted an upstairs patient, routed to Old Quarry and drove the Switchback on the ridge.");
+  await photo("old-quarry");
+  await key("keyDown","Space");try{await waitFor("Math.abs(q.drift.speed)<.8",12000);}finally{await key("keyUp","Space");}
+  await tap("KeyE");await waitFor('!q.car&&document.querySelector("#mode").textContent.toLowerCase().includes("foot")');
+  await tap("KeyJ");await waitFor(selector);
+  await js(`const countyMenu=${selector};countyMenu.value="alcatraz";countyMenu.dispatchEvent(new Event("change"));true`);
+  await waitFor('document.querySelector(".atlas-location").textContent.includes("Alcatraz")');
+  await tap("KeyJ");
+  await js("q.at(q.h,241.7,-124.73,0);q.rig.reset(q.h,0);true");
+  await waitFor('document.querySelector("#roadTurn").textContent.includes("Needle")');
+  await tap("KeyE");await waitFor('document.querySelector("#mode").textContent.includes("Needle")');
+  await waitFor('document.querySelector("#roadTurn").textContent.includes("channel")');
+  await key("keyDown","KeyW");try{await waitFor('parseInt(document.querySelector("#speed").textContent)>8',10000);}finally{await key("keyUp","KeyW");}
+  await photo("island-channel");await tap("KeyJ");await waitFor(selector);await photo("bay-chart");
+  assert.equal(await js("audioStarts+cursorRequests"),0);
+  console.log("PASS",mode,"walked the hospital staircase, greeted an upstairs patient, routed to Old Quarry drove the Switchback, and followed the Alcatraz chart at the helm of the Needle.");
 };
