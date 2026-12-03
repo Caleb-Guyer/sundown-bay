@@ -319,7 +319,12 @@
       let za=1/a[2],zb=1/b[2],zc=1/c[2];
       let ax=w*.5+a[0]*f*za,bx=w*.5+b[0]*f*zb,cx=w*.5+c[0]*f*zc;
       let ay=h*.5-a[1]*f*za,by=h*.5-b[1]*f*zb,cy=h*.5-c[1]*f*zc;
-      if(Math.max(ax,bx,cx)<0||Math.min(ax,bx,cx)>=w||Math.max(ay,by,cy)<0||Math.min(ay,by,cy)>=h)return;
+      // Scan conversion samples at pixel centres and excludes the right and bottom edges.
+      // Leave near-ties to the ordinary interpolated edge test.
+      const leftColumn=Math.ceil(Math.min(ax,bx,cx)-.500001),rightColumn=Math.ceil(Math.max(ax,bx,cx)-.499999);
+      if(leftColumn>=w||rightColumn<=0||leftColumn>=rightColumn)return;
+      const start=Math.max(0,Math.ceil(Math.min(ay,by,cy)-.5)),end=Math.min(h,Math.ceil(Math.max(ay,by,cy)-.5));
+      if(start>=end)return;
       let t;
       if(ay>by){t=ay;ay=by;by=t;t=ax;ax=bx;bx=t;t=za;za=zb;zb=t;t=a;a=b;b=t;}
       if(by>cy){t=by;by=cy;cy=t;t=bx;bx=cx;cx=t;t=zb;zb=zc;zc=t;t=b;b=c;c=t;}
@@ -328,7 +333,7 @@
       if(Math.abs(area)<.14||dy<.001)return;
       const dzdx=((zb-za)*dy-(zc-za)*(by-ay))/area,dzdy=((bx-ax)*(zc-za)-(cx-ax)*(zb-za))/area;
       const long=(cx-ax)/dy,upper=by>ay?(bx-ax)/(by-ay):0,lower=cy>by?(cx-bx)/(cy-by):0;
-      const start=Math.max(0,Math.ceil(ay-.5)),end=Math.min(h,Math.ceil(cy-.5)),depth=this.depth,pixels=this.pixels;
+      const depth=this.depth,pixels=this.pixels;
       const texture=this.texture;let ua,va,ux,uy,vx,vy;
       if(texture){
         ua=a[3]*za;va=a[4]*za;

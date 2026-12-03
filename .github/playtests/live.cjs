@@ -234,7 +234,10 @@ async function run() {
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
     }
     if(compare){
+      const timing=process.env.BAY_STREET_WORLD_COSTS ? require("../benchmarks/timed-street-world.cjs") : null;
+      if(timing)await timing.install(js);
       const drive=await require("../benchmarks/drive.cjs")({js,send,tap,waitFor,mode});
+      if(timing)console.log("PERF paired Street world",asset,JSON.stringify(await timing.measure(js)));
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);
       assert(!await js("!!document.pointerLockElement"));
       console.log("Paired release drive",asset,JSON.stringify(drive));
