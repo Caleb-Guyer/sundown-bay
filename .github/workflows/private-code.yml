@@ -1,0 +1,23 @@
+name: Four friends rejoin by code
+on:
+  push:
+    branches: [perf/private-room-rejoin]
+permissions:
+  contents: read
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5e7f465f8fb8906f2b85620b09e685b176ef90b5
+          path: network-test
+          persist-credentials: false
+      - name: Join the same room from four routed networks
+        run: |
+          cp network-test/.github/playtests/live.cjs .github/playtests/live.cjs
+          bash network-test/.github/playtests/network-room.sh direct
