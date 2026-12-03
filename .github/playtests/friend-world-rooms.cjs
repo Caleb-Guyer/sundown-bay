@@ -22,6 +22,36 @@ async function check({host,mover,spectator,wait,click,menu}){
     await wait(spectator,"sharedFleet.occupant("+v+",'driver')==="+JSON.stringify(moverId));
     await spectator.tap("KeyE");await wait(spectator,'s.local?.seat==="passenger"');
     await wait(host,'s.peers.get('+JSON.stringify(riderId)+')?.vehicleId==='+JSON.stringify(key));
+    async function selectDestination(p,id){
+      await wait(p,'document.querySelector(".atlas-county")');
+      return p.read('(()=>{const list=document.querySelector(".atlas-county");list.value='+JSON.stringify(id)+';list.dispatchEvent(new Event("change"));return list.selectedOptions[0].textContent;})()');
+    }
+    await spectator.tap("KeyJ");const own=await selectDestination(spectator,"ridge-lookout");
+    await mover.tap("KeyJ");const stop=await selectDestination(mover,"quarry-sheds");
+    const mapStatus='document.querySelector(".atlas-location [role=status]")?.textContent';
+    await wait(spectator,mapStatus+"==="+JSON.stringify("Driver’s GPS · "+stop));
+    const ask=`document.querySelector('button[aria-label="Suggest stop to driver"]')`;
+    const accept=`document.querySelector('button[aria-label="Take passenger’s route"]')`;
+    await spectator.read(ask+".click()");await wait(mover,accept+"?.textContent.includes("+JSON.stringify(own)+")");
+    assert.equal(await mover.read(mapStatus),"Waypoint · "+stop,"Request requires the driver's choice");
+    assert(!await host.read("sharedFleet.stopRequest"),"Request stayed with the occupied car");
+    await mover.capture?.("meetup-passenger-stop.jpg");
+    await mover.read(accept+".click()");await wait(spectator,mapStatus+"==="+JSON.stringify("Driver’s GPS · "+own));
+    await mover.read(`document.querySelector('button[aria-label="Clear waypoint"]').click()`);
+    await wait(spectator,mapStatus+"==="+JSON.stringify("Waypoint · "+own));
+    await selectDestination(mover,"quarry-sheds");await mover.tap("KeyJ");await spectator.tap("KeyJ");
+    await wait(spectator,'document.querySelector("#objectiveTag").textContent==="Driver’s GPS"&&document.querySelector("#objectiveText").textContent.includes('+JSON.stringify(stop)+')');
+    assert(await spectator.read('document.querySelector("#firstControls").hidden&&document.querySelector("#context").textContent.includes("suggest a stop")'));
+    const clear=async(first,second)=>spectator.read(`(()=>{
+      const a=document.querySelector(${JSON.stringify(first)}).getBoundingClientRect();
+      const b=document.querySelector(${JSON.stringify(second)}).getBoundingClientRect();
+      return !a.width||!b.width||a.left>=b.right||a.right<=b.left||a.bottom<=b.top||a.top>=b.bottom;
+    })()`);
+    assert(await clear("#receiverCard","#objective"),"Passenger radio and route must stay legible");
+    assert(await clear("#context",".vehicle"),"Exit hint must leave room for the speedometer");
+    assert(await clear("#context",".radar"),"Exit hint must leave room for the minimap");
+    await spectator.capture?.("meetup-passenger-gps.jpg");
+    assert(!await host.read("sharedFleet.receivedRoute"),"Only the passenger adopts this GPS");
     const start=await mover.read("({x:"+v+".x,z:"+v+".z})");
     await mover.key("keyDown","KeyW");
     try{await wait(mover,distance(v,start)+">2.2");}finally{await mover.key("keyUp","KeyW");}
@@ -29,6 +59,8 @@ async function check({host,mover,spectator,wait,click,menu}){
     try{
       for(const p of [spectator,host])await wait(p,distance(v,start)+">1.5&&Math.abs("+v+".speed)<3.6");
       await spectator.tap("KeyE");await wait(spectator,'s.local?.kind==="foot"&&!sharedFleet.seat()');
+      await spectator.tap("KeyJ");await wait(spectator,mapStatus+"==="+JSON.stringify("Waypoint · "+own));await spectator.tap("KeyJ");
+      console.log("PASS a passenger suggested a private stop, the driver accepted in the J map, and the rider saw the new route, its removal and their original pin at the curb.");
     }finally{await mover.key("keyUp","Space");}
     // Bring a second parked car to the curb. Once both players have boarded
     // with E, stage their full-size cars on an empty road before the impact.

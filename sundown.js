@@ -1703,26 +1703,26 @@
       this.canvas=canvas;
       this.displaySurface=softwareDisplay&&canvas.id==="streetRaster"?canvas:null;
       const contextOptions={alpha:false,willReadFrequently:true};
-      if(this.displaySurface)contextOptions.desynchronized=true;
+      // Keep the visible 2D frame in the page compositor with its HUD.
+      // A low-latency front buffer can disappear under a transformed game frame.
       const replaceSurface=()=>{
         const next=canvas.cloneNode(false);canvas.replaceWith(next);
         if(this.displaySurface)this.displaySurface=next;
         this.canvas=canvas=next;this.presenter=null;this.ctx=next.getContext("2d",contextOptions);
         this.width=this.height=0;
       };
-      // On a software driver, posting finished CPU pixels directly to the display
-      // avoids uploading them through a second software GL context on every frame.
-      if(softwareDisplay&&canvas.id==="streetRaster"&&typeof canvas.transferControlToOffscreen==="function"){
+      if(this.displaySurface&&typeof canvas.transferControlToOffscreen==="function"){
         let output;
         try{
           output=canvas.transferControlToOffscreen();
-          this.ctx=output.getContext("2d",contextOptions);
+          this.ctx=output.getContext("2d",{...contextOptions,desynchronized:true});
         }catch{/* An embedded browser can expose transfer but refuse the context. */}
         if(this.ctx){
           this.canvas=output;
           output.addEventListener("contextlost",replaceSurface,{once:true});
         }else if(output)replaceSurface();
       }
+      if(this.displaySurface&&!this.ctx)this.ctx=canvas.getContext("2d",contextOptions);
       if(!this.ctx&&canvas.id==="streetRaster"){
         const gl=canvas.getContext("webgl",{alpha:false,antialias:false,depth:false,stencil:false,desynchronized:true,powerPreference:"low-power"});
         if(gl){
@@ -1737,7 +1737,7 @@
     begin(view,camera,dusk,weather,inset=null){
       this.view=view;const basis=view.basis,aspect=innerWidth/innerHeight;
       const width=inset?.w||Math.min(368,Math.max(248,Math.round(innerWidth*(view.scale||.65)*(view.widthScale??1)*.42))),height=inset?.h||Math.max(2,Math.round(width/aspect));
-      // Keep the compositor layer at the opaque pixel buffer's native size.
+      // Keep the display canvas at the opaque pixel buffer's native size.
       // Its transform covers the original viewport without stretching the HUD.
       if(!inset&&this.displaySurface&&(this.width!==width||this.height!==height||this.displayWidth!==innerWidth||this.displayHeight!==innerHeight)){
         const style=this.displaySurface.style;
@@ -1868,7 +1868,11 @@
       let za=1/a[2],zb=1/b[2],zc=1/c[2];
       let ax=w*.5+a[0]*f*za,bx=w*.5+b[0]*f*zb,cx=w*.5+c[0]*f*zc;
       let ay=h*.5-a[1]*f*za,by=h*.5-b[1]*f*zb,cy=h*.5-c[1]*f*zc;
-      if(Math.max(ax,bx,cx)<0||Math.min(ax,bx,cx)>=w||Math.max(ay,by,cy)<0||Math.min(ay,by,cy)>=h)return;
+      // Spans include the left sample and exclude the right. Distant trim often
+      // sits entirely between pixel centers and needs no slopes or depth test.
+      const firstColumn=Math.max(0,Math.ceil(Math.min(ax,bx,cx)-.5));
+      const start=Math.max(0,Math.ceil(Math.min(ay,by,cy)-.5)),end=Math.min(h,Math.ceil(Math.max(ay,by,cy)-.5));
+      if(start>=end||firstColumn>=w||firstColumn+.5>=Math.max(ax,bx,cx))return;
       let t;
       if(ay>by){t=ay;ay=by;by=t;t=ax;ax=bx;bx=t;t=za;za=zb;zb=t;t=a;a=b;b=t;}
       if(by>cy){t=by;by=cy;cy=t;t=bx;bx=cx;cx=t;t=zb;zb=zc;zc=t;t=b;b=c;c=t;}
@@ -1877,7 +1881,7 @@
       if(Math.abs(area)<.14||dy<.001)return;
       const dzdx=((zb-za)*dy-(zc-za)*(by-ay))/area,dzdy=((bx-ax)*(zc-za)-(cx-ax)*(zb-za))/area;
       const long=(cx-ax)/dy,upper=by>ay?(bx-ax)/(by-ay):0,lower=cy>by?(cx-bx)/(cy-by):0;
-      const start=Math.max(0,Math.ceil(ay-.5)),end=Math.min(h,Math.ceil(cy-.5)),depth=this.depth,pixels=this.pixels;
+      const depth=this.depth,pixels=this.pixels;
       const texture=this.texture;let ua,va,ux,uy,vx,vy;
       if(texture){
         ua=a[3]*za;va=a[4]*za;
@@ -1888,6 +1892,7 @@
       for(let row=start;row<end;row++){
         const sy=row+.5,l=ax+(sy-ay)*long,r=sy<by?ax+(sy-ay)*upper:bx+(sy-by)*lower;
         const left=Math.max(0,Math.ceil(Math.min(l,r)-.5)),right=Math.min(w,Math.ceil(Math.max(l,r)-.5));
+        if(right<=left)continue;
         let z=za+(sy-ay)*dzdy+(left+.5-ax)*dzdx;
         if(texture){
           let u=ua+(sy-ay)*uy+(left+.5-ax)*ux,v=va+(sy-ay)*vy+(left+.5-ax)*vx;
@@ -78063,24 +78068,39 @@ window.buildBayCity = function buildBayCity(g,water) {
     const info=el("div","atlas-location"),area=el("strong","",data.area),status=el("span","");status.setAttribute("role","status");
     info.append(area,status);
     const clearText=data.flight?"Return to stand":"Clear waypoint";
-    const clear=control(info,clearText,clearText,()=>{if(actions.mark(null)){data.pin=actions.defaultPin||null;message();draw();}});
+    const buttons=el("div","atlas-actions");
+    const clear=control(buttons,clearText,clearText,()=>{if(actions.mark(null)){data.pin=actions.defaultPin||null;message();draw();}});
     const friends=actions.friends;
-    let shared,share,follow,meetupKey;
+    let shared,share,follow,meetupKey,askDriver,acceptStop,dismissStop;
     if(friends){
       meetupKey=legendKey("meetup","Meetup");
       shared=el("span","atlas-meetup");info.append(shared);
-      share=control(info,"Share meetup","Share meetup",()=>{if(data.pin)friends.share(data.pin);});
-      follow=control(info,"Route to meetup","Route to meetup",()=>{
+      share=control(buttons,"Share meetup","Share meetup",()=>{if(data.pin)friends.share(data.pin);});
+      follow=control(buttons,"Route to meetup","Route to meetup",()=>{
         const pin=friends.route();if(pin){data.pin=pin;message();draw();}
       });
+      askDriver=control(buttons,"Suggest stop to driver","Suggest stop to driver",()=>{
+        if(friends.suggest(data.pin))message("Sent to your driver · "+data.pin.name);
+      });
+      acceptStop=control(buttons,"Take passenger’s route","",()=>{
+        const stop=friends.suggestion();if(!stop)return;
+        const place=data.marks.find(({pin})=>pin.x===stop.x&&pin.z===stop.z&&pin.name===stop.name);
+        const pin=place?.pin||{x:stop.x,z:stop.z,name:stop.name};
+        if(actions.mark(pin)){data.pin=pin;friends.dismiss();message();draw();}
+      });
+      dismissStop=control(buttons,"Dismiss passenger’s stop","Dismiss stop",()=>{friends.dismiss();message();});
     }
+    info.append(buttons);
     const foot=el("div","atlas-foot"),scaleBar=el("span","atlas-scale"),hint=el("span","atlas-hint","Drag to pan   ·   Click to mark");
     foot.append(scaleBar,hint);
     let routeTo,route=[];
+    let carGPS=friends?.cabin?.(),stopRequest=friends?.suggestion?.();
     function message(words){
       if(runwaySelect)runwaySelect.value=data.pin?.kind==="runway-end"?data.pin.id:"";
-      status.textContent=words||(locked?data.activity.target:data.pin?(data.flight?"Flight plan · ":"Waypoint · ")+data.pin.name:"Your location");
+      status.textContent=words||(carGPS?"Driver’s GPS · "+carGPS.pin.name:locked?data.activity.target:data.pin?(data.flight?"Flight plan · ":"Waypoint · ")+data.pin.name:"Your location");
       clear.hidden=!data.pin||!!locked||data.pin.kind==="air-stand";
+      const clearLabel=carGPS&&data.pin?"Clear my pin · "+data.pin.name:clearText;
+      clear.textContent=clear.title=clearLabel;clear.setAttribute("aria-label",clearLabel);
       if(friends){
         const pin=friends.pin(),connected=friends.connected();
         const selected=pin&&data.pin&&pin.x===data.pin.x&&pin.z===data.pin.z;
@@ -78090,6 +78110,10 @@ window.buildBayCity = function buildBayCity(g,water) {
         share.hidden=!connected||!data.pin||!!data.activity||!!selected;
         const label=pin?"Replace meetup":"Share meetup";share.textContent=share.title=label;share.setAttribute("aria-label",label);
         follow.hidden=!pin||!!data.activity||data.pin?.kind==="friend-meetup";
+        askDriver.hidden=!friends.riding?.()||!data.pin||!!data.activity;
+        stopRequest=friends.suggestion?.();dismissStop.hidden=!stopRequest;
+        acceptStop.hidden=!stopRequest;acceptStop.disabled=!!data.activity;
+        if(stopRequest)acceptStop.textContent=(data.activity?"After this job · ":"Drive to ")+stopRequest.name;
       }
       hint.textContent=locked?"Drag to pan":data.runwayPilot?"Click a destination or runway end":data.flight?"Click a flight destination":"Drag to pan   ·   Click to mark";
     }
@@ -78160,12 +78184,14 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(routeTo!==data.pin){
         routeTo=data.pin;route=routeTo?actions.route(routeTo):[];
       }
-      if(route.length){
-        ctx.beginPath();route.forEach((p,i)=>i?ctx.lineTo(X(p.x),Y(p.z)):ctx.moveTo(X(p.x),Y(p.z)));
+      const line=carGPS?carGPS.guide.points:route;
+      if(line.length){
+        ctx.beginPath();line.forEach((p,i)=>i?ctx.lineTo(X(p.x),Y(p.z)):ctx.moveTo(X(p.x),Y(p.z)));
         ctx.lineJoin="round";ctx.strokeStyle=BayStreetNames.waypointInk.edge;ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle=colors.waypoint;ctx.lineWidth=3;ctx.stroke();
       }
       for(const mark of data.marks)if(mark.pin!==data.pin)icon(mark.pin,mark.type);
-      if(data.pin)icon(data.pin,data.pin.away||data.pin.kind==="handoff-away"?"away":"waypoint");
+      if(carGPS)icon(carGPS.pin,"waypoint");
+      else if(data.pin)icon(data.pin,data.pin.away||data.pin.kind==="handoff-away"?"away":"waypoint");
       const meetup=friends?.pin();if(meetup)icon(meetup,"meetup");
       icon(position,"player");
       const metres=scale>2?25:scale<.7?100:50;
@@ -78239,12 +78265,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     });
     const observer=new ResizeObserver(draw);observer.observe(canvas);render();
     const unlisten=friends?.listen((movementOnly=false)=>{
+      const nextGPS=friends.cabin?.(),gpsChanged=nextGPS!==carGPS||stopRequest!==friends.suggestion?.();carGPS=nextGPS;
       const live=friends.position?.(),index=data.marks.findIndex(mark=>mark.type==="friend");
       const previous=data.marks[index]?.pin;
       if(live&&(!previous||Math.hypot(previous.x-live.x,previous.z-live.z)>3)){
         if(previous)data.marks[index].pin=live;else data.marks.push({type:"friend",pin:live});
       }else if(!live&&previous)data.marks.splice(index,1);
-      else if(movementOnly&&!(data.pin?.kind==="friend"&&data.pin!==friends.waypoint()))return;
+      else if(movementOnly&&!gpsChanged&&!(data.pin?.kind==="friend"&&data.pin!==friends.waypoint()))return;
       if(data.pin?.kind==="friend-meetup"||data.pin?.kind==="friend")data.pin=friends.waypoint();
       message();draw();
     });
@@ -78631,6 +78658,13 @@ window.buildBayCity = function buildBayCity(g,water) {
   const participant=id=>id==="host"||/^guest[1-7]$/.test(id);
   const within=(n,limit)=>Number.isFinite(n)&&Math.abs(n)<=limit;
   const round=(n,scale)=>Math.round((n||0)*scale)/scale;
+  const chartPoint=p=>Array.isArray(p)&&p.length===2&&p.every(n=>within(n,2048));
+  const chartText=(s,limit)=>typeof s==="string"&&s.length<=limit&&!/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(s);
+  function validRoute(r){
+    return r===null||r&&chartPoint(r.end)&&chartText(r.name,96)&&r.name.length>0&&chartText(r.turn,160)&&
+      within(r.meters,20000)&&r.meters>=0&&Array.isArray(r.line)&&r.line.length<=512&&r.line.every(chartPoint)&&
+      (!r.bend||chartPoint(r.bend.point)&&within(r.bend.exit,7));
+  }
   const position=(v)=>[round(v.x,100),round(v.z,100),round(v.yaw,1000),round(v.speed,100),round(v.steer,1000)];
   const validMotion=a=>Array.isArray(a)&&a.length===5&&within(a[0],2048)&&within(a[1],2048)&&within(a[2],1e5)&&within(a[3],150)&&within(a[4],6);
   const liveKinds=new Set(["coupe","hatch","cab","van","cruiser","cayo","marea","caleta","estate","solena","stepside","pumper","ambulance","wrecker"]);
@@ -78658,6 +78692,64 @@ window.buildBayCity = function buildBayCity(g,water) {
     get me(){return this.session.localId;}
     key(v){return v&&this.ids.get(v)||"";}
     occupant(v,side){return this.seats.get(this.key(v))?.[side==="passenger"?1:0]||"";}
+    passengerRoute(v){
+      const gps=this.receivedRoute;
+      if(!gps||!v||this.key(v)!==gps.key)return null;
+      const seats=this.seats.get(gps.key);
+      return seats?.[0]===gps.driver&&seats[1]===this.me?gps:null;
+    }
+    proposedStop(v){
+      const stop=this.stopRequest,seats=this.seats.get(this.key(v));
+      return stop&&this.key(v)===stop.key&&seats?.[0]===this.me&&seats[1]===stop.rider?stop:null;
+    }
+    askForStop(v,pin){
+      const key=this.key(v),seats=this.seats.get(key);
+      if(!this.live||!seats?.[0]||seats[1]!==this.me||!pin)return false;
+      const point=[pin.x,pin.z];
+      if(!chartPoint(point)||!chartText(pin.name,96)||!pin.name.trim())return false;
+      return this.session.sendWorld({op:"stop",key,driver:seats[0],rider:this.me,point,name:pin.name},this.host?seats[0]:"host");
+    }
+    publishRoute(v,pin,guide){
+      const key=this.key(v),seats=this.seats.get(key);
+      if(!this.live||seats?.[0]!==this.me||!seats[1]){this.sentRoute=null;return;}
+      let route=null;
+      if(pin){
+        const xy=p=>[round(p.x,10),round(p.z,10)];
+        const points=guide?.points||[],line=[];
+        const count=Math.min(512,points.length);
+        for(let i=0;i<count;i++)line.push(xy(points[Math.round(i*(points.length-1)/Math.max(1,count-1))]));
+        route={end:xy(pin),name:(pin.name||"Destination").slice(0,96),meters:Math.round(guide?.meters??Math.hypot(v.x-pin.x,v.z-pin.z)),
+          turn:(guide?.turn||"").slice(0,160),line};
+        const turn=guide?.maneuver;
+        if(turn?.point&&Number.isFinite(turn.exit))route.bend={point:xy(turn.point),exit:round(turn.exit,1000)};
+        if(!validRoute(route))return;
+      }
+      const now=this.env.now(),state=JSON.stringify(route),last=this.sentRoute;
+      if(last&&last.key===key&&last.rider===seats[1]&&last.state===state&&now-last.at<1500)return;
+      if(this.session.sendWorld({op:"gps",key,driver:this.me,rider:seats[1],route},this.host?seats[1]:"host"))
+        this.sentRoute={key,rider:seats[1],state,at:now};
+    }
+    receiveCabin(sender,p){
+      if(!validId(p.key))return;
+      const seats=this.seats.get(p.key);
+      if(!seats||!seats[0]||!seats[1]||seats[0]!==p.driver||seats[1]!==p.rider)return;
+      const stop=p.op==="stop",to=stop?p.driver:p.rider;
+      if(this.host?sender!==(stop?p.rider:p.driver):sender!=="host")return;
+      if(stop?!chartPoint(p.point)||!chartText(p.name,96)||!p.name.trim():!validRoute(p.route))return;
+      if(to!==this.me){
+        if(this.host)this.session.sendWorld(p,to);
+        return;
+      }
+      if(stop){
+        this.stopRequest={key:p.key,rider:p.rider,x:p.point[0],z:p.point[1],name:p.name};
+        this.env.stopRequested?.(this.stopRequest);
+        return;
+      }
+      const r=p.route;
+      this.receivedRoute=r?{key:p.key,driver:p.driver,pin:{kind:"car-gps",x:r.end[0],z:r.end[1],name:r.name},
+        guide:{meters:r.meters,turn:r.turn,points:r.line.map(([x,z])=>({x,z})),
+          maneuver:r.bend?{point:{x:r.bend.point[0],z:r.bend.point[1]},exit:r.bend.exit}:null}}:null;
+    }
     seat(id=this.me){
       for(const [key,pair] of this.seats){
         const side=pair.indexOf(id);
@@ -78686,6 +78778,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         v.countyArmor||"",s[0]||"",s[1]||"",round(v.brakes,100),fittings(v),BayFriendContacts.wear(v),this.contacts.revision(key)];
     }
     broadcast(target){
+      if(!this.session.sharedPeers.size)return;
       // A collision or a traffic-light stop is visible to everybody, even if
       // nobody has claimed that car. Occupied vehicles and units always lead.
       const items=[...this.vehicles].sort(([a,v],[b,w])=>Number(this.seats.has(b)||this.env.police(w))-Number(this.seats.has(a)||this.env.police(v)));
@@ -78706,6 +78799,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     leave(who){
       const s=this.seat(who);if(!s)return;
+      if(this.receivedRoute?.key===s.key)this.receivedRoute=null;
+      if(this.stopRequest?.key===s.key)this.stopRequest=null;
+      if(this.sentRoute?.key===s.key)this.sentRoute=null;
       const pair=this.seats.get(s.key);pair[s.side==="driver"?0:1]="";
       if(!pair[0]&&!pair[1])this.seats.delete(s.key);
       if(s.side==="driver"){this.samples.delete(s.key);if(this.host&&s.v)this.env.park?.(s.v);}
@@ -78720,12 +78816,14 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     release(){
       if(!this.live)return;
+      this.receivedRoute=this.sentRoute=this.stopRequest=null;
       if(this.host)this.leave(this.me);
       else {this.session.sendWorld({op:"leave"});const s=this.seat();if(s)this.seats.get(s.key)[s.side==="driver"?0:1]="";}
     }
     receive(sender,p){
       if(!this.session.isShared||!p||typeof p!=="object")return;
       this.start();
+      if(p.op==="gps"||p.op==="stop"){this.receiveCabin(sender,p);return;}
       if(this.host){
         if(!participant(sender)||sender==="host")return;
         if(p.op==="contact"){this.contacts.accept(sender,p);return;}
@@ -78756,6 +78854,8 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(driver||rider)nextSeats.set(key,[driver,rider]);
       }
       this.lastFrame=p.n;this.seats=nextSeats;
+      if(this.receivedRoute&&!this.passengerRoute(this.vehicles.get(this.receivedRoute.key)))this.receivedRoute=null;
+      if(this.stopRequest&&!this.proposedStop(this.vehicles.get(this.stopRequest.key)))this.stopRequest=null;
       this.env.readResponse?.(p.response);
       const now=this.env.now();
       for(const [key,kind,color,motion,flags,armor,driver,,brakes,equipment,wear,rev] of p.rows){
@@ -78804,6 +78904,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       for(const key of this.spawned)this.env.remove(this.vehicles.get(key));
       this.env.stop?.();this.vehicles.clear();this.ids=new WeakMap();this.seats.clear();this.samples.clear();this.spawned.clear();this.original.clear();
       this.pending=null;this.lastFrame=this.epoch=this.next=this.serial=0;
+      this.receivedRoute=this.sentRoute=this.stopRequest=null;
       this.contacts.reset();
     }
     tick(now){
@@ -79166,21 +79267,22 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(this.pc===pc&&this.phase!=="connected"){this.phase="connecting";this.code="";this.message="Connecting to your friend…";this.timeout(pc);this.change();}
     }
     get isShared(){return this.sharedPeers.size>0||this.role==="host"&&this.publicRoom;}
-    transmit(ch,msg){
-      const superseded=msg.t==="p"||msg.t==="world"&&(msg.p?.op==="fleet"||msg.p?.op==="wheel");
+    transmit(ch,msg,wire){
+      const superseded=msg.t==="p"||msg.t==="world"&&(msg.p?.op==="fleet"||msg.p?.op==="wheel"||msg.p?.op==="gps");
       if(ch?.readyState!=="open"||superseded&&ch.bufferedAmount>=65536)return false;
-      try{ch.send(JSON.stringify(msg));return true;}catch{ch.onclose?.();return false;}
+      try{ch.send(wire??JSON.stringify(msg));return true;}catch{ch.onclose?.();return false;}
     }
     send(msg){
       if(!this.links.size||this.role==="guest")return this.transmit(this.channel,msg);
       if(["race","ready"].includes(msg.t))return this.transmit(this.links.get(this.primary()),msg);
-      for(const ch of this.links.values())this.transmit(ch,msg);
+      const wire=JSON.stringify(msg);
+      for(const ch of this.links.values())this.transmit(ch,msg,wire);
     }
     sendWorld(packet,target){
-      if(!this.isShared||!packet||typeof packet!=="object")return false;
-      const msg={t:"world",p:packet};if(JSON.stringify(msg).length>32768)return false;
+      if(!this.sharedPeers.size||!packet||typeof packet!=="object")return false;
+      const msg={t:"world",p:packet},wire=JSON.stringify(msg);if(wire.length>32768)return false;
       let sent=false;
-      for(const [id,ch] of this.links)if((!target||id===target)&&this.sharedPeers.has(id))sent=this.transmit(ch,msg)||sent;
+      for(const [id,ch] of this.links)if((!target||id===target)&&this.sharedPeers.has(id))sent=this.transmit(ch,msg,wire)||sent;
       return sent;
     }
     receive(raw,sender){
@@ -79228,8 +79330,9 @@ window.buildBayCity = function buildBayCity(g,water) {
           if(m.bass===true&&m.kind==="stepside")pose.upgrades={subwoofer:true};
         }
         this.priorPoses.set(id,prev);this.peers.set(id,pose);this.syncPrimary();
-        if(this.role==="host"&&sender)for(const [who,ch] of this.links){
-          if(who!==sender&&this.sharedPeers.has(who))this.transmit(ch,{...m,from:sender});
+        if(this.role==="host"&&sender&&this.links.size>1){
+          const forward={...m,from:sender},wire=JSON.stringify(forward);
+          for(const [who,ch] of this.links)if(who!==sender&&this.sharedPeers.has(who))this.transmit(ch,forward,wire);
         }
         if(!!wasVisible!==(m.kind!=="away")||prev?.meetups!==meetups)this.change();
       }else if(m.t==="meet-ask"&&this.role==="host"&&validMeetup(m)){
@@ -93584,6 +93687,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     return {x:pin.x,z:pin.z,kind:"handoff-away",name:absenceLabel(away)+" · "+postName};
   }
   function streetTarget(){
+    const gps=cabinNavigation();if(gps)return gps.pin;
     if(annexBoat)return currentTarget();
     if(!active&&friendDrive.target())return friendDrive.target();
     if(active?.haul&&active.haul.handling.berth>=0)return null;
@@ -97183,6 +97287,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(skate.rider)skate.rider.shirt=BayCourtPlayers.kitColors[worn()];
     const take=active?.take,field=active?.story?.field,driving=(!!car||!!take)&&!transfer&&!field;
     const displayCar=paintPreview||car;
+    const gps=cabinNavigation();
     const allTraffic=modeName==="atlas"?patrol:cars.filter(v=>!driving||v!==car||ridingWithJules()).concat(patrol);
     const p=field?active.story.mara:transfer||deckStep||cabs.playerHeld?hero:pos();
     if(exchangingKey())Object.assign(keyMapActor,{x:hero.x,y:hero.y,z:hero.z,yaw:hero.yaw,kit:worn()});
@@ -97252,7 +97357,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       meterFare:active?.meter,fareLedger,
       aprons:play&&modeName==="street"?aprons:null,
       halfMoon:play&&halfMoon.stage>=1&&halfMoon.stage<=3?halfMoon:null,
-      tapes:tapes.filter((_,i)=>!save.tapes.includes(i)),target:take||modeName==="street"&&(shooting()||listening())?null:modeName==="street"?streetTarget():currentTarget(),route:modeName==="street"?null:roadGuide(currentTarget()),mara:play?maraOnBreak():null,places:locations,elapsed,time:streetTime,
+      tapes:tapes.filter((_,i)=>!save.tapes.includes(i)),target:take||modeName==="street"&&(shooting()||listening())?null:gps?.pin||(modeName==="street"?streetTarget():currentTarget()),route:modeName==="street"?null:gps?.guide||roadGuide(currentTarget()),mara:play?maraOnBreak():null,places:locations,elapsed,time:streetTime,
       minuteRun:play?active?.minute:null,publicBoat:play&&luz.book.pass?luz:null,record:play&&modeName==="street"?campaign.book:null,sandBeach:play&&modeName==="street"?sandBeach:null,rankPhones:play?rankPhones:null,linenParcel:play&&modeName==="street"?linenParcel():null,roadLights:modeName==="street"?roadLights:null,arcadeSong:play&&modeName==="street"&&dist(p,BayNeedle.site)<85?needleSong().r:null,
       meet:meet.rival?meet:null,dusk:cityDusk(),weather:hours,houseMark:houseLights.mark,indoors:!!room,plate:active?.plate,lastDiner:recentDiner,
       personal:carPin(),copies:save.copies,tireCloud:elapsed-puffAt<1.55?tireCloud:null,
@@ -97287,6 +97392,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       span=115+2*Math.abs(radarLead);
     }
     const state=collectMap("radar",x,z,c.width/span);
+    if(car&&!roomPassenger&&friendWorld?.live)friendWorld.publishRoute(car,state.target,state.route);
     state.rotation=driving?radarYaw:0;
     if(driving||radarCar){
       const north=$("radarNorth"),yaw=state.rotation;
@@ -98813,7 +98919,10 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function contextHint(k,label){
     const c=neighbors.chat,loose=walletAtFeet();
-    if(loose){k="F";label="Pick up "+neighbors.byId(loose.id).name+"’s wallet";}
+    if(roomPassenger&&car===roomPassenger&&!transfer){
+      const moving=Math.abs(car.speed)>4;k=moving?"J":"E";
+      label=moving?"Open the map to suggest a stop":"Leave the passenger seat · J to suggest a stop";
+    }else if(loose){k="F";label="Pick up "+neighbors.byId(loose.id).name+"’s wallet";}
     else if(c?.pocket&&localInReach){
       const amount=cash(BayPocketFinds.items[c.p.neighbor.id].amount);
       k="1";label=c.pocket==="short"?"Repay "+amount+"  ·  2  Another time":"Return wallet with "+amount+"  ·  2  Give back the keepsake only";
@@ -99027,7 +99136,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     let next="",bit=0;
     if(play&&!panel&&!transfer&&!tailgateSet&&!campaign.scene&&!campaign.table&&!streetRisk.down){
       if(!car&&actionFeet()&&!(learned&1)){next="WASD move · E take a car · B punch";bit=1;}
-      if(car&&!serviceVehicle&&!active?.take){
+      if(car&&playerSeatSide()===-1&&!serviceVehicle&&!active?.take){
         if(!(learned&2)&&Math.abs(car.speed)<6){next="W accelerate · A/D steer · S brake";bit=2;}
         else if(!(learned&4)&&car.speed>5){
           const ns=Math.abs(Math.cos(car.yaw))>.70,along=ns?car.z:car.x;
@@ -99046,6 +99155,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function hud(){
     greetCivicNeighbor();
+    $("hud").classList.toggle("friend-passenger",!!roomPassenger&&!transfer);
     const race=friendDrive.race;
     if(race||$("friendRace")){
       let badge=$("friendRace");
@@ -99936,6 +100046,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     else if(car&&!active&&Math.abs(car.speed)<.7&&elapsed<23)contextHint("E","Step out");
     else if(skateCarried()&&!active)contextHint("K","Put your board down");
     else contextHint("","");
+    const gps=cabinNavigation();
+    if(gps){
+      $("objective").hidden=false;$("objectiveTag").textContent="Driver’s GPS";
+      $("objectiveText").textContent=gps.pin.name+" · "+gps.guide.meters+" m";
+      $("roadTurn").textContent=gps.guide.turn;
+    }
     if(!$("toast").hidden&&elapsed>toastTill)$("toast").hidden=true;
     tailgateHud();
     if(!$("speech").hidden&&elapsed>speechTill)$("speech").hidden=true;
@@ -101077,8 +101193,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(transfer?.roomRide){transfer.v.passengerDoor=0;transfer=null;resetFeet();}
     roomPassenger=roomCar=null;
   }
+  function cabinNavigation(){
+    return roomPassenger&&car===roomPassenger&&!transfer?friendWorld.passengerRoute(car):null;
+  }
   friendWorld=new BayFriendWorld.World(friendDrive,{
     now:()=>performance.now(),fleet:()=>cars.concat(patrol),exists:v=>cars.includes(v)||patrol.includes(v),police:v=>patrol.includes(v),
+    stopRequested(stop){if(!panel)note("Passenger’s stop",stop.name+" · J to view",4);refreshFriendMap?.();},
     passengerFree:v=>!cabinActor(v,1),
     damage(v,x,z,closing){
       if(v===car){dent(v,x,z,closing,true);return;}
@@ -101457,7 +101577,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       supper:supperHome?()=>clockPin(supperHome):null,
       soundings:!engaged?()=>clockPin(soundingPin):null,
       friends:friendDrive.phase!=="connected"?null:{
-        pin:()=>friendDrive.meetup,position:liveFriendPin,connected:()=>friendDrive.phase==="connected"&&friendDrive.remote?.meetups,
+        pin:()=>friendDrive.meetup,position:liveFriendPin,cabin:cabinNavigation,connected:()=>friendDrive.phase==="connected"&&friendDrive.remote?.meetups,
+        riding:()=>!!(roomPassenger&&friendWorld.occupant(roomPassenger,"driver")),
+        suggest:pin=>friendWorld.askForStop(roomPassenger,pin),suggestion:()=>friendWorld.proposedStop(car),
+        dismiss:()=>{friendWorld.stopRequest=null;},
         route:()=>{if(routeToMeetup())return waypoint;},waypoint:()=>waypoint,
         share:pin=>friendDrive.shareMeetup(pin),
         listen:fn=>{refreshFriendMap=fn;return ()=>{if(refreshFriendMap===fn)refreshFriendMap=null;};}
@@ -101476,7 +101599,12 @@ window.buildBayCity = function buildBayCity(g,water) {
           airLine.flightMark=place?.kind==="airport"&&runwayPilot?BayMarlinField.approachEnd(airLine.plane):place;
           lastHud=lastMap=-10;return airLine.flightMark||true;
         }
-        if(engaged)return false;rememberCityPin(place);return true;
+        if(engaged)return false;
+        rememberCityPin(place);
+        if(car&&!roomPassenger&&friendWorld?.occupant(car,"passenger")){
+          const target=currentTarget();friendWorld.publishRoute(car,target,roadGuide(target));
+        }
+        return true;
       }
     },tab);
   }

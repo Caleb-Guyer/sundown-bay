@@ -1,5 +1,6 @@
 const assert=require("node:assert/strict");
 const {randomBytes,createHash}=require("node:crypto");
+const fs=require("node:fs"),path=require("node:path");
 const sharedWorld=require("./friend-world-rooms.cjs");
 
 // Nine isolated storage profiles on the CI host. All room discovery and traffic use
@@ -41,6 +42,11 @@ module.exports=async function friendRooms({js,send,tap,site}){
       return r.result.value;
     },key:async(type,code)=>send("Input.dispatchKeyEvent",{type,code,key:code.slice(3).toLowerCase(),windowsVirtualKeyCode:code.charCodeAt(3)},sessionId)};
     p.tap=async code=>{await p.key("keyDown",code);await p.key("keyUp",code);};
+    p.capture=async name=>{
+      const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:90},sessionId);
+      const dir=path.join(__dirname,"curb-wire-proof");fs.mkdirSync(dir,{recursive:true});
+      fs.writeFileSync(path.join(dir,name),Buffer.from(data,"base64"));
+    };
     await send("Page.enable",{},sessionId);await send("Runtime.enable",{},sessionId);
     await send("Emulation.setDeviceMetricsOverride",{width:560,height:360,deviceScaleFactor:1,mobile:false},sessionId);
     await send("Page.addScriptToEvaluateOnNewDocument",{source:`

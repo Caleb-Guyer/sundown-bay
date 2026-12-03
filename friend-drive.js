@@ -289,21 +289,22 @@
       if(this.pc===pc&&this.phase!=="connected"){this.phase="connecting";this.code="";this.message="Connecting to your friend…";this.timeout(pc);this.change();}
     }
     get isShared(){return this.sharedPeers.size>0||this.role==="host"&&this.publicRoom;}
-    transmit(ch,msg){
-      const superseded=msg.t==="p"||msg.t==="world"&&(msg.p?.op==="fleet"||msg.p?.op==="wheel");
+    transmit(ch,msg,wire){
+      const superseded=msg.t==="p"||msg.t==="world"&&(msg.p?.op==="fleet"||msg.p?.op==="wheel"||msg.p?.op==="gps");
       if(ch?.readyState!=="open"||superseded&&ch.bufferedAmount>=65536)return false;
-      try{ch.send(JSON.stringify(msg));return true;}catch{ch.onclose?.();return false;}
+      try{ch.send(wire??JSON.stringify(msg));return true;}catch{ch.onclose?.();return false;}
     }
     send(msg){
       if(!this.links.size||this.role==="guest")return this.transmit(this.channel,msg);
       if(["race","ready"].includes(msg.t))return this.transmit(this.links.get(this.primary()),msg);
-      for(const ch of this.links.values())this.transmit(ch,msg);
+      const wire=JSON.stringify(msg);
+      for(const ch of this.links.values())this.transmit(ch,msg,wire);
     }
     sendWorld(packet,target){
-      if(!this.isShared||!packet||typeof packet!=="object")return false;
-      const msg={t:"world",p:packet};if(JSON.stringify(msg).length>32768)return false;
+      if(!this.sharedPeers.size||!packet||typeof packet!=="object")return false;
+      const msg={t:"world",p:packet},wire=JSON.stringify(msg);if(wire.length>32768)return false;
       let sent=false;
-      for(const [id,ch] of this.links)if((!target||id===target)&&this.sharedPeers.has(id))sent=this.transmit(ch,msg)||sent;
+      for(const [id,ch] of this.links)if((!target||id===target)&&this.sharedPeers.has(id))sent=this.transmit(ch,msg,wire)||sent;
       return sent;
     }
     receive(raw,sender){
@@ -351,8 +352,9 @@
           if(m.bass===true&&m.kind==="stepside")pose.upgrades={subwoofer:true};
         }
         this.priorPoses.set(id,prev);this.peers.set(id,pose);this.syncPrimary();
-        if(this.role==="host"&&sender)for(const [who,ch] of this.links){
-          if(who!==sender&&this.sharedPeers.has(who))this.transmit(ch,{...m,from:sender});
+        if(this.role==="host"&&sender&&this.links.size>1){
+          const forward={...m,from:sender},wire=JSON.stringify(forward);
+          for(const [who,ch] of this.links)if(who!==sender&&this.sharedPeers.has(who))this.transmit(ch,forward,wire);
         }
         if(!!wasVisible!==(m.kind!=="away")||prev?.meetups!==meetups)this.change();
       }else if(m.t==="meet-ask"&&this.role==="host"&&validMeetup(m)){

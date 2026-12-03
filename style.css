@@ -310,7 +310,8 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
 .atlas-location span {font-size:.76rem;color:#c9d1d0;margin-top:3px}
 .atlas-location button {margin-top:5px;padding:4px 0 1px;border:0;color:#d8bcff;background:none;font-size:.74rem;text-decoration:underline}
 .atlas-location .atlas-meetup {color:#8ad4ff}
-.atlas-location button+button {margin-left:12px}
+.atlas-actions {display:flex;flex-wrap:wrap;gap:0 12px;align-items:center}
+@media(max-height:550px){#hud.friend-passenger #receiverCard{left:auto;right:12px;max-width:36vw}}
 .atlas-foot {height:28px;box-sizing:border-box;position:absolute;bottom:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:0 3vw;background:#10151a;pointer-events:none}
 .atlas-scale {display:inline-block;text-align:center;border-bottom:2px solid #d2d8d7;white-space:nowrap}
 .pause-section-head {margin:0 0 17px}.pause-section-head small {font:700 .75rem/1.4 Consolas,monospace;text-transform:uppercase;letter-spacing:.12em;color:#a6b4b9}
@@ -422,6 +423,8 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   #title {width:min(78vw,320px)}.intro-inner {margin-left:5vw}
   .radar {width:88px;height:88px}.shortcuts {gap:3px}.shortcuts button {padding:5px}.shortcuts kbd {display:none}
   .vehicle strong {font-size:2rem}#context {bottom:16%;max-width:87%;font-size:.79rem}
+  #hud.friend-passenger #context {left:108px;right:100px;width:fit-content;max-width:calc(100% - 208px);margin-inline:auto;transform:none}
+  #hud.friend-passenger #mode {display:none}
   #objective {bottom:119px}#toast {top:14%;max-width:83%}#speech {bottom:25%;max-width:88vw}
   .panel {padding:14px}.controls {gap:5px}.map-legend {gap:8px}
 }
