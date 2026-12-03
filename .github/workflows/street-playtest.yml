@@ -39,3 +39,23 @@ jobs:
         with:
           persist-credentials: false
       - run: node .github/playtests/live.cjs overhead --cross-rooms ${{ matrix.side }}
+
+  four-networks:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[networks]') }}
+    name: Four distinct player networks (${{ matrix.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [direct, relay]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: matrix.mode == 'relay'
+        run: |
+          sudo systemctl mask coturn.service
+          sudo apt-get -qq update
+          sudo apt-get -y -qq install coturn
+      - run: bash .github/playtests/network-room.sh ${{ matrix.mode }}

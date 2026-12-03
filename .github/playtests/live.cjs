@@ -93,6 +93,7 @@ async function run() {
   console.log("Playtesting " + (server ? "runner checkout" : "GitHub Pages") + " · " + asset);
   const profile = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, "bay-wire-"));
   const chrome = spawn("google-chrome", [
+    ...(process.argv.includes("--network-room")?["--disable-features=WebRtcHideLocalIpsWithMdns"]:[]),
     "--headless", "--mute-audio", pierCheck||chromebook?"--window-size=1366,768":"--window-size=1024,640", "--no-first-run",
     ...(process.argv.includes("--friend-drive")||process.argv.includes("--friend-rooms")?["--disable-background-timer-throttling","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows"]:[]),
     "--disable-sync", "--disable-extensions", "--disable-background-networking",
@@ -268,6 +269,9 @@ async function run() {
     }
     if(process.argv.includes("--cross-rooms")){
       await require("./friend-rooms.cjs").cross({js,send,tap});assert.deepEqual(errors,[]);return;
+    }
+    if(process.argv.includes("--network-room")){
+      await require("./network-room.cjs")({js,key,tap});assert.deepEqual(errors,[]);return;
     }
     if(process.argv.includes("--canal-airport")){
       await require("./airport.cjs")({js,send,waitFor,tap,errors,mode});return;
