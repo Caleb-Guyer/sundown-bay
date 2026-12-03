@@ -14,7 +14,9 @@ At six sharp, Dalia Cruz has a ferry to dispatch and a passenger running late. Y
 
 **Meet up and drive.** On the **J map**, mark a spot and choose **Share meetup**. Your friends see a blue ring and can choose **Route to meetup**. Their previous GPS destination returns when the group arrives. Stop near a friend and they can press **E** at the door to ride alongside you. Players see each other’s clothes, shared traffic and police, and the damage when two cars collide. For a race, take two cars to the Ocean Drive grid and choose **Ready to race**. Story progress, money and saves stay with each player.
 
-**Lantern Ridge.** Pick **Old Quarry** under **J → Map → County places** for the two drift cars. The switchbacks lead to the county prison and fire lookout. In town, enter Palm County Clinic and take the west stairwell to visit the upstairs patients. Out on the bay, tie up at the Alcatraz visitors’ pier to play dominoes. Your boat stays there if you reload during the visit.
+**Lantern Ridge.** Pick **Old Quarry** under **J → Map → County places** for the two drift cars. The switchbacks lead to the county prison and fire lookout. In town, enter Palm County Clinic and take the west stairwell to visit the upstairs patients.
+
+**Visiting Alcatraz.** Select **Alcatraz** under **J → Map → County places**. The purple route takes you to a public boat, then across the bay to an open berth. Slow below 4 knots and press **E** to tie up. If both berths are full, swim to the ladder on the west end of the pier. Press **F** at the visitors’ door to play dominoes inside. Your boat stays at its berth across a reload. Select **Marlin Pier** in County places for the return trip.
 
 **Canal Municipal Airport.** Follow Airport Road south of Canal Road to the club apron. Sierra 3 and Sierra 8 have separate parking stands. Take a jet onto the paved runway, or lift off in Baywatch 2 from the helicopter pad. The three floatplanes fly from the water. Press **E** in flight to bail out and **Space** to open the parachute.
 
