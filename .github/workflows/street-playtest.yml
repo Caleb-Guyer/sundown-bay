@@ -24,3 +24,17 @@ jobs:
           path: .github/playtests/curb-wire-proof/meetup-*.jpg
           retention-days: 3
           if-no-files-found: ignore
+
+  cross-run:
+    name: Public room across runners (${{ matrix.side }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [host, guest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs overhead --cross-rooms ${{ matrix.side }}

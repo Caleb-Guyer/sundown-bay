@@ -86,7 +86,7 @@
       this.race=null;this.next=0;this.ready=this.theirReady=false;
       this.meetup=null;this.meetupSerial=0;
       this.links=new Map();this.peers=new Map();this.priorPoses=new Map();this.names=new Map();this.localId="";
-      this.sharedPeers=new Set();
+      this.sharedPeers=new Set();this.confirmedRoom=false;
       this.roomName="Ocean Drive";this.name="";this.publicRoom=false;this.directory=null;this.listing=null;this.rows=null;
       try{this.name=playerName(localStorage.getItem("sundownBay.driverName.v1"));}catch{}
     }
@@ -95,7 +95,7 @@
       this.directory?.close();this.directory=null;this.listing?.close();this.listing=null;this.rows=null;this.publicRoom=false;
       const pc=this.pc,ch=this.channel;this.pc=this.channel=null;
       const links=[...this.links.values()];this.links.clear();this.peers.clear();this.priorPoses.clear();this.names.clear();this.localId="";
-      this.sharedPeers.clear();this.raceGuest=null;
+      this.sharedPeers.clear();this.raceGuest=null;this.confirmedRoom=false;
       for(const c of links)if(c!==ch){c.onclose=c.onmessage=c.onopen=c.onerror=null;c.close();}
       this.onRoomEnd?.();
       if(ch){ch.onclose=ch.onmessage=ch.onopen=ch.onerror=null;ch.close();}
@@ -107,7 +107,12 @@
     rejoin(previous){
       const room=recentRoom();
       if(!room||room.code!==previous?.code||room.role!==previous.role)throw Error("That recent room has changed or expired. Ask your friend for the current code.");
-      return this.lobby(room.code,room.role==="host");
+      let publicRoom=false;
+      if(room.role==="host")try{
+        const old=JSON.parse(localStorage.getItem("sundownBay.hostRoom.v2"));
+        if(old?.code===room.code){this.roomName=BayFriendDirectory.title(old.name)||"Ocean Drive";publicRoom=old.public===true;}
+      }catch{}
+      return this.lobby(room.code,room.role==="host",publicRoom);
     }
     async lobby(code,reopen=false,publicRoom=false){
       const host=code===undefined||reopen;
@@ -133,11 +138,12 @@
         this.broker=peer;
         const attach=conn=>{
           if(this.epoch!==epoch||conn.label!=="sundown-drive-v1"){conn.close();return;}
+          if(host&&conn.peer&&[...this.links.values()].some(ch=>ch.peer===conn.peer)){conn.close();return;}
           const id=host?slots.find(slot=>!this.links.has(slot)):"host";
           if(!id||this.links.has(id)){
             conn.on("open",()=>{conn.send(JSON.stringify({t:"full"}));setTimeout(()=>conn.close(),220);});return;
           }
-          const ch={get readyState(){return conn.open?"open":"connecting";},get bufferedAmount(){return conn.dataChannel?.bufferedAmount||0;},
+          const ch={peer:conn.peer,get readyState(){return conn.open?"open":"connecting";},get bufferedAmount(){return conn.dataChannel?.bufferedAmount||0;},
             send:raw=>conn.send(raw),close:()=>conn.close()};
           this.bindRoom(ch,id);conn.on("open",()=>ch.onopen?.());conn.on("data",data=>ch.onmessage?.({data}));
           conn.on("close",()=>ch.onclose?.());conn.on("error",()=>ch.onerror?.());
@@ -152,6 +158,7 @@
           if(this.epoch!==epoch)return;
           if(host){clearTimeout(this.timer);this.lobbyId=id;this.phase="lobby";this.names.set("host",this.name||"Host");
             this.message="Share the link or read your friend this code.";
+            this.saveHostRoom();if(this.publicRoom)rememberRoom(id,"host");
             if(this.publicRoom)this.directory=BayFriendDirectory.publish(Peer,peer,()=>this.advert(),()=>this.change());
             this.change();}
           else attach(peer.connect("sb-drive-"+id,{label:"sundown-drive-v1",serialization:"json",reliable:true}));
@@ -159,6 +166,10 @@
       }catch(e){fail(e.message||"Couldn’t open the lobby.");}
     }
     advert(){return {code:this.lobbyId,name:this.roomName,count:1+[...this.links.values()].filter(c=>c.readyState==="open").length};}
+    saveHostRoom(){
+      if(this.role!=="host"||!this.lobbyId)return;
+      try{localStorage.setItem("sundownBay.hostRoom.v2",JSON.stringify({code:this.lobbyId,name:this.roomName,public:this.publicRoom}));}catch{}
+    }
     async browse(quick=false){
       this.listing?.close();this.listing=null;
       const epoch=++this.epoch;this.rows=null;this.phase="browsing";this.message="Looking for public rooms…";this.change();
@@ -180,7 +191,7 @@
     }
     renameRoom(name){
       const value=BayFriendDirectory.title(name);if(!value||this.role!=="host")return false;
-      this.roomName=value;this.roster();this.directory?.advertise();this.change();return true;
+      this.roomName=value;this.saveHostRoom();this.roster();this.directory?.advertise();this.change();return true;
     }
     primary(){return this.role==="guest"?"host":this.links.size?this.links.keys().next().value:"guest1";}
     syncPrimary(){const who=this.primary();this.remote=this.peers.get(who)||null;this.previous=this.priorPoses.get(who)||null;}
@@ -195,19 +206,20 @@
       ch.onopen=()=>{
         if(!active())return;
         clearTimeout(this.timer);this.phase="connected";this.message="Friend connected";this.code="";
-        rememberRoom(this.lobbyId,this.role);
-        if(this.role==="host"){this.names.set(id,"Driver "+id.slice(5));this.roster();this.directory?.advertise();}
+        if(this.role==="host"){rememberRoom(this.lobbyId,"host");this.names.set(id,"Driver "+id.slice(5));this.roster();this.directory?.advertise();}
         else{this.names.set("host","Host");this.send({t:"hello",v:2,name:this.name});}
         this.event(this.message);this.change();
       };
       ch.onmessage=e=>{if(active())this.receive(e.data,id);};
       ch.onclose=ch.onerror=()=>{
         if(!active())return;
+        const first=id===this.primary();
         this.links.delete(id);this.names.delete(id);this.peers.delete(id);this.priorPoses.delete(id);this.onPeerLeave?.(id);
         this.sharedPeers.delete(id);
         if(this.role!=="host"||!this.links.size&&!this.publicRoom){this.close("Your friend disconnected.");return;}
         this.channel=this.links.get(this.primary())||null;this.syncPrimary();
         if(this.race&&this.raceGuest===id)this.endRace();
+        if(first){this.ready=this.theirReady=false;}
         if(!this.links.size){this.phase="lobby";this.race=this.meetup=null;this.ready=this.theirReady=false;}
         this.message=this.links.size?"A driver left the room.":"Your public room is open.";this.roster();this.directory?.advertise();this.change();
       };
@@ -295,12 +307,14 @@
         for(const row of m.members){if(!row||!memberId(row.id)||!playerName(row.name)||names.has(row.id))return;names.set(row.id,playerName(row.name));}
         if(!names.has("host")||!names.has(m.you))return;
         this.sharedPeers.add("host");this.localId=m.you;this.publicRoom=!!m.public;this.roomName=BayFriendDirectory.title(m.room)||"Ocean Drive";
+        if(!this.confirmedRoom){rememberRoom(this.lobbyId,"guest");this.confirmedRoom=true;}
         for(const who of this.names.keys())if(!names.has(who)){this.peers.delete(who);this.priorPoses.delete(who);this.onPeerLeave?.(who);}
         this.names=names;this.syncPrimary();this.change();return;
       }
       if(m.t==="full"&&this.role==="guest"&&sender==="host"){this.lastFailedLobby=this.lobbyId;this.close("That room has eight players. Choose another public room or try again.");return;}
       if(m.t==="p"&&validPose(m)){
         let id=sender||this.primary();
+        if(sender==="host"&&!this.confirmedRoom){rememberRoom(this.lobbyId,"guest");this.confirmedRoom=true;}
         if(sender==="host"&&this.role==="guest"&&m.from!=null){
           if(!this.names.has(m.from)||m.from===this.localId)return;id=m.from;
         }

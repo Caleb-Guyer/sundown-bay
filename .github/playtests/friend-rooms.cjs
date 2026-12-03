@@ -47,6 +47,7 @@ module.exports=async function friendRooms({js,send,tap,site}){
       if(!sessionStorage.getItem("privateSave")){
         localStorage.setItem("sundownBay.v1",JSON.stringify({wallet:${800+n},paid:${n}}));
         localStorage.setItem("sundownBay.publicRecord.v1",JSON.stringify({intro:true,stage:"meet"}));
+        if(${n===8})localStorage.setItem("sundownBay.recentDrive.v1",JSON.stringify({code:"SEAS2222",role:"guest",at:Date.now()}));
         sessionStorage.setItem("privateSave","1");
       }
       window.unwanted=0;for(const k of ["requestPointerLock","webkitRequestPointerLock","mozRequestPointerLock"]){
@@ -77,6 +78,7 @@ module.exports=async function friendRooms({js,send,tap,site}){
       if(i>2){await field(p,"Lobby code",code);await click(p,"Join lobby");}
       if(i===8){
         await wait(p,'s.phase==="idle"&&s.message.includes("eight")');
+        assert.equal(await p.read('JSON.parse(localStorage.getItem("sundownBay.recentDrive.v1")).code'),"SEAS2222");
         break;
       }
       await settled(p,i+1);await settled(host,i+1);
@@ -104,6 +106,90 @@ module.exports=async function friendRooms({js,send,tap,site}){
         [801+i,i+1,"meet"]);
     }
     assert.equal(await js("audioStarts+cursorRequests"),0);
-    console.log("PASS eight named players shared seven real WebRTC guest links. Public discovery, quickplay, copied code, host rename, third-guest movement on the seventh guest, full-room refusal, slot reuse and independent returning saves all passed. Zero audio starts and cursor requests.");
+    await js("window.priorRoomsPage=true");await send("Page.reload");
+    await wait(host,'!window.priorRoomsPage&&document.readyState==="complete"&&typeof BayFriendDirectory==="object"');
+    await js(attach);await js('document.querySelector("#play").click()');await menu(host);
+    await click(host,"Reopen room "+code);await wait(host,'s.directory?.listed&&s.roomName==="Dawn patrol"');
+    await click(joiner,"Browse public rooms");await wait(joiner,'s.rows?.some(r=>r.name==="Dawn patrol"&&r.count===1&&r.code==='+JSON.stringify(code)+')');
+    await click(host,"Cancel invitation");assert.equal(await js("audioStarts+cursorRequests"),0);
+    console.log("PASS eight named players shared seven real WebRTC guest links. Public discovery, quickplay, copied code, host rename, guest movement, refusing a ninth without losing its previous invite, slot reuse and independent saves all passed. The host reloaded and reopened its named public room under the same code. Zero audio starts and cursor requests.");
   }finally{for(const browserContextId of contexts)await send("Target.disposeBrowserContext",{browserContextId},"");}
+};
+
+// Runs on separate GitHub VMs in the preview workflow. Both sides derive the same
+// ephemeral public directory, and discover the actual randomly generated game code there.
+module.exports.cross=async function cross({js,tap,send}){
+  const side=process.argv.at(-1);assert(["host","guest"].includes(side));assert(/^\d+$/.test(process.env.GITHUB_RUN_ID));
+  const directory="sb-test-cross-"+process.env.GITHUB_RUN_ID+"-"+process.env.GITHUB_RUN_ATTEMPT;
+  await js(`BayFriendDirectory.id=${JSON.stringify(directory)};
+    for(const k of ["browse","lobby","tick"]){const f=BayFriendDrive.Session.prototype[k];
+      BayFriendDrive.Session.prototype[k]=function(...args){window.sessionQA=this;return f.apply(this,args);};}
+    const read=BayFriendDrive.Session.prototype.receive;window.travelQA=new Map();
+    BayFriendDrive.Session.prototype.receive=function(...args){
+      const result=read.apply(this,args);
+      for(const [id,p] of this.peers){if(p.kind!=="foot")continue;
+        let start=travelQA.get(id);if(!start){start={x:p.x,z:p.z,metres:0};travelQA.set(id,start);}
+        start.metres=Math.max(start.metres,Math.hypot(start.x-p.x,start.z-p.z));}
+      return result;
+    };true`);
+  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  async function wait(expr,ms=35000){
+    const end=Date.now()+ms;
+    while(Date.now()<end){if(await js("Boolean("+expr+")"))return;await pause(120);}
+    throw Error("Cross-run "+side+" waiting for "+expr+" "+await js(`JSON.stringify({phase:window.sessionQA?.phase,
+      status:window.sessionQA?.message,listed:window.sessionQA?.directory?.listed,members:[...(window.sessionQA?.names||[])],
+      travel:[...travelQA],screen:document.querySelector("#panelBody")?.innerText.slice(0,270)})`));
+  }
+  const choice=t=>'[...document.querySelectorAll("#panelBody button")].find(b=>!b.disabled&&b.textContent.includes('+JSON.stringify(t)+'))';
+  async function click(label){const sel=choice(label);await wait(sel);await js(sel+".click()");}
+  async function name(label,value,button){
+    await js('document.querySelector('+JSON.stringify('textarea[aria-label="'+label+'"]')+').value='+JSON.stringify(value));await click(button);
+  }
+  async function open(){await tap("KeyJ");await wait('document.querySelector("#pause-tab-settings")');await js('document.querySelector("#pause-tab-settings").click()');await click("Play with a friend");}
+  async function move(){
+    await click("Return to city");
+    const w={code:"KeyW",key:"w",windowsVirtualKeyCode:87};
+    await send("Input.dispatchKeyEvent",{type:"keyDown",...w});try{await pause(1400);}finally{await send("Input.dispatchKeyEvent",{type:"keyUp",...w});}
+    await open();
+  }
+  async function stats(){
+    await js(`const link=Object.values(sessionQA.broker.connections).flat().find(c=>c.label==="sundown-drive-v1"&&c.open);
+      link.peerConnection.getStats().then(rows=>{
+        const stats=[...rows.values()],id=stats.find(r=>r.type==="transport")?.selectedCandidatePairId;
+        const pair=rows.get(id)||stats.find(r=>r.type==="candidate-pair"&&r.state==="succeeded"&&r.nominated);
+        window.iceQA={service:sessionQA.broker.options.host,state:link.peerConnection.connectionState,
+          protocol:rows.get(pair?.localCandidateId)?.protocol,local:rows.get(pair?.localCandidateId)?.candidateType,
+          remote:rows.get(pair?.remoteCandidateId)?.candidateType};
+      });true`);
+    await wait("window.iceQA?.state==='connected'");const result=await js("iceQA");
+    assert.equal(result.service,"0.peerjs.com");return result;
+  }
+  await open();
+  await name("Driver name",side==="host"?"Cross-run host":"Cross-run guest","Save driver name");
+  try{
+    if(side==="host"){
+      await click("Create public room");await wait("sessionQA.directory?.listed",50000);
+      await name("Room name","Cross-run signal check","Rename room");
+      await wait('sessionQA.names.get("guest1")==="Cross-run guest"',235000);
+      const network=await stats();
+      await wait('travelQA.get("guest1")?.metres>1.1',80000);await move();
+      await name("Room name","Motion confirmed","Rename room");
+      await wait('sessionQA.names.get("guest1")==="Motion received"',65000);
+      console.log("PASS cross-run host and guest physical movement through the public PeerJS service",JSON.stringify(network));
+      await click("Leave drive");
+    }else{
+      let row;const end=Date.now()+210000;
+      while(!row&&Date.now()<end){
+        await click("Browse public rooms");await wait('sessionQA.phase==="idle"',20000);
+        row=await js('sessionQA.rows?.find(r=>r.name==="Cross-run signal check")');
+        if(!row)await pause(1200);
+      }
+      assert(row,"The host must advertise its real room");await click("Cross-run signal check");
+      await wait('sessionQA.phase==="connected"&&sessionQA.names.get("host")==="Cross-run host"',45000);
+      const network=await stats();await move();await wait('travelQA.get("host")?.metres>1.1',80000);
+      await wait('sessionQA.roomName==="Motion confirmed"');await name("Driver name","Motion received","Save driver name");
+      await wait('sessionQA.phase==="idle"');console.log("PASS cross-run room discovery, movement from a physically separate runner and host closure",JSON.stringify(network));
+    }
+    assert.equal(await js("audioStarts+cursorRequests"),0);
+  }finally{await js('window.sessionQA?.close();true');}
 };
