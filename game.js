@@ -15718,7 +15718,9 @@
     const freightDesk=atFreightDispatch();
     const ink=inkAction();
     const bottles=(active?.bottles||save.bottles.orders)&&bottleAction();
-    if(bottles)contextHint("F",({lift:"Lift the siphon rack",deliver:"Set the siphons on the lunch counter",receipt:"Read Luz’s bottle deposit slip"})[bottles]);
+    if(transit.aboard)transitHud();
+    else if(reliefFree()&&transit.reliefDoor(transitEnv))contextHint("E","Take the wheel of Coach 608");
+    else if(bottles)contextHint("F",({lift:"Lift the siphon rack",deliver:"Set the siphons on the lunch counter",receipt:"Read Luz’s bottle deposit slip"})[bottles]);
     else if(active?.bottles?.phase==="carry"){
       if(active.bottles.atTail(hero))contextHint("E","Put the rack back on the truck");else contextHint("","");
     }
@@ -15840,8 +15842,6 @@
       else if(r.phase==="wait")contextHint("",luz.regular?.gangway?"Waiting for the gangway to clear":"Scheduled departure in "+Math.max(0,Math.ceil(12-luz.clock))+" s");
       else if(r.phase==="sail")contextHint(r.bell?"V":"H",r.bell?"The channel watch answered · V for the bow view":"Walk the deck · Ring as you pass the red buoy");
       else contextHint("",r.phase==="board"?"Boarding Luz":"Stepping ashore");
-    }else if(reliefFree()&&transit.reliefDoor(transitEnv)){
-      contextHint("E","Take the wheel of Coach 608");
     }else if(atTimetable()){
       const stop=atTimetable();
       contextHint("F","Route 6 timetable"+(campaign.book.coachCopies[stop.id]?" · Marta’s field tape":"")+(halfMoon.stage===4?" · Lost-property drawer":!halfMoon.stage&&stop.id==="marlin"?" · Marta’s lost-property notice":"")+(transit.docked(stop)?"  ·  E board Coach 608":"")+(canCallCoach()?"  ·  Shift H  Call Marta":""));
@@ -15913,7 +15913,7 @@
     else if(airHud()){ /* The float or dispatch window handles the interaction. */ }
     else if(skate.rider||active?.skate)skateHud();
     else if(skateStand()){const c=skateStand();contextHint("F","Talk to "+c.filmer.name+"  ·  "+c.site.name+" skate spot");}
-    else if(transit.engaged)transitHud();
+    else if(transit.flag)transitHud();
     else if(atPelicanPorch()){contextHint("F","Inés Bell · "+(save.civic.choice==="file"?"The rent cards":"The porch radio"));}
     else if(atStorefront()){contextHint(civicDoor()?"F / G":"G",civicDoor()?"Talk to Nilo / Enter Turnstile Outfitters":"Enter Turnstile Outfitters");}
     else if(civicDoor()){contextHint("F",(carryingMaster()?"Unlock ":"")+civicDoor().name);}

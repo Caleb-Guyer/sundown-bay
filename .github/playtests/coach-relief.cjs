@@ -1,6 +1,19 @@
 const assert=require("node:assert/strict");
 
-module.exports=async function coachRelief({js,key,tap,waitFor,mode}){
+module.exports=async function coachRelief({js,key,tap,waitFor:poll,mode,errors}){
+  const waitFor=async(expr,timeout)=>{
+    try{await poll(expr,timeout);}
+    catch(error){
+      console.error("Route 6 relief state",await js(`(()=>{
+        const q=window.reliefQA,l=q?.line,b=l?.bus,p=l?.player,d=l?.driver;
+        const text=id=>document.getElementById(id)?.textContent;
+        return {phase:l?.phase,driver:d?.stage,injury:d?.down&&[!!d.down.dead,d.down.age,!!d.down.seatedIn],
+          out:l?.operatorOut,passenger:p&&[p.role,p.stage],shift:!!l?.shift,position:b&&[b.x,b.z,b.speed,b.door],
+          hud:[text("busCall"),text("busDetail"),text("context"),text("mode")],fatal:!document.querySelector("#fatalScreen").hidden,
+          steps:q?.doorPath?.slice(-3)};
+      })()`).catch(()=>null),errors?.slice(0,2));throw error;
+    }
+  };
   await js(`window.reliefQA={doorPath:[],handoff:false};const q=reliefQA;
     const update=BayCamera.prototype.update;
     BayCamera.prototype.update=function(){q.rig=this;return update.apply(this,arguments);};
