@@ -232,7 +232,7 @@
     return steps;
   }
   function ladders(list,see){
-    for(const l of BaySwimming.ladders)if(see(l,86))list.push(["surf-east-ladder",l.x,l.y,l.z]);
+    for(const l of BaySwimming.ladders)if(see(l,86))list.push(["surf-east-ladder",l.x,l.y,l.z,l.dock.ladderSide<0?Math.PI:0]);
   }
   function onRack(patrol){
     const p=patrol?.tali;
@@ -273,7 +273,7 @@
       const x=px(l.x),y=py(l.z);
       if(!visible(x,y,Math.max(5*s,zoom)))continue;
       c.save();c.translate(x,y);
-      c.scale(zoom,zoom);
+      c.scale((l.dock.ladderSide||1)*zoom,zoom);
       if(!street){c.fillStyle="#244e50";c.fillRect(-.76,-.60,1.35,1.20);}
       c.strokeStyle="#3a6466";c.lineWidth=.33;c.lineCap="round";c.beginPath();
       for(const side of [-.46,.46]){c.moveTo(-.68,side);c.lineTo(.47,side);}c.stroke();

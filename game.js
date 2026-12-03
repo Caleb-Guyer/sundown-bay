@@ -7867,8 +7867,8 @@
     if(dockGap<range&&BayDrawbridge.local(hero.x,hero.z).s>4.5){best={type:"ladder",l:ladder,end:BayDrawbridge.iceStep};range=dockGap;}
     for(const s of airStops){const l=s.ladder,d=dist(hero,l);if(d<range){best={type:"ladder",l:{...l,dock:s},end:l.end};range=d;}}
     for(const l of BaySwimming.ladders){
-      const d=dist(hero,l);
-      if(d<range&&hero.x>l.x-.24){best={type:"ladder",l,end:{x:l.x-.82,z:l.z,y:l.y,yaw:-Math.PI/2}};range=d;}
+      const d=dist(hero,l),side=l.dock.ladderSide||1;
+      if(d<range&&(hero.x-l.x)*side>-.24){best={type:"ladder",l,end:{x:l.x-side*.82,z:l.z,y:l.y,yaw:-side*Math.PI/2}};range=d;}
     }
     for(const v of boats){
       if(Math.abs(v.speed)>2.1||dist(hero,v)>4.9)continue;
@@ -10309,7 +10309,8 @@
   }
   function waterDirections(dock){
     const v=skiff,side=[v.side<0?-1:1,v.side<0?1:-1].find(s=>vacant(v,dock,s));
-    const end=side?bay.berth(dock,side):{x:dock.x+dock.headW/2+6,z:dock.z};
+    const ladder=BaySwimming.ladders.find(l=>l.dock===dock);
+    const end=side?bay.berth(dock,side):{x:ladder.x+(dock.ladderSide||1)*6,z:ladder.z};
     let path=plottedCrossing;
     if(path&&path.boat===v&&path.dock===dock&&path.side===side){
       const a=path.line[path.index-1],b=path.line[path.index];

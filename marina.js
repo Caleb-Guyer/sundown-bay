@@ -10,7 +10,7 @@
     {kind:"landing",id:"south",name:"Marlin Pier",x:241,z:-119,headW:7.5,headD:13,footX:184.5,approach:3.5,walkW:4.5,level:.37},
     {kind:"landing",id:"north",name:"North Float",x:234,z:92,headW:7,headD:10,footX:200,approach:4,walkW:3,level:.46},
     BayCut.dock,
-    {kind:"landing",id:"alcatraz-slip",name:"Alcatraz Visitors’ Pier",x:405.5,z:56,headW:7,headD:7.2,footX:402,walkW:6.8,level:.62}
+    {kind:"landing",id:"alcatraz-slip",name:"Alcatraz Visitors’ Pier",x:405.5,z:56,headW:7,headD:7.2,footX:402,walkW:6.8,level:.62,ladderSide:-1}
   ];
   const hulls={
     manta:{name:"Manta 90",detail:"North Float personal watercraft",top:29,power:11.8,turn:1.91,grip:5.5},
@@ -95,30 +95,35 @@
     }
     return true;
   }
-  let channels;
+  // Survey only the lanes a search visits. Cache open-water links between fixed soundings.
+  const channels=soundings.map(()=>new Int8Array(soundings.length));
+  function connected(a,b){
+    if(!channels[a][b]){
+      channels[a][b]=channels[b][a]=dist(soundings[a],soundings[b])<120&&clearCourse(soundings[a],soundings[b])?1:-1;
+    }
+    return channels[a][b]>0;
+  }
   function chartCourse(start,end){
     const from={x:start.x,z:start.z};
     if(clearCourse(from,end))return [from,end];
-    if(!channels){
-      channels=soundings.map(()=>[]);
-      for(let a=0;a<soundings.length;a++)for(let b=0;b<a;b++){
-        if(dist(soundings[a],soundings[b])>145||!clearCourse(soundings[a],soundings[b]))continue;
-        channels[a].push(b);channels[b].push(a);
-      }
-    }
     const n=soundings.length,visited=new Set(),via=new Array(n).fill(-1);
-    const cost=soundings.map(p=>clearCourse(from,p)?dist(from,p):Infinity);
-    let best=Infinity,last=-1;
+    const cost=soundings.map(p=>dist(from,p)<120&&clearCourse(from,p)?dist(from,p):Infinity);
+    const remaining=soundings.map(p=>dist(p,end));
+    let last=-1;
     while(visited.size<n){
-      let next=-1,score=best;
-      for(let i=0;i<n;i++)if(!visited.has(i)&&cost[i]<score){next=i;score=cost[i];}
+      let next=-1,score=Infinity;
+      for(let i=0;i<n;i++){
+        const estimate=cost[i]+remaining[i];
+        if(!visited.has(i)&&estimate<score){next=i;score=estimate;}
+      }
       if(next<0)break;
       visited.add(next);
-      const p=soundings[next],total=score+dist(p,end);
-      if(total<best&&clearCourse(p,end)){best=total;last=next;}
-      for(const i of channels[next]){
-        const distance=score+dist(p,soundings[i]);
-        if(distance<cost[i]){cost[i]=distance;via[i]=next;}
+      const p=soundings[next];
+      if(clearCourse(p,end)){last=next;break;}
+      for(let i=0;i<n;i++){
+        if(visited.has(i))continue;
+        const distance=cost[next]+dist(p,soundings[i]);
+        if(distance<cost[i]&&connected(next,i)){cost[i]=distance;via[i]=next;}
       }
     }
     if(last<0)return [];

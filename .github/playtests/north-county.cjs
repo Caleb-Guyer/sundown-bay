@@ -51,8 +51,8 @@ module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
   await waitFor('document.querySelector("#roadTurn").textContent.includes("Needle")');
   await tap("KeyE");await waitFor('document.querySelector("#mode").textContent.includes("Needle")');
   await waitFor('document.querySelector("#roadTurn").textContent.includes("channel")');
-  await key("keyDown","KeyW");try{await waitFor('parseInt(document.querySelector("#speed").textContent)>8',10000);}finally{await key("keyUp","KeyW");}
+  await key("keyDown","KeyW");try{await waitFor('Number(document.querySelector("#speed .gear")?.nextSibling?.textContent)>8',10000);}finally{await key("keyUp","KeyW");}
   await photo("island-channel");await tap("KeyJ");await waitFor(selector);await photo("bay-chart");
   assert.equal(await js("audioStarts+cursorRequests"),0);
-  console.log("PASS",mode,"walked the hospital staircase, greeted an upstairs patient, routed to Old Quarry drove the Switchback, and followed the Alcatraz chart at the helm of the Needle.");
+  console.log("PASS",mode,"walked the hospital staircase, greeted an upstairs patient, drove the Switchback at Old Quarry and followed the Alcatraz chart at the helm of the Needle.");
 };

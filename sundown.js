@@ -26101,7 +26101,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     {kind:"landing",id:"south",name:"Marlin Pier",x:241,z:-119,headW:7.5,headD:13,footX:184.5,approach:3.5,walkW:4.5,level:.37},
     {kind:"landing",id:"north",name:"North Float",x:234,z:92,headW:7,headD:10,footX:200,approach:4,walkW:3,level:.46},
     BayCut.dock,
-    {kind:"landing",id:"alcatraz-slip",name:"Alcatraz Visitors’ Pier",x:405.5,z:56,headW:7,headD:7.2,footX:402,walkW:6.8,level:.62}
+    {kind:"landing",id:"alcatraz-slip",name:"Alcatraz Visitors’ Pier",x:405.5,z:56,headW:7,headD:7.2,footX:402,walkW:6.8,level:.62,ladderSide:-1}
   ];
   const hulls={
     manta:{name:"Manta 90",detail:"North Float personal watercraft",top:29,power:11.8,turn:1.91,grip:5.5},
@@ -26186,30 +26186,35 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     return true;
   }
-  let channels;
+  // Survey only the lanes a search visits. Cache open-water links between fixed soundings.
+  const channels=soundings.map(()=>new Int8Array(soundings.length));
+  function connected(a,b){
+    if(!channels[a][b]){
+      channels[a][b]=channels[b][a]=dist(soundings[a],soundings[b])<120&&clearCourse(soundings[a],soundings[b])?1:-1;
+    }
+    return channels[a][b]>0;
+  }
   function chartCourse(start,end){
     const from={x:start.x,z:start.z};
     if(clearCourse(from,end))return [from,end];
-    if(!channels){
-      channels=soundings.map(()=>[]);
-      for(let a=0;a<soundings.length;a++)for(let b=0;b<a;b++){
-        if(dist(soundings[a],soundings[b])>145||!clearCourse(soundings[a],soundings[b]))continue;
-        channels[a].push(b);channels[b].push(a);
-      }
-    }
     const n=soundings.length,visited=new Set(),via=new Array(n).fill(-1);
-    const cost=soundings.map(p=>clearCourse(from,p)?dist(from,p):Infinity);
-    let best=Infinity,last=-1;
+    const cost=soundings.map(p=>dist(from,p)<120&&clearCourse(from,p)?dist(from,p):Infinity);
+    const remaining=soundings.map(p=>dist(p,end));
+    let last=-1;
     while(visited.size<n){
-      let next=-1,score=best;
-      for(let i=0;i<n;i++)if(!visited.has(i)&&cost[i]<score){next=i;score=cost[i];}
+      let next=-1,score=Infinity;
+      for(let i=0;i<n;i++){
+        const estimate=cost[i]+remaining[i];
+        if(!visited.has(i)&&estimate<score){next=i;score=estimate;}
+      }
       if(next<0)break;
       visited.add(next);
-      const p=soundings[next],total=score+dist(p,end);
-      if(total<best&&clearCourse(p,end)){best=total;last=next;}
-      for(const i of channels[next]){
-        const distance=score+dist(p,soundings[i]);
-        if(distance<cost[i]){cost[i]=distance;via[i]=next;}
+      const p=soundings[next];
+      if(clearCourse(p,end)){last=next;break;}
+      for(let i=0;i<n;i++){
+        if(visited.has(i))continue;
+        const distance=cost[next]+dist(p,soundings[i]);
+        if(distance<cost[i]&&connected(next,i)){cost[i]=distance;via[i]=next;}
       }
     }
     if(last<0)return [];
@@ -26400,7 +26405,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function wetSand(x,z){return beach(z)&&x>=(z>180?BayCut.coast(z)-7:206)&&x<=coast(z)+3.15;}
   const wave=(x,z,t)=>.055+.045*Math.sin(t*1.81+z*.14+x*.08)+.023*Math.sin(t*2.61+x*.17-z*.09);
-  const ladders=BayMarina.docks.map(d=>({id:d.id,dock:d,x:d.x+d.headW*.5,z:d.z+(d.id==="north"?3.35:0),y:d.level}));
+  const ladders=BayMarina.docks.map(d=>({id:d.id,dock:d,x:d.x+(d.ladderSide||1)*d.headW*.5,z:d.z+(d.id==="north"?3.35:0),y:d.level}));
   const surfaceY=(p,t)=>wave(p.x,p.z,t);
   function insideHull(v,x,z,depth,halfWidth=1.13,halfLength=2.87){
     if(depth>1.35||Math.abs(v.x-x)>halfLength+1||Math.abs(v.z-z)>halfLength+1)return false;
@@ -27825,7 +27830,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     return steps;
   }
   function ladders(list,see){
-    for(const l of BaySwimming.ladders)if(see(l,86))list.push(["surf-east-ladder",l.x,l.y,l.z]);
+    for(const l of BaySwimming.ladders)if(see(l,86))list.push(["surf-east-ladder",l.x,l.y,l.z,l.dock.ladderSide<0?Math.PI:0]);
   }
   function onRack(patrol){
     const p=patrol?.tali;
@@ -27866,7 +27871,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       const x=px(l.x),y=py(l.z);
       if(!visible(x,y,Math.max(5*s,zoom)))continue;
       c.save();c.translate(x,y);
-      c.scale(zoom,zoom);
+      c.scale((l.dock.ladderSide||1)*zoom,zoom);
       if(!street){c.fillStyle="#244e50";c.fillRect(-.76,-.60,1.35,1.20);}
       c.strokeStyle="#3a6466";c.lineWidth=.33;c.lineCap="round";c.beginPath();
       for(const side of [-.46,.46]){c.moveTo(-.68,side);c.lineTo(.47,side);}c.stroke();
@@ -91153,8 +91158,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(dockGap<range&&BayDrawbridge.local(hero.x,hero.z).s>4.5){best={type:"ladder",l:ladder,end:BayDrawbridge.iceStep};range=dockGap;}
     for(const s of airStops){const l=s.ladder,d=dist(hero,l);if(d<range){best={type:"ladder",l:{...l,dock:s},end:l.end};range=d;}}
     for(const l of BaySwimming.ladders){
-      const d=dist(hero,l);
-      if(d<range&&hero.x>l.x-.24){best={type:"ladder",l,end:{x:l.x-.82,z:l.z,y:l.y,yaw:-Math.PI/2}};range=d;}
+      const d=dist(hero,l),side=l.dock.ladderSide||1;
+      if(d<range&&(hero.x-l.x)*side>-.24){best={type:"ladder",l,end:{x:l.x-side*.82,z:l.z,y:l.y,yaw:-side*Math.PI/2}};range=d;}
     }
     for(const v of boats){
       if(Math.abs(v.speed)>2.1||dist(hero,v)>4.9)continue;
@@ -93595,7 +93600,8 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function waterDirections(dock){
     const v=skiff,side=[v.side<0?-1:1,v.side<0?1:-1].find(s=>vacant(v,dock,s));
-    const end=side?bay.berth(dock,side):{x:dock.x+dock.headW/2+6,z:dock.z};
+    const ladder=BaySwimming.ladders.find(l=>l.dock===dock);
+    const end=side?bay.berth(dock,side):{x:ladder.x+(dock.ladderSide||1)*6,z:ladder.z};
     let path=plottedCrossing;
     if(path&&path.boat===v&&path.dock===dock&&path.side===side){
       const a=path.line[path.index-1],b=path.line[path.index];
