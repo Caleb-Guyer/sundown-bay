@@ -1710,9 +1710,12 @@
         this.canvas=canvas=next;this.presenter=null;this.ctx=next.getContext("2d",contextOptions);
         this.width=this.height=0;
       };
-      // On a software driver, posting finished CPU pixels directly to the display
-      // avoids uploading them through a second software GL context on every frame.
-      if(softwareDisplay&&canvas.id==="streetRaster"&&typeof canvas.transferControlToOffscreen==="function"){
+      // The software scene is already a complete opaque image. Paint it directly
+      // into the visible canvas so Chromium can reuse its backing between frames.
+      if(this.displaySurface){
+        try{this.ctx=canvas.getContext("2d",contextOptions);}catch{/* Try the transferred surface below. */}
+      }
+      if(this.displaySurface&&!this.ctx&&typeof canvas.transferControlToOffscreen==="function"){
         let output;
         try{
           output=canvas.transferControlToOffscreen();
@@ -1737,12 +1740,12 @@
     begin(view,camera,dusk,weather,inset=null){
       this.view=view;const basis=view.basis,aspect=innerWidth/innerHeight;
       const width=inset?.w||Math.min(368,Math.max(248,Math.round(innerWidth*(view.scale||.65)*(view.widthScale??1)*.42))),height=inset?.h||Math.max(2,Math.round(width/aspect));
-      // Keep the compositor layer at the opaque pixel buffer's native size.
+      // Keep the display canvas at the opaque pixel buffer's native size.
       // Its transform covers the original viewport without stretching the HUD.
       if(!inset&&this.displaySurface&&(this.width!==width||this.height!==height||this.displayWidth!==innerWidth||this.displayHeight!==innerHeight)){
         const style=this.displaySurface.style;
         style.width=width+"px";style.height=height+"px";
-        style.transformOrigin="0 0";style.willChange="transform";
+        style.transformOrigin="0 0";
         style.transform="scale("+innerWidth/width+","+innerHeight/height+")";
         this.displayWidth=innerWidth;this.displayHeight=innerHeight;
       }
