@@ -30,6 +30,8 @@ jobs:
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --club-chart
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --airport-car
         if: ${{ !cancelled() }}
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --north-county
+        if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -192,6 +194,7 @@ jobs:
           persist-credentials: false
       - run: node .github/playtests/live.cjs street --windshield
       - run: node .github/playtests/live.cjs street --route-six-windshield
+      - run: node .github/playtests/live.cjs street --palm-passenger
       - run: node .github/playtests/live.cjs street --armed-response
       - uses: actions/upload-artifact@v4
         if: always()
@@ -203,12 +206,14 @@ jobs:
   friend-drive:
     name: Join a friend and meet in the city
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: node .github/playtests/live.cjs street --friend-drive
+      - run: node .github/playtests/live.cjs overhead --friend-rooms
+        if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

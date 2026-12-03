@@ -13,6 +13,8 @@
       card:"Biscayne Street. Green estate with bronze roof rails. Give the long wheelbase room to settle."},
     {id:"salina",name:"Caleta Salina 500",kind:"caleta",paint:"#b95c42",accent:"#f1dbb5",x:-77,z:-94,yaw:Math.PI,top:65,power:24.5,grip:16.3,brake:21.8,
       card:"Palms Avenue, south of the market. Cream racing stripe on an orange spider. Pulls hardest on the straights."},
+    {id:"switch",name:"Caleta Switchback · Drift 32",kind:"caleta",paint:"#8776af",accent:"#e2d8a9",x:146,z:636,yaw:Math.PI/2,top:52,power:24,grip:14.7,brake:21,drift:1,card:"Old Quarry on Lantern Ridge. Violet coupe with a short final drive."},
+    {id:"slide",name:"Solena Sidewinder",kind:"solena",paint:"#508e87",accent:"#eccb82",x:157,z:637,yaw:Math.PI/2,top:56,power:26,grip:13.9,brake:20,drift:1.85,card:"Old Quarry on Lantern Ridge. Teal fastback with the gold door flashes."},
     {id:"mesa",name:"Cortez Mesa 4×4",kind:"stepside",paint:"#63857a",accent:"#e8cba0",x:-67,z:-43,yaw:Math.PI,top:36,power:15.2,grip:13.9,brake:17,truck:true},
     {id:"steps",name:"Cortez Stepside Sport",kind:"stepside",paint:"#984d40",accent:"#d7ac6d",x:-139,z:-101,yaw:0,top:44,power:17.5,grip:15.3,brake:18,truck:true}
   ];
@@ -31,6 +33,12 @@
           for(const side of [-1,1])g.box(side*(s.track-.08),1.28,-.90,.095,.09,1.82,spec.accent);
           g.box(0,1.76,-.23,1.54,.10,.09,spec.accent);
           for(const side of [-1,1])g.pole([side*.71,1.08,-.76],[side*.71,1.76,-.23],.052,"#555950",6);
+        }else if(spec.drift){
+          for(const side of [-1,1]){
+            g.box(side*(s.track-.04),.31,-.08,.15,.13,s.halfLength*1.55,spec.accent);
+            g.box(side*s.track*.68,rear[2]+.17,rear[0]+.22,.075,.32,.16,"#465256");
+          }
+          g.box(0,rear[2]+.35,rear[0]+.23,s.track*2.18,.08,.41,spec.accent);
         }else if(spec.id==="faro"){
           for(const x of [-.61,-.21,.21,.61]){
             g.box(x,front[2]-.05,front[0]+.035,.25,.24,.14,"#354139");

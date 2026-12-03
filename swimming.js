@@ -20,6 +20,7 @@
   }
   const beach=z=>z>=-181.5&&z<=181.5||z>=311&&z<=332;
   function water(x,z){
+    if(x>395&&BayNorthCounty.islandLand(x,z))return false;
     if(z< -187||z>361)return false;
     if(z>208&&BayDrawbridge.channel(x,z))return true;
     const width=432-95*clamp((z-186)/24,0,1);

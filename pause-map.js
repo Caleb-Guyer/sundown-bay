@@ -6,7 +6,8 @@
   const districts=[
     [-111,104,"OLD PALMS"],[-121,-97,"PORT SOL"],[-43,-164,"EL MERCADO"],
     [27,32,"NEON MILE"],[107,165,"BOARDWALK"],[169,57,"SOL BEACH"],
-    [160,284,"PELICAN CUT"],[99,365,"OYSTER KEY"],[154,414,"LANTERN KEY"],[335,56,"BREAKWATER BAY"],[347,-49,"GULL KEY"],[94,-242,"CANAL MUNICIPAL"]
+    [160,284,"PELICAN CUT"],[99,365,"OYSTER KEY"],[154,414,"LANTERN KEY"],[335,56,"BREAKWATER BAY"],[347,-49,"GULL KEY"],[94,-242,"CANAL MUNICIPAL"],
+    [-47,698,"LANTERN RIDGE"],[151,617,"OLD QUARRY"],[437,86,"ALCATRAZ"]
   ];
   function streets(c,data){
     const path=(points)=>{c.beginPath();points.forEach(([x,z],i)=>i?c.lineTo(x,z):c.moveTo(x,z));};
@@ -25,6 +26,7 @@
     path([[61,317],[77,329],[87,307],[114,332],[137,341],[163,322],[180,346],[196,336],[201,348],[203,440],[169,454],[98,445],[62,411]]);
     c.closePath();c.fillStyle="#202f33";c.fill();
     for(const key of BayCut.keys){c.beginPath();c.ellipse(key.x,key.z,key.rx,key.rz,0,0,2*Math.PI);c.fillStyle="#48544e";c.fill();}
+    BayNorthCounty.chart(c);
     const roads=[loop];
     for(let i=0;i<edge.south.length;i++){
       const s=edge.south[i],n=edge.north[i],w=edge.west[i];
@@ -77,7 +79,7 @@
     for(const [type,words] of keys){
       const row=legendKey(type,words);
       if(type==="waypoint"&&data.runwayPilot){
-        runwaySelect=el("select","atlas-properties");runwaySelect.setAttribute("aria-label","Choose a runway approach");
+        runwaySelect=el("select","atlas-runways");runwaySelect.setAttribute("aria-label","Choose a runway approach");
         const title=el("option","","Runways");title.value="";title.disabled=true;runwaySelect.append(title);
         for(const end of BayMarlinField.runwayEnds){
           const option=el("option","","Runway "+end.id+" · from the "+(end.direction>0?"west":"east"));
@@ -91,6 +93,19 @@
       }
     }
     const properties=data.marks.filter(m=>m.type==="listing"||m.type==="home");
+    const countyPlaces=data.marks.filter(m=>["institution","clinic-stairs","drift-yard","lookout"].includes(m.pin.kind));
+    if(countyPlaces.length&&!data.activity){
+      const row=legendKey("place","County places"),select=el("select","atlas-county");
+      select.setAttribute("aria-label","Route to a county destination");
+      const title=el("option","","County places");title.value="";select.append(title);
+      for(const {pin} of countyPlaces){const o=el("option","",pin.name);o.value=pin.id;select.append(o);}
+      select.addEventListener("change",()=>{
+        const pin=countyPlaces.find(m=>m.pin.id===select.value)?.pin;
+        if(!pin||!actions.mark(pin))return;
+        data.pin=pin;cx=pin.x;cz=pin.z;message();draw();
+      });
+      select.addEventListener("blur",()=>{select.value="";});row.replaceChildren(el("i",""),select);
+    }
     // Leona and the Pelican Flats entrance can share a doorstep. Give each map target its own hit area.
     const sharedDoors=new Set(properties.filter(({pin})=>data.marks.some(m=>m.type==="story"&&m.pin.x===pin.x&&m.pin.z===pin.z)).map(m=>m.pin.id));
     const doorOffset=pin=>pin.kind==="house"&&sharedDoors.has(pin.id)?-15:0;
@@ -144,7 +159,7 @@
       hint.textContent=locked?"Drag to pan":data.runwayPilot?"Click a destination or runway end":data.flight?"Click a flight destination":"Drag to pan   ·   Click to mark";
     }
     function changeZoom(factor,x=w/2,y=h/2){
-      const old=zoom;zoom=clamp(zoom*factor,.52,4.6);
+      const old=zoom;zoom=clamp(zoom*factor,.32,4.6);
       cx+=(x-w/2)/scale*(1-old/zoom);cz-=(y-h/2)/scale*(1-old/zoom);draw();
     }
     control(tools,"Zoom in","+",()=>changeZoom(1.32));control(tools,"Zoom out","−",()=>changeZoom(1/1.32));
@@ -162,7 +177,7 @@
       ctx.setTransform(bw/w,0,0,bh/h,0,0);
       ctx.fillStyle="#121b21";ctx.fillRect(0,0,w,h);
       scale=Math.min(w/555,h/425)*zoom;
-      cx=clamp(cx,-245,435);cz=clamp(cz,-255,438);
+      cx=clamp(cx,-410,540);cz=clamp(cz,-320,1050);
       const X=x=>w/2+(x-cx)*scale,Y=z=>h/2-(z-cz)*scale;
       ctx.save();ctx.translate(X(0),Y(0));ctx.scale(scale,-scale);streets(ctx,data);ctx.restore();
       ctx.strokeStyle="#879ba712";ctx.lineWidth=1;ctx.beginPath();

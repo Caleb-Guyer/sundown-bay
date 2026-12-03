@@ -25,6 +25,8 @@
     road("west-span","Oyster Key Highway",5.5,[[108,286],[98,306],[88,331],[85,348],[99,365],[109,381],[129,401],[154,414]]),
     road("east-span","Lantern Key Highway",5.5,[[154,414],[169,402],[180,379],[181,360],[170,343],[165,329],[168,314]])
   ];
+  for(const args of BayNorthCounty.roads){const r=road(...args);r.northern=true;routes.push(r);}
+  const shellInterior=new Set(routes.find(r=>r.id==="shell").points.slice(1,-1));
   const coastPoints=[[180,213],[207,214],[232,206],[257,207],[279,216],[297,215],[307,221],[320,226.8],[337,220],[347,211],[359,200]];
   function coast(z){
     for(let i=1;i<coastPoints.length;i++){const [az,ax]=coastPoints[i-1],[bz,bx]=coastPoints[i];
@@ -33,17 +35,21 @@
   }
   function nearest(x,z){
     let best,smallest=Infinity;
-    for(const route of routes)for(const segment of route.segments){
-      const t=Math.max(0,Math.min(1,((x-segment.a.x)*segment.dx+(z-segment.a.z)*segment.dz)*segment.inverseSquare));
-      const px=segment.a.x+segment.dx*t,pz=segment.a.z+segment.dz*t,sq=(x-px)**2+(z-pz)**2;
-      if(sq<smallest){smallest=sq;best={x:px,z:pz,route,segment,t};}
+    for(const route of routes){
+      if(route.northern&&z<390||!route.northern&&z>455)continue;
+      for(const segment of route.segments){
+        const t=Math.max(0,Math.min(1,((x-segment.a.x)*segment.dx+(z-segment.a.z)*segment.dz)*segment.inverseSquare));
+        const px=segment.a.x+segment.dx*t,pz=segment.a.z+segment.dz*t,sq=(x-px)**2+(z-pz)**2;
+        if(sq<smallest){smallest=sq;best={x:px,z:pz,route,segment,t};}
+      }
     }
     best.d=Math.sqrt(smallest);return best;
   }
-  const area=p=>p.z>177&&p.z<438&&p.x>67&&p.x<445&&(p.z>205||p.x>=138);
+  const area=p=>p.z>=414&&BayNorthCounty.land(p.x,p.z,-8)||p.z>177&&p.z<438&&p.x>67&&p.x<445&&(p.z>205||p.x>=138);
   const ellipse=(p,x,z,r)=>((x-p.x)/(p.rx-r))**2+((z-p.z)/(p.rz-r))**2<=1;
   const smooth=v=>{const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t);};
   function height(x,z){
+    if(z>=414&&BayNorthCounty.land(x,z,-2))return BayNorthCounty.floor(x,z);
     if(z<182)return .041;
     if(x>164&&x<187&&z>238&&z<259){
       const platform=window.BayDrawbridgeArt?.platformY(x,z);if(platform!=null)return platform;
@@ -54,13 +60,14 @@
     return deck;
   }
   function land(x,z,r=0){
+    if(z>=414&&BayNorthCounty.land(x,z,r))return true;
     if(z<176||z>427||x<76||x>227)return false;
     if(x>164&&x<187&&z>238&&z<259&&window.BayDrawbridgeArt?.platformY(x,z)!=null)return true;
     if(ellipse(camp,x,z,r)||pads.some(p=>ellipse(p,x,z,r)))return true;
     const n=nearest(x,z),raised=n.route.id==="causeway"&&z>250&&z<278;
     return n.d<n.route.halfWidth+(raised?.13:2.1)-r;
   }
-  function grade(x,z){return z>181&&z<312?(height(x,z+.6)-height(x,z-.6))/1.2:0;}
+  function grade(x,z){return z>181&&z<312||z>=414?(height(x,z+.6)-height(x,z-.6))/1.2:0;}
   function surface(x,z){
     const n=nearest(x,z);
     if(n.d<=n.route.halfWidth)return n.route.id==="shell"?.73:1;
@@ -97,5 +104,5 @@
       return point(p.x+1.20*dz/length,p.z-1.20*dx/length);
     });
   }
-  window.BayCut={gate,camp,pads,keys,station,dock,routes,coast,nearest,area,height,grade,land,surface,route,circuit,setSpanSignal(fn){closedSpan=fn;}};
+  window.BayCut={gate,camp,pads,keys,station,dock,routes,coast,nearest,area,height,grade,land,surface,route,circuit,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
 })();

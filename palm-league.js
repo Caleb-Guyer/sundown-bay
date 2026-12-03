@@ -118,8 +118,22 @@
     }
     depart(env){
       const a=this.visit?.a;
-      if(a?.ride){this.visit.stage="part";}else if(a){transition(a,"return");this.visit=null;}
+      if(a?.down&&a.ride){
+        a.ride.passengerDoor=0;
+        if(a.down.seatedIn){a.seat=1;transition(a,"injured");}
+        else{a.ride=null;a.seat=0;a.motion.reset();transition(a,"return");}
+        this.visit=null;
+      }else if(a?.ride){this.visit.stage="part";}else if(a){transition(a,"return");this.visit=null;}
       env.change();
+    }
+    seatedPassenger(v){
+      const a=this.visit?.a;
+      return a?.ride===v&&a.seat>=.79?a:null;
+    }
+    returnPassenger(a,env){
+      const base=a.base,home=base.path[base.index%base.path.length];
+      a.x=home[0]+base.offset;a.z=home[1]+base.offset;a.y=env.ground(a.x,a.z);
+      a.motion.reset();this.reset(a);env.change();
     }
     holds(v){return !!v&&this.visit?.a.ride===v&&["in","out"].includes(this.visit.a.state);}
     get target(){

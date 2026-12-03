@@ -195,13 +195,27 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
   await waitFor("!document.querySelector('#countyReceiver').hidden&&!/Rescue 4|Cleo Moss/.test(document.querySelector('#countySource').textContent)");
   await snap("county-patrol");console.log("PASS spent job money on the coupe receiver, heard Rescue 4, reloaded and received the live pursuit",mode);
   await js(`BayDriving.settle(q.car);q.at(q.car,72,38);q.car.yaw=0;q.person=q.people.find(p=>p!==q.p&&!p.name&&!p.palmManaged&&!p.down);
+    q.poses=new Set();const poseBody=BayStreetAction.poseBody;
+    BayStreetAction.poseBody=function(rig,kind,side,brace,joints){
+      if(joints&&joints===q.person.down?.fall?.joints)q.poses.add(Math.round(joints[0]*1000));
+      return poseBody.apply(this,arguments);
+    };
     const impact=BayStreetAction.Action.prototype.bumper;BayStreetAction.Action.prototype.bumper=function(v,people,ground){
       if(!q.placed&&v===q.car&&v.speed>6){q.placed=true;q.at(q.person,v.x,v.z+1.8);}
       return impact.apply(this,arguments);
     };`);
   await key("keyDown","KeyW");try{await waitFor("!!impactQA.person.down",15000);}finally{await key("keyUp","KeyW");}
+  if(mode==="street")await waitFor("q.poses.size>=6");
   await snap("bumper-impact");assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);
   console.log("PASS sidearm and scattergun by keyboard and free mouse, pedestrian falls, visible blood and a moving-car impact; muted and cursor-free",mode);
+  const bookingHeat="Number.parseInt(document.querySelector('#stars').getAttribute('aria-label'))>=3";
+  for(let i=0;i<3&&!await js(bookingHeat);i++){
+    await js(`BayDriving.settle(q.car);q.at(q.car,72,38);q.car.yaw=0;
+      q.person=q.people.find(p=>!p.name&&!p.down&&!p.palmManaged&&!p.onTour);q.placed=false;true`);
+    await key("keyDown","KeyW");try{await waitFor("q.person.down&&q.placed",15000);}finally{await key("keyUp","KeyW");}
+    await waitFor("document.querySelector('#stars').getAttribute('aria-label')!=='No heat'");
+  }
+  await waitFor(bookingHeat);
   // The existing wanted driver stays in the coupe. Start the road stop close to its responding units.
   await js(`q.at(q.car,148.8,32);q.car.yaw=0;BayDriving.settle(q.car);
     const slip=BayCabArt.meterSlip;BayCabArt.meterSlip=function(canvas){

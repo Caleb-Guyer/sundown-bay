@@ -1,6 +1,20 @@
 (() => {
   "use strict";
   const door={x:-78,z:-52,yaw:Math.PI/2,name:"County booking desk",kind:"station"};
+  function exterior(list,model){
+    const id="county/booking-entrance";
+    model(id,g=>{
+      g.box(-1.72,1.46,0,.28,2.90,4.02,"#afa48e");
+      g.box(-1.53,1.28,0,.14,2.5,1.56,"#3f5658");
+      for(const z of [-.37,.37]){g.box(-1.44,1.66,z,.06,1.11,.64,"#729393");g.box(-1.39,.99,z,.06,.055,.49,"#d9cda9");}
+      for(const z of [-1.68,1.68]){g.box(-.38,1.36,z,.14,2.74,.14,"#6c7b77");g.box(-.38,.36,z,.28,.72,.28,"#afa48e");}
+      g.box(-.98,2.82,0,2.18,.24,4.16,"#4a6c70");g.box(.12,2.84,0,.04,.10,3.95,"#dbc69a");
+      const letters={J:["111","001","001","101","111"],A:["010","101","111","101","101"],I:["111","010","010","010","111"],L:["100","100","100","100","111"]};
+      [..."JAIL"].forEach((c,i)=>letters[c].forEach((row,j)=>[...row].forEach((on,k)=>{
+        if(on==="1")g.box(-1.48,2.57-j*.047,-.63+(i*4+k)*.082,.05,.048,.080,"#f1deb1");
+      })));
+    });list.push([id,door.x,0,door.z]);
+  }
   function clear(x,z,r){return Math.abs(x)<2.7-r&&z> -3.1+r&&z<1.8-r;}
   function draw(view,model){
     model("county/cell",g=>{
@@ -20,5 +34,5 @@
     c.fillStyle="#a7ad9f";c.fillRect(-2.85,-3.16,5.7,5.15);c.fillStyle="#425550";c.fillRect(-2.85,1.87,5.7,.13);
     c.fillStyle="#e8c89d";c.beginPath();c.arc(r.x,r.z,.19,0,Math.PI*2);c.fill();c.restore();
   }
-  window.BayLockup={door,clear,draw,map};
+  window.BayLockup={door,clear,draw,map,exterior};
 })();

@@ -142,7 +142,7 @@
   }
   function landscape(){
     if(land)return land;
-    const r=random(10443),islands=[],trees=[],grass=[],ripples=[],routes=site().routes.map(roadSamples);
+    const r=random(10443),islands=[],trees=[],grass=[],ripples=[],routes=site().routes.filter(route=>!route.northern).map(roadSamples);
     const creases=creeks.map(c=>({...c,samples:roadSamples({points:c.path.map(([x,z])=>({x,z}))}).samples}));
     const floorSections=[];
     // The crooked southern edge leaves the last city blocks and beach in place.
@@ -777,7 +777,7 @@
   const foliageAreas=[[88,263,136],[181,268,134],[62,382,155],[179,386,145]].map(([x,z,range])=>({x,z,range}));
   const landCenter={x:132,z:331},roadsCenter={x:151,z:257},campCenter={x:205,z:326};
   const guides=[];
-  for(const route of site().routes.filter(r=>r.id!=="shell"&&!r.id.endsWith("-span"))){
+  for(const route of site().routes.filter(r=>!r.northern&&r.id!=="shell"&&!r.id.endsWith("-span"))){
     const points=roadSamples(route).samples;
     for(let d=route.id==="approach"?39:8;d<points.at(-1).s-7;d+=12){
       const p=atStation(points,d);

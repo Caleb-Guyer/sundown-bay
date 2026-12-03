@@ -1,0 +1,45 @@
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+
+module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
+  await js(`window.countyQA={};const q=countyQA;
+    const house=BayPalmLeague.House.prototype.step;BayPalmLeague.House.prototype.step=function(dt,e){q.h=e.hero;q.floor=e.ground;q.car=e.driver();q.stand=e.stand;return house.apply(this,arguments);};
+    const traffic=BayLocals.animatePeople;BayLocals.animatePeople=function(people,dt,car,cars){q.cars=cars;return traffic.apply(this,arguments);};
+    const cam=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;return cam.apply(this,arguments);};
+    const brief=BayCivicLife.brief;BayCivicLife.brief=function(r){q.room=r;return brief.apply(this,arguments);};
+    q.at=(p,x,z,yaw=0)=>Object.assign(p,{x,z,y:q.floor(x,z),yaw});true`);
+  await waitFor("q.h&&q.rig&&q.cars");
+  const folder=path.join(__dirname,"curb-wire-proof");fs.mkdirSync(folder,{recursive:true});
+  async function photo(name){const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:85});fs.writeFileSync(path.join(folder,mode+"-county-"+name+".jpg"),Buffer.from(data,"base64"));}
+  await js("q.at(q.h,-94.60,62.2,Math.PI);q.rig.reset(q.h,Math.PI);true");
+  async function walkTo(x,z){
+    await js(`q.rig.reset(q.h,Math.atan2(${x}-q.h.x,${z}-q.h.z));true`);
+    await key("keyDown","KeyW");
+    try{await waitFor(`Math.hypot(q.h.x-(${x}),q.h.z-(${z}))<.37`,8000);}
+    finally{await key("keyUp","KeyW");}
+  }
+  await walkTo(-94.60,58.57);await walkTo(-102.2,58.57);
+  await js("q.rig.reset(q.h,Math.PI);true");
+  await key("keyDown","KeyW");
+  try{await waitFor('q.h.y>3.85&&document.querySelector("#context").textContent.includes("upstairs")',14000);}
+  finally{await key("keyUp","KeyW");}
+  await tap("KeyF");await waitFor('q.room?.stairs&&q.room.place==="ward"');await photo("ward");
+  await js("q.room.yaw=Math.atan2(23.8-q.room.x,5-q.room.z);true");await key("keyDown","KeyW");
+  try{await waitFor('document.querySelector("#context").textContent.includes("Visit Odessa")',9000);}
+  finally{await key("keyUp","KeyW");}
+  await tap("KeyF");await waitFor('!document.querySelector("#speech").hidden');
+  await js("q.room.yaw=Math.atan2(25-q.room.x,10-q.room.z);true");await key("keyDown","KeyW");
+  try{await waitFor('document.querySelector("#context").textContent.includes("stairs")',9000);}
+  finally{await key("keyUp","KeyW");}
+  await tap("KeyF");await waitFor('q.h.y>3.5&&document.querySelector("#mode").textContent.toLowerCase().includes("foot")');
+  await tap("KeyJ");const selector='document.querySelector(\'select[aria-label="Route to a county destination"]\')';
+  await waitFor(selector);
+  await js(`const choices=${selector};choices.value="quarry-sheds";choices.dispatchEvent(new Event("change"));true`);
+  await waitFor('document.querySelector(".atlas-location").textContent.includes("Old Quarry")');await photo("ridge-map");await tap("KeyJ");
+  // The long drive from Lantern Key is covered by the in-memory road pilot. Start at this parking card in the browser.
+  await js(`q.drift=q.cars.find(v=>v.clubBuild?.id==="switch");const spot=q.stand(q.drift,-1);
+    q.at(q.h,spot.x,spot.z,q.drift.yaw);q.rig.reset(q.h,q.drift.yaw);true`);
+  await tap("KeyE");await waitFor("q.car===q.drift",16000);
+  await key("keyDown","KeyW");try{await waitFor("q.drift.speed>9",10000);}finally{await key("keyUp","KeyW");}
+  await photo("old-quarry");assert.equal(await js("audioStarts+cursorRequests"),0);
+  console.log("PASS",mode,"walked the hospital staircase, greeted an upstairs patient, routed to Old Quarry and drove the Switchback on the ridge.");
+};

@@ -5,7 +5,7 @@
     {name:"Scattergun",size:3,range:19,cycle:.68,reload:1.55,damage:52,angles:[0,-.085,.085]},
     {name:"Sniper rifle",size:4,range:138,cycle:.94,reload:1.8,damage:70,angles:[0]},
     {name:"RPG",size:1,range:92,cycle:1.15,reload:2.9,damage:160,angles:[0]}];
-  const levels=[0,2,5,10,15,21,42];
+  const levels=[0,3,8,16,27,39,60];
   function level(points){let n=0;while(n<6&&points>=levels[n+1])n++;return n;}
   const eligible=p=>!p.onTour&&!p.palmManaged&&!p.palmPassenger&&!p.down;
   class Action {
@@ -20,11 +20,12 @@
         for(let i=list.length-1;i>=0;i--)if((list[i].life-=dt)<=0)list.splice(i,1);
       }
     }
-    fall(p,yaw,lethal=false,cabin=null){
+    fall(p,yaw,lethal=false,cabin=null,force=1.6,side=Math.sin((p.yaw||0)-yaw)){
       if(cabin?p.down:!eligible(p))return false;
-      p.down={age:0,duration:lethal?32:12,slide:1.9,dead:lethal};p.yaw=yaw;p.moving=false;p.startle=p.sprayPose=null;p.flee=null;
+      p.down={age:0,duration:lethal?32:12,dead:lethal};p.yaw=yaw;p.moving=false;p.startle=p.sprayPose=null;p.flee=null;
       this.lastFalls.push(p);this.count++;
-      if(cabin){p.down.seatedIn=cabin.car;p.down.side=cabin.side;p.down.slide=0;return true;}
+      if(cabin){p.down.seatedIn=cabin.car;p.down.side=cabin.side;return true;}
+      startFall(p.down,yaw,force,side);
       if(this.marks.length>=20)this.marks.shift();
       this.marks.push({x:p.x+.36*Math.sin(yaw),z:p.z+.36*Math.cos(yaw),yaw,life:19});
       return true;
@@ -135,17 +136,47 @@
         if(Math.abs(v.x-p.x)>reach||Math.abs(v.z-p.z)>reach||!eligible(p))continue;
         const q=BayDriving.local(v,p.x,p.z);
         if(Math.abs(q.x)>body.track+.27||Math.abs(q.z)>body.halfLength+.18||Math.abs(ground(p.x,p.z)-ground(v.x,v.z))>1.15)continue;
-        if(this.fall(p,v.yaw+(v.speed<0?Math.PI:0),Math.abs(v.speed)>=14))hits++;
+        if(this.fall(p,v.yaw+(v.speed<0?Math.PI:0),Math.abs(v.speed)>=14,null,Math.min(7,Math.abs(v.speed)*.32),q.x/body.track))hits++;
       }
       if(hits)this.scatter(people,v);return hits;
+    }
+  }
+  function startFall(d,yaw,force,side=0){
+    const twist=Math.max(-1,Math.min(1,side));
+    const kick=Math.min(9,1+force);
+    d.fall={yaw,travel:force,lift:0,up:Math.max(0,force-1)*.78,pitch:0,spin:4+force*.42,
+      roll:0,twist:twist*(1+force*.6),settled:false,
+      joints:[0,0,0,0],rates:[kick*(.88-twist*.34),kick*(.88+twist*.34),kick*(.53+twist*.22),kick*(.53-twist*.22)]};
+  }
+  function stepFall(p,dt,clear){
+    const f=p.down.fall;if(!f||f.settled||p.down.seatedIn||p.down.inCare)return;
+    for(let left=Math.min(dt,2);left>.00001&&!f.settled;){
+      const h=Math.min(left,1/60);left-=h;
+      const dx=Math.sin(f.yaw)*f.travel*h,dz=Math.cos(f.yaw)*f.travel*h;
+      if(f.travel>.02){if(clear(p.x+dx,p.z+dz,.25)){p.x+=dx;p.z+=dz;}else f.travel=0;}
+      f.up-=12*h;f.lift+=f.up*h;
+      const impact=f.lift<=0&&f.up<-.9?-f.up:0;
+      if(f.lift<=0){f.lift=0;f.up=impact*.21;}
+      for(let i=0;i<4;i++){
+        const arm=i<2,angle=f.joints[i],limit=arm?1.05:.85;
+        if(impact)f.rates[i]+=impact*(arm?-.36:.24);
+        f.rates[i]+=((arm?1.45:.69)*f.spin-angle*(arm?35:47)-f.rates[i]*(f.lift>.02?3.6:9))*h;
+        f.joints[i]=Math.min(limit,Math.max(-.14,angle+f.rates[i]*h));
+        if(f.joints[i]===limit&&f.rates[i]>0||f.joints[i]===-.14&&f.rates[i]<0)f.rates[i]*=-.17;
+      }
+      f.travel*=Math.exp(-(f.lift>.005?1.9:6)*h);
+      f.spin+=(18*Math.cos(f.pitch)-1.7*f.spin)*h;f.pitch+=f.spin*h;
+      if(f.pitch>=Math.PI/2){f.pitch=Math.PI/2;f.spin=f.spin>1?-f.spin*.21:0;}
+      f.twist+=(-22*f.roll-5*f.twist)*h;f.roll+=f.twist*h;
+      if(!f.lift&&!f.up&&f.travel<.045&&Math.abs(f.pitch-Math.PI/2)<.07&&Math.abs(f.spin)<.32&&Math.abs(f.roll)<.035&&Math.abs(f.twist)<.13){
+        f.settled=true;f.pitch=Math.PI/2;f.roll=0;
+      }
     }
   }
   function stepPerson(p,dt,valid){
     if(p.down){
       const v=p.down;if(v.inCare||v.seatedIn)return true;
-      v.age=v.assigned?Math.min(v.duration-1,v.age+dt):v.age+dt;const step=v.slide*dt*Math.exp(-v.age*4);
-      const x=p.x+Math.sin(p.yaw)*step,z=p.z+Math.cos(p.yaw)*step;
-      if(step>.001&&valid(x,z,.24)){p.x=x;p.z=z;}
+      v.age=v.assigned?Math.min(v.duration-1,v.age+dt):v.age+dt;stepFall(p,dt,valid);
       if(v.age>=v.duration){p.down=null;p.wait=.9;}return true;
     }
     if(!p.flee)return false;
@@ -154,13 +185,15 @@
     p.yaw=f.yaw;p.phase+=dt*9;p.moving=true;p.gesture=1;
     if((f.left-=dt)<=0)p.flee=null;return true;
   }
-  function tilt(p){return Math.min(1,p.down.age/.31,p.down.dead?1:(p.down.duration-p.down.age)/.85)*1.49;}
-  function bodyMesh(g,look,kind,side=-1){
+  function tilt(p){const d=p.down;return (d.fall?.pitch??Math.min(1,d.age/.31)*1.49)*(d.dead||d.assigned?1:Math.min(1,Math.max(0,(d.duration-d.age)/.85)));}
+  function bodyMesh(g,look,kind,side=-1,brace=0){
     const rig=new BayPlayerMesh(look.colors,look.role),motion=new BayPlayerMotion();
     look.dress?.(rig);
     // Use this car's hip height and footwell without moving its actual doors.
     if(kind)BayCarAccess.pose({kind,x:0,z:0,yaw:0,steer:0},side,1,{},motion,()=>0,0,side===1);
-    rig.update(motion,true);
+    rig.update(motion,true);poseBody(rig,kind,side,brace);g.vertices=rig.vertices;
+  }
+  function poseBody(rig,kind,side,brace=0,joints=null){
     const at=rig.pivot;
     rig.pelvis.map(rig.chest.pivot,at);
     rig.chest.place(at,kind ? .74 : .08,kind ? .14*side : .12,kind ? -.27*side : .055);
@@ -168,13 +201,20 @@
     rig.chest.map(rig.head.pivot,at);
     rig.head.place(at,kind ? .99 : .11,kind ? .24*side : .38,kind ? -.32*side : .17);
     for(const limb of rig.sides){
-      const arm=kind ? -.56 : -.16,spread=limb.side*(kind ? .04 : .31);
+      if(!kind){
+        const side=limb.side,bend=side<0?.23:.10,knee=joints?joints[side<0?2:3]:brace;
+        rig.pelvis.map(limb.thigh.pivot,limb.hip);limb.thigh.place(limb.hip,-bend-.63*knee,0,side*(.11+.18*knee));
+        limb.thigh.map(limb.shin.pivot,limb.knee);limb.shin.place(limb.knee,bend+.79*knee,0,side*.12);
+        limb.shin.map(limb.shoe.pivot,limb.ankle);limb.shoe.place(limb.ankle,bend+.24*knee,.08*side);
+      }
+      const shoulder=joints?joints[limb.side<0?0:1]:brace;
+      const arm=kind ? -.56 : -.16-.62*shoulder,spread=limb.side*(kind ? .04 : .31+.78*shoulder);
       rig.chest.map(limb.arm.pivot,limb.shoulder);
       limb.arm.place(limb.shoulder,arm,0,spread);
       limb.arm.map(limb.forearm.pivot,limb.elbow);
-      limb.forearm.place(limb.elbow,arm-(limb.side<0 ? .38 : .15),0,spread);
+      limb.forearm.place(limb.elbow,arm-(limb.side<0 ? .38 : .15)-shoulder*.34,0,spread);
     }
-    rig.skin();g.vertices=rig.vertices;
+    rig.skin();
   }
   function install(model,disc){
     disc("street-stain",.50,.31,"#92363b");
@@ -237,5 +277,5 @@
     c.translate(155,100);c.rotate(-.14);c.strokeStyle=c.fillStyle=port?"#5c5850":"#a64d3c";c.lineWidth=2;c.strokeRect(-68,-22,136,35);
     c.textAlign="center";c.font="bold 18px monospace";c.fillText(port?"WEIGHED":receipt?"RECEIVED":"FRIDAY",0,1);c.restore();
   }
-  window.BayStreetAction={paper,Action,weapons,levels,level,stepPerson,tilt,bodyMesh,install,world,gun,map};
+  window.BayStreetAction={paper,Action,weapons,levels,level,stepPerson,startFall,stepFall,tilt,bodyMesh,poseBody,install,world,gun,map};
 })();

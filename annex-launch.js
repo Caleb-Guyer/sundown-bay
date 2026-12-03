@@ -1,7 +1,7 @@
 /* The island relief boat comes in from the east and lands at the public pier. */
 (() => {
   "use strict";
-  const route=[[402,51],[389,37],[372,16],[348,-6],[322,-34],[294,-61],[268,-90],[252,-106],[247.4,-115],[247.4,-119]];
+  const route=[[406.2,48.4],[389,37],[372,16],[348,-6],[322,-34],[294,-61],[268,-90],[252,-106],[247.4,-115],[247.4,-119]];
   const duration=34,bellFrom=11,bellTo=18;
   const berth={x:247.4,z:-119,yaw:Math.PI,name:"Marlin Pier · relief landing"};
   const post={x:243.12,y:.37,z:-119.1,name:"Island sailing book",kind:"annex-book"};
