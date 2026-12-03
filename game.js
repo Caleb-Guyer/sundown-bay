@@ -346,7 +346,12 @@
   const airRoofs=solids.concat(city.cameraObstacles||[],BayGullKey.cameraBlocks).filter(o=>o.top>2);
   locations.push(...airPins);
   const transit=new BayTransit.Line(save.transit);
-  for(const p of [transit.driver,...transit.people])[p.skin,p.shirt]=personColors[p.style];
+  const transitCast=[transit.driver,...transit.people];
+  for(const p of transitCast){
+    [p.skin,p.shirt]=personColors[p.style];
+    const home=BayTransit.stops[p.from??0];
+    p.streetPost={x:home.x,z:home.z,yaw:home.yaw};
+  }
   locations.push(...BayTransit.stops);
   let transitArtReady=false;
   const skate=new BaySkate.Session(save.skate),skateTape=new BaySkateFilm.Recorder();
@@ -1812,7 +1817,8 @@
     restoreClubWrecks();
     if(save.rescue.care){
       const records=save.rescue.care;
-      rescue.restoreCare(records,[...jobContacts,...postActors,pierDJ,...fareRiders],streetAppearance,streetCasualties,rescueEnv);
+      rescue.restoreCare(records,[...jobContacts,...postActors,pierDJ,...fareRiders,...transitCast],streetAppearance,streetCasualties,rescueEnv);
+      for(const p of transitCast)if(p.down?.assigned)transit.removeForCare(p);
     }
     rescue.careChanged=persist;
     rescue.refreshCare=()=>{try{BayRescue.syncCare(save.rescue,JSON.parse(localStorage.getItem("sundownBay.v1"))?.rescue);}catch{}};
@@ -2991,6 +2997,7 @@
   const rescueEnv={
     hero,motion,ground:footLevel,driving:()=>car===unit4,transition:()=>transfer?.v===unit4,
     street:v=>BayCab.streetStop(v,chase.road(v)),
+    released:p=>{if(transitCast.includes(p))transit.returnFromCare(p);},
     returningGap(v,line,at){
       const road=line.sample(at),sn=Math.sin(road.yaw),cs=Math.cos(road.yaw),half=bayCarLayout(v.kind).halfLength;
       const reach=Math.min(22,line.length-at);let limit=Infinity;
@@ -3021,12 +3028,14 @@
     carClear(v,p){return fitsCar(v,p.x,p.z,p.yaw)&&!this.obstacle(v,p,p.yaw)&&
       (transfer?.v===v||car||room||roofs.raised||Math.abs(p.x-hero.x)>5||Math.abs(p.z-hero.z)>5||BayDriving.clearance(p,hero)>.29);},
     cotClear(x,z,v){return valid(x,z,.23)&&BayDriving.clearance(v,{x,z})>.15&&
+      (Math.abs(x-transit.bus.x)>6||Math.abs(z-transit.bus.z)>6||BayDriving.clearance(transit.bus,{x,z})>.24)&&
       !cars.some(c=>c!==v&&Math.abs(c.x-x)<4.7&&Math.abs(c.z-z)<4.7&&BayDriving.clearance(c,{x,z})<.24);},
     cartLane(v,a,b,omit=null){
       const steps=Math.ceil(dist(a,b)/.32);
       for(let i=0;i<=steps;i++){
         const u=i/Math.max(1,steps),q={x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u};
-        if(!valid(q.x,q.z,.23)||cars.some(c=>c!==v&&c!==omit&&dist(c,q)<5.2&&BayDriving.clearance(c,q)<.26))return false;
+        if(!valid(q.x,q.z,.23)||Math.abs(q.x-transit.bus.x)<6&&Math.abs(q.z-transit.bus.z)<6&&BayDriving.clearance(transit.bus,q)<.26||
+          cars.some(c=>c!==v&&c!==omit&&dist(c,q)<5.2&&BayDriving.clearance(c,q)<.26))return false;
       }
       return true;
     },
@@ -4694,6 +4703,7 @@
     }
   }
   const transitFree=()=>onStreetFeet()&&!active&&!heat&&!cabs.booking&&!watchCrew.towing;
+  const reliefFree=()=>onStreetFeet()&&!streetRisk.down&&!active&&!unit.eye&&!cabs.booking&&!watchCrew.towing;
   const routeStop=()=>transitFree()?transit.near(hero):null;
   const atTimetable=()=>!transit.engaged&&!projector&&!unit.eye&&!afternoon.photo&&!rankPhones.lifted&&!neighbors.chat&&transitFree()&&transit.near(hero,.85);
   const busCameras=()=>transit.player?.stage==="ride"&&transit.inside;
@@ -4806,20 +4816,28 @@
   function transitExit(b,z){
     for(const along of [z,z+.45,z-.45])for(const side of [2.35,2.72,1.91]){
       const q=BayDriving.world(b,side,along),mid=BayDriving.world(b,1.60,along);
-      if(!valid(q.x,q.z,.31)||!valid(mid.x,mid.z,.20))continue;
-      if(cars.some(v=>Math.abs(v.x-q.x)<4&&Math.abs(v.z-q.z)<4&&BayDriving.clearance(v,q)<.36))continue;
+      if(!valid(q.x,q.z,.31)||!valid(mid.x,mid.z,.20)||openToSwim(q.x,q.z,0)&&!bay.landing(q.x,q.z))continue;
+      if(Math.abs(footLevel(q.x,q.z)-b.y)>.64)continue;
+      if([cars,patrol,motos.all].some(group=>group.some(v=>Math.abs(v.x-q.x)<6&&Math.abs(v.z-q.z)<6&&
+        (BayDriving.clearance(v,q)<.36||BayDriving.clearance(v,mid)<.26))))continue;
       return {...q,y:footLevel(q.x,q.z)};
     }
     return null;
   }
-  const transitEnv={hero,motion,walkPace:p=>rainWalk.pace(p,hero),free:transitFree,ground:footLevel,drive:driveTransit,safe:busClear,gap:busGap,exit:transitExit,
-    rejoin(b,s){const r=chase.road(b),dir=r.vertical?(Math.cos(b.yaw)>=0?0:2):(Math.sin(b.yaw)>=0?1:3);
-      return {at:0,path:BayCab.route({x:b.x,z:b.z,dir},s.berth)};},
+  const transitEnv={hero,motion,walkPace:p=>rainWalk.pace(p,hero),free:transitFree,reliefFree,ground:footLevel,drive:driveTransit,safe:busClear,gap:busGap,exit:transitExit,
+    clearDriverSeat:()=>clearCoachCasualty(),
+    rejoin(b,s){
+      const crossing=Math.abs(b.x-nearestAxis(b.x))<7&&Math.abs(b.z-nearestAxis(b.z))<7;
+      const vertical=crossing?Math.abs(Math.cos(b.yaw))>Math.abs(Math.sin(b.yaw)):chase.road(b).vertical;
+      const dir=vertical?(Math.cos(b.yaw)>=0?0:2):(Math.sin(b.yaw)>=0?1:3);
+      return {at:0,path:BayCab.route({x:b.x,z:b.z,dir},s.berth)};
+    },
     line(name,line){if(transit.player||transit.flag)speak(name,line);},
     cue(name){sound.cue(name,{distance:dist(pos(),transit.bus)});},
     save(){persist();},pay(pay,score,s){save.wallet+=pay;save.paid++;persist();lastHud=-10;
       note("Route 6  ·  Trip signed",s.short+"  ·  "+score+"% smooth stop  ·  "+cash(pay),4.2);
-      speak("Marta Leal","That’s your trip signed. Take us to the next stop, or I can drive from here.");sound.cue("paid");},
+      if(transit.operatorOut)speak("Bay Transit","Stop logged. Continue to the next marked stop or pull over to finish.");
+      else speak("Marta Leal","That’s your trip signed. Take us to the next stop, or I can drive from here.");sound.cue("paid");},
     left(stamp,connection){lastHud=lastMap=-10;cameraSnap();
       const moonStamp=stamp&&halfMoon.arrive(stamp);
       if(stamp&&stamp.id===connection&&campaign.book.transfer?.punches){
@@ -4842,6 +4860,9 @@
       if(code==="KeyX"){transit.pan=p.role==="driver"?0:.52;transit.tilt=-.07;cameraRig.recenter(transit.bus.yaw,elapsed);}
       if(code==="KeyH"&&transit.driving)sound.cue("horn",{kind:"van"});
       if(!["KeyM","KeyJ","Escape","KeyR","Equal","Minus","NumpadAdd","NumpadSubtract"].includes(code)){lastHud=-10;return true;}
+    }else if(code==="KeyE"&&reliefFree()&&transit.reliefDoor(transitEnv)){
+      if(!transit.relieve(transitEnv))note("Coach 608","Give the front door some room.",2.6);
+      lastHud=lastMap=-10;return true;
     }else if(transit.flag){
       if(["KeyE","KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(code)){transit.cancelFlag();lastHud=-10;return code==="KeyE";}
     }else if(code==="KeyE"||code==="KeyF"){
@@ -5277,7 +5298,7 @@
   }
   function savedCityPin(pin){
     const record={x:pin.x,z:pin.z,name:pin.postName||pin.name||"Map pin"};
-    if(pin.kind==="job-post"||pin.kind==="house"){record.kind=pin.kind;record.id=pin.id;}
+    if(["job-post","house","bus-stop"].includes(pin.kind)){record.kind=pin.kind;record.id=pin.id;}
     if(pin.kind==="registered-car"){record.kind=pin.kind;record.key=pin.key;}
     return record;
   }
@@ -5286,7 +5307,7 @@
     if(place?.kind==="friend"){routeWithFriend(liveFriendPin());return;}
     const casePin=place?.kind==="rent-case";
     waypoint=casePin?civicLead():place?{...place}:null;manualCityPin=waypoint;
-    if(casePin||place?.kind==="registered-car"||place?.kind==="job-post"||place?.kind==="house"||save.civic.soundingFile==="letter"||save.civic.chapter&&civicLead()){
+    if(casePin||["registered-car","job-post","house","bus-stop"].includes(place?.kind)||save.civic.soundingFile==="letter"||save.civic.chapter&&civicLead()){
       save.civic.nav=casePin?"case":waypoint?savedCityPin(waypoint):"off";
       civicSave();
     }else if(save.civic.nav){save.civic.nav=null;civicSave();}
@@ -5318,6 +5339,8 @@
       manualCityPin=waypoint;
     }else if(nav?.kind==="house"){
       waypoint=manualCityPin=homePin(civicBranch(nav.id));
+    }else if(nav?.kind==="bus-stop"){
+      waypoint=manualCityPin=BayTransit.stops.find(s=>s.id===nav.id);
     }else if(nav&&typeof nav==="object"){
       waypoint=nav.kind==="job-post"?updateJobPost({...nav,postName:nav.name}):{...nav,kind:"map-pin"};manualCityPin=waypoint;
     }else if(nav!=="off"&&(save.civic.chapter||nav==="case"))waypoint=civicLead();
@@ -8972,6 +8995,7 @@
     if(!berth)return false;
     const look=homePost?streetAppearance(p):null;
     if(!rescue.requestStreet(p,reason,BayStreetNames.through(berth,curb.yaw),berth,look?.colors||personColors[p.style],look))return false;
+    if(transitCast.includes(p))transit.removeForCare(p);
     rescue.recordCare(rescue.pendingStreet,"curb");return true;
   }
   function streetIncident(hits,vehicle,reason=vehicle?"traffic":"shots"){
@@ -9009,14 +9033,34 @@
     if(v.garageKey){keepBodywork(v);persist();}
     return true;
   }
-  function hitSeatedPerson(seat){
+  function hitSeatedPerson(seat,lethal=true){
     const {actor,car:v,side}=seat;
-    if(actor===hero||actor.down||!streetAction.fall(actor,v.yaw,true,seat))return false;
+    if(actor===hero||actor.down||!streetAction.fall(actor,v.yaw,lethal,seat))return false;
     actor.down.appearance=streetAppearance(actor);
     v.downSeats??={};v.downSeats[side]=actor;occupiedCasualties.add(v);
     if(side===-1){
       BayDriving.settle(v);v.impactSlide=null;v.sees=false;v.brakes=1;
     }
+    return true;
+  }
+  function clearCoachCasualty(){
+    const bus=transit.bus,driver=transit.driver;
+    const p=bus.downSeats?.[-1]||(driver.down&&driver.seat===BayTransit.driverSeat?driver:null);
+    if(!p)return true;
+    if(Math.abs(bus.speed)>.46)return false;
+    const exits=[BayCityBusArt.doors.front,BayCityBusArt.doors.rear].map(door=>transitExit(bus,door.z)).filter(Boolean);
+    const at=(!p.down.dead&&exits.find(q=>{
+      const curb=rescueEnv.street(q);return curb&&BayRescue.streetBerth(unit4,curb,q,null,rescueEnv);
+    }))||exits[0];
+    if(!at)return false;
+    transit.removeForCare(p);
+    Object.assign(p,at,{yaw:bus.yaw+Math.PI/2});
+    p.down.seatedIn=null;p.down.slide=0;streetCasualties.add(p);
+    if(bus.downSeats){
+      delete bus.downSeats[-1];
+      if(!Object.keys(bus.downSeats).length){delete bus.downSeats;occupiedCasualties.delete(bus);}
+    }
+    if(!p.down.dead&&dispatchStreetPatient(p,"traffic",null))speak("Emergency dispatch","Route 6 operator down. Rescue 4, meet the coach at the curb.");
     return true;
   }
   function clearDriverSeat(v,side){
@@ -9035,14 +9079,21 @@
   function stepCabinCasualties(dt){
     for(const v of occupiedCasualties){
       for(const side of v===transit.bus?Object.keys(v.downSeats):[-1,1]){
-        const p=v.downSeats[side];if(!p)continue;
-        if(p.down&&(p.down.age+=dt)<p.down.duration)continue;
+        const p=v.downSeats?.[side];if(!p)continue;
+        if(p.down){
+          p.down.age+=dt;
+          if(v===transit.bus&&p===transit.driver&&!p.down.dead&&p.down.age>=(p.down.checkDoorAt??.85)){
+            p.down.checkDoorAt=p.down.age+1;
+            if(clearCoachCasualty())continue;
+          }
+          if(p.down.age<p.down.duration)continue;
+        }
         p.down=null;delete v.downSeats[side];
       }
-      if(!Object.keys(v.downSeats).length){delete v.downSeats;occupiedCasualties.delete(v);}
+      if(v.downSeats&&!Object.keys(v.downSeats).length){delete v.downSeats;occupiedCasualties.delete(v);}
     }
   }
-  const shotCabin={actor:cabinActor,pose:roadBody,ground:cabinGround,coach:transit.bus,coachRiders:[transit.driver,...transit.people]};
+  const shotCabin={actor:cabinActor,pose:roadBody,ground:cabinGround,coach:transit.bus,coachRiders:transitCast};
   function shotVehicles(){
     const vehicles=cars.concat(patrol,harbor.units,transit.bus);
     for(const line of rentals)if(!line.plane.crashed)vehicles.push(line.plane);
@@ -9545,7 +9596,8 @@
       Object.assign(p,BayDriving.world(v,officer?-.79:-.38,officer?-2.46:-.35),{y:(v.y||0)+(officer?.69:.16),yaw:v.yaw});
       addOutside(p);
     }
-    for(const p of [transit.driver,...transit.people,boardwalk.mags,...boardwalk.people])addOutside(p);
+    for(const p of transitCast)if(!p.streetClaimLook&&p.stage!=="care"&&!(p.stage==="ride"&&p.seat))streetRoster.push(p);
+    for(const p of [boardwalk.mags,...boardwalk.people])addOutside(p);
     for(const p of BayAirPost.occupants(mailLine))addOutside(p);
     if(luz.book.pass)for(const p of BayFirstCrossing.occupants(luz))addOutside(p);
     for(const p of club.actors)if(!p.hidden&&!(p.seat>=.999))addOutside(p);
@@ -9690,6 +9742,7 @@
       p.down=null;streetCasualties.delete(p);
       if(p===absentFerryRider)absentFerryRider=null;
       if(p.streetPost&&p.streetPost!==true)Object.assign(p,p.streetPost);
+      if(transitCast.includes(p))transit.returnFromCare(p);
       if(p===beat.actor&&beat.phase!=="relief"){beat.stop=null;beat.walk=[];beat.phase="post";beat.time=32;beat.seat=0;Object.assign(p,BayOceanBeat.posts[beat.post].stand);p.y=footLevel(p.x,p.z);p.motion.reset();}
     }
     for(const [v,restore] of wrecks){
@@ -9990,6 +10043,41 @@
     return target&&(active?.neon||active?.wash||active?.band||active?.valet||active?.relay||active?.recovery||target===freeTowTarget||["sign-shop","drawbridge","car-wash","sound-shell","june","valet-stand","recovery-desk"].includes(target.kind))&&dist(pos(),target)<14?null:target;
   }
   let lastGuide=null,cityLeg=null;
+  let coachDetour=null;
+  function coachGuide(){
+    const b=transit.bus,stop=transit.target,track=BayTransit.track;
+    const curbRange=dist(b,stop.berth);
+    if(curbRange<20)return {points:[b,stop.berth],meters:curbRange,turn:transit.dockHint()};
+    let path=track,from=transit.at,meters=track.forward(from,stop.at);
+    const lane=track.sample(from);
+    const scheduled=dist(b,lane)<=6&&Math.abs(angle(b.yaw,lane.yaw))<1.03&&meters<=track.forward(transit.stop.at,stop.at)+6;
+    if(transit.returning){
+      path=transit.returning.path;from=transit.returning.at;meters=path.length-from;
+    }else if(transit.driving&&!scheduled){
+      // The cab grid ends at the city avenues. Use the county road network to get back to town.
+      if(Math.abs(b.x)>152||Math.abs(b.z)>152)return streetDirections(b,stop.berth,false);
+      let projection=coachDetour?.stop===stop?coachDetour.path.closest(b,coachDetour.at):null;
+      if(!projection||projection.gap>5.5||Math.abs(angle(b.yaw,coachDetour.path.sample(projection.at).yaw))>1.15){
+        coachDetour={...transitEnv.rejoin(b,stop),stop};from=0;
+      }else from=projection.at;
+      coachDetour.at=from;path=coachDetour.path;meters=path.length-from;
+    }else coachDetour=null;
+    const points=[{x:b.x,z:b.z}],heading=Math.round(path.sample(from).yaw/(Math.PI/2))*Math.PI/2;
+    let maneuver;
+    for(let d=4;d<meters;d+=6){
+      const point=path.sample(from+d);points.push(point);
+      const bend=angle(heading,point.yaw);
+      if(!maneuver&&Math.abs(bend)>Math.PI/4){
+        const exit=path.sample(from+Math.min(meters,d+12)),right=bend>0;
+        const street=BayStreetNames.through(exit,exit.yaw);
+        const range=Math.round(d);
+        maneuver={kind:right?"right":"left",street,point,range,exit:exit.yaw,
+          text:(right?"Right":"Left")+(street?" onto "+street:" at the intersection")+" in "+range+" m"};
+      }
+    }
+    points.push(stop.berth);
+    return {points,meters,maneuver,turn:maneuver?.text||"Continue to "+stop.short};
+  }
   function roadGuide(target){
     if(!target)return null;
     if(active?.bottles){
@@ -10050,13 +10138,7 @@
     if(active?.moto)return motos.guide();
     if(active?.rescue){if(!rescue.traveling||!rescue.manual||car!==unit4)return null;const guide=rescue.guide();if(guide)return guide;}
     if(airLine.aboard||active?.airmail&&target?.x>300)return null;
-    if(transit.aboard){
-      const line=BayTransit.track,from=transit.at,meters=line.forward(from,transit.target.at),points=[transit.bus];
-      for(let d=8;d<meters;d+=12)points.push(line.sample(from+d));points.push(transit.target.berth);
-      const nextBend=points.find(p=>Number.isFinite(p.yaw)&&Math.abs(angle(transit.bus.yaw,p.yaw))>.63);
-      const street=BayStreetNames.through(transit.target.berth,transit.target.yaw);
-      return {points,meters,turn:meters<22?transit.dockHint():nextBend?"Right onto "+street+" in "+Math.round(dist(transit.bus,nextBend))+" m":"Straight to "+transit.target.short};
-    }
+    if(transit.aboard)return coachGuide();
     if(active?.valet||active?.skate)return null;
     if(active?.meet){
       if(meet.role!=="driver")return null;
@@ -10064,7 +10146,7 @@
     }
     if(active?.dash||active?.ferry?.phase==="pier")return null;
     if(target.kind==="rent-case"&&!car&&onStreetFeet()&&dist(hero,target)<16)return {points:[hero,target],meters:dist(hero,target),turn:"Walk up to "+target.name};
-    const driver=car||((active?.stops||target.kind==="rent-case")&&onStreetFeet()?hero:null);
+    const driver=car||((active?.stops||target.kind==="rent-case"||target.kind==="bus-stop")&&onStreetFeet()?hero:null);
     if(!driver)return null;
     const personal=!active&&target===waypoint;
     if(!personal&&!active?.stops&&dist(driver,target)<13)return null;
@@ -11059,7 +11141,7 @@
       if(waypoint?.kind==="neighbor"){const who=neighbors.byId(waypoint.id);if(who){waypoint.x=who.x;waypoint.z=who.z;}}
       if(waypoint?.kind==="neighbor-place"&&onStreetFeet()&&dist(hero,waypoint)<2.55&&neighbors.known(unit.lead,neighbors.byId(waypoint.id),"visited"))waypoint=null;
     if(waypoint&&!(waypoint.kind==="job-post"&&jobContactAway(waypoint.id))&&!["registered-car","friend","friend-meetup","rent-case","cheap-seats","house-copy","dive-site","neighbor","neighbor-place","street-response","shift-print","meter-car","seat-car","flower-call","unit-four","chapter-radio"].includes(waypoint.kind)&&!(waypoint.kind==="surf-tower"&&save.shore.carried)&&dist(p,waypoint)<5&&
-      (waypoint.kind!=="house"||civicDoor()?.id===waypoint.id)){
+      (waypoint.kind!=="house"||civicDoor()?.id===waypoint.id)&&(waypoint.kind!=="bus-stop"||routeStop()?.id===waypoint.id)){
         if(waypoint.kind!=="garage"||!car?.flatSide)note("City map","Waypoint reached.",1.7);
         if(waypoint.wakeCall===wakeBook.mark&&wakeBook.mark){wakeBook.mark=null;BayMarlinRoom.saveWake(wakeBook);}
         if(waypoint===manualCityPin&&save.civic.nav&&typeof save.civic.nav==="object"){save.civic.nav="off";civicSave();}
@@ -11634,6 +11716,9 @@
       const closing=inward+(slide?nx*slide.vx+nz*slide.vz:pace*(nx*Math.sin(other.yaw)+nz*Math.cos(other.yaw)));
       if(closing>6&&inward>2&&!parking&&!crashContacts.has(other)&&bumpLock<=0){
         streetRisk.wreck=Math.max(streetRisk.wreck,Math.min(closing,inward*1.45));
+        if(other===transit.bus&&closing>=12&&!transit.shift&&transit.driver.stage==="ride"&&BayDriving.local(other,v.x,v.z).z>0){
+          hitSeatedPerson({actor:transit.driver,car:other,side:-1},false);
+        }
         dent(v,-nx,-nz,closing,true);if(!motos.all.includes(other))dent(other,nx,nz,closing,true);
         if(v===unit4&&rescue.phase==="return")rescue.grade=Math.max(0,rescue.grade-closing*.85);
         if(recovery.call&&tow.target)recovery.call.jolts++;
@@ -15053,10 +15138,13 @@
       $("speed").innerHTML=driver&&p.stage==="ride"?'<em class="gear">'+(b.reversing?"R":"D"+b.gear)+'</em>'+Math.round(Math.abs(b.speed)*2.237)+"<small>MPH</small>":"";
       if(p.stage!=="ride"){
         call=["standing","alight"].includes(p.stage)?"Stepping off":"Boarding Coach 608";
-        detail=driver?"Marta’s changeover":transit.stop.short;
+        detail=p.roadExit?"Roadside exit":transit.shift?.emergency?"Relief driver · Front door":driver?"Marta’s changeover":transit.stop.short;
+      }else if(!driver&&transit.operatorOut){
+        call="Coach stopped";detail="Operator unavailable";action="E";hint="Open a clear door and get off";
       }else if(driver&&transit.phase==="manual"){
-        call=transit.target.short+"  ·  "+(moving>BayTransit.track.length-25?Math.round(dist(b,transit.target.berth)):moving)+" m";
-        detail=dist(b,transit.target.berth)<25?transit.dockHint():roadGuide(transit.target).turn;
+        const guide=roadGuide(transit.target);
+        call=transit.target.short+"  ·  "+Math.round(guide.meters)+" m";
+        detail=guide.turn;
         action="F";hint="Doors at the stop  ·  V change view";
       }else if(driver){
         call=transit.phase==="close"?"Doors closing":transit.phase==="handoff"?"Marta’s taking over":transit.stop.short;
@@ -15736,6 +15824,8 @@
       else if(r.phase==="wait")contextHint("",luz.regular?.gangway?"Waiting for the gangway to clear":"Scheduled departure in "+Math.max(0,Math.ceil(12-luz.clock))+" s");
       else if(r.phase==="sail")contextHint(r.bell?"V":"H",r.bell?"The channel watch answered · V for the bow view":"Walk the deck · Ring as you pass the red buoy");
       else contextHint("",r.phase==="board"?"Boarding Luz":"Stepping ashore");
+    }else if(reliefFree()&&transit.reliefDoor(transitEnv)){
+      contextHint("E","Take the wheel of Coach 608");
     }else if(atTimetable()){
       const stop=atTimetable();
       contextHint("F","Route 6 timetable"+(campaign.book.coachCopies[stop.id]?" · Marta’s field tape":"")+(halfMoon.stage===4?" · Lost-property drawer":!halfMoon.stage&&stop.id==="marlin"?" · Marta’s lost-property notice":"")+(transit.docked(stop)?"  ·  E board Coach 608":"")+(canCallCoach()?"  ·  Shift H  Call Marta":""));
@@ -17330,7 +17420,7 @@
     if(save.civic.floodStop)add(BayFloodWatch.curbs[save.civic.floodStop],"place");
     if(story.soundings&&!soundings)add(soundingPin,"story");
     if(save.civic.effects[unit.lead])add(BayWardEffects.windowPin,"place");
-    for(const site of [garage,BayCab.cinema,BayMarlinField.runwayPin,...airPins,...shorePins,carPin()])add(site,"place");
+    for(const site of [garage,BayCab.cinema,BayMarlinField.runwayPin,...airPins,...shorePins,...BayTransit.stops,carPin()])add(site,"place");
     for(const v of cars){
       if(save.motorBook.titles[v.garageKey])add(motorPin(v),"place");
       else if(v.clubBuild?.track||v.clubBuild?.truck)add({x:v.x,z:v.z,name:formatVehicle(v)},"place");

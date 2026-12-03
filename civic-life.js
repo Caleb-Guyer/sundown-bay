@@ -50,6 +50,11 @@
     if(data.nav&&nav.kind==="job-post"&&typeof nav.id==="string"&&/^[a-z][a-z-]{0,35}$/.test(nav.id)){
       data.nav.kind="job-post";data.nav.id=nav.id;
     }
+    if(data.nav&&typeof data.nav==="object"&&(nav.kind==="bus-stop"||!nav.kind&&nav.name.startsWith("Route 6 · "))){
+      const stop=BayTransit.stops.find(s=>nav.kind==="bus-stop"?s.id===nav.id:s.name===nav.name&&s.x===nav.x&&s.z===nav.z);
+      if(stop)data.nav={kind:"bus-stop",id:stop.id,x:stop.x,z:stop.z,name:stop.name};
+      else if(nav.kind==="bus-stop")data.nav=null;
+    }
     if(data.nav&&typeof data.nav==="object"&&(!nav.kind||nav.kind==="house")){
       const home=sites.find(s=>s.kind==="house"&&(nav.kind==="house"?nav.id===s.id:
         nav.x===s.x&&nav.z===s.z&&(nav.name===s.name||nav.name.startsWith(s.name+" · "))));
