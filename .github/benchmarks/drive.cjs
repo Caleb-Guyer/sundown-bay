@@ -4,6 +4,7 @@ function stageDrive(map,v){
   const traffic=map.cars.concat(map.motos?.all||[],map.transit?.bus||[]);
   if(traffic.some(c=>c!==v&&Math.abs(c.x-place.x)<8&&Math.abs(c.z-place.z)<10&&BayDriving.contact(gridCar,c)))return false;
   Object.assign(v,{x:place.x,z:place.z,yaw:place.yaw});BayDriving.settle(v);
+  if(globalThis.actorPlanTiming)globalThis.actorPlanTiming.staged=true;
   return true;
 }
 module.exports=async({js,tap,waitFor,mode})=>{

@@ -234,7 +234,14 @@ async function run() {
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
     }
     if(compare){
+      const timing=process.env.BAY_ACTOR_PLAN_COSTS?require("../benchmarks/timed-actor-drive.cjs"):null;
+      if(timing)await timing.install(js);
       const drive=await require("../benchmarks/drive.cjs")({js,send,tap,waitFor,mode});
+      if(timing){
+        const result=await timing.read(js);
+        for(const [i,row] of result.opening.entries())console.log("PERF actor transition",asset,i,JSON.stringify(row));
+        console.log("PERF actor drive world/game",asset,JSON.stringify([result.world,result.game]));
+      }
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);
       assert(!await js("!!document.pointerLockElement"));
       console.log("Paired release drive",asset,JSON.stringify(drive));

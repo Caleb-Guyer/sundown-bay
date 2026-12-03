@@ -200,21 +200,37 @@
   // Triangle corners often share a joint and position but have different face
   // colours. Transform that point once, then copy only XYZ to the other corners.
   function skinPlan(rest,bindings){
-    const bones=new Map(),seen=new Map(),groups=new Map(),unique=[],copies=[];
+    const bones=new Map(),groups=new Map(),unique=[],copies=[];
     const boneId=m=>{if(!bones.has(m))bones.set(m,bones.size);return bones.get(m);};
     const words=new Uint32Array(rest.buffer,rest.byteOffset,rest.length);
+    let capacity=1;
+    while(capacity<bindings.length*2)capacity*=2;
+    const mask=capacity-1,slots=new Uint32Array(capacity),groupIds=new Uint32Array(bindings.length);
+    let lastA,lastB,lastWeight,group;
     for(let i=0;i<bindings.length;i++){
       const {a,b,t}=bindings[i],p=i*6;
-      const joint=boneId(a)+"/"+(t?boneId(b):0)+"/"+t;
-      const key=joint+"/"+words[p]+"/"+words[p+1]+"/"+words[p+2];
-      const other=seen.get(key);
-      if(other===undefined){
-        seen.set(key,p);
-        let group=groups.get(joint);
-        if(!group){group={a,b,t,points:[]};groups.set(joint,group);}
+      if(a!==lastA||b!==lastB||t!==lastWeight){
+        lastA=a;lastB=b;lastWeight=t;
+        const joint=boneId(a)+"/"+(t?boneId(b):0)+"/"+t;
+        group=groups.get(joint);
+        if(!group){group={a,b,t,id:groups.size,points:[]};groups.set(joint,group);}
+      }
+      // Paint seams share joint transforms when all three Float32 position
+      // words and the joint group match. Check collisions before reusing one.
+      let hash=Math.imul(2166136261^group.id,16777619);
+      for(let axis=0;axis<3;axis++)hash=Math.imul(hash^words[p+axis],16777619);
+      let slot=(hash^(hash>>>16))&mask;
+      while(slots[slot]){
+        const other=slots[slot]-1,q=other*6;
+        if(groupIds[other]===group.id&&words[p]===words[q]&&words[p+1]===words[q+1]&&words[p+2]===words[q+2]){
+          copies.push(p,q);break;
+        }
+        slot=(slot+1)&mask;
+      }
+      if(!slots[slot]){
+        slots[slot]=i+1;groupIds[i]=group.id;
         group.points.push(i);
       }
-      else copies.push(p,other);
     }
     const runs=[];
     for(const group of groups.values()){

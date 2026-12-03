@@ -1,0 +1,30 @@
+name: Compare actor setup on Ocean Drive
+on:
+  push:
+    branches: [perf/street-actor-plan]
+permissions:
+  contents: read
+jobs:
+  drive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 798755ef1813613848c67d698f0e506d69491005
+          path: baseline-release
+          persist-credentials: false
+      - name: Check eight actors and compare four one-minute drives
+        env:
+          BAY_ACTOR_PLAN_COSTS: "1"
+        run: |
+          lscpu | grep 'Model name'
+          python3 build_bundle.py
+          node .github/benchmarks/actor-plan-check.cjs
+          node .github/playtests/live.cjs street --compare-drive --baseline
+          node .github/playtests/live.cjs street --compare-drive
+          node .github/playtests/live.cjs street --compare-drive
+          node .github/playtests/live.cjs street --compare-drive --baseline
