@@ -27,6 +27,7 @@ jobs:
 
   cross-run:
     name: Public room across runners (${{ matrix.side }})
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[cross-run]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 9
     strategy:

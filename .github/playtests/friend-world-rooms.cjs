@@ -33,9 +33,20 @@ async function check({host,mover,spectator,wait,click,menu}){
     // Bring a second parked car to the curb. Once both players have boarded
     // with E, stage their full-size cars on an empty road before the impact.
     const foot=await spectator.read("({x:s.local.x,z:s.local.z,yaw:s.local.yaw})");
-    const second=await host.read("(()=>{const p="+JSON.stringify(foot)+";const [id,v]=[...sharedFleet.vehicles].find(([id,v])=>id!=="+JSON.stringify(key)+"&&v.kind==='hatch'&&!v.path&&!v.owner&&!v.serviceCar&&!v.stockId&&!v.meetCar&&!v.guestId&&!v.greenId);BayDriving.settle(v);Object.assign(v,BayDriving.world(p,2.0,0),{yaw:p.yaw});return id;})()");
+    const vacancy=await mover.read("({x:"+v+".x,z:"+v+".z,yaw:"+v+".yaw})");
+    await mover.key("keyDown","KeyW");
+    try{await wait(spectator,distance(v,foot)+">9");}
+    finally{await mover.key("keyUp","KeyW");}
+    await mover.key("keyDown","Space");
+    try{await wait(mover,"Math.abs("+v+".speed)<1");}finally{await mover.key("keyUp","Space");}
+    const second=await host.read("(()=>{const [id,v]=[...sharedFleet.vehicles].find(([id,v])=>id!=="+JSON.stringify(key)+"&&v.kind==='hatch'&&!v.path&&!v.owner&&!v.serviceCar&&!v.stockId&&!v.meetCar&&!v.guestId&&!v.greenId);BayDriving.settle(v);Object.assign(v,"+JSON.stringify(vacancy)+");return id;})()");
     const other=car(second);await wait(spectator,distance(other,foot)+"<3.1");
-    await spectator.tap("KeyE");await wait(spectator,'s.local?.vehicleId==='+JSON.stringify(second)+'&&s.local.seat==="driver"');
+    await spectator.tap("KeyE");
+    try{await wait(spectator,'s.local?.vehicleId==='+JSON.stringify(second)+'&&s.local.seat==="driver"');}
+    catch(error){
+      const state=await spectator.read("({pose:s.local,lease:sharedFleet.seat()?.key,pending:sharedFleet.pending?.key,toast:document.querySelector('#toast')?.innerText,near:[...sharedFleet.vehicles].map(([id,v])=>[id,Math.hypot(v.x-s.local.x,v.z-s.local.z)]).sort((a,b)=>a[1]-b[1]).slice(0,4)})");
+      throw Error(error.message+" at second driver's door "+JSON.stringify(state));
+    }
     const line=await host.read("(()=>{const cars=[...sharedFleet.vehicles].filter(([k])=>!"+JSON.stringify([key,second])+".includes(k)).map(e=>e[1]);for(const x of [1.25,73.25,-70.75,145.25])for(let z=-124;z<112;z+=5){if(cars.every(v=>Math.abs(v.x-x)>4||v.z<z-6||v.z>z+31))return {x,z};}throw Error('Occupied collision fixture');})()");
     const stage=(vehicle,z)=>"(()=>{const v="+vehicle+";BayDriving.settle(v);Object.assign(v,{x:"+line.x+",z:"+z+",yaw:0});return true;})()";
     await spectator.read(stage(other,line.z+24));await mover.read(stage(v,line.z));
