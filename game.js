@@ -17762,6 +17762,13 @@
     return pose;
   }
   function drawFriendPanel(b){
+    const drafts=new Map();
+    for(const box of b.querySelectorAll?.("textarea")||[]){
+      if(box.lobbyEpoch!==friendDrive.epoch||box.readOnly)continue;
+      const focused=box===document.activeElement;
+      if(focused||box.value!==box.defaultValue)drafts.set(box.getAttribute("aria-label"),{base:box.defaultValue,value:box.value,
+        focused,start:box.selectionStart,end:box.selectionEnd,direction:box.selectionDirection});
+    }
     b.replaceChildren();
     const f=friendDrive,el=(tag,words)=>{const x=document.createElement(tag);x.textContent=words;return x;};
     const message=el("p",replacementLobby?"Join "+replacementLobby+" and leave this drive?":f.message||"Create a lobby, or paste a friend’s code or invite link.");message.setAttribute("role","status");b.append(message);
@@ -17769,7 +17776,11 @@
       try{await fn();}catch(e){f.message=e.message;drawFriendPanel(b);}
     });b.append(btn);return btn;};
     const field=(label,value,locked=false)=>{const wrap=el("label",label),box=el("textarea","");box.setAttribute("aria-label",label);
-      box.rows=2;box.spellcheck=false;box.maxLength=24000;box.value=value;box.readOnly=locked;wrap.append(box);b.append(wrap);return box;};
+      const draft=drafts.get(label);
+      box.rows=2;box.spellcheck=false;box.maxLength=24000;box.defaultValue=value;box.lobbyEpoch=f.epoch;
+      box.value=draft?.base===value?draft.value:value;box.readOnly=locked;wrap.append(box);b.append(wrap);
+      if(draft?.focused&&!locked){box.focus({preventScroll:true});box.setSelectionRange(draft.start,draft.end,draft.direction);}
+      return box;};
     if(replacementLobby){
       action("Join new lobby",()=>{const code=replacementLobby;replacementLobby="";return f.lobby(code);});
       action("Keep current drive",closePanel);return;
