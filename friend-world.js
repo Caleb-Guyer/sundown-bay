@@ -46,6 +46,17 @@
       const seats=this.seats.get(gps.key);
       return seats?.[0]===gps.driver&&seats[1]===this.me?gps:null;
     }
+    proposedStop(v){
+      const stop=this.stopRequest,seats=this.seats.get(this.key(v));
+      return stop&&this.key(v)===stop.key&&seats?.[0]===this.me&&seats[1]===stop.rider?stop:null;
+    }
+    askForStop(v,pin){
+      const key=this.key(v),seats=this.seats.get(key);
+      if(!this.live||!seats?.[0]||seats[1]!==this.me||!pin)return false;
+      const point=[pin.x,pin.z];
+      if(!chartPoint(point)||!chartText(pin.name,96)||!pin.name.trim())return false;
+      return this.session.sendWorld({op:"stop",key,driver:seats[0],rider:this.me,point,name:pin.name},this.host?seats[0]:"host");
+    }
     publishRoute(v,pin,guide){
       const key=this.key(v),seats=this.seats.get(key);
       if(!this.live||seats?.[0]!==this.me||!seats[1]){this.sentRoute=null;return;}
@@ -66,13 +77,20 @@
       if(this.session.sendWorld({op:"gps",key,driver:this.me,rider:seats[1],route},this.host?seats[1]:"host"))
         this.sentRoute={key,rider:seats[1],state,at:now};
     }
-    receiveRoute(sender,p){
-      if(!validId(p.key)||!validRoute(p.route))return;
+    receiveCabin(sender,p){
+      if(!validId(p.key))return;
       const seats=this.seats.get(p.key);
       if(!seats||!seats[0]||!seats[1]||seats[0]!==p.driver||seats[1]!==p.rider)return;
-      if(this.host?sender!==p.driver:sender!=="host")return;
-      if(p.rider!==this.me){
-        if(this.host)this.session.sendWorld(p,p.rider);
+      const stop=p.op==="stop",to=stop?p.driver:p.rider;
+      if(this.host?sender!==(stop?p.rider:p.driver):sender!=="host")return;
+      if(stop?!chartPoint(p.point)||!chartText(p.name,96)||!p.name.trim():!validRoute(p.route))return;
+      if(to!==this.me){
+        if(this.host)this.session.sendWorld(p,to);
+        return;
+      }
+      if(stop){
+        this.stopRequest={key:p.key,rider:p.rider,x:p.point[0],z:p.point[1],name:p.name};
+        this.env.stopRequested?.(this.stopRequest);
         return;
       }
       const r=p.route;
@@ -108,6 +126,7 @@
         v.countyArmor||"",s[0]||"",s[1]||"",round(v.brakes,100),fittings(v),BayFriendContacts.wear(v),this.contacts.revision(key)];
     }
     broadcast(target){
+      if(!this.session.sharedPeers.size)return;
       // A collision or a traffic-light stop is visible to everybody, even if
       // nobody has claimed that car. Occupied vehicles and units always lead.
       const items=[...this.vehicles].sort(([a,v],[b,w])=>Number(this.seats.has(b)||this.env.police(w))-Number(this.seats.has(a)||this.env.police(v)));
@@ -129,6 +148,7 @@
     leave(who){
       const s=this.seat(who);if(!s)return;
       if(this.receivedRoute?.key===s.key)this.receivedRoute=null;
+      if(this.stopRequest?.key===s.key)this.stopRequest=null;
       if(this.sentRoute?.key===s.key)this.sentRoute=null;
       const pair=this.seats.get(s.key);pair[s.side==="driver"?0:1]="";
       if(!pair[0]&&!pair[1])this.seats.delete(s.key);
@@ -144,14 +164,14 @@
     }
     release(){
       if(!this.live)return;
-      this.receivedRoute=this.sentRoute=null;
+      this.receivedRoute=this.sentRoute=this.stopRequest=null;
       if(this.host)this.leave(this.me);
       else {this.session.sendWorld({op:"leave"});const s=this.seat();if(s)this.seats.get(s.key)[s.side==="driver"?0:1]="";}
     }
     receive(sender,p){
       if(!this.session.isShared||!p||typeof p!=="object")return;
       this.start();
-      if(p.op==="gps"){this.receiveRoute(sender,p);return;}
+      if(p.op==="gps"||p.op==="stop"){this.receiveCabin(sender,p);return;}
       if(this.host){
         if(!participant(sender)||sender==="host")return;
         if(p.op==="contact"){this.contacts.accept(sender,p);return;}
@@ -183,6 +203,7 @@
       }
       this.lastFrame=p.n;this.seats=nextSeats;
       if(this.receivedRoute&&!this.passengerRoute(this.vehicles.get(this.receivedRoute.key)))this.receivedRoute=null;
+      if(this.stopRequest&&!this.proposedStop(this.vehicles.get(this.stopRequest.key)))this.stopRequest=null;
       this.env.readResponse?.(p.response);
       const now=this.env.now();
       for(const [key,kind,color,motion,flags,armor,driver,,brakes,equipment,wear,rev] of p.rows){
@@ -231,7 +252,7 @@
       for(const key of this.spawned)this.env.remove(this.vehicles.get(key));
       this.env.stop?.();this.vehicles.clear();this.ids=new WeakMap();this.seats.clear();this.samples.clear();this.spawned.clear();this.original.clear();
       this.pending=null;this.lastFrame=this.epoch=this.next=this.serial=0;
-      this.receivedRoute=this.sentRoute=null;
+      this.receivedRoute=this.sentRoute=this.stopRequest=null;
       this.contacts.reset();
     }
     tick(now){

@@ -130,7 +130,7 @@
     const clearText=data.flight?"Return to stand":"Clear waypoint";
     const clear=control(info,clearText,clearText,()=>{if(actions.mark(null)){data.pin=actions.defaultPin||null;message();draw();}});
     const friends=actions.friends;
-    let shared,share,follow,meetupKey;
+    let shared,share,follow,meetupKey,askDriver,acceptStop,dismissStop;
     if(friends){
       meetupKey=legendKey("meetup","Meetup");
       shared=el("span","atlas-meetup");info.append(shared);
@@ -138,11 +138,20 @@
       follow=control(info,"Route to meetup","Route to meetup",()=>{
         const pin=friends.route();if(pin){data.pin=pin;message();draw();}
       });
+      askDriver=control(info,"Suggest stop to driver","Suggest stop to driver",()=>{
+        if(friends.suggest(data.pin))message("Sent to your driver · "+data.pin.name);
+      });
+      acceptStop=control(info,"Take passenger’s route","",()=>{
+        const stop=friends.suggestion();if(!stop)return;
+        const pin={x:stop.x,z:stop.z,name:stop.name};
+        if(actions.mark(pin)){data.pin=pin;friends.dismiss();message();draw();}
+      });
+      dismissStop=control(info,"Dismiss passenger’s stop","Dismiss stop",()=>{friends.dismiss();message();});
     }
     const foot=el("div","atlas-foot"),scaleBar=el("span","atlas-scale"),hint=el("span","atlas-hint","Drag to pan   ·   Click to mark");
     foot.append(scaleBar,hint);
     let routeTo,route=[];
-    let carGPS=friends?.cabin?.();
+    let carGPS=friends?.cabin?.(),stopRequest=friends?.suggestion?.();
     function message(words){
       if(runwaySelect)runwaySelect.value=data.pin?.kind==="runway-end"?data.pin.id:"";
       status.textContent=words||(carGPS?"Driver’s GPS · "+carGPS.pin.name:locked?data.activity.target:data.pin?(data.flight?"Flight plan · ":"Waypoint · ")+data.pin.name:"Your location");
@@ -158,6 +167,10 @@
         share.hidden=!connected||!data.pin||!!data.activity||!!selected;
         const label=pin?"Replace meetup":"Share meetup";share.textContent=share.title=label;share.setAttribute("aria-label",label);
         follow.hidden=!pin||!!data.activity||data.pin?.kind==="friend-meetup";
+        askDriver.hidden=!friends.riding?.()||!data.pin||!!data.activity;
+        stopRequest=friends.suggestion?.();dismissStop.hidden=!stopRequest;
+        acceptStop.hidden=!stopRequest;acceptStop.disabled=!!data.activity;
+        if(stopRequest)acceptStop.textContent=(data.activity?"After this job · ":"Drive to ")+stopRequest.name;
       }
       hint.textContent=locked?"Drag to pan":data.runwayPilot?"Click a destination or runway end":data.flight?"Click a flight destination":"Drag to pan   ·   Click to mark";
     }
@@ -309,7 +322,7 @@
     });
     const observer=new ResizeObserver(draw);observer.observe(canvas);render();
     const unlisten=friends?.listen((movementOnly=false)=>{
-      const nextGPS=friends.cabin?.(),gpsChanged=nextGPS!==carGPS;carGPS=nextGPS;
+      const nextGPS=friends.cabin?.(),gpsChanged=nextGPS!==carGPS||stopRequest!==friends.suggestion?.();carGPS=nextGPS;
       const live=friends.position?.(),index=data.marks.findIndex(mark=>mark.type==="friend");
       const previous=data.marks[index]?.pin;
       if(live&&(!previous||Math.hypot(previous.x-live.x,previous.z-live.z)>3)){

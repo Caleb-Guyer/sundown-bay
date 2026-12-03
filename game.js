@@ -17709,6 +17709,7 @@
   }
   friendWorld=new BayFriendWorld.World(friendDrive,{
     now:()=>performance.now(),fleet:()=>cars.concat(patrol),exists:v=>cars.includes(v)||patrol.includes(v),police:v=>patrol.includes(v),
+    stopRequested(stop){if(!panel)note("Passenger’s stop",stop.name+" · J to view",4);refreshFriendMap?.();},
     passengerFree:v=>!cabinActor(v,1),
     damage(v,x,z,closing){
       if(v===car){dent(v,x,z,closing,true);return;}
@@ -18088,6 +18089,9 @@
       soundings:!engaged?()=>clockPin(soundingPin):null,
       friends:friendDrive.phase!=="connected"?null:{
         pin:()=>friendDrive.meetup,position:liveFriendPin,cabin:cabinNavigation,connected:()=>friendDrive.phase==="connected"&&friendDrive.remote?.meetups,
+        riding:()=>!!(roomPassenger&&friendWorld.occupant(roomPassenger,"driver")),
+        suggest:pin=>friendWorld.askForStop(roomPassenger,pin),suggestion:()=>friendWorld.proposedStop(car),
+        dismiss:()=>{friendWorld.stopRequest=null;},
         route:()=>{if(routeToMeetup())return waypoint;},waypoint:()=>waypoint,
         share:pin=>friendDrive.shareMeetup(pin),
         listen:fn=>{refreshFriendMap=fn;return ()=>{if(refreshFriendMap===fn)refreshFriendMap=null;};}

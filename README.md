@@ -14,7 +14,7 @@ At six sharp, Dalia Cruz has a ferry to dispatch and a passenger running late. Y
 
 **Meet up and drive.** On the **J map**, mark a spot and choose **Share meetup**. Your friends see a blue ring and can choose **Route to meetup**. Their previous GPS destination returns when the group arrives. Stop near a friend and they can press **E** at the door to ride alongside you. Players see each other’s clothes, shared traffic and police, and the damage when two cars collide. For a race, take two cars to the Ocean Drive grid and choose **Ready to race**. Story progress, money and saves stay with each player.
 
-In the passenger seat, your minimap and **J map** show the driver’s GPS. You can call the next turn, follow the loading bay and delivery driveway on a freight run, or watch the line change if the driver misses an exit. Your own pin returns when you get out or the driver clears the route.
+In the passenger seat, your minimap and **J map** show the driver’s GPS. To suggest a stop, mark it on your map and choose **Suggest stop to driver**. The driver can accept the destination in their map or finish the current job first. Both seats see the next turn, including the loading bay and delivery driveway on a freight run. Your own pin returns when you get out or the driver clears the route.
 
 **Lantern Ridge.** Pick **Old Quarry** under **J → Map → County places** for the two drift cars. The switchbacks lead to the county prison and fire lookout. In town, enter Palm County Clinic and take the west stairwell to visit the upstairs patients.
 
