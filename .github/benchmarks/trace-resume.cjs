@@ -4,6 +4,10 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 module.exports=async function traceResume(controls){
   const {send,js,tap}=controls;
+  const measured=new Error("Both driving transitions measured");
+  if(fs.existsSync(".github/benchmarks/hud-layer")){
+    await js(`(()=>{const style=document.createElement("style");style.textContent=".budget-street #hud{will-change:transform}";document.head.append(style);})()`);
+  }
   const drivePath=require.resolve("./drive.cjs"),drive=require(drivePath);
   require.cache[drivePath].exports=async args=>{
     let recording=false,ordinary=false;
@@ -11,7 +15,7 @@ module.exports=async function traceResume(controls){
       if(code==="Escape"&&!recording){
         recording=true;
         await send("Tracing.start",{categories:"toplevel,devtools.timeline,blink.user_timing,gpu,cc,viz,blink,skia,disabled-by-default-skia,disabled-by-default-gpu.service",transferMode:"ReturnAsStream"});
-        await js(`window.resumeGaps=[];let lastResumeFrame=0;
+        await js(`(()=>{window.resumeGaps=[];let lastResumeFrame=0;
           const latest=new Map();
           window.resumeSurfaces=[];
           function recordFrame(t){
@@ -23,7 +27,7 @@ module.exports=async function traceResume(controls){
             const name="gap "+Math.round(gap)+" at "+Math.round(t);
             performance.mark(name);resumeGaps.push([name,t-gap,t]);}
             recordFrame(t);lastResumeFrame=t;requestAnimationFrame(resumeFrame);}requestAnimationFrame(resumeFrame);
-          performance.mark("ordinary pause");true`);
+          performance.mark("ordinary pause");})()`);
         await tap(code);
         await delay(500);
         await js('performance.mark("ordinary resume");true');await tap(code);
@@ -56,10 +60,11 @@ module.exports=async function traceResume(controls){
         }while(!chunk.eof);}finally{fs.closeSync(out);await send("IO.close",{handle:global.traceStream});}
         console.log("PERF opening gaps",JSON.stringify(await js("resumeGaps")));
         for(const row of await js("resumeSurfaces.slice(-90)"))console.log("PERF drive surface",JSON.stringify(row));
+        throw measured;
       }
       return controls.waitFor(exp,timeout);
     };
     return drive({...args,js:evaluate,tap:pause,waitFor:wait});
   };
-  return require("./street-measure.cjs")(controls);
+  try{await require("./street-measure.cjs")(controls);}catch(error){if(error!==measured)throw error;}
 };
