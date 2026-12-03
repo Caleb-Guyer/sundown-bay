@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: a7a141b
+          ref: a7a141b3b4ca836591541b7b4272c6ecb8a46ce9
           path: baseline-release
           persist-credentials: false
       - uses: actions/checkout@v4
