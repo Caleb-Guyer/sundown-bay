@@ -213,7 +213,7 @@
       const a=axis.filter(v=>v<=n).pop()??axis[0],b=axis.find(v=>v>=n)??axis[axis.length-1];
       return (a===b?[a]:[a,b]).map(v=>r.vertical?point(r.x,v):point(v,r.z));
     }
-    route(unit,target){
+    route(unit,target,turnAroundCost=0){
       const leaving=BayCut.area(unit),arriving=BayCut.area(target);
       const outer=(!leaving&&BayCityEdge.vicinity(unit.x,unit.z))||(!arriving&&BayCityEdge.vicinity(target.x,target.z));
       if(outer){
@@ -222,22 +222,25 @@
         if(arriving)return BayCityEdge.route(unit,gate).concat(BayCut.route(gate,target));
         return BayCityEdge.route(unit,target);
       }
-      if(!leaving&&!arriving)return this.cityRoute(unit,target);
+      if(!leaving&&!arriving)return this.cityRoute(unit,target,turnAroundCost);
       if(leaving&&arriving)return BayCut.route(unit,target);
       const gate=BayCut.gate;
       return leaving?BayCut.route(unit,gate).concat(this.cityRoute({...gate,yaw:Math.PI},target)):
-        this.cityRoute(unit,gate).concat(BayCut.route(gate,target));
+        this.cityRoute(unit,gate,turnAroundCost).concat(BayCut.route(gate,target));
     }
-    cityRoute(unit,target){
+    cityRoute(unit,target,turnAroundCost=0){
       const start=this.road(unit),end=this.road(target);
       let best=[],cost=Infinity;
       const consider=points=>{
-        const path=[];let total=0,prior=unit;
+        const path=[];let total=0,prior=unit,heading=unit.yaw;
         for(const p of points){
           const d=distance(prior,p);if(d<.13)continue;
-          if(!path.length){
-            const turn=wrap(Math.atan2(p.x-prior.x,p.z-prior.z)-unit.yaw);
-            total+=(1-Math.cos(turn))*3;
+          if(!path.length||turnAroundCost){
+            const next=Math.atan2(p.x-prior.x,p.z-prior.z),alignment=Math.cos(next-heading);
+            if(!path.length)total+=(1-alignment)*3;
+            // A forward approach followed by doubling back is still a U-turn.
+            if(alignment<-.65)total+=turnAroundCost;
+            heading=next;
           }
           total+=d;path.push(p);prior=p;
         }

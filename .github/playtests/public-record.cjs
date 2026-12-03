@@ -446,6 +446,23 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     assert(shot.eye.yaw-Math.atan2(dx,dz)>.08,"the saved negative keeps the player's horizontal framing");
     await js("BayRideFilm.Scenery.prototype.paint=sensor");
     console.log("PASS Frame 13 exposed through the passenger window at",place,"with the chosen framing and deferred print development.");
+    // Give the driver an uninterrupted approach after the photo conversation.
+    const cornerStart=await js(`(()=>{const map=recQA.map,v=map.streetCar;
+      const traffic=map.cars.concat(map.motos?.all||[],map.transit?.bus||[]);
+      for(const z of [-38,34,106])for(const x of [144.2,146.1,143]){
+        if(traffic.every(o=>o===v||Math.abs(o.x-x)>2.7||o.z<z-5||o.z>z+33))return {x,z};
+      }throw Error("No clear approach to an Ocean Drive junction");})()`);
+    await parkAt(cornerStart);await waitFor("document.querySelector('#speech').hidden",18000);
+    await key("keyDown","KeyW");
+    try{
+      await waitFor("recQA.map.story?.pointTime>0&&recQA.map.story.motion.ride?.coverArm?.weight>.3",13000);
+      const cue=await js(`(()=>{const s=recQA.map.story,m=s.calledCorner;return {street:m.street,side:m.kind,
+        arm:s.motion.ride.coverArm.x,line:document.querySelector('#speech').textContent,turn:document.querySelector('#roadTurn').textContent};})()`);
+      assert(cue.line.includes(cue.street)&&cue.line.includes("Mara Vega")&&cue.turn.includes(cue.street));
+      assert.equal(Math.sign(cue.arm),cue.side==="left"?-1:1);
+      await snap("mara-turn");
+      console.log("PASS Mara pointed and called",cue.side,"onto",cue.street,"on the marked route in",mode);
+    }finally{await key("keyUp","KeyW");}
     // Start both drives in a clear northbound lane beyond the parked club cars, then use
     // the keyboard for the whole recorded minute.
     await waitFor("!!recQA.map?.streetCar");

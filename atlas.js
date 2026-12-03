@@ -1603,6 +1603,11 @@
       if(visible(px(seat.x),py(seat.z))){
         disc(ctx,px(seat.x),py(seat.z),s*.126,"#ad8366");
         const lift=opt.story.motion?.ride?.windowLift||0;
+        const arm=opt.story.motion?.ride?.coverArm;
+        if(s>3&&opt.story.pointTime>0&&arm?.weight>.02&&!opt.story.passAge){
+          const end=BayDriving.world({...seat,yaw:v.yaw},arm.x*arm.weight,arm.z*arm.weight);
+          line(ctx,px(seat.x),py(seat.z),px(end.x),py(end.z),"#ad8366",Math.max(1,s*.10));
+        }
         if(lift>.025&&s>3){
           ctx.save();ctx.translate(px(seat.x),py(seat.z));ctx.rotate(v.yaw);ctx.scale(s,s);
           ctx.translate(.25*lift,-.05);ctx.rotate((opt.story.motion.ride.windowPan||0)*lift);

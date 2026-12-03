@@ -92,6 +92,32 @@
       this.photoRoad="";this.onApproach=false;
       this.field="";this.quote="";
       this.press=null;this.trackPress=false;this.passAge=0;this.pressMPH=0;
+      this.calledCorner=null;this.missedCorner=false;this.pointTime=0;
+    }
+    callCorner(car,guide,canSpeak){
+      if(!car||car!==this.ride||this.progress!==1||this.field||this.finder||this.onApproach||this.coachTape||
+        this.trackPress||!["port","delivery"].includes(this.phase)){
+        this.calledCorner=null;this.missedCorner=false;this.pointTime=0;return;
+      }
+      const old=this.calledCorner;
+      if(old){
+        const dx=car.x-old.x,dz=car.z-old.z,r=Math.hypot(dx,dz);
+        old.closest=Math.min(old.closest,r);
+        if(!old.passed&&old.closest<10&&r>old.closest+8&&r>12){
+          old.passed=true;
+          this.missedCorner=(dx*Math.sin(old.exit)+dz*Math.cos(old.exit))<r*.5;
+        }
+        if(old.passed&&r>58)this.calledCorner=null;
+      }
+      const m=guide?.maneuver;
+      if(!canSpeak||car.speed<1.5||!m||(m.kind!=="left"&&m.kind!=="right")||
+        m.range<4||m.range>Math.max(17,Math.min(44,car.speed*2.6)))return;
+      if(old&&old.kind===m.kind&&old.street===m.street&&distance(old,m.point)<3)return;
+      this.calledCorner={x:m.point.x,z:m.point.z,exit:m.exit,kind:m.kind,street:m.street,closest:distance(car,m.point),passed:false};
+      this.pointTime=1.65;this.pointSide=m.kind==="right"?1:-1;
+      const missed=this.missedCorner;this.missedCorner=false;
+      return missed?"Keep going. We can take "+m.street+". It’s this "+m.kind+".":
+        m.kind==="right"?m.street+" coming up. Take this right.":"Left here, onto "+m.street+".";
     }
     markRoad(id){this.photoRoad=Object.hasOwn(photoRuns,id)?id:"";this.onApproach=false;this.finder=null;}
     target(car){
@@ -204,8 +230,11 @@
       const raised=this.progress===1&&(this.finder||this.onApproach||this.shutterHold>0);
       r.windowLift=(r.windowLift||0)+((raised?1:0)-(r.windowLift||0))*-Math.expm1(-7*dt);
       r.windowPan=this.finder?.pan||0;r.windowTilt=this.finder?.tilt||0;
+      this.pointTime=Math.max(0,this.pointTime-dt);
       if(this.passAge){const reach=Math.sin(Math.PI*Math.min(1,this.passAge/relayDuration));
         r.coverArm={x:.43+.39*reach,y:bayCarLayout(this.ride.kind).glass[4]+.19,z:.13,weight:Math.min(1,reach*3)};
+      }else if(this.pointTime>0&&!raised&&this.progress===1){
+        r.coverArm={x:.46*this.pointSide,y:r.seatY+.42,z:.40,weight:Math.min(1,this.pointTime*4,(1.65-this.pointTime)*5)};
       }else r.coverArm=null;
     }
     step(dt,car,transfer,doorPlan,ground){

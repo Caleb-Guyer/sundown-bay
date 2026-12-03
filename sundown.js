@@ -16411,7 +16411,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       const a=axis.filter(v=>v<=n).pop()??axis[0],b=axis.find(v=>v>=n)??axis[axis.length-1];
       return (a===b?[a]:[a,b]).map(v=>r.vertical?point(r.x,v):point(v,r.z));
     }
-    route(unit,target){
+    route(unit,target,turnAroundCost=0){
       const leaving=BayCut.area(unit),arriving=BayCut.area(target);
       const outer=(!leaving&&BayCityEdge.vicinity(unit.x,unit.z))||(!arriving&&BayCityEdge.vicinity(target.x,target.z));
       if(outer){
@@ -16420,22 +16420,25 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(arriving)return BayCityEdge.route(unit,gate).concat(BayCut.route(gate,target));
         return BayCityEdge.route(unit,target);
       }
-      if(!leaving&&!arriving)return this.cityRoute(unit,target);
+      if(!leaving&&!arriving)return this.cityRoute(unit,target,turnAroundCost);
       if(leaving&&arriving)return BayCut.route(unit,target);
       const gate=BayCut.gate;
       return leaving?BayCut.route(unit,gate).concat(this.cityRoute({...gate,yaw:Math.PI},target)):
-        this.cityRoute(unit,gate).concat(BayCut.route(gate,target));
+        this.cityRoute(unit,gate,turnAroundCost).concat(BayCut.route(gate,target));
     }
-    cityRoute(unit,target){
+    cityRoute(unit,target,turnAroundCost=0){
       const start=this.road(unit),end=this.road(target);
       let best=[],cost=Infinity;
       const consider=points=>{
-        const path=[];let total=0,prior=unit;
+        const path=[];let total=0,prior=unit,heading=unit.yaw;
         for(const p of points){
           const d=distance(prior,p);if(d<.13)continue;
-          if(!path.length){
-            const turn=wrap(Math.atan2(p.x-prior.x,p.z-prior.z)-unit.yaw);
-            total+=(1-Math.cos(turn))*3;
+          if(!path.length||turnAroundCost){
+            const next=Math.atan2(p.x-prior.x,p.z-prior.z),alignment=Math.cos(next-heading);
+            if(!path.length)total+=(1-alignment)*3;
+            // A forward approach followed by doubling back is still a U-turn.
+            if(alignment<-.65)total+=turnAroundCost;
+            heading=next;
           }
           total+=d;path.push(p);prior=p;
         }
@@ -18810,6 +18813,11 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(visible(px(seat.x),py(seat.z))){
         disc(ctx,px(seat.x),py(seat.z),s*.126,"#ad8366");
         const lift=opt.story.motion?.ride?.windowLift||0;
+        const arm=opt.story.motion?.ride?.coverArm;
+        if(s>3&&opt.story.pointTime>0&&arm?.weight>.02&&!opt.story.passAge){
+          const end=BayDriving.world({...seat,yaw:v.yaw},arm.x*arm.weight,arm.z*arm.weight);
+          line(ctx,px(seat.x),py(seat.z),px(end.x),py(end.z),"#ad8366",Math.max(1,s*.10));
+        }
         if(lift>.025&&s>3){
           ctx.save();ctx.translate(px(seat.x),py(seat.z));ctx.rotate(v.yaw);ctx.scale(s,s);
           ctx.translate(.25*lift,-.05);ctx.rotate((opt.story.motion.ride.windowPan||0)*lift);
@@ -22718,6 +22726,32 @@ window.buildBayCity = function buildBayCity(g,water) {
       this.photoRoad="";this.onApproach=false;
       this.field="";this.quote="";
       this.press=null;this.trackPress=false;this.passAge=0;this.pressMPH=0;
+      this.calledCorner=null;this.missedCorner=false;this.pointTime=0;
+    }
+    callCorner(car,guide,canSpeak){
+      if(!car||car!==this.ride||this.progress!==1||this.field||this.finder||this.onApproach||this.coachTape||
+        this.trackPress||!["port","delivery"].includes(this.phase)){
+        this.calledCorner=null;this.missedCorner=false;this.pointTime=0;return;
+      }
+      const old=this.calledCorner;
+      if(old){
+        const dx=car.x-old.x,dz=car.z-old.z,r=Math.hypot(dx,dz);
+        old.closest=Math.min(old.closest,r);
+        if(!old.passed&&old.closest<10&&r>old.closest+8&&r>12){
+          old.passed=true;
+          this.missedCorner=(dx*Math.sin(old.exit)+dz*Math.cos(old.exit))<r*.5;
+        }
+        if(old.passed&&r>58)this.calledCorner=null;
+      }
+      const m=guide?.maneuver;
+      if(!canSpeak||car.speed<1.5||!m||(m.kind!=="left"&&m.kind!=="right")||
+        m.range<4||m.range>Math.max(17,Math.min(44,car.speed*2.6)))return;
+      if(old&&old.kind===m.kind&&old.street===m.street&&distance(old,m.point)<3)return;
+      this.calledCorner={x:m.point.x,z:m.point.z,exit:m.exit,kind:m.kind,street:m.street,closest:distance(car,m.point),passed:false};
+      this.pointTime=1.65;this.pointSide=m.kind==="right"?1:-1;
+      const missed=this.missedCorner;this.missedCorner=false;
+      return missed?"Keep going. We can take "+m.street+". It’s this "+m.kind+".":
+        m.kind==="right"?m.street+" coming up. Take this right.":"Left here, onto "+m.street+".";
     }
     markRoad(id){this.photoRoad=Object.hasOwn(photoRuns,id)?id:"";this.onApproach=false;this.finder=null;}
     target(car){
@@ -22830,8 +22864,11 @@ window.buildBayCity = function buildBayCity(g,water) {
       const raised=this.progress===1&&(this.finder||this.onApproach||this.shutterHold>0);
       r.windowLift=(r.windowLift||0)+((raised?1:0)-(r.windowLift||0))*-Math.expm1(-7*dt);
       r.windowPan=this.finder?.pan||0;r.windowTilt=this.finder?.tilt||0;
+      this.pointTime=Math.max(0,this.pointTime-dt);
       if(this.passAge){const reach=Math.sin(Math.PI*Math.min(1,this.passAge/relayDuration));
         r.coverArm={x:.43+.39*reach,y:bayCarLayout(this.ride.kind).glass[4]+.19,z:.13,weight:Math.min(1,reach*3)};
+      }else if(this.pointTime>0&&!raised&&this.progress===1){
+        r.coverArm={x:.46*this.pointSide,y:r.seatY+.42,z:.40,weight:Math.min(1,this.pointTime*4,(1.65-this.pointTime)*5)};
       }else r.coverArm=null;
     }
     step(dt,car,transfer,doorPlan,ground){
@@ -83486,6 +83523,12 @@ window.buildBayCity = function buildBayCity(g,water) {
 (() => {
   "use strict";
   const $=id=>document.getElementById(id), tau=Math.PI*2, clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  function setHidden(element,hidden){
+    if(element.hidden!==hidden)element.hidden=hidden;
+  }
+  function setText(element,text){
+    if(element.textContent!==text)element.textContent=text;
+  }
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z), mod=(v,n)=>(v%n+n)%n;
   const angle=(a,b)=>mod(b-a+Math.PI,tau)-Math.PI;
   const ease=(value,to,rate,dt)=>value+(to-value)*(1-Math.exp(-rate*dt));
@@ -93960,7 +94003,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
       if((personal||driver===hero)&&(dist(driver,start)>=34||dist(target,end)>=34))return null;
       road=[];
-      for(const point of [start,...chase.route({...start,yaw:driver.yaw},end)]){
+      // At driving speed it can be quicker to use the next cross street than
+      // to stop and turn around. Keep a short U-turn when it saves a full block.
+      const turnAroundCost=driver===car&&driver.speed>2?Math.min(78,20+driver.speed*3):0;
+      for(const point of [start,...chase.route({...start,yaw:driver.yaw},end,turnAroundCost)]){
         const a=road.at(-2),b=road.at(-1);
         if(b&&dist(b,point)<.1)continue;
         if(a&&((a.x===b.x&&b.x===point.x)||(a.z===b.z&&b.z===point.z))&&
@@ -98036,12 +98082,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     paintWindowFinder(t);
     if(roadside.vehicle&&(car!==roadside.vehicle||!roadsideReady()))roadside.stop();
     const curbEye=roadside.vehicle&&!held("KeyV")?roadside.frame(car,footLevel,dt):null;
-    moveCamera(dt,t);motoOverlays(t);$("scoutFinder").hidden=!unit.eye||!!panel;$("game").classList.toggle("scout-framing",!!unit.eye&&!panel);$("game").classList.toggle("at-palm-table",!!palm.match);
+    moveCamera(dt,t);motoOverlays(t);setHidden($("scoutFinder"),!unit.eye||!!panel);$("game").classList.toggle("scout-framing",!!unit.eye&&!panel);$("game").classList.toggle("at-palm-table",!!palm.match);
     const run=active?.take,replay=run?.phase==="landed"&&(run.endTime>=.32||!!run.afterPrint);
     const printing=replay&&!run.receipt,film=replay?(run.approach||run.peak):run;
-    const top=isTop(),map=$("overhead");let scene=$("world");scene.hidden=top;map.hidden=!top;
-    const haze=$("tireHaze");haze.hidden=true;
-    if(!insideSeat()||room)$("driverGlass").hidden=true;
+    const top=isTop(),map=$("overhead");let scene=$("world");setHidden(scene,top);setHidden(map,!top);
+    const haze=$("tireHaze");setHidden(haze,true);
+    if(!insideSeat()||room)setHidden($("driverGlass"),true);
     const streetWeather=play&&!room&&!palm.match&&!BayPalmDiner.contains(pos().x,pos().z)&&!swim?.underwater&&(top||!insideSeat()&&!busCameras()&&!airCockpit())?hours:null;
     const rainYaw=curbEye?.yaw??cam.yaw;
     BayCoastArt.rain($("rain"),!top&&view.budgetStreet?null:streetWeather,t,top,rainYaw);
@@ -98058,7 +98104,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
       BayPalmRoom.guide($("palmGuide"),palm,top,view,innerWidth,innerHeight);$("targetTag").hidden=true;return;
     }
-    $("palmGuide").hidden=true;
+    setHidden($("palmGuide"),true);
     if(room){
       const cinema=room.kind==="cinema",show=cinema?BayCineProgram.frame(room.reader?gateTime(t):t-projectionStart,filmOptions()):null;
       if(BayHomeRooms.has(room.place)){
@@ -98884,11 +98930,11 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
       const mark=view.project(tar.x,3.6+(active?.neon?tar.y:tar.z>181?footLevel(tar.x,tar.z):0),tar.z),label=$("targetTag");
       if(play&&!panel&&mark&&mark.x>48&&mark.x<innerWidth-48&&mark.y>55&&mark.y<innerHeight-75&&dist(pos(),tar)>9&&!(tar.kind==="engine-bay"&&company.bayLamp)){
-        label.hidden=false;label.style.left=Math.round(mark.x)+"px";label.style.top=Math.round(mark.y)+"px";
+        setHidden(label,false);label.style.left=Math.round(mark.x)+"px";label.style.top=Math.round(mark.y)+"px";
         const caption=(tar.kind==="ferry-gate"?"PALOMA · ":"")+Math.round(dist(pos(),tar))+" m";
         if(label.textContent!==caption)label.textContent=caption;
-      }else label.hidden=true;
-    }else $("targetTag").hidden=true;
+      }else setHidden(label,true);
+    }else setHidden($("targetTag"),true);
     if(localVoice){
       const q=view.project(localVoice.x,footLevel(localVoice.x,localVoice.z)+1.99,localVoice.z);placeVoiceTag(q?.x,q?.y);
     }
@@ -99153,6 +99199,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(label.textContent!==next)label.textContent=next;
     label.hidden=!next;
   }
+  let displayedHeat=-1;
   function hud(){
     greetCivicNeighbor();
     $("hud").classList.toggle("friend-passenger",!!roomPassenger&&!transfer);
@@ -99216,14 +99263,20 @@ window.buildBayCity = function buildBayCity(g,water) {
     $("transitCard").hidden=!transit.engaged;
     const b=cabs.booking,fare=active?.cabFare,p=pos(),tar=currentTarget();
     const area=room?.kind==="civic"?BayCivicLife.plans[room.place].name:room?.kind==="booking"?"County lockup":room?.kind==="heels"?"Hot Heels":BayPalmDiner.contains(p.x,p.z)?"Palm Diner":room?.kind==="cinema"?"Cine Luna":room?"Marlin Motel · 14":pickup?pickup.site.name:district(p);
-    $("district").textContent=area;$("money").textContent=cash(save.wallet);
-    $("cityTime").textContent=BayHours.time(hours.minute);$("miniButton").hidden=!!room;
+    setText($("district"),area);setText($("money"),cash(save.wallet));
+    setText($("cityTime"),BayHours.time(hours.minute));setHidden($("miniButton"),!!room);
     const roadCar=transit.aboard?transit.bus:b?.stage==="ride"?taxi:car,road=roadCar&&!active?.take?BayStreetNames.through(roadCar,roadCar.yaw):"";
-    $("streetName").hidden=!road||road===area;$("streetName").textContent=road;
-    $("stars").innerHTML='<span class="on">'+"★".repeat(heat)+'</span>'+"☆".repeat(6-heat);
-    $("stars").setAttribute("aria-label",heat?heat+" of 6 heat":"No heat");
-    const status=$("pursuitStatus");status.hidden=!heat;
-    $("stars").className=status.className=heat&&chase.searching?"searching":"";
+    setHidden($("streetName"),!road||road===area);setText($("streetName"),road);
+    const stars=$("stars"),status=$("pursuitStatus");
+    if(displayedHeat!==heat){
+      stars.innerHTML='<span class="on">'+"★".repeat(heat)+'</span>'+"☆".repeat(6-heat);
+      stars.setAttribute("aria-label",heat?heat+" of 6 heat":"No heat");
+      displayedHeat=heat;
+    }
+    setHidden(status,!heat);
+    const pursuitClass=heat&&chase.searching?"searching":"";
+    if(stars.className!==pursuitClass)stars.className=pursuitClass;
+    if(status.className!==pursuitClass)status.className=pursuitClass;
     if(heat){
       const duration=chase.searchTime(heat),remaining=clamp(duration-chase.unseen+1.05,0,duration);
       const label=armedCall.actor?(car?"Armed stop · Stop and hold Space":(armedCall.actor.bayGuard?"Bay Guard":"Officer")+" aiming · 0 holsters"):chase.searching?"Searching · "+Math.ceil(remaining)+" s":chase.foot?.phase==="follow"&&chase.foot.v.sees?(boxed>0?"Being stopped · "+Math.max(1,Math.ceil(2.8-boxed))+" s":"Officer on foot"):chase.sighted?"In pursuit":"Units responding";
@@ -99301,6 +99354,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(active?.job.id==="tape")verb=active.index===0?"Meet Nia at ":"Meet the DJ at ";
       const destination=ferry?ferry.objective(car,skiff):story?story.objective(car):active?.job.id==="dash"?"Meet the lifeguards at the chalk line":verb+tar.name;
       const guide=roadGuide(tar);
+      if(story&&!panel&&!campaign.scene&&!campaign.table){
+        const line=story.callCorner(car,guide,!transfer&&!heat&&!streetRisk.down&&!namedStreet.mara.down&&elapsed>=speechTill);
+        if(line){speak("Mara Vega",line);speechTill=elapsed+2.9;}
+      }
       const meters=Math.round(guide?.meters??dist(p,tar));
       $("objectiveText").textContent=destination+(ferry&&meters<10?"":"  ·  "+meters+" m");
       if(tar.kind==="waiting-ride")$("objectiveText").textContent="Return to your passenger’s car  ·  "+meters+" m";
