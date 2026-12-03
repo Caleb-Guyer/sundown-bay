@@ -18,14 +18,16 @@
     v.upgrades={...v.upgrades,engine:!!(n&1),tires:!!(n&2),subwoofer:!!(n&4)};
     v.flatSide=n&8?-1:n&16?1:0;v.flatAxle=v.flatSide?(n&32?1:-1):null;v.flatLoad=v.flatSide?1:0;
   }
-  const parseRow=r=>Array.isArray(r)&&r.length===10&&validId(r[0])&&liveKinds.has(r[1])&&/^#[0-9a-f]{6}$/i.test(r[2])&&
+  const parseRow=r=>Array.isArray(r)&&r.length===12&&validId(r[0])&&liveKinds.has(r[1])&&/^#[0-9a-f]{6}$/i.test(r[2])&&
     validMotion(r[3])&&Number.isInteger(r[4])&&r[4]>=0&&r[4]<16&&["","tank","carrier"].includes(r[5])&&
-    (r[6]===""||participant(r[6]))&&(r[7]===""||participant(r[7]))&&(!r[6]||r[6]!==r[7])&&within(r[8],1)&&validFittings(r[9]);
+    (r[6]===""||participant(r[6]))&&(r[7]===""||participant(r[7]))&&(!r[6]||r[6]!==r[7])&&within(r[8],1)&&validFittings(r[9])&&
+    BayFriendContacts.validWear(r[10])&&Number.isSafeInteger(r[11])&&r[11]>=0;
   class World {
     constructor(session,env){
       this.session=session;this.env=env;this.live=false;
       this.vehicles=new Map();this.ids=new WeakMap();this.seats=new Map();this.samples=new Map();this.original=new Map();
       this.spawned=new Set();this.serial=0;this.next=0;this.epoch=0;this.lastFrame=0;this.pending=null;
+      this.contacts=new BayFriendContacts.Contacts(this);
     }
     get host(){return this.session.localId==="host";}
     get me(){return this.session.localId;}
@@ -56,7 +58,7 @@
       const s=this.seats.get(key)||[];
       return [key,v.kind,/^#[0-9a-f]{6}$/i.test(v.color)?v.color:"#293e52",position(v),
         condition(v)|(this.env.police(v)?4:0)|(v.path&&!s[0]?8:0),
-        v.countyArmor||"",s[0]||"",s[1]||"",round(v.brakes,100),fittings(v)];
+        v.countyArmor||"",s[0]||"",s[1]||"",round(v.brakes,100),fittings(v),BayFriendContacts.wear(v),this.contacts.revision(key)];
     }
     broadcast(target){
       // A collision or a traffic-light stop is visible to everybody, even if
@@ -101,20 +103,23 @@
       this.start();
       if(this.host){
         if(!participant(sender)||sender==="host")return;
+        if(p.op==="contact"){this.contacts.accept(sender,p);return;}
         if(p.op==="board"&&validId(p.key)){
           this.scan();const side=this.claim(sender,p.key);this.broadcast();
           this.session.sendWorld({op:"seat",key:p.key,side},sender);
         }else if(p.op==="leave")this.leave(sender);
         else if(p.op==="wheel"&&validId(p.key)&&validMotion(p.motion)){
           const v=this.vehicles.get(p.key);
-          if(v&&this.occupant(v,"driver")===sender&&/^#[0-9a-f]{6}$/i.test(p.color)&&Number.isInteger(p.state)&&p.state>=0&&p.state<4&&validFittings(p.fit)){
+          if(v&&this.occupant(v,"driver")===sender&&/^#[0-9a-f]{6}$/i.test(p.color)&&Number.isInteger(p.state)&&p.state>=0&&p.state<4&&validFittings(p.fit)&&BayFriendContacts.validWear(p.wear)){
+            if(p.rev!==this.contacts.revision(p.key))return;
             this.sample(p.key,p.motion,this.env.now());this.env.appearance(v,p.color,v.countyArmor||"");
-            v.wrecked=!!(p.state&1);v.windshieldBroken=!!(p.state&2);fit(v,p.fit);
+            v.wrecked=p.state&1?v.wrecked||{age:0}:null;v.windshieldBroken=!!(p.state&2);fit(v,p.fit);BayFriendContacts.install(v,p.wear);
           }
         }
         return;
       }
       if(sender!=="host")return;
+      if(p.op==="impact"){this.contacts.apply(p);return;}
       if(p.op==="seat"&&this.pending?.key===p.key&&["","driver","passenger"].includes(p.side)){
         const r=this.pending;this.pending=null;r.done(p.side);return;
       }
@@ -128,17 +133,23 @@
       this.lastFrame=p.n;this.seats=nextSeats;
       this.env.readResponse?.(p.response);
       const now=this.env.now();
-      for(const [key,kind,color,motion,flags,armor,driver,,brakes,equipment] of p.rows){
+      for(const [key,kind,color,motion,flags,armor,driver,,brakes,equipment,wear,rev] of p.rows){
         let v=this.vehicles.get(key);
         if(v&&!this.env.exists(v)){this.ids.delete(v);this.vehicles.delete(key);v=null;}
         if(!v){v=this.env.create(key,kind,color,motion,!!(flags&4));if(!v)continue;this.attach(key,v);this.spawned.add(key);}
         else if(this.env.police(v)!==!!(flags&4))this.env.reclass?.(v,!!(flags&4));
-        if(driver===this.me){this.samples.delete(key);continue;}
+        if(driver===this.me){
+          this.samples.delete(key);
+          if(rev>this.contacts.revision(key))this.contacts.apply({key,rev,wear,wreck:!!(flags&1),kick:null});
+          continue;
+        }
+        this.contacts.revisions.set(key,rev);
         if(!this.spawned.has(key)&&!this.original.has(key)){
           const fields=["x","z","yaw","speed","vx","vz","steer","color","wrecked","windshieldBroken","countyArmor","brakes","model","upgrades","flatSide","flatAxle","flatLoad","roomTrafficDriver"];
           this.original.set(key,Object.fromEntries(fields.map(k=>[k,v[k]])));
+          Object.assign(this.original.get(key),{integrity:v.integrity,damage:v.damage&&{...v.damage}});
         }
-        this.env.appearance(v,color,armor);v.wrecked=!!(flags&1);v.windshieldBroken=!!(flags&2);v.brakes=brakes;fit(v,equipment);
+        this.env.appearance(v,color,armor);v.wrecked=flags&1?v.wrecked||{age:0}:null;v.windshieldBroken=!!(flags&2);v.brakes=brakes;fit(v,equipment);BayFriendContacts.install(v,wear);
         v.roomTrafficDriver=!!(flags&8);
         this.sample(key,motion,now);
       }
@@ -168,6 +179,7 @@
       for(const key of this.spawned)this.env.remove(this.vehicles.get(key));
       this.env.stop?.();this.vehicles.clear();this.ids=new WeakMap();this.seats.clear();this.samples.clear();this.spawned.clear();this.original.clear();
       this.pending=null;this.lastFrame=this.epoch=this.next=this.serial=0;
+      this.contacts.reset();
     }
     tick(now){
       if(!this.session.isShared){this.stop();return;}
@@ -176,7 +188,7 @@
         this.next=now+125;
         if(this.host){this.scan();this.broadcast();}
         else {const s=this.seat();if(s?.side==="driver"&&s.v)this.session.sendWorld({op:"wheel",key:s.key,motion:position(s.v),
-          color:s.v.color||"#293e52",state:condition(s.v),fit:fittings(s.v)});}
+          color:s.v.color||"#293e52",state:condition(s.v),fit:fittings(s.v),wear:BayFriendContacts.wear(s.v),rev:this.contacts.revision(s.key)});}
       }
       if(this.pending&&now>this.pending.until){const r=this.pending;this.pending=null;r.done("");this.release();}
       for(const [key,s] of this.samples){

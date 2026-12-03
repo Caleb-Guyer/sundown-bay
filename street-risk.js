@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   class StreetRisk{
-    constructor(){this.health=100;this.cool=0;this.quiet=0;this.down=null;this.near=[];this.count=0;this.wreck=0;}
+    constructor(){this.health=100;this.cool=0;this.quiet=0;this.down=null;this.near=[];this.count=0;this.wreck=0;this.rammed=false;}
     watch(p,groups){
       this.x=p.x;this.z=p.z;this.count=0;
       for(const group of groups)for(const v of group){
@@ -43,11 +43,14 @@
       if(amount<=0||this.cool>0||this.down)return false;
       this.health=Math.max(0,this.health-Math.ceil(amount));this.cool=1.5;this.quiet=10;return true;
     }
+    recordWreck(speed,police=false){
+      if(speed>this.wreck){this.wreck=speed;this.rammed=police;}
+    }
     step(dt){
       this.cool=Math.max(0,this.cool-dt);this.quiet=Math.max(0,this.quiet-dt);
       if(!this.quiet&&this.health>0&&this.health<100)this.health=Math.min(100,this.health+5*dt);
     }
-    recover(){this.health=100;this.cool=3;this.quiet=0;this.down=null;this.wreck=0;this.count=0;}
+    recover(){this.health=100;this.cool=3;this.quiet=0;this.down=null;this.wreck=0;this.rammed=false;this.count=0;}
   }
   window.BayStreetRisk=StreetRisk;
 })();

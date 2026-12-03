@@ -4,6 +4,14 @@
   "use strict";
   const label="sundown-rooms-v1",lease=45000;
   const codeOk=c=>typeof c==="string"&&/^[A-HJ-NP-Z2-9]{8}$/.test(c);
+  function iceConfig(){
+    const servers=window.peerjs?.util?.defaultConfig?.iceServers||[{urls:"stun:stun.l.google.com:19302"}];
+    return {iceServers:servers.map(server=>{
+      const urls=[].concat(server.urls||[]);
+      const tcp=urls.filter(url=>typeof url==="string"&&url.startsWith("turn:")&&!url.includes("?")).map(url=>url+"?transport=tcp");
+      return tcp.length?{...server,urls:[...urls,...tcp]}:server;
+    })};
+  }
   function title(value,limit=38){
     return typeof value==="string"?value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,"").trim().slice(0,limit):"";
   }
@@ -51,7 +59,7 @@
     function elect(){
       if(retired||link?.open)return;
       if(boss&&!boss.destroyed){connect();return;}
-      const candidate=new Peer(BayFriendDirectory.id,{debug:0});boss=candidate;
+      const candidate=new Peer(BayFriendDirectory.id,{debug:0,config:iceConfig()});boss=candidate;
       serve(candidate);
       candidate.on("open",()=>{if(!retired&&boss===candidate)connect();});
       candidate.on("error",e=>{
@@ -77,7 +85,7 @@
   function browse(Peer){
     let finish;
     const result=new Promise((resolve,reject)=>{
-      const peer=new Peer(undefined,{debug:0});let ended=false,connection;
+      const peer=new Peer(undefined,{debug:0,config:iceConfig()});let ended=false,connection;
       const timer=setTimeout(()=>finish(null,Error("Public rooms took too long to answer. Try again or join by code.")),13000);
       finish=(rows,error)=>{
         if(ended)return;ended=true;clearTimeout(timer);connection?.close();peer.destroy();
@@ -98,5 +106,5 @@
     });
     return {result,close:()=>finish([])};
   }
-  window.BayFriendDirectory={id:"sb-public-rooms-v2",title,room,publish,browse};
+  window.BayFriendDirectory={id:"sb-public-rooms-v2",title,room,iceConfig,publish,browse};
 })();

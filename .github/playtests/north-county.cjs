@@ -23,12 +23,12 @@ module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
   try{await waitFor('q.h.y>3.85&&document.querySelector("#context").textContent.includes("upstairs")',14000);}
   finally{await key("keyUp","KeyW");}
   await tap("KeyF");await waitFor('q.room?.stairs&&q.room.place==="ward"');await photo("ward");
-  await js("q.room.yaw=Math.PI;true");await key("keyDown","KeyW");
+  await js("q.room.yaw=Math.atan2(23.8-q.room.x,5-q.room.z);true");await key("keyDown","KeyW");
   try{await waitFor('document.querySelector("#context").textContent.includes("Visit Odessa")',9000);}
   finally{await key("keyUp","KeyW");}
   await tap("KeyF");await waitFor('!document.querySelector("#speech").hidden');
-  await js("q.room.yaw=0;true");await key("keyDown","KeyW");
-  try{await waitFor('document.querySelector("#context").textContent.includes("stairs")',9000);}
+  await js("q.room.yaw=Math.atan2(25-q.room.x,10-q.room.z);true");await key("keyDown","KeyW");
+  try{await waitFor('Math.hypot(q.room.x-25,q.room.z-10)<1.5&&BayCivicLife.brief(q.room).p.stairs',9000);}
   finally{await key("keyUp","KeyW");}
   await tap("KeyF");await waitFor('q.h.y>3.5&&document.querySelector("#mode").textContent.toLowerCase().includes("foot")');
   await tap("KeyJ");const selector='document.querySelector(\'select[aria-label="Route to a county destination"]\')';
