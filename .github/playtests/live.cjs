@@ -94,7 +94,7 @@ async function run() {
   const profile = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, "bay-wire-"));
   const chrome = spawn("google-chrome", [
     "--headless", "--mute-audio", pierCheck||chromebook?"--window-size=1366,768":"--window-size=1024,640", "--no-first-run",
-    ...(process.argv.includes("--friend-drive")?["--disable-background-timer-throttling","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows"]:[]),
+    ...(process.argv.includes("--friend-drive")||process.argv.includes("--friend-rooms")?["--disable-background-timer-throttling","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows"]:[]),
     "--disable-sync", "--disable-extensions", "--disable-background-networking",
     "--remote-debugging-pipe", "--user-data-dir=" + profile,
     ...(mode === "street"&&!canvasStreet ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--disable-webgl"]),
@@ -263,16 +263,23 @@ async function run() {
       await require("./friend-drive.cjs")({js,send,tap,site});
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
     }
+    if(process.argv.includes("--friend-rooms")){
+      await require("./friend-rooms.cjs")({js,send,tap,site});assert.deepEqual(errors,[]);return;
+    }
     if(process.argv.includes("--canal-airport")){
       await require("./airport.cjs")({js,send,waitFor,tap,errors,mode});return;
     }
-    const returnCheck=["club-chart","airport-car"].find(name=>process.argv.includes("--"+name));
+    const returnCheck=["club-chart","airport-car","north-county"].find(name=>process.argv.includes("--"+name));
     if(returnCheck){
       await require("./"+returnCheck+".cjs")({js,send,waitFor,key,tap,mode,errors});
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
     }
     if(process.argv.includes("--flight-club")){
       await require("./flight-club.cjs")({js,send,waitFor,key,tap,errors,mode});return;
+    }
+    if(process.argv.includes("--palm-passenger")){
+      await require("./palm-passenger.cjs")({js,send,waitFor,tap,mode});
+      assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
     }
     if(process.argv.includes("--windshield")||process.argv.includes("--route-six-windshield")||process.argv.includes("--armed-response")){
       const test=require("./windshield.cjs");

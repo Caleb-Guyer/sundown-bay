@@ -6,7 +6,7 @@
     {id:"flats",kind:"house",name:"Blue Room · Pelican Flats",x:79.2,z:11.4,yaw:Math.PI/2,price:460},
     {id:"cottage",kind:"house",name:"Hibiscus Bungalow",x:-79,z:59.5,yaw:-Math.PI/2,price:780}
   ];
-  const ward={name:"Palm County Clinic · Recovery",plan:["#####","#...#","#.#.#","#...#","##.##"],start:[1,1],stops:[[2,4,"Walk through the discharge doors"]]};
+  const ward={name:"Palm County Clinic · Recovery",plan:["#######","#.....#","#.#.#.#","#.....#","##.####"],start:[1,1],stops:[[2,4,"Walk through the discharge doors"]]};
   const county={name:"Palm County Prison",plan:["########....#","#...#.......#","###.#.#.....#","#...#.......#","#.#####.#.#.#","#.....#...#.#","#####.#####.#","#...........#","#############"],start:[1,1],
     stops:[[3,3,"Find Ada at the bench"],[5,5,"Ring the blue yard bell"],[10,1,"Read the luggage tags by the coach"],[7,3,"Match the two luggage tags"],[7,1,"Choose the first coach stop"]]};
   const island={name:"Alcatraz · Island Annex",plan:["###############","#.....#.......#","###.#.#.#####.#","#...#.#.#.....#","#.###.#.#.#####","#...#.....#...#","###.#######.#.#","#...........#.#","#############.#"],start:[1,1],
@@ -26,6 +26,7 @@
       chapter:["parcel","decide","return","closed"].includes(raw?.chapter)?raw.chapter:"",choice:["file","broadcast"].includes(raw?.choice)?raw.choice:"",
       guest:raw?.guest===true,returning:raw?.returning===true,room:null,discharges:safe(raw?.discharges)};
     data.effects=BayWardEffects.read(raw?.effects);
+    data.yard={wallBest:safe(raw?.yard?.wallBest),dominoes:safe(raw?.yard?.dominoes)};
     data.fruit=BayCartFruit.read(raw?.fruit);
     data.supper=BayHomeSupper.read(raw?.supper,data);
     data.addresses={};
@@ -76,10 +77,12 @@
       }
       if(r.place==="ward"){
         r.visit=pending.visit===true;r.settled=pending.settled===true;
+        r.stairs=pending.stairs===true;
         r.age=r.visit?2.1:Number.isFinite(pending.age)?Math.min(2.1,Math.max(0,pending.age)):0;
       }
+      if(r.place==="county"||r.place==="island")r.visiting=pending.visiting===true;
       data.room=record(r);
-    }else if(pending?.place==="booking")data.room={place:"booking"};
+    }else if(pending?.place==="booking")data.room={place:"booking",...(pending.visiting?{visiting:true}:{})};
     if(data.room){data.launch=null;data.soundings=null;}
     return data;
   }
@@ -90,7 +93,8 @@
   function record(r){
     const s={place:r.place,x:r.x,z:r.z,yaw:r.yaw,step:r.step};
     if(r.place==="county"){s.carry=r.carry;s.boarded=r.boarded;if(r.float)s.float={x:r.float.x,z:r.float.z,passed:r.float.passed};}
-    if(r.place==="ward")Object.assign(s,{visit:!!r.visit,settled:!!r.settled,age:r.age});
+    if(r.visiting)s.visiting=true;
+    if(r.place==="ward")Object.assign(s,{visit:!!r.visit,settled:!!r.settled,age:r.age,...(r.stairs?{stairs:true}:{})});
     return s;
   }
   function clear(r,x,z,margin){
@@ -104,6 +108,7 @@
   }
   function goal(r){
     if(r.place==="store")return BayTurnstileFloor.goal(r);
+    if(r.visiting)return {x:5,z:5,label:"Leave the visitors’ entrance"};
     const plan=plans[r.place];
     if(r.place==="county"&&r.step>=3)return BayFloodWatch.goal(r);
     if(plan.stops.length){const step=plan.stops[r.step];return {...point(step),label:step[2]};}
@@ -115,6 +120,14 @@
   }
   function brief(r){
     if(r.float)return {p:{label:BayHighWater.hint(r.float)[1]},near:r.float.z===BayHighWater.end,metres:0};
+    const play=BayCountyVisits.activity(r);
+    if(play)return {p:{...play,label:BayCountyVisits.hint(r,r.yardTime||0)},near:true,metres:0};
+    if(r.visiting&&BayCountyVisits.atExit(r))return {p:goal(r),near:true,metres:0};
+    if(r.place==="ward"){
+      const bed=occupants(r).slice(1).find(a=>gap(a,r)<1.95&&!a.down);
+      if(bed)return {p:{patient:bed,label:"Visit "+bed.name},near:true,metres:0};
+      if(Math.hypot(r.x-25,r.z-10)<1.5)return {p:{stairs:true,label:"Take the stairs to the street"},near:true,metres:0};
+    }
     const byFish=r.place==="county"&&r.step>=2&&gap(r,BayHighWater.board)<1.85;
     const p=byFish?BayHighWater.board:BayWardEffects.atDesk(r)?BayWardEffects.counter:goal(r),distance=gap(r,p);
     let contact;
@@ -168,7 +181,7 @@
     if(r.place==="county")return BayFloodWatch.actors(r).filter(p=>!p.aboard);
     if(r.place==="island")return BayAnnexGallery.actors(r);
     if(r.actors)return r.actors;
-    if(r.place==="ward")return r.actors=[{...BayWardEffects.staff}];
+    if(r.place==="ward")return r.actors=[{...BayWardEffects.staff},...BayCountyVisits.beds.map((b,i)=>BayCountyVisits.incoming(r.inpatients?.[i],b))];
     const plan=plans[r.place];r.actors=plan.stops.map((stop,i)=>({...point(stop),y:0,yaw:0,style:i%5,role:"local",streetPost:true}));
     for(const a of r.actors){a.x+=1.20;a.z-=.50;}return r.actors;
   }
@@ -225,8 +238,14 @@
         g.box(p.x+.8,.71,p.z+.45,.56,1.42,.42,ink);g.box(p.x+.8,1.52,p.z+.45,.45,.16,.37,"#efd69e");
       }
       if(hospital){BayWardEffects.furniture(g);g.box(6.25,1.1,5,.10,2.2,.10,"#81999c");g.box(6.25,2.05,5,.52,.04,.07,"#81999c");g.box(6.42,1.83,5,.16,.32,.07,"#ccd7c7");}
+      if(hospital)for(const b of BayCountyVisits.beds){
+        g.box(b.x+1.55,.39,b.z,1.05,.42,2.03,"#8ca8a0");g.box(b.x+1.55,.66,b.z,1.04,.16,2.06,"#d7d6bd");
+        g.box(b.x+1.55,.79,b.z+.62,.86,.12,.58,"#eee5cf");g.box(b.x+1.55,.76,b.z-.4,1.06,.07,1.05,"#63a49e");
+      }
+      BayCountyVisits.fixtures(g,r);
     });
     view.draw(key);
+    BayCountyVisits.ball(view,model,r,t);
     const p=goal(r),lamp="civic/landing-lamp";
     model(lamp,g=>{g.cyl(0,.04,0,.42,.42,.065,12,"#d7ba70");g.cyl(0,.08,0,.23,.23,.04,12,"#b1d7b6");});
     view.draw(lamp,p.x,.015,p.z);
@@ -243,7 +262,9 @@
       for(const a of occupants(r)){
         if(Math.hypot(a.x-r.x,a.z-r.z)>33)continue;
         if(!a.down)a.yaw=Math.atan2(r.x-a.x,r.z-a.z);
-        view.draw("civic/"+name,a.x,a.down?.18:0,a.z,a.yaw,a.down?1.49:0);
+        const skin=a.colors?"civic/ward/"+a.colors.join(""):"civic/"+name;
+        if(a.colors)actorModel(model,skin,a.colors);
+        view.draw(skin,a.x,a.down?.18:0,a.z,a.yaw,a.down?1.49:0);
       }
     }
   }

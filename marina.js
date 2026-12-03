@@ -9,7 +9,8 @@
   const docks=[
     {kind:"landing",id:"south",name:"Marlin Pier",x:241,z:-119,headW:7.5,headD:13,footX:184.5,approach:3.5,walkW:4.5,level:.37},
     {kind:"landing",id:"north",name:"North Float",x:234,z:92,headW:7,headD:10,footX:200,approach:4,walkW:3,level:.46},
-    BayCut.dock
+    BayCut.dock,
+    {kind:"landing",id:"alcatraz-slip",name:"Alcatraz Visitors’ Pier",x:405.5,z:56,headW:7,headD:7.2,footX:402,walkW:6.8,level:.62}
   ];
   const hulls={
     manta:{name:"Manta 90",detail:"North Float personal watercraft",top:29,power:11.8,turn:1.91,grip:5.5},
@@ -58,6 +59,7 @@
   }
   let gateOpen=()=>false;
   function navigable(x,z){
+    if(x>395&&BayNorthCounty.islandLand(x,z,-.7))return false;
     if(BayGullKey.waterBlocked(x,z,.72))return false;
     const north=z>180,edge=north?BayCut.coast(z):coast(z);
     if(north&&BayDrawbridge.scow(x,z,.7))return false;

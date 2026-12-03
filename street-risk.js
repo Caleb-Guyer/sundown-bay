@@ -12,6 +12,7 @@
       }
     }
     strike(p,dt){
+      this.striker=null;
       if(!dt||Math.hypot(p.x-this.x,p.z-this.z)>2)return 0;
       let strongest=0;
       for(let i=0;i<this.count;i++){
@@ -33,7 +34,8 @@
         if(enter===0&&end>=Math.hypot(x,z)-.002)continue;
         if((dx*x+dz*z)/travel<.03)continue;
         const leading=Math.abs(front+df*enter)>l-.45;
-        strongest=Math.max(strongest,speed*(leading?1:.72));
+        const impact=speed*(leading?1:.72);
+        if(impact>strongest){strongest=impact;this.striker=v;this.strikeYaw=Math.atan2(dx,dz);}
       }
       return strongest;
     }

@@ -17,10 +17,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: node .github/playtests/live.cjs ${{ matrix.view }} --club-chart
-      - run: node .github/playtests/live.cjs ${{ matrix.view }} --airport-car
-        if: ${{ !cancelled() }}
-      - run: node .github/playtests/live.cjs ${{ matrix.view }} --flight-club
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --north-county
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --palm-passenger
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
         if: always()

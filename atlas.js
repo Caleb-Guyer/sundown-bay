@@ -534,7 +534,9 @@
     if(low&&s<=16&&!hero&&!ghost&&!p.down&&!p.startle&&!p.sprayPose&&p.gesture!==4&&(!p.stride||p.shirt)&&Math.abs(p.stride||0)<=1&&pedestrianPrint(c,p,x,y,s))return;
     c.save();c.translate(x,y);
     if(p.down){
-      c.rotate(p.yaw);c.scale(s,s);const roll=Math.sin(BayStreetAction.tilt(p));
+      const fall=p.down.fall,lift=fall?.lift||0;
+      if(lift)c.translate(Math.sin(bearing)*lift*s*.83,-Math.cos(bearing)*lift*s*.83);
+      c.rotate(p.yaw+(fall?.roll||0)*.55);c.scale(s,s);const roll=Math.sin(BayStreetAction.tilt(p));
       const trousers=p.pants||"#485867";
       line(c,-.09,0,-.25,.61*roll,trousers,.19);line(c,.09,0,.18,.67*roll,trousers,.19);
       line(c,0,.12,0,-.48*roll,p.shirt,.41);line(c,-.13,-.3*roll,-.38,-.49*roll,p.skin,.1);
@@ -912,6 +914,14 @@
       shore.push([px(480),py(478)],[px(480),py(208)]);path(ctx,shore,p.ocean);
     }
     BayCutArt.map(ctx,px,py,s,street);
+    if(opt.cz+reachZ>413||opt.cx+reachX>398&&opt.cz+reachZ>44&&opt.cz-reachZ<92){
+      ctx.save();ctx.translate(px(0),py(0));ctx.scale(s,-s);BayNorthCounty.chart(ctx);
+      for(const r of BayCut.routes)if(r.northern){
+        ctx.beginPath();r.points.forEach((p,i)=>i?ctx.lineTo(p.x,p.z):ctx.moveTo(p.x,p.z));
+        ctx.strokeStyle=street?"#5b6262":"#adb2a6";ctx.lineWidth=2*r.halfWidth;ctx.lineJoin="round";ctx.stroke();
+      }
+      ctx.restore();
+    }
     if(opt.bridge&&visible(px(179),py(265),85*s)){
       BayDrawbridgeArt.map(ctx,px,py,s,opt.bridge,streetTime,street,visible);
       BayBridgePacketArt.map(ctx,opt,px,py,s,visible);
@@ -1654,19 +1664,19 @@
         personSprite(ctx,p,px(p.x),py(p.z),Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
       }
     }
-    if(opt.friend){
-      const p=opt.friend,x=px(p.x),y=py(p.z);
+    for(const p of opt.friends||(opt.friend?[opt.friend]:[])){
+      const x=px(p.x),y=py(p.z);
       if(radar||visible(x,y,14)){
         const at=radar?edgePoint(x,y,w,h,true,7*ui):[x,y];
-        if(street&&p.countyArmor)BayPursuit.armorMap(ctx,p,x,y,s);
-        else if(street&&BayFriendDrive.cars.includes(p.kind)){
+        if(street&&!p.sharedCar&&p.countyArmor)BayPursuit.armorMap(ctx,p,x,y,s);
+        else if(street&&!p.sharedCar&&BayFriendDrive.cars.includes(p.kind)){
           carSprite(ctx,p,x,y,s,streetTime);BayStreetCars.map(ctx,p,x,y,s,streetTime);
         }
         else if(street&&BayMarlinField.remoteGate(p))BayMarlinField.planeMap(ctx,x,y,s,{...BayMarlinField.remoteGate(p),...p,prop:streetTime*40},false,true);
         else if(street&&p.kind==="chute"){
           ctx.save();ctx.translate(x,y);ctx.rotate(p.yaw);ctx.scale(s,s);ctx.fillStyle="#e0985c";ctx.beginPath();ctx.ellipse(0,0,2.7,1.06,0,0,Math.PI*2);ctx.fill();ctx.restore();
         }
-        else if(street&&p.kind==="foot")personSprite(ctx,{yaw:p.yaw,shirt:BayFriendDrive.paints[p.paint],skin:"#ac795e"},x,y,Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
+        else if(street&&p.kind==="foot")personSprite(ctx,{yaw:p.yaw,shirt:p.shirt||BayFriendDrive.paints[p.paint],skin:p.skin||"#ac795e"},x,y,Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
         ctx.beginPath();ctx.arc(at[0],at[1]-(street?7:0),street?3:4*ui,0,Math.PI*2);
         ctx.fillStyle="#63c4ff";ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle="#163847";ctx.stroke();
       }

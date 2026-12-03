@@ -1,0 +1,179 @@
+/* A room owns one traffic simulation. The host grants seats, and each driver
+   supplies the motion of just that car. The wire carries no save data. */
+(() => {
+  "use strict";
+  const validId=id=>typeof id==="string"&&id.length>1&&id.length<=80&&/^[a-zA-Z0-9@.:,_/-]+$/.test(id);
+  const participant=id=>id==="host"||/^guest[1-7]$/.test(id);
+  const within=(n,limit)=>Number.isFinite(n)&&Math.abs(n)<=limit;
+  const round=(n,scale)=>Math.round((n||0)*scale)/scale;
+  const position=(v)=>[round(v.x,100),round(v.z,100),round(v.yaw,1000),round(v.speed,100),round(v.steer,1000)];
+  const validMotion=a=>Array.isArray(a)&&a.length===5&&within(a[0],2048)&&within(a[1],2048)&&within(a[2],1e5)&&within(a[3],150)&&within(a[4],6);
+  const liveKinds=new Set(["coupe","hatch","cab","van","cruiser","cayo","marea","caleta","estate","solena","stepside","pumper","ambulance","wrecker"]);
+  const condition=v=>(v.wrecked?1:0)|(v.windshieldBroken?2:0);
+  const fittings=v=> (v.upgrades?.engine?1:0)|(v.upgrades?.tires?2:0)|(v.upgrades?.subwoofer?4:0)|
+    (v.flatSide===-1?8:v.flatSide===1?16:0)|(v.flatAxle>0?32:0);
+  const validFittings=n=>Number.isInteger(n)&&n>=0&&n<64;
+  function fit(v,n){
+    if(fittings(v)===n)return;
+    v.upgrades={...v.upgrades,engine:!!(n&1),tires:!!(n&2),subwoofer:!!(n&4)};
+    v.flatSide=n&8?-1:n&16?1:0;v.flatAxle=v.flatSide?(n&32?1:-1):null;v.flatLoad=v.flatSide?1:0;
+  }
+  const parseRow=r=>Array.isArray(r)&&r.length===10&&validId(r[0])&&liveKinds.has(r[1])&&/^#[0-9a-f]{6}$/i.test(r[2])&&
+    validMotion(r[3])&&Number.isInteger(r[4])&&r[4]>=0&&r[4]<16&&["","tank","carrier"].includes(r[5])&&
+    (r[6]===""||participant(r[6]))&&(r[7]===""||participant(r[7]))&&(!r[6]||r[6]!==r[7])&&within(r[8],1)&&validFittings(r[9]);
+  class World {
+    constructor(session,env){
+      this.session=session;this.env=env;this.live=false;
+      this.vehicles=new Map();this.ids=new WeakMap();this.seats=new Map();this.samples=new Map();this.original=new Map();
+      this.spawned=new Set();this.serial=0;this.next=0;this.epoch=0;this.lastFrame=0;this.pending=null;
+    }
+    get host(){return this.session.localId==="host";}
+    get me(){return this.session.localId;}
+    key(v){return v&&this.ids.get(v)||"";}
+    occupant(v,side){return this.seats.get(this.key(v))?.[side==="passenger"?1:0]||"";}
+    seat(id=this.me){
+      for(const [key,pair] of this.seats){
+        const side=pair.indexOf(id);
+        if(side!==-1)return {key,v:this.vehicles.get(key),side:side?"passenger":"driver"};
+      }
+      return null;
+    }
+    attach(key,v){this.ids.set(v,key);this.vehicles.set(key,v);}
+    scan(){
+      for(const v of this.env.fleet()){
+        if(this.ids.has(v)||!liveKinds.has(v.kind))continue;
+        if(this.env.police(v)&&this.host)this.attach("unit:"+ ++this.serial,v);
+        else if(validId(v.garageKey)&&!this.vehicles.has(v.garageKey))this.attach(v.garageKey,v);
+      }
+      for(const [key,v] of this.vehicles){
+        if(this.host&&!this.env.exists(v)){this.vehicles.delete(key);this.seats.delete(key);this.ids.delete(v);}
+      }
+    }
+    row(key,v){
+      const s=this.seats.get(key)||[];
+      return [key,v.kind,/^#[0-9a-f]{6}$/i.test(v.color)?v.color:"#293e52",position(v),
+        condition(v)|(this.env.police(v)?4:0)|(v.path&&!s[0]?8:0),
+        v.countyArmor||"",s[0]||"",s[1]||"",round(v.brakes,100),fittings(v)];
+    }
+    broadcast(target){
+      // A collision or a traffic-light stop is visible to everybody, even if
+      // nobody has claimed that car. Occupied vehicles and units always lead.
+      const items=[...this.vehicles].sort(([a,v],[b,w])=>Number(this.seats.has(b)||this.env.police(w))-Number(this.seats.has(a)||this.env.police(v)));
+      const rows=items.slice(0,192).map(([key,v])=>this.row(key,v));
+      this.session.sendWorld({op:"fleet",n:++this.epoch,rows},target);
+    }
+    claim(who,key){
+      const v=this.vehicles.get(key),old=this.seat(who);
+      if(old)return old.key===key?old.side:"";
+      if(!v||v.wrecked)return "";
+      const seats=this.seats.get(key)||["",""],index=seats[0]?1:0;
+      if(seats[index]||index===1&&!this.env.passengerFree(v))return "";
+      seats[index]=who;this.seats.set(key,seats);return index?"passenger":"driver";
+    }
+    leave(who){
+      const s=this.seat(who);if(!s)return;
+      const pair=this.seats.get(s.key);pair[s.side==="driver"?0:1]="";
+      if(!pair[0]&&!pair[1])this.seats.delete(s.key);
+      if(s.side==="driver")this.samples.delete(s.key);
+      if(this.host)this.broadcast();
+    }
+    ask(v,done){
+      const key=this.key(v);
+      if(!this.live||!key)return false;
+      if(this.pending)return true;
+      if(this.host){const side=this.claim(this.me,key);done(side);this.broadcast();return true;}
+      this.pending={key,done,until:this.env.now()+4500};this.session.sendWorld({op:"board",key});return true;
+    }
+    release(){
+      if(!this.live)return;
+      if(this.host)this.leave(this.me);
+      else {this.session.sendWorld({op:"leave"});const s=this.seat();if(s)this.seats.get(s.key)[s.side==="driver"?0:1]="";}
+    }
+    receive(sender,p){
+      if(!this.session.isShared||!p||typeof p!=="object")return;
+      this.start();
+      if(this.host){
+        if(!participant(sender)||sender==="host")return;
+        if(p.op==="board"&&validId(p.key)){
+          this.scan();const side=this.claim(sender,p.key);this.broadcast();
+          this.session.sendWorld({op:"seat",key:p.key,side},sender);
+        }else if(p.op==="leave")this.leave(sender);
+        else if(p.op==="wheel"&&validId(p.key)&&validMotion(p.motion)){
+          const v=this.vehicles.get(p.key);
+          if(v&&this.occupant(v,"driver")===sender&&/^#[0-9a-f]{6}$/i.test(p.color)&&Number.isInteger(p.state)&&p.state>=0&&p.state<4&&validFittings(p.fit)){
+            this.sample(p.key,p.motion,this.env.now());this.env.appearance(v,p.color,v.countyArmor||"");
+            v.wrecked=!!(p.state&1);v.windshieldBroken=!!(p.state&2);fit(v,p.fit);
+          }
+        }
+        return;
+      }
+      if(sender!=="host")return;
+      if(p.op==="seat"&&this.pending?.key===p.key&&["","driver","passenger"].includes(p.side)){
+        const r=this.pending;this.pending=null;r.done(p.side);return;
+      }
+      if(p.op!=="fleet"||!Number.isSafeInteger(p.n)||p.n<=this.lastFrame||!Array.isArray(p.rows)||p.rows.length>192||!p.rows.every(parseRow))return;
+      const present=new Set(),nextSeats=new Map(),occupied=new Set();
+      for(const [key,,,,,,driver,rider] of p.rows){
+        if(present.has(key)||driver&&occupied.has(driver)||rider&&occupied.has(rider))return;
+        present.add(key);if(driver)occupied.add(driver);if(rider)occupied.add(rider);
+        if(driver||rider)nextSeats.set(key,[driver,rider]);
+      }
+      this.lastFrame=p.n;this.seats=nextSeats;
+      const now=this.env.now();
+      for(const [key,kind,color,motion,flags,armor,driver,,brakes,equipment] of p.rows){
+        let v=this.vehicles.get(key);
+        if(v&&!this.env.exists(v)){this.ids.delete(v);this.vehicles.delete(key);v=null;}
+        if(!v){v=this.env.create(key,kind,color,motion,!!(flags&4));if(!v)continue;this.attach(key,v);this.spawned.add(key);}
+        if(driver===this.me){this.samples.delete(key);continue;}
+        if(!this.spawned.has(key)&&!this.original.has(key)){
+          const fields=["x","z","yaw","speed","vx","vz","steer","color","wrecked","windshieldBroken","countyArmor","brakes","model","upgrades","flatSide","flatAxle","flatLoad"];
+          this.original.set(key,Object.fromEntries(fields.map(k=>[k,v[k]])));
+        }
+        this.env.appearance(v,color,armor);v.wrecked=!!(flags&1);v.windshieldBroken=!!(flags&2);v.brakes=brakes;fit(v,equipment);
+        this.sample(key,motion,now);
+      }
+      for(const key of this.spawned)if(!present.has(key)){this.env.remove(this.vehicles.get(key));this.spawned.delete(key);this.samples.delete(key);this.vehicles.delete(key);}
+    }
+    sample(key,motion,now){
+      const v=this.vehicles.get(key);if(!v)return;
+      const a=this.samples.get(key);
+      if(a)this.place(v,a,now);
+      const jump=Math.hypot(v.x-motion[0],v.z-motion[1])>16;
+      const from=!a||jump?motion:position(v);
+      this.samples.set(key,{from,to:motion,t:now});
+    }
+    place(v,s,now){
+      const t=Math.max(0,Math.min(1,(now-s.t)/125)),a=s.from,b=s.to;
+      const yaw=(b[2]-a[2])%(2*Math.PI);
+      v.x=a[0]+(b[0]-a[0])*t;v.z=a[1]+(b[1]-a[1])*t;
+      v.yaw=a[2]+(yaw>Math.PI?yaw-2*Math.PI:yaw< -Math.PI?yaw+2*Math.PI:yaw)*t;
+      v.speed=a[3]+(b[3]-a[3])*t;v.steer=a[4]+(b[4]-a[4])*t;
+      v.vx=Math.sin(v.yaw)*v.speed;v.vz=Math.cos(v.yaw)*v.speed;
+    }
+    start(){if(!this.live){this.live=true;this.scan();this.env.start?.();}}
+    stop(){
+      if(!this.live)return;
+      this.env.detach?.();this.live=false;
+      for(const [key,state] of this.original){const v=this.vehicles.get(key);if(v)Object.assign(v,state);}
+      for(const key of this.spawned)this.env.remove(this.vehicles.get(key));
+      this.env.stop?.();this.vehicles.clear();this.ids=new WeakMap();this.seats.clear();this.samples.clear();this.spawned.clear();this.original.clear();
+      this.pending=null;this.lastFrame=this.epoch=this.next=this.serial=0;
+    }
+    tick(now){
+      if(!this.session.isShared){this.stop();return;}
+      this.start();
+      if(now>=this.next){
+        this.next=now+125;
+        if(this.host){this.scan();this.broadcast();}
+        else {const s=this.seat();if(s?.side==="driver"&&s.v)this.session.sendWorld({op:"wheel",key:s.key,motion:position(s.v),
+          color:s.v.color||"#293e52",state:condition(s.v),fit:fittings(s.v)});}
+      }
+      if(this.pending&&now>this.pending.until){const r=this.pending;this.pending=null;r.done("");this.release();}
+      for(const [key,s] of this.samples){
+        const v=this.vehicles.get(key);if(!v||this.host&&!this.occupant(v,"driver")){this.samples.delete(key);continue;}
+        this.place(v,s,now);
+      }
+    }
+  }
+  globalThis.BayFriendWorld={World};
+})();
