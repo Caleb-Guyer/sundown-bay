@@ -134,8 +134,8 @@ async function run() {
       chrome.stdio[3].write(JSON.stringify({ id, method, params, ...(sessionId && { sessionId }) }) + "\0");
     });
   }
-  async function js(expression) {
-    const result = await send("Runtime.evaluate", { expression, returnByValue: true });
+  async function js(expression, awaitPromise=false) {
+    const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise });
     if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
     return result.result.value;
   }
@@ -235,10 +235,35 @@ async function run() {
     }
     if(compare){
       const drive=await require("../benchmarks/drive.cjs")({js,send,tap,waitFor,mode});
-      assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);
-      assert(!await js("!!document.pointerLockElement"));
       console.log("Paired release drive",asset,JSON.stringify(drive));
       fs.appendFileSync(path.join(process.env.RUNNER_TEMP,"bay-drives.jsonl"),JSON.stringify({asset,...drive})+"\n");
+      if(mode==="overhead"&&process.env.BACKING){
+        // After timing, hold one actual city image long enough for compositor
+        // presentation. Read back the DOM canvas that existing photo features use.
+        const pixels=await js(`(async()=>{
+          const surface=document.getElementById('overhead'),reference=document.createElement('canvas'),sample=document.createElement('canvas');
+          reference.width=sample.width=surface.width;reference.height=sample.height=surface.height;
+          const original=window.drawBayMap,ink=reference.getContext('2d',{alpha:false,willReadFrequently:true});let painted=0;
+          try{
+            window.drawBayMap=function(c,state){
+              if(state.mode!=='street')return original(c,state);
+              if(!painted)original(ink,state);
+              c.drawImage(reference,0,0);
+              painted++;
+            };
+            for(let i=0;i<12&&painted<5;i++)await new Promise(requestAnimationFrame);
+            const read=sample.getContext('2d',{alpha:false,willReadFrequently:true});read.drawImage(surface,0,0);
+            const a=ink.getImageData(0,0,reference.width,reference.height).data,b=read.getImageData(0,0,sample.width,sample.height).data;
+            let worst=0,sum=0,changed=0;const colors=new Set();
+            for(let i=0;i<a.length;i+=4){const d=Math.max(Math.abs(a[i]-b[i]),Math.abs(a[i+1]-b[i+1]),Math.abs(a[i+2]-b[i+2]));
+              worst=Math.max(worst,d);sum+=d;if(d)changed++;if(i%32===0)colors.add((a[i]<<16)|(a[i+1]<<8)|a[i+2]);}
+            return {painted,colors:colors.size,canvas:[sample.width,sample.height],changed,worst,mean:4*sum/a.length};
+          }finally{window.drawBayMap=original;}
+        })()`,true);
+        console.log("PERF surface pixels",JSON.stringify(pixels));assert(pixels.painted>=4&&pixels.colors>50&&pixels.mean<1);
+      }
+      assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);
+      assert(!await js("!!document.pointerLockElement"));
       return;
     }
     assert(await js(`(()=>{const surface=document.querySelector('${mode==="street"?"#world":"#overhead"}');

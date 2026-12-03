@@ -1,0 +1,32 @@
+name: Compare Overhead frame surfaces
+on:
+  push:
+    branches: [perf/overhead-frame-surface]
+permissions:
+  contents: read
+jobs:
+  drive:
+    name: 4x matched drive with ${{ matrix.backing }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        backing: [blit, pixels, promotion, transfer]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run four one-minute drives with the same live city
+        env:
+          BACKING: ${{ matrix.backing }}
+        run: |
+          lscpu | grep 'Model name'
+          google-chrome --version
+          python3 .github/benchmarks/frame-surface.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frame-surface-${{ matrix.backing }}
+          path: ${{ runner.temp }}/bay-drives.jsonl
+          retention-days: 3
