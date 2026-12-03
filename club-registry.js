@@ -13,8 +13,8 @@
       card:"Biscayne Street. Green estate with bronze roof rails. Give the long wheelbase room to settle."},
     {id:"salina",name:"Caleta Salina 500",kind:"caleta",paint:"#b95c42",accent:"#f1dbb5",x:-77,z:-94,yaw:Math.PI,top:65,power:24.5,grip:16.3,brake:21.8,
       card:"Palms Avenue, south of the market. Cream racing stripe on an orange spider. Pulls hardest on the straights."},
-    {id:"switch",name:"Caleta Switchback · Drift 32",kind:"caleta",paint:"#8776af",accent:"#e2d8a9",x:146,z:636,yaw:Math.PI/2,top:52,power:24,grip:14.7,brake:21,drift:1,card:"Old Quarry on Lantern Ridge. Violet coupe with a short final drive."},
-    {id:"slide",name:"Solena Sidewinder",kind:"solena",paint:"#508e87",accent:"#eccb82",x:157,z:637,yaw:Math.PI/2,top:56,power:26,grip:13.9,brake:20,drift:1.85,card:"Old Quarry on Lantern Ridge. Teal fastback with the gold door flashes."},
+    {id:"switch",name:"Caleta Switchback · Drift 32",kind:"caleta",paint:"#8776af",accent:"#e2d8a9",x:146,z:636,yaw:-Math.PI/2,top:52,power:24,grip:14.7,brake:21,drift:1,card:"Old Quarry on Lantern Ridge. Violet coupe with a short final drive."},
+    {id:"slide",name:"Solena Sidewinder",kind:"solena",paint:"#508e87",accent:"#eccb82",x:157,z:637,yaw:-1.86,top:56,power:26,grip:13.9,brake:20,drift:1.85,card:"Old Quarry on Lantern Ridge. Teal fastback with the gold door flashes."},
     {id:"mesa",name:"Cortez Mesa 4×4",kind:"stepside",paint:"#63857a",accent:"#e8cba0",x:-67,z:-43,yaw:Math.PI,top:36,power:15.2,grip:13.9,brake:17,truck:true},
     {id:"steps",name:"Cortez Stepside Sport",kind:"stepside",paint:"#984d40",accent:"#d7ac6d",x:-139,z:-101,yaw:0,top:44,power:17.5,grip:15.3,brake:18,truck:true}
   ];
@@ -89,6 +89,7 @@
     {id:"keys",name:"In your name",hint:"Register your first street vehicle at Portside Tire.",pay:100,earned:s=>Object.keys(s.motorBook.titles).length>0},
     {id:"job",name:"First paycheck",hint:"Finish a paying job.",pay:75,earned:s=>s.paid>0},
     {id:"wheel",name:"Beat the clock",hint:"Post a Coastline Circuit time.",pay:150,earned:s=>s.best>0},
+    {id:"chalk",name:"On both cards",hint:"Finish Three Corners at Portside Tire and Chalk on the Cut at Old Quarry.",pay:95,earned:s=>!!(s.driftCards?.port&&s.driftCards.hill)},
     {id:"radio",name:"June on tape",hint:"Bring June her demo.",pay:100,earned:s=>s.juneReturned},
     {id:"three",name:"Three on the drive",hint:"Hold three vehicle registrations.",pay:200,earned:s=>Object.keys(s.motorBook.titles).length>=3},
     {id:"landing",name:"Public landing",hint:"File the public landing order.",pay:350,earned:(s,story)=>story.done>=6},

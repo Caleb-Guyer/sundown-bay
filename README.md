@@ -16,6 +16,8 @@ At six sharp, Dalia Cruz has a ferry to dispatch and a passenger running late. Y
 
 **Lantern Ridge.** Pick **Old Quarry** under **J → Map → County places** for the two drift cars. The switchbacks lead to the county prison and fire lookout. In town, enter Palm County Clinic and take the west stairwell to visit the upstairs patients.
 
+**Chalk on the Cut.** Read Lena’s timing board outside the quarry sheds with **F**, take the violet Switchback or teal Sidewinder, then press **N** while stopped in the paddock. Head west. Slide through the chalk at Scales bend and Crusher elbow, straighten out and cross the weighbridge line. Your score comes from the angle and distance of each slide, with more points close to the marked corner. The board keeps your best score, car and time. Finish the city’s **Three Corners** run at Portside Tire as well to claim **On both cards** under **J → Achievements**.
+
 **Visiting Alcatraz.** Select **Alcatraz** under **J → Map → County places**. The purple route takes you to a public boat, then across the bay to an open berth. Slow below 4 knots and press **E** to tie up. If both berths are full, swim to the ladder on the west end of the pier. Press **F** at the visitors’ door to play dominoes inside. Your boat stays at its berth across a reload. Select **Marlin Pier** in County places for the return trip.
 
 **Canal Municipal Airport.** Follow Airport Road south of Canal Road to the club apron. Sierra 3 and Sierra 8 have separate parking stands. Take a jet onto the paved runway, or lift off in Baywatch 2 from the helicopter pad. The three floatplanes fly from the water. Press **E** in flight to bail out and **Space** to open the parachute.

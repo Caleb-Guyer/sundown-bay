@@ -80,6 +80,12 @@
         [x+w,height(x+w,z+d)+lift,z+d],[x+w,height(x+w,z)+lift,z],color);
     }
     yardPad(g);
+    const board=BayDriftCard.board,by=height(board.x,board.z);
+    for(const dx of [-.92,.92])g.box(board.x+dx,by+.91,board.z+.65,.12,1.82,.12,"#8f7254");
+    g.box(board.x,by+1.48,board.z+.65,2.22,1.05,.14,"#846443");
+    g.box(board.x,by+1.48,board.z+.56,2.03,.86,.06,"#354740");
+    for(const dx of [-.59,.13]){g.box(board.x+dx,by+1.46,board.z+.51,.56,.55,.035,"#d5c89c");
+      for(const h of [1.42,1.52])g.box(board.x+dx,by+h,board.z+.48,.36,.024,.025,"#586562");}
     for(const x of [145,153,161])yardQuad(x,633.3,.14,5.4,.15,"#ead4a3");
     for(const [x,z,r] of [[183,627,3.8],[188,633,5],[192,629,3.6],[172,649,2.2]]){
       const y=height(x,z);g.cyl(x,y+.9,z,r*.70,r,2.15,7,"#9c927a");g.cyl(x,y+2.23,z,r*.32,r*.72,1.1,7,"#b5ab91");
@@ -94,6 +100,36 @@
     }
   }
   function face(g,x,z){return [x,height(x,z),z];}
+  let chalk;
+  function chalkMarks(){
+    if(chalk)return chalk;
+    const road=BayCut.routes.find(r=>r.id==="quarry");chalk=[];
+    for(const gate of BayDriftCard.hill.gates){
+      const i=road.points.findIndex(p=>p.x===gate.x&&p.z===gate.z),arms=gate.finish?[i-1]:[i-1,i+1];
+      for(const j of arms){
+        const p=road.points[j],len=Math.hypot(p.x-gate.x,p.z-gate.z),dx=(p.x-gate.x)/len,dz=(p.z-gate.z)/len;
+        const d=gate.finish?0:BayDriftCard.hill.radius;
+        for(const side of [-1,1]){
+          const x=gate.x+d*dx+side*dz*road.halfWidth,z=gate.z+d*dz-side*dx*road.halfWidth;
+          chalk.push({x,z,dx:side*-dz,dz:side*dx,len:gate.finish?road.halfWidth:1.55,finish:!!gate.finish});
+        }
+      }
+    }
+    return chalk;
+  }
+  function courseChalk(g){
+    for(const p of chalkMarks()){
+      const x=p.x+p.dx*p.len,z=p.z+p.dz*p.len,sx=p.dz*.20,sz=-p.dx*.20;
+      const vertex=(x,z)=>[x,floor(x,z)+.035,z];
+      g.quad(vertex(p.x-sx,p.z-sz),vertex(x-sx,z-sz),vertex(x+sx,z+sz),vertex(p.x+sx,p.z+sz),"#efe5b6");
+      const ax=p.x-p.dx*.82,az=p.z-p.dz*.82,y=floor(ax,az);
+      g.box(ax,y+.62,az,.10,1.24,.10,"#8a7254");g.box(ax,y+1.04,az,.34,.32,.13,p.finish?"#ebe4c8":"#ce7845");
+    }
+  }
+  function chalkMap(c){
+    c.beginPath();for(const p of chalkMarks()){c.moveTo(p.x,p.z);c.lineTo(p.x+p.dx*p.len,p.z+p.dz*p.len);}
+    c.lineWidth=.5;c.strokeStyle="#eadfb4";c.stroke();
+  }
   function terrain(g,z0,z1){
     for(let z=z0;z<z1;z+=8){
       const nz=Math.min(z1,z+8),a=section(z),b=section(nz);
@@ -192,6 +228,7 @@
     }
     if(see(prison,165)||see(lookout,120)||see(quarry,120)){model("ridge/landmarks",buildings);list.push(["ridge/landmarks",0,0,0]);}
     if(see(quarry,120)){model("ridge/quarry-yard",quarryYard);list.push(["ridge/quarry-yard",0,0,0]);}
+    if(see({x:140,z:695},117)){model("ridge/club-chalk",courseChalk);list.push(["ridge/club-chalk",0,0,0]);}
     for(let i=0;i<groves.length;i++){
       const patch=groves[i];
       if(!see({x:patch[0],z:patch[1]},120))continue;
@@ -217,5 +254,5 @@
     }
     return false;
   }
-  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,section,land,height,floor,islandLand,islandFloor,world,chart,obstacles,treeContact};
+  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,section,land,height,floor,islandLand,islandFloor,world,chart,chalkMap,obstacles,treeContact};
 })();
