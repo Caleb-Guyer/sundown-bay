@@ -1,6 +1,12 @@
 (() => {
   "use strict";
   const $=id=>document.getElementById(id), tau=Math.PI*2, clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  function setHidden(element,hidden){
+    if(element.hidden!==hidden)element.hidden=hidden;
+  }
+  function setText(element,text){
+    if(element.textContent!==text)element.textContent=text;
+  }
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z), mod=(v,n)=>(v%n+n)%n;
   const angle=(a,b)=>mod(b-a+Math.PI,tau)-Math.PI;
   const ease=(value,to,rate,dt)=>value+(to-value)*(1-Math.exp(-rate*dt));
@@ -14554,12 +14560,12 @@
     paintWindowFinder(t);
     if(roadside.vehicle&&(car!==roadside.vehicle||!roadsideReady()))roadside.stop();
     const curbEye=roadside.vehicle&&!held("KeyV")?roadside.frame(car,footLevel,dt):null;
-    moveCamera(dt,t);motoOverlays(t);$("scoutFinder").hidden=!unit.eye||!!panel;$("game").classList.toggle("scout-framing",!!unit.eye&&!panel);$("game").classList.toggle("at-palm-table",!!palm.match);
+    moveCamera(dt,t);motoOverlays(t);setHidden($("scoutFinder"),!unit.eye||!!panel);$("game").classList.toggle("scout-framing",!!unit.eye&&!panel);$("game").classList.toggle("at-palm-table",!!palm.match);
     const run=active?.take,replay=run?.phase==="landed"&&(run.endTime>=.32||!!run.afterPrint);
     const printing=replay&&!run.receipt,film=replay?(run.approach||run.peak):run;
-    const top=isTop(),map=$("overhead");let scene=$("world");scene.hidden=top;map.hidden=!top;
-    const haze=$("tireHaze");haze.hidden=true;
-    if(!insideSeat()||room)$("driverGlass").hidden=true;
+    const top=isTop(),map=$("overhead");let scene=$("world");setHidden(scene,top);setHidden(map,!top);
+    const haze=$("tireHaze");setHidden(haze,true);
+    if(!insideSeat()||room)setHidden($("driverGlass"),true);
     const streetWeather=play&&!room&&!palm.match&&!BayPalmDiner.contains(pos().x,pos().z)&&!swim?.underwater&&(top||!insideSeat()&&!busCameras()&&!airCockpit())?hours:null;
     const rainYaw=curbEye?.yaw??cam.yaw;
     BayCoastArt.rain($("rain"),!top&&view.budgetStreet?null:streetWeather,t,top,rainYaw);
@@ -14576,7 +14582,7 @@
       }
       BayPalmRoom.guide($("palmGuide"),palm,top,view,innerWidth,innerHeight);$("targetTag").hidden=true;return;
     }
-    $("palmGuide").hidden=true;
+    setHidden($("palmGuide"),true);
     if(room){
       const cinema=room.kind==="cinema",show=cinema?BayCineProgram.frame(room.reader?gateTime(t):t-projectionStart,filmOptions()):null;
       if(BayHomeRooms.has(room.place)){
@@ -15402,11 +15408,11 @@
       }
       const mark=view.project(tar.x,3.6+(active?.neon?tar.y:tar.z>181?footLevel(tar.x,tar.z):0),tar.z),label=$("targetTag");
       if(play&&!panel&&mark&&mark.x>48&&mark.x<innerWidth-48&&mark.y>55&&mark.y<innerHeight-75&&dist(pos(),tar)>9&&!(tar.kind==="engine-bay"&&company.bayLamp)){
-        label.hidden=false;label.style.left=Math.round(mark.x)+"px";label.style.top=Math.round(mark.y)+"px";
+        setHidden(label,false);label.style.left=Math.round(mark.x)+"px";label.style.top=Math.round(mark.y)+"px";
         const caption=(tar.kind==="ferry-gate"?"PALOMA · ":"")+Math.round(dist(pos(),tar))+" m";
         if(label.textContent!==caption)label.textContent=caption;
-      }else label.hidden=true;
-    }else $("targetTag").hidden=true;
+      }else setHidden(label,true);
+    }else setHidden($("targetTag"),true);
     if(localVoice){
       const q=view.project(localVoice.x,footLevel(localVoice.x,localVoice.z)+1.99,localVoice.z);placeVoiceTag(q?.x,q?.y);
     }
@@ -15671,6 +15677,7 @@
     if(label.textContent!==next)label.textContent=next;
     label.hidden=!next;
   }
+  let displayedHeat=-1;
   function hud(){
     greetCivicNeighbor();
     $("hud").classList.toggle("friend-passenger",!!roomPassenger&&!transfer);
@@ -15734,14 +15741,20 @@
     $("transitCard").hidden=!transit.engaged;
     const b=cabs.booking,fare=active?.cabFare,p=pos(),tar=currentTarget();
     const area=room?.kind==="civic"?BayCivicLife.plans[room.place].name:room?.kind==="booking"?"County lockup":room?.kind==="heels"?"Hot Heels":BayPalmDiner.contains(p.x,p.z)?"Palm Diner":room?.kind==="cinema"?"Cine Luna":room?"Marlin Motel · 14":pickup?pickup.site.name:district(p);
-    $("district").textContent=area;$("money").textContent=cash(save.wallet);
-    $("cityTime").textContent=BayHours.time(hours.minute);$("miniButton").hidden=!!room;
+    setText($("district"),area);setText($("money"),cash(save.wallet));
+    setText($("cityTime"),BayHours.time(hours.minute));setHidden($("miniButton"),!!room);
     const roadCar=transit.aboard?transit.bus:b?.stage==="ride"?taxi:car,road=roadCar&&!active?.take?BayStreetNames.through(roadCar,roadCar.yaw):"";
-    $("streetName").hidden=!road||road===area;$("streetName").textContent=road;
-    $("stars").innerHTML='<span class="on">'+"★".repeat(heat)+'</span>'+"☆".repeat(6-heat);
-    $("stars").setAttribute("aria-label",heat?heat+" of 6 heat":"No heat");
-    const status=$("pursuitStatus");status.hidden=!heat;
-    $("stars").className=status.className=heat&&chase.searching?"searching":"";
+    setHidden($("streetName"),!road||road===area);setText($("streetName"),road);
+    const stars=$("stars"),status=$("pursuitStatus");
+    if(displayedHeat!==heat){
+      stars.innerHTML='<span class="on">'+"★".repeat(heat)+'</span>'+"☆".repeat(6-heat);
+      stars.setAttribute("aria-label",heat?heat+" of 6 heat":"No heat");
+      displayedHeat=heat;
+    }
+    setHidden(status,!heat);
+    const pursuitClass=heat&&chase.searching?"searching":"";
+    if(stars.className!==pursuitClass)stars.className=pursuitClass;
+    if(status.className!==pursuitClass)status.className=pursuitClass;
     if(heat){
       const duration=chase.searchTime(heat),remaining=clamp(duration-chase.unseen+1.05,0,duration);
       const label=armedCall.actor?(car?"Armed stop · Stop and hold Space":(armedCall.actor.bayGuard?"Bay Guard":"Officer")+" aiming · 0 holsters"):chase.searching?"Searching · "+Math.ceil(remaining)+" s":chase.foot?.phase==="follow"&&chase.foot.v.sees?(boxed>0?"Being stopped · "+Math.max(1,Math.ceil(2.8-boxed))+" s":"Officer on foot"):chase.sighted?"In pursuit":"Units responding";
