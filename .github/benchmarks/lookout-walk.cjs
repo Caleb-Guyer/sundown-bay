@@ -9,10 +9,30 @@ module.exports=async function lookoutWalk({js,send,tap,waitFor,mode,asset}){
     BayRooftops.Traversal.prototype.step=function(dt,hero){q.h=hero;q.roof=this;return walk.apply(this,arguments);};
     const sample=BayFrameCheck.prototype.frame;
     BayFrameCheck.prototype.frame=function(t){
+      if(this.run&&!q.started)q.started=t;
+      if(q.started&&t-q.started<1800){
+        (q.opening??=[]).push({at:Math.round(t-q.started),delay:Math.round(performance.now()-t),work:q.cost||{}});
+        q.cost={};
+      }
       if(this.run?.last!=null&&t>this.run.last&&this.run.ms+t-this.run.last>=60000)
         q.windows=(${frameWindows.toString()})([...this.run.samples,t-this.run.last]);
       return sample.apply(this,arguments);
-    };true`);
+    };
+    for(const [o,k] of [[BayNorthCounty,"world"],[BayNorthCounty,"floor"],[BayView.prototype,"begin"],[BayStreetRaster.prototype,"present"]]){
+      const real=o[k];o[k]=function(...xs){
+        if(!q.started||performance.now()-q.started>1900)return real.apply(this,xs);
+        const t=performance.now();try{return real.apply(this,xs);}finally{
+          const cost=q.cost??={};cost[k]=(cost[k]||0)+performance.now()-t;
+        }
+      };
+    }
+    if(PerformanceObserver.supportedEntryTypes.includes("long-animation-frame"))new PerformanceObserver(list=>{
+      for(const e of list.getEntries())if(q.started&&e.startTime<q.started+1900&&e.startTime+e.duration>q.started){
+        const heaviest=e.scripts.slice().sort((a,b)=>b.duration-a.duration)[0];
+        (q.long??=[]).push({start:Math.round(e.startTime-q.started),ms:Math.round(e.duration),script:heaviest?.sourceFunctionName,
+          scriptMs:Math.round(heaviest?.duration||0),render:e.renderStart?Math.round(e.startTime+e.duration-e.renderStart):0});
+      }
+    }).observe({type:"long-animation-frame"});true`);
   await waitFor("q.h&&q.rig&&q.roof");
   await js(`const lot=BayNorthCounty.pullOffs[1][3];Object.assign(q.h,lot,{y:BayNorthCounty.floor(lot.x,lot.z),yaw:0});q.rig.reset(q.h,0);true`);
   await tap("Escape");await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click()");
@@ -56,6 +76,8 @@ module.exports=async function lookoutWalk({js,send,tap,waitFor,mode,asset}){
   const timing=await js(result),path=await js("({stage:q.stage,climbs:q.climbs,returns:q.returns,distance:q.travel,turns:q.turns,rise:q.maxY-q.minY,rolling:q.windows,street:!document.querySelector('#streetRaster').hidden,overhead:!document.querySelector('#overhead').hidden})");
   console.log("PERF lookout minute",asset,JSON.stringify(timing));
   console.log("PERF lookout path",JSON.stringify(path));
+  console.log("PERF lookout opening",await js("JSON.stringify(q.opening.filter((p,i,a)=>i<3||i&&p.at-a[i-1].at>42).slice(0,12))"));
+  console.log("PERF lookout long frames",await js("JSON.stringify(q.long||[])"));
   const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:86});fs.writeFileSync("lookout-walk.jpg",Buffer.from(data,"base64"));
   assert(timing.seconds>=60&&path.climbs>=1&&path.returns>=1&&path.rise>6&&path.distance>35&&path.turns>=10&&path.street&&!path.overhead);
   assert(timing.p95<=33.4&&path.rolling.rollingLow>=30,"Missed the Street frame-time budget");
