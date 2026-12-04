@@ -19713,8 +19713,10 @@
   const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1};
   function useBudgetStreet(softwareDriver=false){
     view.budgetStreet=true;view.maxScale=softwareDriver?.51:.64;view.scale=Math.min(view.scale,view.maxScale);
-    view.softwareDisplay=softwareDriver;
-    if(softwareDriver){
+    // On small machines with a private GPU name the scene is already rasterized
+    // on the CPU. Present it directly instead of uploading a texture every frame.
+    view.softwareDisplay=softwareDriver||!!view.maskedBudget;
+    if(view.softwareDisplay){
       BayMapRaster.useCPU();$("mini").getContext("2d",{alpha:false,willReadFrequently:true});
     }
   }

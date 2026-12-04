@@ -180,7 +180,9 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
       const savedWalk="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')['Street walk']";
       try{
         await waitFor(savedWalk,100000);
-        const walk=await js(savedWalk),hurdles=await js("recQA.hurdles");console.log("PERF private Street walk",JSON.stringify({...walk,hurdles}));
+        const walk=await js(savedWalk),hurdles=await js("recQA.hurdles");
+        const surface=await js("({directCanvas:!!recQA.view.streetRaster.displaySurface,fit:recQA.view.frameFit||1})");
+        console.log("PERF private Street walk",JSON.stringify({...walk,hurdles,...surface}));
         assert(walk.seconds>=60&&walk.metres>120&&hurdles>=1&&meetsFrameBudget(walk));
       }finally{
         await js(`recQA.walkDirection=0;recQA.goal=null;
