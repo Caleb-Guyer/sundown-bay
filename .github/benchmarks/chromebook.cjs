@@ -13,11 +13,19 @@ module.exports=async function ridgeDrive({js,send,tap,waitFor,mode,asset}){
     BayCamera.prototype.update=function(){q.rig=this;return follow.apply(this,arguments);};
     const frame=BayFrameCheck.prototype.frame;
     BayFrameCheck.prototype.frame=function(t,p){
+      if(this.run&&!q.started)q.started=t;
       if(this.run?.last!=null&&t>this.run.last&&this.run.ms+t-this.run.last>=60000){
         q.windows=(${frameWindows.toString()})([...this.run.samples,t-this.run.last]);
       }
       return frame.apply(this,arguments);
-    };true`);
+    };
+    if(PerformanceObserver.supportedEntryTypes.includes("long-animation-frame"))new PerformanceObserver(list=>{
+      for(const e of list.getEntries())if(q.started&&e.startTime<q.started+1900&&e.startTime+e.duration>q.started){
+        const s=e.scripts.slice().sort((a,b)=>b.duration-a.duration)[0];
+        (q.long??=[]).push({start:Math.round(e.startTime-q.started),ms:Math.round(e.duration),script:s?.sourceFunctionName,
+          scriptMs:Math.round(s?.duration||0),render:e.renderStart?Math.round(e.startTime+e.duration-e.renderStart):0});
+      }
+    }).observe({type:"long-animation-frame"});true`);
   await waitFor("q.h&&q.cars&&q.rig");
   await js(`q.ride=q.cars.find(v=>v.garageKey==="coupe@149.00,-22.80");
     const start=BayCut.keys[1];Object.assign(q.ride,{x:start.x+2.5,z:start.z+8,yaw:0});BayDriving.settle(q.ride);
@@ -55,6 +63,7 @@ module.exports=async function ridgeDrive({js,send,tap,waitFor,mode,asset}){
   const performance=await js(result),route=await js(`({distance:q.travel,low:q.minY,crest:q.maxY,z:q.maxZ,x:q.minX,steeringFrames:q.turns,frames:q.paints,offRoad:q.off,rolling:q.windows,position:[q.car.x,q.car.z],activeStreetRaster:!document.querySelector("#streetRaster").hidden,overhead:!document.querySelector("#overhead").hidden})`);
   console.log("PERF ridge minute",asset,JSON.stringify(performance));
   console.log("PERF ridge journey",JSON.stringify(route));
+  console.log("PERF ridge opening",await js("JSON.stringify(q.long||[])"));
   const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:83});
   fs.writeFileSync("ridge-drive.jpg",Buffer.from(data,"base64"));
   assert(performance.seconds>=60&&performance.metres>250&&route.crest-route.low>24&&route.steeringFrames>10&&route.offRoad<route.frames*.035);
