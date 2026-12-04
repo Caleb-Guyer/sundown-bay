@@ -634,14 +634,31 @@ window.buildBayCity = function buildBayCity(g,water) {
   building(95,118,24,17,9.5,N,"shop","#b2c9b9","#d69183","SODA");
   building(121,-112,27,26,14.2,E,"deco","#e6bfaa","#90aaa9","SOL");
   building(91,-118,17,14,5.5,S,"house","#b6c6ad","#bb847c");
-  building(98,-89,19,13,5.3,W,"shop","#c8aa9d","#d3c7ab");
+  // Carry the street wall all the way to the entrances. The generic shop was
+  // three metres behind these doors and drew another entrance behind the glass.
+  block(94.97,-89,13.02,19,5.55);
+  g.box(94.97,2.77,-89,13.02,5.54,19,"#c8aa9d");
+  g.box(94.97,5.56,-89,13.38,.34,19.35,"#d3c7ab");
+  opaqueBuildings.push({x:94.97,y:2.77,z:-89,hw:6.46,hh:2.72,hd:9.45,r:12.1});
   const heels=facade(88.45,-89,-1,0);
+  for(const [u,w] of [[0,1.6],[5.2,1.26]]){
+    for(const side of [-1,1])heels.box(u+side*(w/2+.06),1.28,.07,.12,2.56,.21,"#684c45");
+    heels.box(u,2.52,.07,w+.24,.13,.21,"#b99f7c");
+    heels.box(u,.09,.19,w+.27,.12,.49,"#b4a590");
+  }
+  for(const [u,w] of [[-4.6,4.5],[2.67,1.79],[7.62,2.12]]){
+    heels.box(u,1.56,.035,w,1.74,.10,"#76665d");
+    heels.face(u,1.56,.094,w-.13,1.57,"#547577");
+    heels.box(u,1.56,.14,.09,1.62,.08,"#bba480");
+    heels.box(u,.70,.15,w+.15,.10,.24,"#e1c7a1");
+  }
   heels.box(0,1.22,0,1.6,2.44,.16,"#733e50");
   heels.face(0,1.53,.09,1.12,1.25,"#3e5862");
   heels.box(.55,1.08,.13,.10,.36,.10,"#dba978");
   heels.box(0,3.43,.08,7.3,1.42,.24,"#5a3449");
   sign(heels,"HOT HEELS",0,3.44,.22,.163,"#ffc391");
   heels.box(5.2,1.16,0,1.26,2.32,.16,"#426869");heels.face(5.2,1.54,.09,.88,1.01,"#709796");
+  heels.box(5.65,.98,.15,.085,.27,.10,"#dbc29a");
   heels.box(5.2,2.99,.09,3.04,.76,.21,"#ecdbbd");sign(heels,"SOLS",5.2,2.99,.21,.125,"#794647");
   for(let i=0;i<8;i++)heels.box(4.32,1.55+i*.11,.28,.19,.11,.20,["#cf6860","#edd7ac","#578197","#edd7ac"][i%4]);
   for(const [x,z,nx,nz,copy] of [[132,-58,1,0,"SOLE SHOW"],[11,-58,1,0,"HOT HEELS"],[84,41,0,-1,"LIVE SHOW"],[-85,12,0,-1,"SOLE SHOW"]]){

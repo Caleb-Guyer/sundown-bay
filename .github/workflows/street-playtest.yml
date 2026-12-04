@@ -15,6 +15,24 @@ permissions:
   contents: read
 
 jobs:
+  revue:
+    name: Visit Lantern Ridge and play both Hot Heels rooms in ${{ matrix.view }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [street, overhead]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --revue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: revue-${{ matrix.view }}
+          path: .github/playtests/curb-wire-proof
   airfield-return:
     name: Fly home to Canal Municipal in ${{ matrix.view }}
     runs-on: ubuntu-latest

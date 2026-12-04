@@ -15,7 +15,79 @@
     list.push([key,p.x,actor.y+h[1],p.z,actor.yaw]);
   }
   const poles=[-2.6,0,2.6],uppers=["#e85a59","#e3bd64","#57aaba"];
-  function clear(x,z,r){return Math.abs(x)<4.7-r&&z> -4.4+r&&z<1.45-r;}
+  const floorSpot={x:8,z:1.2},tableSpot={x:-8,z:-1.5},jukebox={x:3.3,z:-3.65};
+  function clear(x,z,r){
+    if(Math.abs(x)>11.8-r||z< -4.4+r||z>8.7-r)return false;
+    if(Math.abs(x)<4.94+r&&z>1.45-r)return false;
+    if(Math.abs(x+8)<1.02+r&&z>-.65-r&&z<5.15+r)return false;
+    if(Math.abs(x-3.3)<.57+r&&z< -3.95+r)return false;
+    return !(Math.abs(Math.abs(x)-4.62)<.31+r&&Math.abs(z+1.4)<1.62+r);
+  }
+  const labels={exit:"Step back outside",floor:"House Steps · join the dance floor",table:"Play a three-puck shuffleboard end",records:"Put the next record on"};
+  function action(r){
+    if(r.game)return r.game.type;
+    for(const [id,p] of [["exit",{x:0,z:-4.05}],["records",jukebox],["table",tableSpot],["floor",floorSpot]])
+      if(Math.hypot(r.x-p.x,r.z-p.z)<(id==="floor"?2.65:1.38))return id;
+    return null;
+  }
+  function best(id,value=0){
+    try{const k="sundownBay.revue."+id,old=Number(localStorage.getItem(k))||0;
+      if(value>old)localStorage.setItem(k,String(value));return Math.max(old,value);
+    }catch{return value;}
+  }
+  function finish(r,g){
+    r.result=(g.type==="floor"?"House Steps":"Shuffleboard")+" · "+g.score+" points · Best "+best(g.type,g.score);
+    r.game=null;
+  }
+  function begin(r,type){
+    const floor=type==="floor",p=floor?floorSpot:tableSpot;
+    Object.assign(r,{x:p.x,z:p.z,yaw:0,pitch:floor?-.21:-.40,result:""});
+    r.game={type,age:0,beat:0,score:0,feedback:"",pressed:false,phase:"aim",pucks:[],aim:0,
+      steps:Array.from({length:8},()=>Math.random()<.5?-1:1)};
+  }
+  const beatTime=.78;
+  function input(r,code){
+    const g=r.game;if(!g)return;
+    if(code==="KeyE"){r.game=null;r.result="";return;}
+    const side=code==="KeyA"||code==="ArrowLeft"?-1:code==="KeyD"||code==="ArrowRight"?1:0;
+    if(g.type==="floor"&&side&&!g.pressed){
+      g.pressed=true;const delta=Math.abs(g.age-.53),correct=side===g.steps[g.beat]&&delta<=.22;
+      const points=correct?(delta<.095?2:1):0;g.score+=points;g.step=side;g.feedback=points===2?"Right on the beat":points?"In time":"Miss";
+    }else if(g.type==="table"&&g.phase==="aim"){
+      if(side)g.aim=Math.max(-.64,Math.min(.64,g.aim+side*.16));
+      if(code==="KeyF"||code==="Space"){
+        g.pucks.push({x:g.aim,z:0,speed:1.2+power(g)*3.55,points:0});g.phase="slide";
+      }
+    }
+  }
+  function power(g){return 1-Math.abs(g.age%2-1);}
+  function tick(r,dt){
+    const g=r.game;if(!g)return;g.age+=dt;
+    if(g.type==="floor"){
+      r.x+=((floorSpot.x+(g.step||0)*.43)-r.x)*(1-Math.exp(-10*dt));
+      if(g.age>=beatTime){g.beat++;g.age-=beatTime;g.step=0;g.pressed=false;g.feedback="";if(g.beat===8)finish(r,g);}return;
+    }
+    if(g.phase==="aim")return;
+    for(const p of g.pucks){
+      if(!p.speed)continue;
+      p.z+=p.speed*dt;p.speed=p.z>5.05?0:Math.max(0,p.speed-2.04*dt);
+      for(const other of g.pucks){
+        if(p===other||other.z<=p.z||other.z>5.05||p.speed<=other.speed||Math.hypot(p.x-other.x,p.z-other.z)>.22)continue;
+        const transfer=(p.speed-other.speed)*.78;p.speed-=transfer;other.speed+=transfer;
+      }
+    }
+    if(g.pucks.some(p=>p.speed>0))return;
+    const p=g.pucks.at(-1);
+    for(const disk of g.pucks)disk.points=disk.z>5.05?0:disk.z>=4.62?3:disk.z>=3.94?2:disk.z>=3.12?1:0;
+    g.score=g.pucks.reduce((n,disk)=>n+disk.points,0);g.feedback=p.z>5.05?"Over the end":p.points?String(p.points)+" on the board":"Short";
+    if(g.pucks.length===3){finish(r,g);return;}g.phase="aim";g.age=0;
+  }
+  function prompt(r,head){
+    const g=r.game;
+    if(!g){const a=action(r);return a?["F",(r.result&&(a==="floor"||a==="table")?r.result+" · Play again":labels[a])+(a==="records"?" · "+records[head.index].name:"")]:["",r.result||"Shuffleboard in the west lounge · House Steps on the east floor"];}
+    if(g.type==="floor")return ["A / D",(g.steps[g.beat]<0?"LEFT":"RIGHT")+" · "+(g.pressed?g.feedback:g.age<.31?"Get ready":"Step now")+" · "+(g.beat+1)+"/8 · "+g.score+" pts · E to leave"];
+    return ["A / D · F",g.phase==="slide"?"Puck sliding…":"Aim "+Math.round(g.aim*10)+" · Power "+Math.round(power(g)*100)+"% · Puck "+(g.pucks.length+1)+"/3"+(g.feedback?" · "+g.feedback:"")+" · E to leave"];
+  }
   function position(i,t){
     const beat=t*Math.PI*.92+i*2.2,step=Math.sin(beat*.5+i);
     const turn=i===2?beat+.34*Math.sin(beat*2):i===1?-beat*.78:beat;
@@ -24,11 +96,23 @@
   }
   function install(model){
     model("heels/shop",g=>{
-      g.box(0,-.08,.3,10,.16,10,"#533e49");
+      g.box(0,-.08,2.18,24,.16,13.7,"#533e49");
       g.box(0,2.15,5.23,10,4.3,.18,"#703748");
-      g.box(0,2.15,-4.58,10,4.3,.18,"#4d3a47");
-      for(const x of [-4.9,4.9])g.box(x,2.15,.3,.18,4.3,10,"#463341");
-      g.box(0,4.36,.3,10,.20,10,"#362c39");
+      g.box(0,2.15,-4.58,24,4.3,.18,"#4d3a47");
+      for(const x of [-11.94,11.94])g.box(x,2.15,2.17,.18,4.3,13.7,"#463341");
+      g.box(0,2.15,8.95,24,4.3,.18,"#583b49");g.box(0,4.36,2.18,24,.20,13.7,"#362c39");
+      for(const x of [-8.1,8.1]){
+        for(const z of [-2,2,6]){g.box(x,4.06,z,3.3,.19,.48,"#9f775f");g.box(x,3.94,z,2.9,.09,.31,"#ffda95");}
+        g.box(x,.42,7.88,5.4,.64,.97,"#a9635e");g.box(x,.96,8.28,5.4,.95,.22,"#874e51");
+      }
+      for(let i=0;i<9;i++)g.box(8+(i-4)*.55,.018,1.4,.54,.035,5.6,i%2?"#b78b68":"#ca9e76");
+      for(const x of [6.55,9.45])g.box(x,.043,1.55,.67,.018,.99,"#b55e5d");
+      g.box(-8,.89,2.25,2.1,.22,5.85,"#6f534a");g.box(-8,1.02,2.25,1.84,.07,5.68,"#d6ac7a");
+      for(const x of [-8.98,-7.02])g.box(x,1.08,2.25,.075,.14,5.84,"#866344");
+      for(const z of [3.12,3.94,4.62])g.box(-8,1.06,z,1.82,.018,.035,"#764b46");
+      for(const z of [.1,4.55])g.box(-8,.48,z,1.4,.91,.34,"#735d50");
+      g.box(3.3,.9,-4.15,1.12,1.8,.64,"#95554e");g.box(3.3,1.43,-3.8,.91,.56,.08,"#ecc488");
+      for(let i=0;i<5;i++)g.box(3.3,.46+i*.13,-3.8,.82,.045,.06,"#bf9975");
       g.box(0,.17,3.33,9.65,.34,3.5,"#92585e");
       g.box(0,.25,1.56,9.65,.05,.05,"#ffb679");
       g.box(0,.012,-1.42,2.5,.02,5.8,"#7c394c");
@@ -81,26 +165,47 @@
   }
   function dancer(view,i,t,p){
     const name="heels/performer"+i,beat=p.down?i:t*3.1+i*2.09;
-    const sway=Math.sin(beat),bob=.027*(1-Math.cos(beat*2)),base=p.down?.55:.33+bob;
+    const fall=p.down?.fall,tilt=p.down?BayStreetAction.tilt(p):0,bank=fall?.roll||0;
+    const sway=Math.sin(beat),bob=.027*(1-Math.cos(beat*2)),base=p.down?.33+(fall?.lift||0)+.22*Math.sin(tilt):.33+bob;
     const sn=Math.sin(p.yaw),cs=Math.cos(p.yaw);
     const put=(part,x,y,z,pitch=0,roll=0)=>{
-      if(p.down){const h=y;y=-z;z=h;pitch+=Math.PI/2;}
+      if(p.down){
+        const h=y*Math.cos(tilt)-z*Math.sin(tilt);z=y*Math.sin(tilt)+z*Math.cos(tilt);
+        y=h*Math.cos(bank)-x*Math.sin(bank);x=x*Math.cos(bank)+h*Math.sin(bank);pitch+=tilt;roll+=bank;
+      }
       view.draw(name+"/"+part,p.x+x*cs+z*sn,base+y,p.z+z*cs-x*sn,p.yaw,pitch,roll);
     };
     put("body",0,0,0,0,.045*sway);
     for(const s of [-1,1]){
-      const swing=s*Math.sin(beat)*.36,arm=.64+s*.4*sway,spread=s*(.48+.29*Math.cos(beat+.6));
+      const swing=fall?(fall.joints[s<0?2:3]-.24)*.68:s*Math.sin(beat)*.36;
+      const arm=fall?.joints[s<0?0:1]??(.64+s*.4*sway),spread=s*(.48+.29*Math.cos(beat+.6));
       put("leg",s*.105,.91,0,swing);
       put("shin",s*.105,.91-.43*Math.cos(swing),-.43*Math.sin(swing),-.50*Math.max(0,-s*sway));
       put("sleeve",s*.197,1.44,0,arm,spread);
       put("hand",s*.197+.28*Math.sin(spread),1.44-.28*Math.cos(arm)*Math.cos(spread),-.28*Math.sin(arm),arm-1.08,spread+s*.12);
     }
   }
-  function draw(view,model,t,room={}){install(model);view.draw("heels/shop");occupants(room,t).forEach((a,i)=>dancer(view,i,t,a));}
+  function draw(view,model,t,room={}){
+    install(model);view.draw("heels/shop");occupants(room,t).forEach((a,i)=>dancer(view,i,t,a));
+    const game=room.game;
+    if(game?.type==="table"){
+      model("heels/puck",g=>g.cyl(0,0,0,.11,.115,.073,10,"#8b3e43"));
+      for(const p of game.pucks)if(p.z<=5.05)view.draw("heels/puck",-8+p.x,1.111,p.z);
+    }else if(game?.type==="floor"){
+      model("heels/step-light",g=>g.box(0,0,0,.84,.035,1.05,"#ffe19b"));
+      view.draw("heels/step-light",8+game.steps[game.beat]*1.36,.062,3.15);
+    }
+  }
   function map(c,r,t){
-    const w=c.canvas.width,h=c.canvas.height,scale=Math.min(w/12,h/11);
-    c.fillStyle="#342b34";c.fillRect(0,0,w,h);c.save();c.translate(w/2,h/2);c.scale(scale,-scale);
-    c.fillStyle="#784b51";c.fillRect(-4.8,-4.5,9.6,9.7);c.fillStyle="#ae6b70";c.fillRect(-4.8,1.55,9.6,3.55);
+    const w=c.canvas.width,h=c.canvas.height,scale=Math.min(w/25,h/15);
+    c.fillStyle="#342b34";c.fillRect(0,0,w,h);c.save();c.translate(w/2,h/2+2.15*scale);c.scale(scale,-scale);
+    c.fillStyle="#784b51";c.fillRect(-11.9,-4.5,23.8,13.4);c.fillStyle="#ae6b70";c.fillRect(-4.8,1.55,9.6,3.55);
+    c.fillStyle="#c09872";c.fillRect(5.5,-1.4,5,5.6);c.fillRect(-9.02,-.65,2.04,5.8);
+    c.fillStyle="#8b5048";for(const z of [3.12,3.94,4.62])c.fillRect(-8.94,z,1.88,.05);
+    c.fillRect(2.75,-4.5,1.1,.7);
+    for(const x of [-8.1,8.1])c.fillRect(x-2.7,7.39,5.4,.98);
+    if(r.game?.type==="floor"){c.fillStyle="#ffe19b";c.fillRect(7.58+r.game.steps[r.game.beat]*1.36,2.63,.84,1.05);}
+    if(r.game?.type==="table")for(const p of r.game.pucks)if(p.z<=5.05){c.beginPath();c.arc(-8+p.x,p.z,.14,0,Math.PI*2);c.fill();}
     for(let i=0;i<3;i++){
       const p=occupants(r,t)[i];c.fillStyle="#dfb378";c.beginPath();c.arc(poles[i],3,.82,0,Math.PI*2);c.fill();
       c.save();c.translate(p.x,p.z);c.rotate(-p.yaw);
@@ -214,5 +319,5 @@
     align();if(deck?.state==="suspended")deck.resume().catch(()=>{});
     record.play().catch(()=>{});
   }
-  window.BayHotHeels={door,clear,draw,map,position,occupants,music,records,Decks,barber,cuts,haircut};
+  window.BayHotHeels={door,clear,draw,map,position,occupants,music,records,Decks,barber,cuts,haircut,action,begin,input,tick,prompt};
 })();

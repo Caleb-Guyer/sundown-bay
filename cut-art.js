@@ -162,7 +162,7 @@
       for(let j=0;j<desired;j++){
         const u=(r()-.5)*rx*1.3,v=(r()-.5)*rz*.65,tx=x+u*Math.cos(ang)-v*Math.sin(ang),tz=z+u*Math.sin(ang)+v*Math.cos(ang);
         const willow=(i*3+j)%7===0,scale=.72+r()*.60;
-        if(safePlant(tx,tz,willow?3.6:3.2))trees.push({x:tx,z:tz,scale,seed:Math.floor(r()*65000),willow});
+        if(safePlant(tx,tz,(willow?3.6:4.2)*scale+.65))trees.push({x:tx,z:tz,scale,seed:Math.floor(r()*65000),willow});
       }
       for(let j=0;j<(rx>16?5:11);j++){
         const ang2=r()*tau,d=.40+r()*.61,u=Math.cos(ang2)*rx*d,v=Math.sin(ang2)*rz*d;
@@ -175,7 +175,8 @@
       [175,298,6,1.1,.45],[197,255,5,.85,.91],[114,301,7,1.1,.3],[82,271,12,1,.87],[173,346,11,.9,-.12]]){
       for(let k=0;k<20;k++){
         const u=(r()-.5)*2*rx,v=(r()-.5)*2*rz,px=x+u*Math.cos(angle)-v*Math.sin(angle),pz=z+u*Math.sin(angle)+v*Math.cos(angle);
-        if(safePlant(px,pz,.9))grass.push({x:px,z:pz,size:.74+r()*.73,seed:Math.floor(r()*65000)});
+        const size=.74+r()*.73;
+        if(safePlant(px,pz,1.8*size+.55))grass.push({x:px,z:pz,size,seed:Math.floor(r()*65000)});
       }
     }
     for(let i=0;i<215;i++){

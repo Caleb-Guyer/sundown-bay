@@ -1,0 +1,36 @@
+const assert=require("node:assert/strict");
+module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
+  await boot("",`const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h)=>{q.club=r;q.head=h;return draw(r,h);};`);
+  await verify("q.h&&q.fleet");
+  const stage=async expr=>js(`{const p=${expr};Object.assign(q.h,{x:p.x,z:p.z,y:q.ground(p.x,p.z),yaw:p.yaw||0});}`);
+  for(const [i,id] of [[0,"aboard"],[1,"delivered"]]){
+    await stage("BayNorthCounty.locals["+i+"]");
+    await verify("document.querySelector('#context').innerText.includes('Talk to ')");
+    await tap("KeyF");await verify("localStorage.getItem('sundownBay.lookout-crate.v1')==="+JSON.stringify(id));
+    await snap(i?"ridge-watch":"ridge-stand");
+  }
+  const start=await js("q.fleet.filter(v=>v.garageKey?.startsWith('ridge-')).map(v=>[v.x,v.z])");
+  assert.equal(start.length,2);await verify("q.fleet.filter(v=>v.garageKey?.startsWith('ridge-')).every((v,i)=>Math.hypot(v.x-"+JSON.stringify(start)+"[i][0],v.z-"+JSON.stringify(start)+"[i][1])>.6)");
+  await stage("BayHotHeels.door");await verify("document.querySelector('#context').innerText.includes('Hot Heels')");await tap("KeyF");await verify("!!q.club");
+  async function walk(x,z){
+    await js("q.club.yaw=Math.atan2("+x+"-q.club.x,"+z+"-q.club.z)");
+    await key("keyDown","KeyW");try{await verify("Math.hypot(q.club.x-("+x+"),q.club.z-("+z+"))<.47",12000);}finally{await key("keyUp","KeyW");}
+  }
+  await walk(3.1,-3.2);const before=await js("q.head.index");await tap("KeyF");await verify("q.head.index!=="+before);
+  await walk(8,-3.45);await walk(8,1.2);await tap("KeyF");await verify("q.club.game?.type==='floor'");
+  for(let i=0;i<8;i++){
+    await verify("q.club.game?.beat==="+i+"&&q.club.game.age>.42");
+    await tap((await js("q.club.game.steps["+i+"]"))<0?"KeyA":"KeyD");
+    if(i===1)await snap("house-steps");
+  }
+  await verify("!q.club.game&&q.club.result.includes('points')");assert((await js("Number(localStorage.getItem('sundownBay.revue.floor'))"))>0);
+  await walk(8,-3.5);await walk(-8,-3.5);await walk(-8,-1.5);await tap("KeyF");await verify("q.club.game?.type==='table'");
+  for(let i=0;i<3;i++){
+    await verify("q.club.game?.phase==='aim'&&q.club.game.age>.80&&q.club.game.age<.95");await tap("Space");
+    if(i===0)await snap("shuffleboard");
+    await verify("q.club.game?.phase==='aim'||!!q.club.result");
+  }
+  await verify("!q.club.game&&q.club.result.includes('points')");await walk(-8,-3.5);await walk(0,-4.05);await tap("KeyF");
+  await verify("!document.querySelector('#mode').textContent.includes('Revue')");await quiet();
+  console.log("PASS",mode,"ridge delivery, working traffic, venue entry, record selection, eight dance cues, three shuffleboard shots and street return.");
+};

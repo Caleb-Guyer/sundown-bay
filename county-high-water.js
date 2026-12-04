@@ -8,7 +8,8 @@
   function read(v){
     if(!v||!Number.isInteger(v.passed)||v.passed<0||v.passed>gates.length)return null;
     const passed=v.passed,lo=passed?gates[passed-1].z:0,hi=gates[passed]?.z??end;
-    return {passed,x:Number.isFinite(v.x)?clamp(v.x,-edge,edge):0,z:Number.isFinite(v.z)?clamp(v.z,lo,hi):lo,lean:0};
+    const lean=Number.isFinite(v.lean)?clamp(v.lean,-1,1):0;
+    return {passed,x:Number.isFinite(v.x)?clamp(v.x,-edge,edge):0,z:Number.isFinite(v.z)?clamp(v.z,lo,hi):lo,lean};
   }
   function launch(){return {passed:0,x:0,z:0,lean:0};}
   function step(v,dt,steer){

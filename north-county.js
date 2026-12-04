@@ -15,24 +15,59 @@
   const prison={id:"county-prison",kind:"institution",x:-177,z:736,name:"Palm County Prison · visitor gate",place:"county"};
   const lookout={id:"ridge-lookout",kind:"lookout",x:52,z:947,name:"Lantern Ridge · fire lookout"};
   const quarry={id:"quarry-sheds",kind:"drift-yard",x:149,z:638,name:"Old Quarry · drift paddock"};
+  const fruit={id:"ridge-fruit",x:125,z:512,kind:"place",name:"Lantern Ridge · citrus stand"};
+  const station={id:"lookout-station",x:43,z:954,kind:"place",name:"Fire lookout · weather desk"};
+  const locals=[
+    {id:"ridge-ines",name:"Inés Palma",x:fruit.x,z:fruit.z,yaw:-1.9,role:"local",style:2,colors:["#a36c51","#bc7451","#4c6462"]},
+    {id:"ridge-lee",name:"Lee Bell",x:station.x,z:station.z,yaw:2.0,role:"local",style:3,colors:["#95694c","#658179","#575b50"]}
+  ];
+  const crateKey="sundownBay.lookout-crate.v1";
+  let crate="";
+  try{const stored=localStorage.getItem(crateKey);if(stored==="aboard"||stored==="delivered")crate=stored;}catch{}
+  function errand(p){
+    const stand=p===locals[0];
+    if(stand&&!crate)crate="aboard";
+    else if(!stand&&crate==="aboard")crate="delivered";
+    else return {line:stand?(crate==="aboard"?"Top of Fire Lookout Road. Lee's got the early watch.":"Lee brought my empty box back this morning."):
+      (crate==="delivered"?"The rest are for the night shift. Help yourself to one.":"Inés sells the best oranges on this hill. I haven't made it down all week.")};
+    try{localStorage.setItem(crateKey,crate);}catch{}
+    return stand?{line:"Lee's doing a double up at the lookout. Take him this box of windfalls?",pin:station}:
+      {line:"My grandmother always got the split ones. Those taste the best. Tell Inés thanks.",done:true};
+  }
   const jail={id:"city-jail",kind:"institution",x:-78,z:-52,name:"County Jail · booking desk",place:"booking"};
   const island={id:"alcatraz",kind:"institution",x:418,z:59,name:"Alcatraz · visitors’ landing",place:"island"};
   const islandBody={x:437,z:70,rx:25,rz:16};
-  const roadPins=[prison,lookout,quarry],places=[...roadPins,jail,island];
+  function trafficLoop(quarryRun){
+    const ridge=roads[0][3],branch=quarryRun?roads[1][3]:roads[2][3];
+    const spine=quarryRun?branch.slice(0,-1).concat(ridge.slice(5,-1).reverse()):ridge.slice(4,8).concat(branch.slice(0,-1));
+    return spine.map(([x,z],i)=>{
+      const a=spine[(i+spine.length-1)%spine.length],b=spine[(i+1)%spine.length];
+      const dx=b[0]-a[0],dz=b[1]-a[1],d=Math.hypot(dx,dz)||1;
+      return {x:x+1.65*dz/d,z:z-1.65*dx/d};
+    });
+  }
+  const roadPins=[prison,lookout,quarry],places=[...roadPins,jail,island,fruit,station];
+  const grades=rows.map((p,i)=>{
+    if(!i||i===rows.length-1)return 0;
+    const a=rows[i-1],b=rows[i+1],incoming=(p[3]-a[3])/(p[0]-a[0]),outgoing=(b[3]-p[3])/(b[0]-p[0]);
+    return incoming*outgoing>0?2*incoming*outgoing/(incoming+outgoing):0;
+  });
   function section(z){
     if(z<414||z>990)return null;
     let i=1;while(i<rows.length-1&&z>rows[i][0])i++;
     const a=rows[i-1],b=rows[i],t=(z-a[0])/(b[0]-a[0]);
-    return {left:a[1]+(b[1]-a[1])*t,right:a[2]+(b[2]-a[2])*t,rise:a[3]+(b[3]-a[3])*t};
+    const span=b[0]-a[0],blend=t*t*(3-2*t);
+    const rise=a[3]+(b[3]-a[3])*blend+span*t*(1-t)*((1-t)*grades[i-1]-t*grades[i]);
+    return {left:a[1]+(b[1]-a[1])*t,right:a[2]+(b[2]-a[2])*t,rise};
   }
   function land(x,z,r=0){
     const s=section(z);return !!s&&x>=s.left+r&&x<=s.right-r&&z<=990-r;
   }
-  function height(x,z){
+  function surveyHeight(x,z){
     const s=section(z);if(!s)return .24;
     const u=Math.min(1,Math.max(0,(x-s.left)/(s.right-s.left)));
     const ridge=Math.min(1,u*5,(1-u)*5);
-    return .24+s.rise*ridge*(.78+.22*Math.cos((x+55)*.012));
+    return .24+s.rise*ridge*ridge*(3-2*ridge)*(.78+.22*Math.cos((x+55)*.012));
   }
   function islandLand(x,z,r=0){
     return (x>=402+r&&x<=428-r&&Math.abs(z-56)<3.6-r)||
@@ -58,8 +93,9 @@
     const next=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
     for(let i=0;i<18;i++){
       const x=patch[0]+(next()-.5)*patch[2]*2,z=patch[1]+(next()-.5)*patch[3]*2,road=BayCut.nearest(x,z);
-      if(road.d<road.route.halfWidth+3.2||!land(x,z,3)||Math.hypot(x-quarry.x,z-quarry.z)<15)continue;
-      result.push({x,z,y:height(x,z),h:4+next()*5});
+      const h=4+next()*5,r=1.1+h*.16;
+      if(road.d<road.route.halfWidth+r+1.2||!land(x,z,3)||Math.hypot(x-quarry.x,z-quarry.z)<15)continue;
+      result.push({x,z,y:height(x,z),h});
     }
     return treesByGrove[index]=result;
   }
@@ -94,12 +130,33 @@
       g.box(x,y+1.1,z,2.31,2.14,.12,"#576b66");
       for(let j=0;j<5;j++)g.box(x,y+.38+j*.34,z-.067,2.22,.044,.07,"#87958a");
     }
-    for(const x of [139,167]){const z=635,y=height(x,z);
+    for(const [x,z] of [[139,641.5],[167,635]]){const y=height(x,z);
       g.box(x,y+1.83,z,.14,3.7,.16,"#6b6050");g.box(x,y+3.34,z,1.31,.58,.11,"#d9b964");
       g.box(x,y+3.34,z-.073,.78,.13,.04,"#445557");
     }
   }
-  function face(g,x,z){return [x,height(x,z),z];}
+  // Sample the same triangles for wheels, scenery and the visible hillside.
+  const columns=20,terrainRows=[];
+  for(let i=1;i<rows.length;i++)for(let z=rows[i-1][0];z<rows[i][0];z+=8)terrainRows.push(z);
+  terrainRows.push(rows.at(-1)[0]);
+  const survey=terrainRows.map(z=>{
+    const s=section(z);
+    return Array.from({length:columns+1},(_,j)=>{
+      const x=s.left+(s.right-s.left)*j/columns;return [x,surveyHeight(x,z),z];
+    });
+  });
+  function height(x,z){
+    if(z<414||z>990)return .24;
+    let lo=0,hi=terrainRows.length-1;
+    while(hi-lo>1){const m=(lo+hi)>>1;if(terrainRows[m]<=z)lo=m;else hi=m;}
+    const a=survey[lo],b=survey[hi],t=(z-terrainRows[lo])/(terrainRows[hi]-terrainRows[lo]);
+    const left=a[0][0]+t*(b[0][0]-a[0][0]),right=a[columns][0]+t*(b[columns][0]-a[columns][0]);
+    x=Math.max(left,Math.min(right,x));
+    const j=Math.max(0,Math.min(columns-1,Math.floor(columns*(x-left)/(right-left))));
+    const diagonal=a[j][0]+t*(b[j+1][0]-a[j][0]),y=a[j][1]+t*(b[j+1][1]-a[j][1]);
+    const edge=x<diagonal?b:a;
+    return y+(x-diagonal)*(edge[j+1][1]-edge[j][1])/(edge[j+1][0]-edge[j][0]);
+  }
   let chalk;
   function chalkMarks(){
     if(chalk)return chalk;
@@ -131,13 +188,9 @@
     c.lineWidth=.5;c.strokeStyle="#eadfb4";c.stroke();
   }
   function terrain(g,z0,z1){
-    for(let z=z0;z<z1;z+=8){
-      const nz=Math.min(z1,z+8),a=section(z),b=section(nz);
-      for(let u=0;u<12;u++){
-        const ax=a.left+(a.right-a.left)*u/12,bx=b.left+(b.right-b.left)*u/12;
-        const ex=a.left+(a.right-a.left)*(u+1)/12,fx=b.left+(b.right-b.left)*(u+1)/12;
-        g.quad(face(g,ax,z),face(g,bx,nz),face(g,fx,nz),face(g,ex,z),bands[(u+Math.floor(z/40))%bands.length]);
-      }
+    for(let i=terrainRows.indexOf(z0);terrainRows[i]<z1;i++){
+      const a=survey[i],b=survey[i+1];
+      for(let u=0;u<columns;u++)g.quad(a[u],b[u],b[u+1],a[u+1],bands[(u+Math.floor(terrainRows[i]/40))%bands.length]);
     }
   }
   function roadModel(g,route,first,last,surfaceOnly=false){
@@ -151,13 +204,22 @@
       const steps=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/6);
       function at(t,d,y){
         const x=a.x+(b.x-a.x)*t+(n[0]+(m[0]-n[0])*t)*d,z=a.z+(b.z-a.z)*t+(n[1]+(m[1]-n[1])*t)*d;
-        const join=Math.max(0,Math.min(1,(424-z)/10));return [x,height(x,z)+y-Math.min(y,.232)*join,z];
+        const join=Math.max(0,Math.min(1,(424-z)/10));
+        return [x,height(x,z)+y+.08*Math.min(1,y/.26)*(1-join)-Math.min(y,.232)*join,z];
       }
       for(let j=0;j<steps;j++){
         const t=j/steps,s=(j+1)/steps;
         g.quad(at(t,-w-.7,.012),at(s,-w-.7,.012),at(s,-w,.26),at(t,-w,.26),"#b3a58b");
         g.quad(at(t,w,.26),at(s,w,.26),at(s,w+.7,.012),at(t,w+.7,.012),"#b3a58b");
-        g.quad(at(t,-w,.26),at(s,-w,.26),at(s,w,.26),at(t,w,.26),"#5c6261");
+        // Split the asphalt across the crown where a wide quad cuts into a slope.
+        const mid=(t+s)*.5,l=at(mid,-w,.26),r=at(mid,w,.26);
+        const bent=Math.abs((l[1]+r[1])*.5-at(mid,0,.26)[1])>.06||
+          Math.abs(at(t,0,.26)[1]+at(s,0,.26)[1]-2*at(mid,0,.26)[1])>.10;
+        const lanes=bent?6:2,panels=bent?3:1;
+        for(let h=0;h<panels;h++)for(let lane=0;lane<lanes;lane++){
+          const near=t+(s-t)*h/panels,far=t+(s-t)*(h+1)/panels,left=w*(2*lane/lanes-1),right=left+2*w/lanes;
+          g.quad(at(near,left,.26),at(far,left,.26),at(far,right,.26),at(near,right,.26),"#5c6261");
+        }
         if(surfaceOnly)continue;
         if(!(j%2))g.quad(at(t,-.10,.28),at(s,-.10,.28),at(s,.10,.28),at(t,.10,.28),"#d6c385");
         if(rails&&j%3===0){
@@ -203,6 +265,27 @@
     const x=52,z=952;watchtower(g,x,height(x,z),z);
     for(const x of [150,161]){const z=646,y=height(x,z);g.box(x,y+1.62,z,8,3.24,5,"#bd8d65");g.box(x,y+3.38,z,9,.29,6,"#778882");}
   }
+  function restStop(g,site){
+    const isStand=site===fruit,x=site.x,z=site.z+3.1,y=height(x,z);
+    const wood=isStand?"#aa7953":"#717c70",roof=isStand?"#aa6350":"#607576";
+    g.box(x,y+.24,z,6.4,.48,3.8,"#a19276");
+    for(const dx of [-2.8,2.8])for(const dz of [-1.55,1.55])g.box(x+dx,y+1.6,z+dz,.15,2.8,.15,wood);
+    g.box(x,y+3.04,z,6.7,.23,4.3,roof);g.box(x,y+1.42,z+1.53,5.75,2.1,.18,wood);
+    g.box(x,y+1.04,z-1.33,5.8,.22,.76,"#ceb487");
+    if(isStand){
+      for(const dx of [-1.75,0,1.75]){
+        g.box(x+dx,y+1.26,z-1.35,1.35,.25,.55,"#98724c");
+        for(let i=0;i<5;i++)g.cyl(x+dx+(i-2)*.225,y+1.44,z-1.37,.11,.14,.19,6,i%2?"#d7823c":"#c89c43");
+      }
+      for(const dx of [-4.9,-8,-11.1])for(const dz of [4,7.5]){
+        const a=x+dx,b=z+dz,h=height(a,b);g.box(a,h+.8,b,.22,1.6,.25,wood);g.cyl(a,h+2.05,b,1.15,1.45,1.52,7,"#647c50");
+      }
+    }else{
+      g.box(x,y+1.92,z+1.39,2.9,1.42,.12,"#d7c89a");
+      for(let i=0;i<4;i++)g.box(x-1+i*.55,y+1.92,z+1.29,.08,.96-i*.15,.05,"#7e8d80");
+      g.box(x+2,y+2.85,z+1,.08,5.5,.08,"#778382");g.box(x+2,y+5.49,z+1,1.45,.10,.12,roof);
+    }
+  }
   const islandWalls=[{x:439,z:70,w:12,d:5},{x:448,z:73,w:3,d:8}];
   function islandModel(g){
     for(let i=0;i<28;i++){
@@ -217,6 +300,10 @@
   function world(list,model,see){
     if(see(island,145)){model("ridge/annex",islandModel);list.push(["ridge/annex",0,0,0]);}
     if(!see({x:0,z:710},490))return;
+    for(const [i,site] of [fruit,station].entries())if(see(site,92)){
+      const key="ridge/"+site.id;model(key,g=>restStop(g,site));list.push([key,0,0,0]);
+      const p=locals[i];if(!p.down&&see(p,52)){model(key+"/keeper",g=>buildBayPerson(g,...p.colors,0,p.role,0));list.push([key+"/keeper",p.x,floor(p.x,p.z),p.z,p.yaw]);}
+    }
     for(let i=1;i<rows.length;i++){
       const a=rows[i-1],b=rows[i],lo=a[0],hi=b[0],mid={x:(a[1]+a[2]+b[1]+b[2])/4,z:(lo+hi)/2};
       if(!see(mid,Math.max(85,(b[2]-b[1])/2+45)))continue;
@@ -241,11 +328,12 @@
     c.fillStyle="#626f53";
     for(const [x,z,rx,rz] of groves){c.beginPath();c.ellipse(x,z,rx,rz,-.22,0,Math.PI*2);c.fill();}
     c.fillStyle="#9d947d";c.fillRect(138,633,31,16);
+    for(const p of [fruit,station]){c.fillStyle="#c29c75";c.fillRect(p.x-3.3,p.z+1,6.6,4.3);c.fillStyle="#dfc68c";c.fillRect(p.x-1,p.z-.4,2,.7);}
     c.beginPath();c.ellipse(437,70,25,16,0,0,Math.PI*2);c.fillStyle="#80856b";c.fill();c.fillStyle="#a39077";c.fillRect(402,52.4,26,7.2);
     for(const b of walls.concat(islandWalls)){c.fillStyle="#ab9e87";c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);}
   }
   function obstacles(){
-    return walls.concat(islandWalls,[{x:150,z:646,w:8,d:5},{x:161,z:646,w:8,d:5}]).map(b=>({...b,top:(b.z>414?height(b.x,b.z):islandFloor(b.x,b.z))+5,streetProp:true}));
+    return walls.concat(islandWalls,[{x:150,z:646,w:8,d:5},{x:161,z:646,w:8,d:5},...[fruit,station].map(p=>({x:p.x,z:p.z+3.1,w:6.4,d:3.8}))]).map(b=>({...b,top:(b.z>414?height(b.x,b.z):islandFloor(b.x,b.z))+5,streetProp:true}));
   }
   function treeContact(x,z,r,y){
     for(const [i,patch] of groves.entries()){
@@ -254,5 +342,5 @@
     }
     return false;
   }
-  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,section,land,height,floor,islandLand,islandFloor,world,chart,chalkMap,obstacles,treeContact};
+  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,locals,errand,trafficLoop,section,land,height,floor,islandLand,islandFloor,world,chart,chalkMap,obstacles,treeContact};
 })();

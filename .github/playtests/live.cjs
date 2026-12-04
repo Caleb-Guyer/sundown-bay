@@ -247,7 +247,7 @@ async function run() {
     if(process.argv.includes("--shore-drive")){
       await require("./shore-drive.cjs")({js,key,tap,waitFor,mode});assert.deepEqual(errors,[]);return;
     }
-    if(["--civic-care","--annex-launch","--homes","--home-stereo","--turnstile","--freight-counter","--dead-air"].some(flag=>process.argv.includes(flag))){
+    if(["--civic-care","--annex-launch","--homes","--home-stereo","--turnstile","--freight-counter","--dead-air","--revue"].some(flag=>process.argv.includes(flag))){
       const stereo=process.argv.includes("--home-stereo");
       await require("./civic-care.cjs")({js,send,tap,key,waitFor,mode,annex:process.argv.includes("--annex-launch"),housing:stereo||process.argv.includes("--homes"),stereo,shop:process.argv.includes("--turnstile"),freightCounter:process.argv.includes("--freight-counter"),deadAir:process.argv.includes("--dead-air")});
       assert.equal(await js("audioStarts+cursorRequests+careMediaStarts"),0);assert.deepEqual(errors,[]);return;

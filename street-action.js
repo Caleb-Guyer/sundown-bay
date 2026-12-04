@@ -148,12 +148,22 @@
       roll:0,twist:twist*(1+force*.6),settled:false,
       joints:[0,0,0,0],rates:[kick*(.88-twist*.34),kick*(.88+twist*.34),kick*(.53+twist*.22),kick*(.53-twist*.22)]};
   }
-  function stepFall(p,dt,clear){
+  function stepFall(p,dt,clear,ground){
     const f=p.down.fall;if(!f||f.settled||p.down.seatedIn||p.down.inCare)return;
     for(let left=Math.min(dt,2);left>.00001&&!f.settled;){
       const h=Math.min(left,1/60);left-=h;
       const dx=Math.sin(f.yaw)*f.travel*h,dz=Math.cos(f.yaw)*f.travel*h;
-      if(f.travel>.02){if(clear(p.x+dx,p.z+dz,.25)){p.x+=dx;p.z+=dz;}else f.travel=0;}
+      if(f.travel>.02){
+        const oldX=p.x,oldZ=p.z;
+        if(clear(p.x+dx,p.z+dz,.25)){p.x+=dx;p.z+=dz;}
+        else if(Math.abs(dz)>.0001&&clear(p.x,p.z+dz,.25)){
+          p.z+=dz;f.yaw=dz>0?0:Math.PI;f.travel=Math.abs(dz)/h*.78;
+        }else if(Math.abs(dx)>.0001&&clear(p.x+dx,p.z,.25)){
+          p.x+=dx;f.yaw=Math.sign(dx)*Math.PI/2;f.travel=Math.abs(dx)/h*.78;
+        }else f.travel=0;
+        // Keep airborne momentum in world space as the ground drops away.
+        if(ground&&(p.x!==oldX||p.z!==oldZ))f.lift+=ground(oldX,oldZ)-ground(p.x,p.z);
+      }
       f.up-=12*h;f.lift+=f.up*h;
       const impact=f.lift<=0&&f.up<-.9?-f.up:0;
       if(f.lift<=0){f.lift=0;f.up=impact*.21;}

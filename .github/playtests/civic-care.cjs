@@ -186,6 +186,9 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     await through(0);assert.equal(await js("q.eddies"),1);
     await verify(civic+".room.float.passed===1");await snap("high-water");
     await boot();await verify("q.board?.passed===1&&q.board.z>=BayHighWater.gates[0].z");
+    assert(await js("Number.isFinite(q.board.lean)"));
+    await key("keyDown","KeyD");
+    try{await verify("q.board.lean>.35");await snap("high-water-resumed");}finally{await key("keyUp","KeyD");}
     await through(1);await through(2);await verify("q.board.z===BayHighWater.end");
     assert.equal(await js("q.eddies||0"),0);await tap("KeyF");
     await verify(civic+".room===null&&"+civic+".floodEscape&&!!q.h");
@@ -195,7 +198,8 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     await quiet();console.log("PASS",mode,"second-booking flood escape, missed float, steering through three gates, mid-run reload and saved landing.");
   }
   try{
-    if(annex)await require("./annex-launch.cjs")({js,send,tap,verify,boot,walkAt,quiet,snap,data,civic,mode});
+    if(process.argv.includes("--revue"))await require("./revue.cjs")({js,key,tap,verify,boot,quiet,snap,mode});
+    else if(annex)await require("./annex-launch.cjs")({js,send,tap,verify,boot,walkAt,quiet,snap,data,civic,mode});
     else if(freightCounter)await require("./freight-counter.cjs")({js,tap,verify,boot,quiet,snap,data,mode});
     else if(deadAir)await require("./dead-air.cjs")({js,key,tap,verify,boot,quiet,snap,data,mode});
     else if(shop)await require("./turnstile-shop.cjs")({js,key,tap,verify,boot,quiet,snap,data,civic,mode});

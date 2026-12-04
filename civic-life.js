@@ -92,7 +92,7 @@
   }
   function record(r){
     const s={place:r.place,x:r.x,z:r.z,yaw:r.yaw,step:r.step};
-    if(r.place==="county"){s.carry=r.carry;s.boarded=r.boarded;if(r.float)s.float={x:r.float.x,z:r.float.z,passed:r.float.passed};}
+    if(r.place==="county"){s.carry=r.carry;s.boarded=r.boarded;if(r.float)s.float=BayHighWater.read(r.float);}
     if(r.visiting)s.visiting=true;
     if(r.place==="ward")Object.assign(s,{visit:!!r.visit,settled:!!r.settled,age:r.age,...(r.stairs?{stairs:true}:{})});
     return s;
@@ -143,7 +143,7 @@
       const crew=occupants(r);
       contact=r.step===1?crew[1]:r.step===3&&!crew[0].down?crew[2]:crew[0];
     }
-    if(r.place==="county"&&r.step===3&&r.carry)contact=occupants(r).find(a=>a.id===r.carry);
+    if(r.place==="county"&&r.step===3&&r.carry===p.id)contact=occupants(r).find(a=>a.id===r.carry);
     const waiting=distance<2&&contact?.down?contact.name:"";
     return {p,near:distance<2&&!waiting,waiting,metres:Math.round(distance)};
   }
