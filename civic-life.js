@@ -52,6 +52,16 @@
       data.nav.kind="job-post";data.nav.id=nav.id;
     }
     if(data.nav&&nav.kind==="lookout-crate")data.nav=nav.id===BayNorthCounty.delivery.id?{...BayNorthCounty.delivery}:null;
+    if(data.nav&&typeof data.nav==="object"&&(nav.kind==="timing-clock"||!nav.kind)){
+      const clock=BayOnGreen.routes.find(r=>nav.kind==="timing-clock"?r.id===nav.id:
+        r.post.name===nav.name&&r.post.x===nav.x&&r.post.z===nav.z);
+      if(clock)data.nav={...clock.post};
+      else if(nav.kind==="timing-clock")data.nav=null;
+    }
+    if(data.nav&&nav.kind==="green-start"){
+      const route=BayOnGreen.route(nav.id);
+      data.nav=route?{...route.grid,kind:"green-start",name:route.street+" · On Green start"}:null;
+    }
     if(data.nav&&nav.kind==="county-place"){
       const site=BayNorthCounty.places.find(p=>p.id===nav.id);
       data.nav=site?{...site,kind:"county-place"}:null;

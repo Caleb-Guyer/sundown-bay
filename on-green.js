@@ -12,11 +12,36 @@
   const line=-12.80;
   const roadPoint=(r,lane,f)=>({...BayDriving.world(r,lane,f),yaw:r.yaw});
   for(const r of routes){
-    r.home=r.id==="ocean"?roadPoint(r,5.4,-54.5):roadPoint(r,7.6,-31);r.grid=roadPoint(r,3.1,line);
-    r.post={...roadPoint(r,7.90,r.finish),name:r.landmark,kind:"timing-clock"};
+    r.home=r.id==="ocean"?roadPoint(r,5.4,-54.5):roadPoint(r,7.6,-31);r.grid={...roadPoint(r,3.1,line),id:r.id};
+    r.post={...roadPoint(r,7.90,r.finish),id:r.id,name:r.landmark,kind:"timing-clock"};
+    r.curb=roadPoint(r,5.45,r.finish-4.8);
+    // Drivers coming back toward the grid stop before the next junction.
+    // Both sidewalks meet the marked crossing just beyond this parking space.
+    r.oppositeCurb=roadPoint(r,-5.45,87);
     r.target={...roadPoint(r,3.1,r.finish),name:r.landmark,kind:"green-finish"};
   }
   const route=id=>routes.find(r=>r.id===id);
+  function clockApproach(r,p,driving,street,leg){
+    const q=relative(r,p);
+    if(!driving){
+      if(Math.abs(q.x)>22||q.z<r.finish-29||q.z>101)return street(p,r.post,true);
+      if(q.x>=6.85)return leg([p,r.post],"Walk to the "+r.landmark);
+      const crossing=q.z>72?80.5:63.5,points=[p];
+      if(q.x<0&&Math.abs(q.z-crossing)>1)points.push(roadPoint(r,-8.4,crossing));
+      points.push(roadPoint(r,8.4,crossing),r.post);
+      return leg(points,"Use the marked crossing to reach the "+r.landmark);
+    }
+    const southbound=Math.abs(q.z-r.finish)>15?q.z>r.finish:
+      Math.abs(q.x)>3.6?q.x<0:Math.cos(p.yaw-r.yaw)<0;
+    const side=southbound?-1:1,bay=southbound?r.oppositeCurb:r.curb;
+    if(Math.hypot(p.x-bay.x,p.z-bay.z)<9)return leg([p,bay],"Pull up beside the curb · Continue on foot");
+    const guide=street(p,bay,true);
+    if(!guide||guide.points.length<4)return guide;
+    const before=guide.points.at(-3),end=relative(r,bay),start=relative(r,before);
+    if(Math.abs(start.x)>1||(end.z-start.z)*side<17)return guide;
+    const points=guide.points.slice(0,-2).concat(roadPoint(r,2.6*side,start.z+6*side),roadPoint(r,2.6*side,end.z-10*side),bay);
+    return {...leg(points,guide.turn),maneuver:guide.maneuver};
+  }
   function invitation(r,last,plate){
     if(!last)return r.invite;
     const other=last.plate&&plate&&plate!==last.plate;
@@ -322,5 +347,5 @@
       if(Math.abs(q.x)>12||q.z<line-8||q.z>r.finish+6||a.clock>45){this.leave();return "cancel";}
     }
   }
-  window.BayOnGreen={signedThird,routes,route,line,roadPoint,relative,nose,lined,invitation,read,file,laneChange,Club};
+  window.BayOnGreen={signedThird,routes,route,clockApproach,line,roadPoint,relative,nose,lined,invitation,read,file,laneChange,Club};
 })();

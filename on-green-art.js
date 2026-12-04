@@ -215,6 +215,17 @@
     polyg(g,disc(0,lightY-.026,.077,.077,12).map(([x,y])=>[x,y,-.074]),"#416d5c");
     g.box(0,centerY,.133,.197,.225,.077,ink);
     g.cyl(.222,centerY+.405,0,.042,.039,.051,8,alloy);
+    if(id==="ocean"){
+      // A hinged case clamps to the tripod, clear of the dial and its sweep.
+      g.box(.37,.82,.09,.68,.06,.07,alloy);
+      g.box(.72,1.00,.03,.80,.50,.09,team.dark);
+      g.box(.72,1.00,-.021,.72,.42,.014,"#ad9d7b");
+      for(const x of [.45,.99])g.box(x,1.245,.015,.095,.035,.105,alloy);
+      g.box(.72,.752,.008,.074,.048,.11,alloy);
+    }
+  }
+  function carbonFace(g){
+    for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]])g.vertices.push(.38+u*.68,1.197-v*.397,-.034,u,v,0);
   }
   function needle(g){
     polyg(g,[[-.013,-.066,0],[.013,-.066,0],[.014,.172,0],[.003,.31,0],[-.010,.176,0]],"#b94e38");
@@ -236,7 +247,7 @@
       const p=BayDriving.world(at,0,-.082);list.push(["on-green/bulb",p.x,y+lightY-.026,p.z,yaw,0,0,.5+.5*unit(flash)]);
     }
   }
-  function finishMap(c,px,py,s,at,id,flash=0,seconds=0){
+  function finishMap(c,px,py,s,at,id,flash=0,seconds=0,copy=null){
     const team=teams[id];if(!team)return;
     mapAt(c,px,py,s,at);
     for(const p of paintBlocks)paint(c,p,"#d9d3bb");
@@ -247,6 +258,11 @@
     paint(c,stroke([0,-.041],[Math.sin(a)*.273,-.041+Math.cos(a)*.111],.024),"#b94e38");
     paint(c,rect(-.123,.142,.246,.101),ink);
     paint(c,rect(-.077,.144,.154,.058),flash>0?"#9affba":"#48735b");
+    if(id==="ocean"){
+      paint(c,rect(.32,-.14,.80,.29),team.dark);
+      paint(c,rect(.38,-.10,.68,.21),copy?"#eedeb0":"#ad9d7b");
+      if(copy?.palm)paint(c,rect(.48,-.07,.48,.056),"#8b4035");
+    }
     c.restore();
   }
   // The timing camera stays bolted to one spot. Fit the whole roll once so panning
@@ -426,5 +442,5 @@
     for(let x=1;x<610;x+=4){c.fillStyle="#b0a789";c.fillRect(x,65,1,10);}
     c.restore();
   }
-  window.BayOnGreenArt=Object.freeze({car,carMap,finish,finishMap,film,fridge,matchedSlips});
+  window.BayOnGreenArt=Object.freeze({car,carMap,finish,finishMap,carbonFace,film,fridge,matchedSlips});
 })();

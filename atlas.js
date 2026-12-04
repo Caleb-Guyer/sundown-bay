@@ -1303,7 +1303,7 @@
     }
     let playerCar;
     if(street&&opt.green)for(const site of opt.green.sites){
-      const p=site.route.post;if(visible(px(p.x),py(p.z),12*s))BayOnGreenArt.finishMap(ctx,px,py,s,p,site.route.id,Math.min(1,site.flash),site.clock);
+      const p=site.route.post;if(visible(px(p.x),py(p.z),12*s))BayOnGreenArt.finishMap(ctx,px,py,s,p,site.route.id,Math.min(1,site.flash),site.clock,opt.palmCarbon);
     }
     if(street&&opt.linenParcel&&visible(px(opt.linenParcel.x),py(opt.linenParcel.z),2*s))BayClinicLaundry.map(ctx,opt.linenParcel,px,py,s);
     if(street&&opt.keyPrints)BayKeyPrint.map(ctx,px,py,s,opt.keyPrints.prints);

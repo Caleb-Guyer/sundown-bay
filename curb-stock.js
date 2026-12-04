@@ -1,6 +1,6 @@
 /* Loose packing cases and sidewalk bins. Only struck pieces carry velocity. */
 (() => {
-  const sites=[[149.8,51,"bin"],[138,-112,"bin"],[77.8,-78,"bin"],[-138,-54,"case"],[-77.7,-108,"case"],[-101,-5.8,"case"],[137.8,114,"bin"],[5.8,56,"bin"]];
+  const sites=[[152.1,51,"bin"],[135.7,-112,"bin"],[80.4,-84,"bin"],[-135.9,-54,"case"],[-80.3,-108,"case"],[-101,-8.3,"case"],[135.7,114,"bin"],[8.3,56,"bin"]];
   class Stock{
     constructor(){this.items=sites.map(([x,z,kind])=>({x,z,kind,at:0,dx:0,dz:0}));}
     step(v,dt){

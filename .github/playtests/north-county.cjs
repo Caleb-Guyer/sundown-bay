@@ -74,7 +74,17 @@ module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
   await walkTo(palm.x,palm.z-.65);await tap("KeyF");await waitFor(button("Leave your quarry carbon"));
   await js(button("Leave your quarry carbon")+".click()");
   await waitFor('JSON.parse(localStorage.getItem("sundownBay.v1")).palmQuarryCopy?.number===1');
-  await waitFor('document.querySelector(".quarry-slip")?.width===480');await photo("palm-carbon");await tap("Escape");
+  await waitFor('document.querySelector(".quarry-slip")?.width===480');await photo("palm-carbon");
+  await js(button("Run the quarry car against Lena")+".click()");await waitFor('document.querySelector("#panel").hidden');
+  await js("q.at(q.h,151.95,50.9,0);q.rig.reset(q.h,0);true");await photo("palm-clock-case");
+  // The road trip is driven in the local input harness. At the starting light
+  // use the same car that actually earned this browser's two corner scores.
+  await js(`const start=BayOnGreen.route("ocean").grid;q.at(q.drift,start.x,start.z,0);BayDriving.settle(q.drift);
+    const door=q.stand(q.drift,-1);q.at(q.h,door.x,door.z,0);q.rig.reset(q.h,0);true`);
+  await tap("KeyE");await waitFor("q.car===q.drift",15000);
+  await waitFor('document.querySelector("#speech").innerText.includes("slip 1")',15000);
+  await tap("KeyH");await waitFor('document.querySelector("#speech").innerText.includes("crosswalk")');
+  await photo("palm-grid");await tap("KeyE");await waitFor('!q.car&&document.querySelector("#mode").textContent.toLowerCase().includes("foot")',15000);
   await tap("KeyJ");await waitFor(selector);
   await js(`const countyMenu=${selector};countyMenu.value="alcatraz";countyMenu.dispatchEvent(new Event("change"));true`);
   await waitFor('document.querySelector(".atlas-location").textContent.includes("Alcatraz")');

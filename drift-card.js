@@ -14,6 +14,7 @@
       const r=raw?.[id];
       if(r&&Number.isSafeInteger(r.points)&&r.points>0&&r.points<=9999&&Number.isFinite(r.time)&&r.time>0&&r.time<=90&&typeof r.car==="string"){
         const card=cards[id]={points:r.points,time:r.time,car:r.car.slice(0,80),lead:["guest","frankie","romy","jules"].includes(r.lead)?r.lead:"guest"};
+        if(typeof r.motor==="string"&&r.motor.length<=80&&r.motor)card.motor=r.motor;
         const count=id==="hill"?2:3;
         if(Array.isArray(r.corners)&&r.corners.length===count&&r.corners.every(p=>Number.isSafeInteger(p)&&p>0&&p<=9999)&&
           Math.min(9999,r.corners.reduce((sum,p)=>sum+p,0))===r.points)card.corners=r.corners.slice();
@@ -52,22 +53,31 @@
   }
   function slip(raw){
     if(!Number.isSafeInteger(raw?.number)||raw.number<1)return null;
-    const card=read({hill:raw.card}).hill;return card?{number:raw.number,card}:null;
+    const card=read({hill:raw.card}).hill;if(!card)return null;
+    const copy={number:raw.number,card},p=raw.palm;
+    if(Number.isFinite(p?.time)&&p.time>0&&p.time<=45&&typeof p.plate==="string"&&p.plate.trim()&&p.plate.length<=24)
+      copy.palm={time:p.time,plate:p.plate};
+    return copy;
   }
+  function matchesCar(copy,vehicle,name){
+    if(!copy||copy.palm||!vehicle)return false;
+    return copy.card.motor?copy.card.motor===vehicle.garageKey:copy.card.car===name;
+  }
+  function driver(lead){return BaySecondUnit.names[lead]||({romy:"Romy",jules:"Jules"})[lead]||"Marlin driver";}
   function coach(card){
     if(!card?.corners)return "Quarry base, this is Lena at the Palm clock. The short right at Scales comes first. Let it settle before you set up for the long left at the crusher.";
     const [scales,crusher]=card.corners;
     return scales<crusher?"Scales gave you "+scales+". Get the tail moving before the first chalk dash. You held it for "+crusher+" at the crusher.":
       "You carried "+scales+" through Scales. The crusher paid "+crusher+". Hold that left until you see the second chalk dash.";
   }
-  let ink,inkCard,inkNumber;
-  function sheet(card,number){
-    if(ink&&inkCard===card&&inkNumber===number)return ink;
-    const paper=document.createElement("canvas");paper.width=480;paper.height=250;
+  let ink,inkCard,inkNumber,inkStamp;
+  function sheet(card,number,palm){
+    if(ink&&inkCard===card&&inkNumber===number&&inkStamp===palm)return ink;
+    const paper=document.createElement("canvas");paper.width=480;paper.height=palm?296:250;
     const c=paper.getContext?.("2d");if(!c)return null;
-    c.fillStyle="#eedeb0";c.fillRect(0,0,480,250);
-    c.fillStyle="#e1cb94";c.fillRect(0,0,19,250);c.fillRect(458,0,22,250);
-    for(const x of [9,468])for(let y=13;y<250;y+=25){
+    c.fillStyle="#eedeb0";c.fillRect(0,0,480,paper.height);
+    c.fillStyle="#e1cb94";c.fillRect(0,0,19,paper.height);c.fillRect(458,0,22,paper.height);
+    for(const x of [9,468])for(let y=13;y<paper.height;y+=25){
       c.fillStyle="#7e795e";c.beginPath();c.arc(x,y,3.2,0,Math.PI*2);c.fill();
     }
     const label=(text,x,y,font,color="#273f40",width=410)=>{c.font=font;c.fillStyle=color;c.fillText(text,x,y,width);};
@@ -81,13 +91,17 @@
     }
     label(card?card.points+" pts    "+card.time.toFixed(1)+" s":"Two judged corners · one finish",32,179,"bold 22px monospace");
     label(card?card.car:"Caleta Switchback  /  Solena Sidewinder",31,205,"16px Georgia","#3c5251",296);
-    const driver=card&&(BaySecondUnit.names[card.lead]||({romy:"Romy",jules:"Jules"})[card.lead]);
-    label(driver||"Fire Lookout Road",31,230,"14px monospace");
+    label(card?driver(card.lead):"Fire Lookout Road",31,230,"14px monospace");
     label("L. Ríos",350,226,"italic 25px Georgia","#305d68",98);
-    ink=paper;inkCard=card;inkNumber=number;return ink;
+    if(palm){
+      c.strokeStyle="#8b4035";c.lineWidth=2;c.strokeRect(29,245,419,38);
+      label("PALM  /  FIRST",39,270,"bold 18px monospace","#8b4035",155);
+      label(palm.time.toFixed(2)+" s  ·  "+palm.plate,202,270,"bold 18px monospace","#8b4035",235);
+    }
+    ink=paper;inkCard=card;inkNumber=number;inkStamp=palm;return ink;
   }
   function printFace(g){
     for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]])g.vertices.push((u-.5)*1.70,1.97-v*.88,.499,u,v,0);
   }
-  window.BayDriftCard={board,street,hill,courses,read,better,score,cornerCall,slip,coach,sheet,printFace};
+  window.BayDriftCard={board,street,hill,courses,read,better,score,cornerCall,slip,matchesCar,driver,coach,sheet,printFace};
 })();
