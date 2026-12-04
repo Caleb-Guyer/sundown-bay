@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: c8395ff40a834ce3207af922b17c2044ee445b86
+          ref: 53f488fe799a7cb838adf477c3c0031d604aebbc
           path: release
           persist-credentials: false
       - name: Measure the published game on two cores and 4 GiB
