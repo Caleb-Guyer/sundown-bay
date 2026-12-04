@@ -6,35 +6,22 @@ permissions:
   contents: read
 jobs:
   ridge-drive:
-    name: Measure release ridge ${{ matrix.route }} in Street
+    name: Measure a minute walking from the sidewalk to Sol's camera
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        route: [walk, drive]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 81125a9383b26bcb937cb66c347796a1a5cd7675
+          ref: caa76d86f72604e03d4c5a9ef99f370ecc00e13d
           path: release
           persist-credentials: false
-      - name: Measure Street on the ridge
+      - name: Walk through the doorway and turn the camera at both ends
         working-directory: release
-        env:
-          ROUTE: ${{ matrix.route }}
         run: |
-          cp ../.github/benchmarks/{chromebook-runner.py,chromebook.cjs,ridge-pilot.cjs,frame-windows.cjs} .github/benchmarks/
+          cp ../.github/benchmarks/{chromebook-runner.py,frame-windows.cjs} .github/benchmarks/
           lscpu | grep 'Model name'
-          if [ "$ROUTE" = walk ]; then cp ../.github/benchmarks/lookout-walk.cjs .github/benchmarks/chromebook.cjs; fi
+          cp ../.github/benchmarks/shop-walk.cjs .github/benchmarks/chromebook.cjs
           python3 .github/benchmarks/chromebook-runner.py street candidate
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: lantern-ridge-${{ matrix.route }}
-          path: release/*.jpg
-          retention-days: 3
-          if-no-files-found: ignore
