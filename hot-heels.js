@@ -354,6 +354,7 @@
           if(step===1)actor.rejoin=null;
         }
         Object.assign(actor,pose,{y:.33});
+        actor.danceBeat=t*3.1+i*2.09;
       }
       else{
         const home=regulars[i-3],atRail=room.game?.vic&&actor.name==="Vic";
@@ -370,26 +371,58 @@
       }
     });return room.actors;
   }
-  function dancer(view,i,t,p){
-    const name="heels/performer"+i,beat=p.down?i:t*3.1+i*2.09;
-    const fall=p.down?.fall,tilt=p.down?BayStreetAction.tilt(p):0,bank=fall?.roll||0;
-    const sway=Math.sin(beat),bob=.027*(1-Math.cos(beat*2)),base=p.down?.33+(fall?.lift||0)+.22*Math.sin(tilt):.33+bob;
-    const sn=Math.sin(p.yaw),cs=Math.cos(p.yaw);
-    const put=(part,x,y,z,pitch=0,roll=0)=>{
-      if(p.down){
-        const h=y*Math.cos(tilt)-z*Math.sin(tilt);z=y*Math.sin(tilt)+z*Math.cos(tilt);
-        y=h*Math.cos(bank)-x*Math.sin(bank);x=x*Math.cos(bank)+h*Math.sin(bank);pitch+=tilt;roll+=bank;
+  const restedCast=new WeakMap();
+  function stageHeight(x,z){
+    if(Math.abs(x)>4.825||z<1.58||z>5.08)return 0;
+    const dx=x-Math.max(-1,Math.min(1,Math.round(x/2.6)))*2.6;
+    return dx*dx+(z-3)*(z-3)<.87*.87?.46:.34;
+  }
+  function stageContact(view,parts){
+    let lift=-Infinity;
+    for(const [key,ox,oy,oz,yaw,pitch,roll] of parts){
+      const mesh=view.cpu?.get(key);if(!mesh)continue;
+      const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),cr=Math.cos(roll),sr=Math.sin(roll);
+      for(let k=0;k<mesh.length;k+=6){
+        const x=mesh[k],y=mesh[k+1],z=mesh[k+2],py=y*cp-z*sp,pz=y*sp+z*cp,rx=x*cr-py*sr;
+        const floor=stageHeight(ox+rx*cy+pz*sy,oz-rx*sy+pz*cy);
+        lift=Math.max(lift,floor-(oy+x*sr+py*cr));
       }
-      view.draw(name+"/"+part,p.x+x*cs+z*sn,base+y,p.z+z*cs-x*sn,p.yaw,pitch,roll);
-    };
-    put("body",0,0,0,0,.045*sway);
+    }
+    return Number.isFinite(lift)?lift:0;
+  }
+  function dancer(view,i,t,p){
+    const d=p.down,fall=d?.fall,rise=d?BayStreetAction.rising(d):0;
+    const resting=fall?.settled&&!rise,cached=resting&&restedCast.get(d);
+    if(cached){for(const row of cached)view.draw(...row);return;}
+    const name="heels/performer"+i,beat=d?(p.danceBeat??i):t*3.1+i*2.09,sway=Math.sin(beat);
+    const tilt=d?BayStreetAction.tilt(p):0,bank=(fall?.roll||0)*(1-rise)+.045*sway;
+    const base=stageHeight(p.x,p.z)+.027*(1-Math.cos(beat*2)),sn=Math.sin(p.yaw),cs=Math.cos(p.yaw);
+    const rows=d?[]:null;
+    function part(id,x,y,z,pitch,roll){
+      const row=[name+"/"+id,p.x+x*cs+z*sn,base+y,p.z+z*cs-x*sn,p.yaw,pitch,roll];
+      if(rows)rows.push(row);else view.draw(...row);
+    }
+    // Rotate the joint with the torso, then attach the next mesh to the
+    // actual end of its parent segment in the renderer's pitch/roll order.
+    function limb(upper,lower,x,y,length,pitch,spread,bend,twist){
+      const h=y*Math.cos(tilt),ax=x*Math.cos(bank)-h*Math.sin(bank),ay=x*Math.sin(bank)+h*Math.cos(bank),az=y*Math.sin(tilt);
+      pitch+=tilt;spread+=bank;
+      part(upper,ax,ay,az,pitch,spread);
+      const down=length*Math.cos(pitch);
+      part(lower,ax+down*Math.sin(spread),ay-down*Math.cos(spread),az-length*Math.sin(pitch),pitch+bend,spread+twist);
+    }
+    part("body",0,0,0,tilt,bank);
+    const blend=fall?Math.min(1,d.age/.18)*(1-rise):0;
     for(const s of [-1,1]){
-      const swing=fall?(fall.joints[s<0?2:3]-.24)*.68:s*Math.sin(beat)*.36;
-      const arm=fall?.joints[s<0?0:1]??(.64+s*.4*sway),spread=s*(.48+.29*Math.cos(beat+.6));
-      put("leg",s*.105,.91,0,swing);
-      put("shin",s*.105,.91-.43*Math.cos(swing),-.43*Math.sin(swing),-.50*Math.max(0,-s*sway));
-      put("sleeve",s*.197,1.44,0,arm,spread);
-      put("hand",s*.197+.28*Math.sin(spread),1.44-.28*Math.cos(arm)*Math.cos(spread),-.28*Math.sin(arm),arm-1.08,spread+s*.12);
+      const hip=s*sway*.36,arm=.64+s*.4*sway,spread=s*(.48+.29*Math.cos(beat+.6));
+      const legKick=fall?(fall.joints[s<0?2:3]-.24)*.68:hip,armKick=fall?fall.joints[s<0?0:1]:arm;
+      limb("leg","shin",s*.105,.91,.43,hip+(legKick-hip)*blend,0,-.50*Math.max(0,-s*sway),0);
+      limb("sleeve","hand",s*.197,1.44,.28,arm+(armKick-arm)*blend,spread,-1.08,s*.12);
+    }
+    if(rows){
+      const offset=stageContact(view,rows)+(fall?.lift||0)+.002;
+      for(const row of rows){row[2]+=offset;view.draw(...row);}
+      if(resting&&view.cpu?.has(name+"/body"))restedCast.set(d,rows);
     }
   }
   function draw(view,model,t,room={},drawFallen,drawPartner){
