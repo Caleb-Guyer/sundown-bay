@@ -337,6 +337,7 @@
         const t=this.clock(),prev=this.peers.get(id),wasVisible=prev&&prev.kind!=="away"&&t-prev.at<=3500;
         const meetups=m.meetups===true;
         const pose={id,x:m.x,y:m.y,z:m.z,yaw:m.yaw,kind:m.kind,paint:m.paint,paused:m.paused,at:t,meetups};
+        if(m.kind==="away"&&m.club)pose.club=BayHotHeels.guestPose(m.club);
         if(typeof m.vehicleId==="string"&&/^[A-Za-z0-9@,:._-]{1,80}$/.test(m.vehicleId)&&["driver","passenger","rear-left","rear-right"].includes(m.seat)){
           pose.vehicleId=m.vehicleId;pose.seat=m.seat;
         }
@@ -388,6 +389,22 @@
     drawables(t=this.clock()){
       if(!this.peers.size){const single=this.drawable(t);return single?[single]:[];}
       const poses=[];for(const id of this.peers.keys()){const p=this.drawable(t,id);if(p)poses.push(p);}return poses;
+    }
+    clubGuests(t=this.clock()){
+      const guests=[];
+      for(const [id,p] of this.peers){
+        if(!p.club||t-p.at>3500)continue;
+        const g={...p.club,id,name:this.names.get(id)||"Friend",lead:p.lead,outfit:p.outfit};
+        const prev=this.priorPoses.get(id),a=prev?.club;
+        if(a&&gap(a,g)<3&&p.at-prev.at<=500){
+          const f=Math.max(0,Math.min(1,(t-p.at)/Math.max(40,p.at-prev.at)));
+          g.x=a.x+(g.x-a.x)*f;g.z=a.z+(g.z-a.z)*f;
+          g.yaw=a.yaw+Math.atan2(Math.sin(g.yaw-a.yaw),Math.cos(g.yaw-a.yaw))*f;
+        }
+        if(g.roll?.phase==="roll"&&!p.paused)g.roll={...g.roll,flight:Math.min(1.5,g.roll.flight+Math.min(.15,Math.max(0,t-p.at)/1000))};
+        guests.push(g);
+      }
+      return guests;
     }
     markReady(){
       if(!this.sprintDriver())return false;

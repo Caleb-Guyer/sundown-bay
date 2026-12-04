@@ -139,5 +139,48 @@ async function fourSeats(host,guests,{wait,click,menu}){
   await guests[1].tap("KeyE");await wait(guests[1],'s.local?.kind==="foot"&&!s.local.seat');
   await wait(host,"!sharedFleet.occupant("+wagon+",'rear-left')&&sharedFleet.occupant("+wagon+",'rear-right')==="+JSON.stringify(ids[3]));
   console.log("PASS four room-code players marked the Marlin wagon, took four distinct seats with E, shared the driver's Lantern Ridge GPS, drove together and let one rear passenger out.");
+  for(const p of people){
+    if(await p.read("Boolean(s.local.seat)")){await p.tap("KeyE");await wait(p,'s.local?.kind==="foot"');}
+    await p.read(`{const open=BayHotHeels.open;
+      BayHotHeels.open=function(){return window.crewClub=open.apply(this,arguments);};
+      for(const [method,index] of [["map",4],["draw",7]]){
+        const paint=BayHotHeels[method];BayHotHeels[method]=function(){
+          const friends=arguments[index]||[];window.clubScene={view:method,ids:friends.map(f=>f.id),ball:friends.some(f=>f.roll?.phase==="roll")};
+          return paint.apply(this,arguments);};
+      }
+      Object.assign(crewWalker,BayHotHeels.door);}`);
+    await wait(p,"Math.hypot(s.local.x-BayHotHeels.door.x,s.local.z-BayHotHeels.door.z)<1");
+    await p.tap("KeyF");await wait(p,"s.local?.club");
+  }
+  const player=guests[1],watcher=guests[0],playerId=ids[2];
+  await watcher.tap("Escape");await click(watcher,"Camera view");await watcher.tap("Escape");
+  await wait(watcher,"window.clubScene?.view==='draw'&&clubScene.ids.length===3");
+  await wait(host,"window.clubScene?.view==='map'&&clubScene.ids.length===3");
+  for(const [i,p] of people.entries()){
+    await wait(p,"window.clubScene?.ids.length===3&&s.drawables().length===0");
+    await p.read("Object.assign(crewClub,{x:"+[16.5,17.05,18,19.7][i]+",z:-.10,yaw:0});true");
+  }
+  await player.tap("KeyF");await wait(player,"s.local.club?.roll?.phase==='aim'");
+  for(let i=0;i<3;i++)await player.tap("KeyD");
+  const liveRoll="s.clubGuests().find(p=>p.id==="+JSON.stringify(playerId)+")?.roll";
+  await wait(watcher,liveRoll+"?.aim===3");await watcher.tap("KeyF");
+  assert(!await watcher.read("Boolean(crewClub.game)"),"A spectator cannot interrupt a friend's round");
+  for(let i=0;i<5;i++){
+    await wait(player,"crewClub.game?.phase==='aim'&&crewClub.game.balls==="+i+"&&Math.abs(1-crewClub.game.age%2)<.14");
+    await player.tap("KeyF");
+    await wait(watcher,"clubScene.ball&&"+liveRoll+"?.balls==="+i+"&&document.querySelector('#context').textContent.includes('Ball "+(i+1)+"/5')");
+    if(i===0)await watcher.capture("hot-heels-friends-at-the-rail.jpg");
+  }
+  await wait(player,"!crewClub.game&&crewClub.rollBest>0");
+  const high=await player.read("crewClub.rollBest");
+  await wait(watcher,"document.querySelector('#context').textContent.includes('best "+high+"')");
+  await watcher.tap("KeyF");await wait(player,"document.querySelector('#context').textContent.includes('at the rail')");
+  await watcher.tap("KeyE");
+  for(const p of people){
+    await p.read("Object.assign(crewClub,{x:0,z:-3.92});true");await p.tap("KeyF");
+    await wait(p,"s.local?.kind==='foot'&&!s.local.club");
+  }
+  await wait(host,"s.drawables().length===3&&!s.clubGuests().length");
+  console.log("PASS all four entered Hot Heels, saw the other three inside, watched a five-ball round, passed the lane to the next player and returned to the street. Visiting high score",high);
 }
 module.exports={observe,check,fourSeats};

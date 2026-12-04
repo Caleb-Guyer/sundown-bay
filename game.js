@@ -5990,7 +5990,12 @@
     }
     if(room.place==="county")BayFloodWatch.tick(room,dt);
     if(roomArmed())roomProjectiles(dt);
-    if(room.kind==="heels"&&room.game){BayHotHeels.tick(room,dt);return;}
+    if(room.kind==="heels"&&room.game){
+      const rolling=room.game.type==="roll";
+      BayHotHeels.tick(room,dt);
+      if(rolling&&!room.game&&friendDrive.clubGuests().length){room.x=19.5;room.z=.15;}
+      return;
+    }
     if(room.inspect)return;
     if(room.kind==="civic"&&room.place==="ward"&&room.age<2.05){room.age+=dt;$("game").classList.toggle("clinic-wake",room.age<2);$("game").style.setProperty("--clinic-blink",String(BayCivicLife.blink(room.age)));}
     if(room.kind!=="cinema"){
@@ -6026,7 +6031,10 @@
       else if(action==="photo-wall")openPanel("heels-portrait");
       else if(action==="card")note("Hot Heels · West table",BayHotHeels.scoreLine(room),6);
       else if(action==="records"){const head=recordRack.floor();head.index=(head.index+1)%BayHotHeels.records.length;head.offset=0;head.cue=(head.cue||0)+1;}
-      else if(["floor","table","vic","june","roll","signal"].includes(action)){keys.clear();BayHotHeels.begin(room,action,recordRack.floor().index);}
+      else if(["floor","table","vic","june","roll","signal"].includes(action)){
+        if(action==="roll"&&friendDrive.clubGuests().some(p=>p.roll))return;
+        keys.clear();BayHotHeels.begin(room,action,recordRack.floor().index);
+      }
       return;
     }
     if(room.kind==="cinema"){
@@ -14876,7 +14884,11 @@
         else if(room.kind==="booking")BayLockup.map(map.getContext("2d"),room);
         else if(room.kind==="heels"){
           const colors=unit.lead==="guest"?personColors[0]:BayExposureArt.palette,cut=save.barberBook.styles[unit.lead];
-          BayHotHeels.map(map.getContext("2d"),room,t,[colors[0],theatreShirt(unit.lead),colors[2],cut===2?"#a75b39":cut===1?"#3c3032":null]);
+          const guests=friendDrive.clubGuests();
+          for(const p of guests){
+            const look=roomLook(p);p.colors=[look.colors[0],BayCourtPlayers.kitColors[p.outfit]||look.colors[1],look.colors[2],look.hair];
+          }
+          BayHotHeels.map(map.getContext("2d"),room,t,[colors[0],theatreShirt(unit.lead),colors[2],cut===2?"#a75b39":cut===1?"#3c3032":null],guests);
         }
         else if(cinema)BayCineRoom.map(map.getContext("2d"),room,t,hours,show.canvas);
         else BayMarlinRoom.map(map.getContext("2d"),room,hours,{...save.courts,equipped:worn(),owned:save.threads.owned},t);
@@ -14906,7 +14918,12 @@
           }
         }
         else if(room.kind==="booking"){view.begin(cam,0);BayLockup.draw(view,model);}
-        else if(room.kind==="heels"){view.begin(cam,0,null,null,null,null,true);BayHotHeels.draw(view,model,t,room,drawLoungeBody,drawTwoStep,save.barberBook.print);}
+        else if(room.kind==="heels"){
+          view.begin(cam,0,null,null,null,null,true);
+          const guests=friendDrive.clubGuests();
+          BayHotHeels.draw(view,model,t,room,drawLoungeBody,drawTwoStep,save.barberBook.print,guests);
+          for(const p of guests)view.draw(roomFoot(p,dt),p.x,0,p.z,p.yaw);
+        }
         else if(cinema){
           if(!cineArtReady){BayCineRoom.install(model);cineArtReady=true;}
           view.begin(cam,0);BayCineRoom.world(view,room,t,hours,show.canvas,show.revision);
@@ -16657,7 +16674,7 @@
       $("objective").hidden=true;$("mode").textContent="County lockup";$("speed").textContent="";contextHint(roomAction()?"F":"",roomAction()?"Sign the release and collect your belongings":"Walk to the booking window");
     }else if(room?.kind==="heels"){
       $("objective").hidden=true;$("mode").textContent="Hot Heels Revue";$("speed").textContent="";
-      contextHint(...BayHotHeels.prompt(room,recordRack.floor()));
+      contextHint(...BayHotHeels.prompt(room,recordRack.floor(),friendDrive.clubGuests()));
     }else if(atPackingScale())contextHint("F",BayNorthCounty.carrying?"Weigh Lee’s orange crate":"Read the packing scale ticket");
     else if(ridgeNeighbor()){
       const p=ridgeNeighbor();contextHint("F",BayNorthCounty.carrying&&p===BayNorthCounty.locals[1]?"Give Lee the oranges":"Talk to "+p.name);
@@ -18229,6 +18246,10 @@
     const color=p.color||(p.jet||p.rotor?p.trim:null);
     const pose={kind,x:p.x,z:p.z,y,yaw:p.yaw||0,paint:color?BayFriendDrive.nearestPaint(color):unit.lead==="frankie"?2:1,paused:!!panel||document.hidden};
     pose.outfit=worn();pose.lead=unit.lead;pose.wanted=heat;
+    if(room?.kind==="heels"&&!campaign.scene&&!campaign.table&&!streetRisk.down){
+      pose.club=BayHotHeels.guestPose({x:room.x,z:room.z,yaw:Math.atan2(Math.sin(room.yaw),Math.cos(room.yaw)),
+        stride:room.bob>.004?Math.sin(room.stride):0,high:room.rollBest||0,roll:room.game?.type==="roll"?room.game:null});
+    }
     if(car&&!transfer&&friendWorld?.live){
       const seat=friendWorld.seat();if(seat?.v===car){pose.vehicleId=seat.key;pose.seat=seat.side;}
     }
@@ -19841,6 +19862,13 @@
     }
     if(friendDrive.phase==="connected"){
       const updateFriendMap=refreshFriendMap&&now>=friendDrive.next;
+      if(now>=friendDrive.next&&room?.game?.type==="roll"){
+        // Two players can reach the brass line between network updates. The room
+        // seat order breaks that tie identically on all clients.
+        const self=friendDrive.localId||(friendDrive.role==="host"?"host":"guest1");
+        const first=friendDrive.clubGuests(now).find(p=>p.roll&&p.id<self);
+        if(first){room.game=null;room.x=19.5;room.result=first.name+" has the lane";lastHud=-10;}
+      }
       friendDrive.tick(now,friendPose);
       const other=friendDrive.remote;
       if(waypoint?.kind==="friend"){
