@@ -172,6 +172,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await waitFor("document.querySelector('#chapterFilm').hidden&&recQA.hero&&recQA.rig",60000);
     if(privateDriver&&process.argv.includes("--two-core")){
       await tap("Escape");
+      await js("("+require("./campaign-frame-trace.cjs").toString()+")()");
       await js(`const walkHome={x:recQA.hero.x,z:recQA.hero.z,yaw:recQA.hero.yaw};
         Object.assign(recQA.hero,{x:162.8,z:-42});recQA.rig.reset(recQA.hero);
         recQA.walkDirection=1;recQA.hurdles=0;recQA.previousWalkZ=recQA.hero.z;
@@ -183,6 +184,13 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
         const walk=await js(savedWalk),hurdles=await js("recQA.hurdles");
         const surface=await js("({directCanvas:!!recQA.view.streetRaster.displaySurface,fit:recQA.view.frameFit||1})");
         console.log("PERF private Street walk",JSON.stringify({...walk,hurdles,...surface}));
+        const trace=await js("campaignFrameSummary()");
+        console.log("PERF weakest campaign second",JSON.stringify({...trace,weakest:undefined}));
+        console.log("PERF weakest campaign intervals",JSON.stringify(trace.weakest));
+        if(fs.existsSync(path.join(__dirname,"walk-study"))){
+          assert(walk.seconds>=60&&walk.metres>120&&hurdles>=1&&trace.frames>=walk.frames);
+          assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
+        }
         assert(walk.seconds>=60&&walk.metres>120&&hurdles>=1&&meetsFrameBudget(walk));
       }finally{
         await js(`recQA.walkDirection=0;recQA.goal=null;

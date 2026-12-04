@@ -1,0 +1,23 @@
+name: Campaign walk frame timing
+on:
+  push:
+    branches: [perf/campaign-walk-pacing]
+permissions:
+  contents: read
+jobs:
+  walk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Measure one minute after the opening ferry
+        run: |
+          lscpu | grep 'Model name'
+          touch .github/playtests/walk-study
+          python3 .github/benchmarks/chromebook-runner.py private-campaign
