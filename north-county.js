@@ -168,15 +168,25 @@
     [26,841,19,12],[75,855,18,11],[-38,907,25,14],[44,922,19,11]
   ];
   const treesByGrove=[];
+  let fruitTrees;
+  function orchard(){
+    if(fruitTrees)return fruitTrees;
+    fruitTrees=[];
+    for(const dx of [-4.9,-8,-11.1])for(const dz of [7.1,10.6]){
+      const x=fruit.x+dx,z=fruit.z+dz;
+      if(roadsideClear(x,z,2.4)&&!pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+1.65)))fruitTrees.push({x,z});
+    }
+    return fruitTrees;
+  }
   function trees(patch,index){
     if(treesByGrove[index])return treesByGrove[index];
     const result=[];
     let seed=12731+index*5119;
     const next=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
     for(let i=0;i<18;i++){
-      const x=patch[0]+(next()-.5)*patch[2]*2,z=patch[1]+(next()-.5)*patch[3]*2,road=BayCut.nearest(x,z);
+      const x=patch[0]+(next()-.5)*patch[2]*2,z=patch[1]+(next()-.5)*patch[3]*2;
       const h=4+next()*5,r=1.1+h*.16;
-      if(road.d<road.route.halfWidth+r+1.2||!land(x,z,3)||Math.hypot(x-quarry.x,z-quarry.z)<15||pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+r+1))||signs.some(s=>Math.hypot(x-s.x,z-s.z)<r+3.5))continue;
+      if(!roadsideClear(x,z,r+1.2)||!land(x,z,3)||Math.hypot(x-quarry.x,z-quarry.z)<15||pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+r+1))||signs.some(s=>Math.hypot(x-s.x,z-s.z)<r+3.5))continue;
       result.push({x,z,y:height(x,z),h});
     }
     return treesByGrove[index]=result;
@@ -308,6 +318,27 @@
       }
     }
   }
+  function paintedDash(a,b,j,steps){
+    if(j%2)return false;
+    const t=(j+.5)/steps,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t;
+    return !(BayCut.junction(a)&&Math.hypot(a.x-x,a.z-z)<10||BayCut.junction(b)&&Math.hypot(b.x-x,b.z-z)<10);
+  }
+  let inkPath,inkSegments;
+  function lanePaint(c){
+    if(!inkSegments){
+      inkSegments=[];
+      for(const road of BayCut.routes)if(road.northern)for(const {a,b,dx,dz,length} of road.segments){
+        const steps=Math.ceil(length/6);
+        for(let j=0;j<steps;j++)if(paintedDash(a,b,j,steps)){
+          inkSegments.push([a.x+dx*j/steps,a.z+dz*j/steps,a.x+dx*(j+1)/steps,a.z+dz*(j+1)/steps]);
+        }
+      }
+      if(typeof Path2D==="function"){inkPath=new Path2D();trace(inkPath);}
+    }
+    function trace(p){for(const [x,z,ex,ez] of inkSegments){p.moveTo(x,z);p.lineTo(ex,ez);}}
+    c.lineWidth=.20;c.strokeStyle="#d3ba80";
+    if(inkPath)c.stroke(inkPath);else{c.beginPath();trace(c);c.stroke();}
+  }
   function roadModel(g,route,first,last,surfaceOnly=false){
     const points=route.points,rails=route.id==="quarry"||route.id==="summit",w=route.halfWidth;
     function normal(i){
@@ -336,13 +367,35 @@
           g.quad(at(near,left,.26),at(far,left,.26),at(far,right,.26),at(near,right,.26),"#5c6261");
         }
         if(surfaceOnly)continue;
-        if(!(j%2))g.quad(at(t,-.10,.28),at(s,-.10,.28),at(s,.10,.28),at(t,.10,.28),"#d6c385");
+        if(paintedDash(a,b,j,steps)){
+          // The visible stripe follows the pavement panels and crosses turnout seams.
+          const mark=(u,d)=>{
+            const p=at(u,d,.26);p[1]=floor(p[0],p[2])+.022;return p;
+          };
+          for(let h=0;h<panels;h++){
+            const start=t+(s-t)*h/panels,end=t+(s-t)*(h+1)/panels;
+            g.quad(mark(start,-.10),mark(end,-.10),mark(end,.10),mark(start,.10),"#d6c385");
+          }
+        }
         if(rails&&j%3===0){
-          const p=at(t,w+.44,.67);
-          if(!drivewayNear(pullOffs[1],p[0],p[2],pullWidth+1))g.box(p[0],p[1],p[2],.22,.95,.22,"#e0d7b9");
+          const seg=route.segments[i],offset=(w+.92)/seg.length;
+          const x=a.x+t*seg.dx+seg.dz*offset,z=a.z+t*seg.dz-seg.dx*offset;
+          if(roadsideClear(x,z,.35)&&!drivewayNear(pullOffs[1],x,z,pullWidth+1))
+            g.box(x,height(x,z)+.47,z,.22,.95,.22,"#e0d7b9");
         }
       }
     }
+  }
+  function roadsideClear(x,z,margin){
+    for(const road of BayCut.routes){
+      const w=road.halfWidth+margin;
+      for(const {a,b,dx,dz,inverseSquare} of road.segments){
+        if(x<Math.min(a.x,b.x)-w||x>Math.max(a.x,b.x)+w||z<Math.min(a.z,b.z)-w||z>Math.max(a.z,b.z)+w)continue;
+        const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)*inverseSquare));
+        if((x-a.x-t*dx)**2+(z-a.z-t*dz)**2<w*w)return false;
+      }
+    }
+    return true;
   }
   // Index the same pavement triangles as the renderer. Only cells visited by a wheel, foot or camera are built.
   const surfaceCells=new Map();
@@ -429,9 +482,8 @@
         g.box(x+dx,y+1.26,z-1.35,1.35,.25,.55,"#98724c");
         for(let i=0;i<5;i++)g.cyl(x+dx+(i-2)*.225,y+1.44,z-1.37,.11,.14,.19,6,i%2?"#d7823c":"#c89c43");
       }
-      for(const dx of [-4.9,-8,-11.1])for(const dz of [4,7.5]){
-        const a=x+dx,b=z+dz,h=height(a,b),road=BayCut.nearest(a,b);
-        if(road.d<road.route.halfWidth+2.4)continue;
+      for(const {x:a,z:b} of orchard()){
+        const h=height(a,b);
         g.box(a,h+.8,b,.22,1.6,.25,wood);g.cyl(a,h+2.05,b,1.15,1.45,1.52,7,"#647c50");
       }
     }else{
@@ -541,8 +593,8 @@
       }
       for(const p of [fruit,station])if(near(p.x,p.z,24)){
         c.fillStyle="#ae9e7e";c.beginPath();c.ellipse(p.x,p.z+1.5,6.1,5.9,.18,0,Math.PI*2);c.fill();
-        if(p===fruit)for(const dx of [-4.9,-8,-11.1])for(const dz of [7.1,10.6]){
-          c.fillStyle="#58764e";c.beginPath();c.arc(p.x+dx,p.z+dz,1.4,0,Math.PI*2);c.fill();
+        if(p===fruit)for(const tree of orchard()){
+          c.fillStyle="#58764e";c.beginPath();c.arc(tree.x,tree.z,1.45,0,Math.PI*2);c.fill();
         }
       }
       for(const s of signs)if(near(s.x,s.z,5)){
@@ -551,7 +603,18 @@
       }
     }
     c.fillStyle="#626f53";
-    for(const [x,z,rx,rz] of groves){c.beginPath();c.ellipse(x,z,rx,rz,-.22,0,Math.PI*2);c.fill();}
+    for(const [i,patch] of groves.entries()){
+      const [x,z,rx,rz]=patch;
+      if(!frame){c.beginPath();c.ellipse(x,z,rx,rz,-.22,0,Math.PI*2);c.fill();continue;}
+      if(Math.abs(x-frame.x)>frame.rx+rx+3||Math.abs(z-frame.z)>frame.rz+rz+3)continue;
+      const grove=trees(patch,i);
+      c.beginPath();
+      for(const tree of grove){const r=1.1+tree.h*.16;c.moveTo(tree.x+r,tree.z);c.arc(tree.x,tree.z,r,0,Math.PI*2);}
+      c.fillStyle="#526d55";c.fill();
+      c.beginPath();
+      for(const tree of grove){const r=(1.1+tree.h*.16)*.68;c.moveTo(tree.x+r-.18,tree.z+.22);c.arc(tree.x-.18,tree.z+.22,r,0,Math.PI*2);}
+      c.fillStyle=i%3?"#718261":"#637b65";c.fill();
+    }
     c.fillStyle="#9d947d";c.fillRect(138,633,31,16);
     for(const line of pullOffs){
       c.beginPath();line.forEach((p,i)=>i?c.lineTo(p.x,p.z):c.moveTo(p.x,p.z));
@@ -582,5 +645,5 @@
     }
     return false;
   }
-  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,locals,errand,delivery,pullOffs,turnoutDirections,turnoutStop,carryBox,get carrying(){return crate==="aboard";},trafficLoop,section,land,height,floor,islandLand,islandFloor,world,printSigns,chart,chalkMap,obstacles,treeContact};
+  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,locals,errand,delivery,pullOffs,turnoutDirections,turnoutStop,carryBox,get carrying(){return crate==="aboard";},trafficLoop,section,land,height,floor,islandLand,islandFloor,world,printSigns,chart,chalkMap,lanePaint,obstacles,treeContact};
 })();
