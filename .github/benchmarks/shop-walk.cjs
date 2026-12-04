@@ -74,5 +74,11 @@ module.exports=async function shopWalk({js,send,tap,waitFor,mode,asset}){
   }
   for(const [stack,count] of [...hits].sort((a,b)=>b[1]-a[1]).slice(0,12))console.log("PERF shop sampled stack",count,stack);
   assert(row.seconds>=60&&row.metres>=35&&path.entries>=3&&path.exits>=3&&path.street);
+  await js(`const booth=BayStarlite.site,art=BayStarliteArt;q.stamps=new Set();
+    window.BayStarliteArt={...art,screen(view,site,canvas,version){
+      if(view.rasterActive&&canvas&&canvas.width>0)q.stamps.add(version);return art.screen(view,site,canvas,version);}};
+    Object.assign(q.h,{x:booth.x,y:booth.y,z:booth.z-3,yaw:0});q.rig.reset(q.h,0);true`);
+  await waitFor("q.stamps.size>=4",15000);
+  console.log("PASS moving drive-in film visible from the lot after leaving the shop, four distinct projected frames");
   assert(row.p95<=33.4&&path.rolling.rollingLow>=30,"Shop walk missed the Street budget");
 };

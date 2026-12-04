@@ -6,24 +6,29 @@ permissions:
   contents: read
 jobs:
   ridge-drive:
-    name: Measure a minute walking from the sidewalk to Sol's camera
+    name: Measure release Street route - ${{ matrix.route }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [shop, lookout, drive]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: caa76d86f72604e03d4c5a9ef99f370ecc00e13d
+          ref: c8395ff40a834ce3207af922b17c2044ee445b86
           path: release
           persist-credentials: false
-      - name: Walk through the doorway and turn the camera at both ends
+      - name: Measure the published game on two cores and 4 GiB
         working-directory: release
+        env:
+          ROUTE: ${{ matrix.route }}
         run: |
-          cp ../.github/benchmarks/{chromebook-runner.py,frame-windows.cjs} .github/benchmarks/
+          cp ../.github/benchmarks/{chromebook-runner.py,chromebook.cjs,ridge-pilot.cjs,frame-windows.cjs} .github/benchmarks/
           lscpu | grep 'Model name'
-          cp ../{street-raster,starlite-art}.js .
-          python3 build_bundle.py
-          cp ../.github/benchmarks/shop-walk.cjs .github/benchmarks/chromebook.cjs
+          if [ "$ROUTE" = shop ]; then cp ../.github/benchmarks/shop-walk.cjs .github/benchmarks/chromebook.cjs; fi
+          if [ "$ROUTE" = lookout ]; then cp ../.github/benchmarks/lookout-walk.cjs .github/benchmarks/chromebook.cjs; fi
           python3 .github/benchmarks/chromebook-runner.py street candidate
