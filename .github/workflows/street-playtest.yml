@@ -6,31 +6,35 @@ permissions:
   contents: read
 jobs:
   ridge-drive:
-    name: Compare paused and uninterrupted ridge drives on one runner
+    name: Measure release ridge ${{ matrix.route }} in Street
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [walk, drive]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 6cf1c75b2df04bb7bb8a8ba675f7bea786bf2beb
+          ref: 6b1c0fec77652e41ce852fca4981f5448d65eea6
           path: release
           persist-credentials: false
       - name: Measure Street on the ridge
         working-directory: release
+        env:
+          ROUTE: ${{ matrix.route }}
         run: |
           cp ../.github/benchmarks/{chromebook-runner.py,chromebook.cjs,ridge-pilot.cjs,frame-windows.cjs} .github/benchmarks/
           lscpu | grep 'Model name'
-          for treatment in pause uninterrupted uninterrupted pause; do
-            if [ "$treatment" = uninterrupted ]; then touch .github/benchmarks/continuous-drive; else rm -f .github/benchmarks/continuous-drive; fi
-            python3 .github/benchmarks/chromebook-runner.py street candidate
-          done
+          if [ "$ROUTE" = walk ]; then cp ../.github/benchmarks/lookout-walk.cjs .github/benchmarks/chromebook.cjs; fi
+          python3 .github/benchmarks/chromebook-runner.py street candidate
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: lantern-ridge-drive
-          path: release/ridge-drive.jpg
+          name: lantern-ridge-${{ matrix.route }}
+          path: release/*.jpg
           retention-days: 3
           if-no-files-found: ignore
