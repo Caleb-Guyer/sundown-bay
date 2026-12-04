@@ -84,10 +84,23 @@ module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
   await tap("KeyE");
   try{await waitFor('q.car===q.drift&&document.querySelector("#mode").textContent.includes("Caleta")',16000);}
   catch(error){throw Error(error.message+" "+JSON.stringify(await js('({driver:[q.h.x,q.h.z],car:[q.drift.x,q.drift.z,q.drift.speed,q.drift.wrecked],mode:document.querySelector("#mode").textContent,prompt:document.querySelector("#context").innerText})')));}
-  await js(`const start=BayOnGreen.route("ocean").grid;q.at(q.drift,start.x,start.z,0);BayDriving.settle(q.drift);q.rig.reset(q.drift,0);true`);
+  await js(`q.leftCar={x:q.drift.x,z:q.drift.z,yaw:q.drift.yaw};
+    q.gridSpace=()=>{const r=BayOnGreen.route("ocean");
+      for(const z of [-16,-20.6,-18.5,-13,-11])for(const x of [3.1,5.4,1.2]){
+        const p=BayOnGreen.roadPoint(r,x,z);
+        if(q.cars.every(v=>v===q.drift||Math.hypot(v.x-p.x,v.z-p.z)>16||!BayDriving.contact({...q.drift,...p},v)))return p;
+      }
+    };true`);
+  await waitFor("!!(q.start=q.gridSpace())",45000);
+  await js("q.at(q.drift,q.start.x,q.start.z,0);BayDriving.settle(q.drift);q.rig.reset(q.drift,0);true");
   await waitFor('document.querySelector("#speech").innerText.includes("slip 1")',15000);
   await tap("KeyH");await waitFor('document.querySelector("#speech").innerText.includes("crosswalk")');
-  await photo("palm-grid");await tap("KeyE");await waitFor('!q.car&&document.querySelector("#mode").textContent.toLowerCase().includes("foot")',15000);
+  await photo("palm-grid");
+  // End the grid fixture in the same accessible parking spot used to board.
+  // The independent boat visit starts on foot, clear of the waiting traffic.
+  await js("q.at(q.drift,q.leftCar.x,q.leftCar.z,q.leftCar.yaw);BayDriving.settle(q.drift);q.rig.reset(q.drift,q.leftCar.yaw);true");
+  await waitFor('document.querySelector("#toast").innerText.includes("Run called off")');
+  await tap("KeyE");await waitFor('!q.car&&document.querySelector("#mode").textContent.toLowerCase().includes("foot")',15000);
   await tap("KeyJ");await waitFor(selector);
   await js(`const countyMenu=${selector};countyMenu.value="alcatraz";countyMenu.dispatchEvent(new Event("change"));true`);
   await waitFor('document.querySelector(".atlas-location").textContent.includes("Alcatraz")');
