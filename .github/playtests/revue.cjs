@@ -133,7 +133,14 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await verify("q.vic.down&&BayStreetAction.rising(q.vic.down)>.1");await snap("vic-standing");
   await verify("!q.vic.down");await verify("document.querySelector('#context').innerText.includes('Challenge Vic')");
   await tap("KeyF");await verify("q.club.game?.vic");await tap("KeyE");
-  await walk(-8,-3.5);await walk(0,-3.5);await js("q.club.yaw=Math.PI;true");
+  await walk(-8,-3.5);await walk(0,-3.5);await js("q.club.yaw=0;true");
+  await key("keyDown","KeyW");try{await verify("q.club.z>1.15");}finally{await key("keyUp","KeyW");}
+  await verify("!!(q.performer=q.club.actors[1])&&Math.hypot(q.performer.x-q.club.x,q.performer.z-q.club.z)<1.46");
+  await js("q.club.yaw=Math.atan2(q.performer.x-q.club.x,q.performer.z-q.club.z);true");await tap("KeyB");
+  await verify("q.performer.down?.fall?.settled");await walk(0,-.62);
+  await js("q.club.yaw=Math.atan2(q.performer.x-q.club.x,q.performer.z-q.club.z);q.club.pitch=-.20");await snap("stage-landing");
+  await verify("!q.performer.down",16000);
+  await walk(0,-3.5);await js("q.club.yaw=Math.PI;true");
   await key("keyDown","KeyW");try{await verify("!document.querySelector('#mode').textContent.includes('Revue')");}finally{await key("keyUp","KeyW");}
   await verify("!document.querySelector('#mode').textContent.includes('Revue')");await quiet();
   console.log("PASS",mode,"ridge delivery, Sol’s haircut, June's three dance phrases with a reload, solo and head-to-head shuffleboard, helping Vic stand, rematch and street return.");
