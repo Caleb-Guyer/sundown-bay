@@ -17,6 +17,44 @@
   const quarry={id:"quarry-sheds",kind:"drift-yard",x:149,z:638,name:"Old Quarry · drift paddock"};
   const fruit={id:"ridge-fruit",x:125,z:512,kind:"place",name:"Lantern Ridge · citrus stand"};
   const station={id:"lookout-station",x:43,z:954,kind:"place",name:"Fire lookout · weather desk"};
+  const delivery={...station,kind:"lookout-crate"};
+  // Both gravel drives connect to the road at each end. The middle mark is the unloading space.
+  const pullOffs=[
+    [[128,488],[131,496],[128,502],[124,506],[118,509],[111,511],[104,513]],
+    [[23,938],[28,943],[34,948.6],[40,950.3],[46,950],[56,946.6],[63,941.1]]
+  ].map(line=>line.map(([x,z])=>({x,z})));
+  const pullWidth=2.4;
+  function nearestOnDrive(line,x,z){
+    let best=Infinity,along=0;
+    for(let i=0;i<line.length-1;i++){
+      const a=line[i],b=line[i+1],dx=b.x-a.x,dz=b.z-a.z;
+      const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz)));
+      const d=(x-a.x-t*dx)**2+(z-a.z-t*dz)**2;
+      if(d<best){best=d;along=i+t;}
+    }
+    return {distance:Math.sqrt(best),along};
+  }
+  function drivewayNear(line,x,z,margin){
+    return Math.abs(x-line[3].x)<26+margin&&Math.abs(z-line[3].z)<22+margin&&nearestOnDrive(line,x,z).distance<margin;
+  }
+  function lookoutDirections(driver,driving,street){
+    const d=Math.hypot(driver.x-station.x,driver.z-station.z);
+    if(!driving){
+      if(d<25)return {points:[driver,station],turn:"Walk the box over to Lee"};
+      return street(driver,station,true);
+    }
+    const line=pullOffs[1],bay=line[3];
+    if(Math.hypot(driver.x-bay.x,driver.z-bay.z)<2.8)return {points:[driver,bay],turn:"Park here · Walk the oranges to Lee"};
+    const near=nearestOnDrive(line,driver.x,driver.z);
+    if(near.distance<pullWidth+1.5){
+      const path=near.along<3?line.slice(Math.floor(near.along)+1,4):line.slice(3,Math.ceil(near.along)).reverse();
+      return {points:[driver,...(path.length?path:[bay])],turn:"Pull into the gravel bay by the weather desk"};
+    }
+    const east=d<50&&driver.x>bay.x;
+    const path=east?line.slice(3).reverse():line.slice(0,4);
+    const leg=street(driver,path[0],true);if(!leg)return null;
+    return {points:leg.points.concat(path.slice(1)),turn:d<26?"Turn into the gravel pull-off":leg.turn};
+  }
   const locals=[
     {id:"ridge-ines",name:"Inés Palma",x:fruit.x,z:fruit.z,yaw:-1.9,role:"local",style:2,colors:["#a36c51","#bc7451","#4c6462"]},
     {id:"ridge-lee",name:"Lee Bell",x:station.x,z:station.z,yaw:2.0,role:"local",style:3,colors:["#95694c","#658179","#575b50"]}
@@ -26,13 +64,13 @@
   try{const stored=localStorage.getItem(crateKey);if(stored==="aboard"||stored==="delivered")crate=stored;}catch{}
   function errand(p){
     const stand=p===locals[0];
-    if(stand&&crate==="aboard")return {line:"Top of Fire Lookout Road. Lee's got the early watch.",pin:station};
+    if(stand&&crate==="aboard")return {line:"Fire Lookout Road. There's a gravel pull-off below Lee's desk.",pin:delivery};
     if(stand&&!crate)crate="aboard";
     else if(!stand&&crate==="aboard")crate="delivered";
     else return {line:stand?"Lee brought my empty box back this morning.":
       (crate==="delivered"?"The rest are for the night shift. Help yourself to one.":"Inés sells the best oranges on this hill. I haven't made it down all week.")};
     try{localStorage.setItem(crateKey,crate);}catch{}
-    return stand?{line:"Lee's doing a double up at the lookout. Take him this box of windfalls?",pin:station}:
+    return stand?{line:"Lee's doing a double up at the lookout. Take him this box of windfalls?",pin:delivery}:
       {line:"My grandmother always got the split ones. Those taste the best. Tell Inés thanks.",done:true};
   }
   const jail={id:"city-jail",kind:"institution",x:-78,z:-52,name:"County Jail · booking desk",place:"booking"};
@@ -95,7 +133,7 @@
     for(let i=0;i<18;i++){
       const x=patch[0]+(next()-.5)*patch[2]*2,z=patch[1]+(next()-.5)*patch[3]*2,road=BayCut.nearest(x,z);
       const h=4+next()*5,r=1.1+h*.16;
-      if(road.d<road.route.halfWidth+r+1.2||!land(x,z,3)||Math.hypot(x-quarry.x,z-quarry.z)<15)continue;
+      if(road.d<road.route.halfWidth+r+1.2||!land(x,z,3)||Math.hypot(x-quarry.x,z-quarry.z)<15||pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+r+1)))continue;
       result.push({x,z,y:height(x,z),h});
     }
     return treesByGrove[index]=result;
@@ -203,6 +241,30 @@
       }
     }
   }
+  function gravel(g,line,paint=false){
+    const edges=line.map((p,i)=>{
+      const a=line[Math.max(0,i-1)],b=line[Math.min(i+1,line.length-1)],len=Math.hypot(b.x-a.x,b.z-a.z);
+      return {x:(b.z-a.z)/len,z:(a.x-b.x)/len};
+    });
+    for(let i=0;i<line.length-1;i++){
+      const a=line[i],b=line[i+1],n=edges[i],m=edges[i+1],count=Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/1.5);
+      function vertex(t,side,lift){
+        const x=a.x+(b.x-a.x)*t+side*(n.x+(m.x-n.x)*t),z=a.z+(b.z-a.z)*t+side*(n.z+(m.z-n.z)*t);
+        return [x,height(x,z)+lift,z];
+      }
+      for(let j=0;j<count;j++){
+        const near=j/count,far=(j+1)/count;
+        for(const side of [-1,1]){
+          const l=side<0?-pullWidth:0,r=side<0?0:pullWidth;
+          g.quad(vertex(near,l,.063),vertex(far,l,.063),vertex(far,r,.063),vertex(near,r,.063),"#a5977b");
+          if(paint&&(i===2||i===3)){
+            const edge=side*1.55;
+            g.quad(vertex(near,edge-.055,.081),vertex(far,edge-.055,.081),vertex(far,edge+.055,.081),vertex(near,edge+.055,.081),"#e2cea5");
+          }
+        }
+      }
+    }
+  }
   function roadModel(g,route,first,last,surfaceOnly=false){
     const points=route.points,rails=route.id==="quarry"||route.id==="summit",w=route.halfWidth;
     function normal(i){
@@ -233,7 +295,8 @@
         if(surfaceOnly)continue;
         if(!(j%2))g.quad(at(t,-.10,.28),at(s,-.10,.28),at(s,.10,.28),at(t,.10,.28),"#d6c385");
         if(rails&&j%3===0){
-          const p=at(t,w+.44,.67);g.box(p[0],p[1],p[2],.22,.95,.22,"#e0d7b9");
+          const p=at(t,w+.44,.67);
+          if(!drivewayNear(pullOffs[1],p[0],p[2],pullWidth+1))g.box(p[0],p[1],p[2],.22,.95,.22,"#e0d7b9");
         }
       }
     }
@@ -254,6 +317,7 @@
       roadModel(g,r,i,i+1,true);
     }
     if(right>=138&&left<=169&&far>=633&&near<=649)yardPad(g);
+    for(const line of pullOffs)if(Math.abs(left+10-line[3].x)<38&&Math.abs(near+10-line[3].z)<34)gravel(g,line);
     return faces;
   }
   function floor(x,z){
@@ -277,6 +341,7 @@
   }
   function restStop(g,site){
     const isStand=site===fruit,x=site.x,z=site.z+3.1,y=height(x,z);
+    gravel(g,pullOffs[isStand?0:1],true);
     const wood=isStand?"#aa7953":"#717c70",roof=isStand?"#aa6350":"#607576";
     const base=Math.min(...[-1,1].flatMap(i=>[-1,1].map(j=>height(x+i*3.2,z+j*1.9))))-.12;
     const deck=y+.48;g.box(x,(base+deck)/2,z,6.4,deck-base,3.8,"#a19276");
@@ -299,6 +364,24 @@
       g.box(x+2,y+2.85,z+1,.08,5.5,.08,"#778382");g.box(x+2,y+5.49,z+1,1.45,.10,.12,roof);
     }
   }
+  function fruitBox(g){
+    const oak="#986842",pine="#c49664";
+    g.box(0,.035,0,.75,.07,.48,oak);
+    for(const x of [-.35,.35])for(const z of [-.21,.21])g.box(x,.16,z,.055,.31,.055,oak);
+    for(const y of [.11,.25]){
+      for(const z of [-.23,.23])g.box(0,y,z,.76,.085,.035,pine);
+      for(const x of [-.37,.37])g.box(x,y,0,.035,.085,.47,pine);
+    }
+    for(let i=0;i<8;i++)g.cyl((i%4-1.5)*.17,.247+(i%3)*.009,i<4?-.105:.105,.074,.091,.15,7,i%3?"#e98d39":"#d9a347");
+    g.box(.16,.246,-.252,.19,.071,.012,"#f1d69a");
+  }
+  function carryBox(list,model,mesh,h){
+    const lift=.015*h.motion.weight*Math.sin(h.motion.phase*Math.PI*4);
+    for(const side of [-1,1])BayAirmailArt.solvePalm(mesh,side,[side*.38,1.075+lift,.34]);
+    mesh.skin();mesh.lastRevision=-91;
+    const p=BayDriving.world(h,0,.35);
+    model("ridge/fruit-box",fruitBox);list.push(["ridge/fruit-box",p.x,h.y+h.motion.lift+.86+lift,p.z,h.yaw]);
+  }
   const islandWalls=[{x:439,z:70,w:12,d:5},{x:448,z:73,w:3,d:8}];
   function islandModel(g){
     for(let i=0;i<28;i++){
@@ -315,6 +398,10 @@
     if(!see({x:0,z:710},490))return;
     for(const [i,site] of [fruit,station].entries())if(see(site,92)){
       const key="ridge/"+site.id;model(key,g=>restStop(g,site));list.push([key,0,0,0]);
+      if(i===0&&!crate||i===1&&crate==="delivered"){
+        model("ridge/fruit-box",fruitBox);
+        const z=site.z+3.1;list.push(["ridge/fruit-box",site.x+2.43,height(site.x,z)+1.153,z-1.33,.09]);
+      }
       const p=locals[i];if(!p.down&&see(p,52)){model(key+"/keeper",g=>buildBayPerson(g,...p.colors,0,p.role,0));list.push([key+"/keeper",p.x,floor(p.x,p.z),p.z,p.yaw]);}
     }
     for(let i=1;i<rows.length;i++){
@@ -364,6 +451,10 @@
     c.fillStyle="#626f53";
     for(const [x,z,rx,rz] of groves){c.beginPath();c.ellipse(x,z,rx,rz,-.22,0,Math.PI*2);c.fill();}
     c.fillStyle="#9d947d";c.fillRect(138,633,31,16);
+    for(const line of pullOffs){
+      c.beginPath();line.forEach((p,i)=>i?c.lineTo(p.x,p.z):c.moveTo(p.x,p.z));
+      c.lineWidth=pullWidth*2;c.strokeStyle="#ac9c7d";c.stroke();
+    }
     for(const [i,p] of [fruit,station].entries()){
       c.fillStyle=i?"#697f80":"#af6c55";c.fillRect(p.x-3.3,p.z+1,6.6,4.3);
       c.fillStyle="#d4b28b";c.fillRect(p.x-3.3,p.z+3.03,6.6,.19);c.fillRect(p.x-2.8,p.z+.70,5.6,.28);
@@ -382,5 +473,5 @@
     }
     return false;
   }
-  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,locals,errand,trafficLoop,section,land,height,floor,islandLand,islandFloor,world,chart,chalkMap,obstacles,treeContact};
+  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,locals,errand,delivery,pullOffs,lookoutDirections,carryBox,get carrying(){return crate==="aboard";},trafficLoop,section,land,height,floor,islandLand,islandFloor,world,chart,chalkMap,obstacles,treeContact};
 })();

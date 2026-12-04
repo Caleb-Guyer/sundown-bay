@@ -24,12 +24,16 @@
     if(Math.abs(x)>11.8-r||z< -4.4+r||z>8.7-r)return false;
     if(Math.abs(x)<4.94+r&&z>1.45-r)return false;
     if(Math.abs(x+8)<1.02+r&&z>-.65-r&&z<5.15+r)return false;
+    if(Math.abs(Math.abs(x)-8.1)<2.7+r&&Math.abs(z-7.88)<.52+r)return false;
+    if(Math.hypot(Math.abs(x)-10.9,Math.min(Math.abs(z+1.9),Math.abs(z-4.9)))<.55+r)return false;
     if(Math.abs(x-3.3)<.57+r&&z< -3.95+r)return false;
     return !(Math.abs(Math.abs(x)-4.62)<.31+r&&Math.abs(z+1.4)<1.62+r);
   }
-  const labels={exit:"Step back outside",floor:"House Steps · join the dance floor",table:"Play a three-puck shuffleboard end",records:"Put the next record on"};
+  const labels={exit:"Step back outside",floor:"House Steps · join the dance floor",table:"Play a three-puck shuffleboard end",vic:"Challenge Vic at shuffleboard",records:"Put the next record on"};
   function action(r){
     if(r.game)return r.game.type;
+    const vic=r.actors?.find(p=>p.name==="Vic");
+    if(vic&&!vic.down&&Math.hypot(r.x-vic.x,r.z-vic.z)<1.24)return "vic";
     for(const [id,p] of [["exit",{x:0,z:-4.05}],["records",jukebox],["table",tableSpot],["floor",floorSpot]])
       if(Math.hypot(r.x-p.x,r.z-p.z)<(id==="floor"?2.65:1.38))return id;
     return null;
@@ -40,13 +44,20 @@
     }catch{return value;}
   }
   function finish(r,g){
+    if(g.vic){
+      const win=g.score>g.house;
+      const previousWins=best("vic-wins");
+      const wins=win?best("vic-wins",previousWins+1):previousWins;
+      r.result=(win?"You beat Vic":g.score===g.house?"Draw with Vic":"Vic wins")+" · "+g.score+" to "+g.house+" · "+wins+(wins===1?" win":" wins");
+      r.game=null;return;
+    }
     r.result=(g.type==="floor"?"House Steps":"Shuffleboard")+" · "+g.score+" points · Best "+best(g.type,g.score);
     r.game=null;
   }
   function begin(r,type){
     const floor=type==="floor",p=floor?floorSpot:tableSpot;
-    Object.assign(r,{x:p.x,z:p.z,yaw:0,pitch:floor?-.21:-.40,result:""});
-    r.game={type,age:0,beat:0,score:0,feedback:"",pressed:false,phase:"aim",pucks:[],aim:0,
+    Object.assign(r,{x:p.x,z:p.z,yaw:0,pitch:floor?-.21:-.40,result:"",playedVic:type==="vic"});
+    r.game={type:type==="vic"?"table":type,vic:type==="vic",house:0,age:0,beat:0,score:0,feedback:"",pressed:false,phase:"aim",pucks:[],aim:0,
       steps:Array.from({length:8},()=>Math.random()<.5?-1:1)};
   }
   const beatTime=.78;
@@ -67,11 +78,20 @@
   function power(g){return 1-Math.abs(g.age%2-1);}
   function tick(r,dt){
     const g=r.game;if(!g)return;g.age+=dt;
+    if(g.vic&&r.actors?.find(a=>a.name==="Vic")?.down){r.game=null;r.result="Match interrupted";return;}
     if(g.type==="floor"){
       r.x+=((floorSpot.x+(g.step||0)*.43)-r.x)*(1-Math.exp(-10*dt));
       if(g.age>=beatTime){g.beat++;g.age-=beatTime;g.step=0;g.pressed=false;g.feedback="";if(g.beat===8)finish(r,g);}return;
     }
     if(g.phase==="aim")return;
+    if(g.phase==="vic"){
+      if(g.age<1.4)return;
+      // Play a free lane, or bump the best red puck when it is close enough to the end.
+      const red=g.pucks.filter(p=>!p.vic&&p.z>=3.94&&p.z<=5.05).sort((a,b)=>b.z-a.z)[0];
+      const lanes=[-.48,0,.48],lane=lanes.find(x=>g.pucks.every(p=>p.z>5.05||Math.abs(p.x-x)>.24));
+      const x=red?red.x:lane??lanes[1],pace=red?4.72:Math.sqrt(2*2.04*(3.82+Math.random()*.79));
+      g.pucks.push({vic:true,x:x+(Math.random()-.5)*.085,z:0,speed:pace,points:0});g.phase="slide";
+    }
     for(const p of g.pucks){
       if(!p.speed)continue;
       p.z+=p.speed*dt;p.speed=p.z>5.05?0:Math.max(0,p.speed-2.04*dt);
@@ -83,13 +103,25 @@
     if(g.pucks.some(p=>p.speed>0))return;
     const p=g.pucks.at(-1);
     for(const disk of g.pucks)disk.points=disk.z>5.05?0:disk.z>=4.62?3:disk.z>=3.94?2:disk.z>=3.12?1:0;
-    g.score=g.pucks.reduce((n,disk)=>n+disk.points,0);g.feedback=p.z>5.05?"Over the end":p.points?String(p.points)+" on the board":"Short";
-    if(g.pucks.length===3){finish(r,g);return;}g.phase="aim";g.age=0;
+    g.score=g.pucks.reduce((n,disk)=>n+(disk.vic?0:disk.points),0);
+    g.house=g.pucks.reduce((n,disk)=>n+(disk.vic?disk.points:0),0);
+    g.feedback=p.z>5.05?"Over the end":p.points?String(p.points)+" on the board":"Short";
+    if(g.pucks.length===(g.vic?6:3)){finish(r,g);return;}
+    g.phase=g.vic&&!p.vic?"vic":"aim";g.age=0;
   }
   function prompt(r,head){
     const g=r.game;
-    if(!g){const a=action(r);return a?["F",(r.result&&(a==="floor"||a==="table")?r.result+" · Play again":labels[a])+(a==="records"?" · "+records[head.index].name:"")]:["",r.result||"Shuffleboard in the west lounge · House Steps on the east floor"];}
+    if(!g){
+      const a=action(r);
+      if(a==="vic"){const wins=best("vic-wins");return ["F",labels.vic+(wins?" · "+wins+" won":"")];}
+      return a?["F",(r.result&&(a==="floor"||a==="table")?r.result+(r.playedVic?" · Play solo":" · Play again"):labels[a])+(a==="records"?" · "+records[head.index].name:"")]:["",r.result||"Shuffleboard in the west lounge · House Steps on the east floor"];
+    }
     if(g.type==="floor")return ["A / D",(g.steps[g.beat]<0?"LEFT":"RIGHT")+" · "+(g.pressed?g.feedback:g.age<.31?"Get ready":"Step now")+" · "+(g.beat+1)+"/8 · "+g.score+" pts · E to leave"];
+    if(g.vic){
+      const board="Red "+g.score+" · Vic "+g.house;
+      if(g.phase!=="aim")return ["E",board+" · "+(g.phase==="vic"?"Vic lines up":g.pucks.at(-1)?.vic?"Vic’s blue puck":"Your red puck")+" · Leave match"];
+      return ["A / D · F",board+" · Aim "+Math.round(g.aim*10)+" · Power "+Math.round(power(g)*100)+"% · Your puck "+(1+Math.floor(g.pucks.length/2))+"/3"];
+    }
     return ["A / D · F",g.phase==="slide"?"Puck sliding…":"Aim "+Math.round(g.aim*10)+" · Power "+Math.round(power(g)*100)+"% · Puck "+(g.pucks.length+1)+"/3"+(g.feedback?" · "+g.feedback:"")+" · E to leave"];
   }
   function position(i,t){
@@ -179,11 +211,18 @@
     }
   }
   function occupants(room,t){
-    room.actors??=poles.map((_,i)=>({role:"local",style:i,streetPost:true})).concat(regulars.map(p=>({...p,streetPost:true})));
+    room.actors??=poles.map((_,i)=>({role:"local",style:i,stage:true,streetPost:true})).concat(regulars.map(p=>({...p,streetPost:true})));
+    const dt=Math.min(.12,Math.max(0,t-(room.lastCast??t)));room.lastCast=t;
     room.actors.forEach((actor,i)=>{
       if(actor.down)return;
       if(i<3)Object.assign(actor,position(i,t),{y:.33});
-      else{const home=regulars[i-3];Object.assign(actor,{x:home.x,z:home.z,y:0,yaw:home.yaw+.13*Math.sin(t*.9+i)});}
+      else{
+        const home=regulars[i-3],atRail=room.game?.vic&&actor.name==="Vic";
+        const tx=atRail?-9.77:home.x,tz=atRail?-1.05:home.z,dx=tx-actor.x,dz=tz-actor.z,d=Math.hypot(dx,dz);
+        const step=Math.min(d,dt*1.8);
+        if(d>.002){actor.x+=dx/d*step;actor.z+=dz/d*step;}
+        actor.y=0;actor.yaw=d>.08?Math.atan2(dx,dz):atRail?.87:home.yaw+.13*Math.sin(t*.9+i);
+      }
     });return room.actors;
   }
   function dancer(view,i,t,p){
@@ -218,7 +257,8 @@
     const game=room.game;
     if(game?.type==="table"){
       model("heels/puck",g=>g.cyl(0,0,0,.11,.115,.073,10,"#8b3e43"));
-      for(const p of game.pucks)if(p.z<=5.05)view.draw("heels/puck",-8+p.x,1.111,p.z);
+      if(game.vic)model("heels/blue-puck",g=>g.cyl(0,0,0,.11,.115,.073,10,"#458dad"));
+      for(const p of game.pucks)if(p.z<=5.05)view.draw(p.vic?"heels/blue-puck":"heels/puck",-8+p.x,1.111,p.z);
     }else if(game?.type==="floor"){
       model("heels/step-light",g=>g.box(0,0,0,.84,.035,1.05,"#ffe19b"));
       view.draw("heels/step-light",8+game.steps[game.beat]*1.36,.062,3.15);
@@ -250,7 +290,7 @@
     c.fillStyle="#d3a775";c.fillRect(-.73,-4.51,1.46,.13);c.fillRect(2.79,-4.12,1.02,.22);
     for(const a of occupants(r,t).slice(3)){c.fillStyle=a.colors[1];c.beginPath();c.ellipse(a.x,a.z,.28,a.down?.53:.17,-a.yaw,0,Math.PI*2);c.fill();c.fillStyle=a.colors[0];c.beginPath();c.arc(a.x,a.z,.115,0,Math.PI*2);c.fill();}
     if(r.game?.type==="floor"){c.fillStyle="#ffe19b";c.fillRect(7.58+r.game.steps[r.game.beat]*1.36,2.63,.84,1.05);}
-    if(r.game?.type==="table")for(const p of r.game.pucks)if(p.z<=5.05){c.beginPath();c.arc(-8+p.x,p.z,.14,0,Math.PI*2);c.fill();}
+    if(r.game?.type==="table")for(const p of r.game.pucks)if(p.z<=5.05){c.fillStyle=p.vic?"#458dad":"#a34f52";c.beginPath();c.arc(-8+p.x,p.z,.14,0,Math.PI*2);c.fill();}
     for(let i=0;i<3;i++){
       const p=occupants(r,t)[i];c.fillStyle="#dfb378";c.beginPath();c.arc(poles[i],3,.82,0,Math.PI*2);c.fill();
       c.save();c.translate(p.x,p.z);c.rotate(-p.yaw);

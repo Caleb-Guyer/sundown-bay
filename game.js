@@ -5308,8 +5308,9 @@
   }
   function recoverIndoorActor(p,dt){
     if(!p.down)return;
-    // Performers can slide across the stage. Seated patrons stay in their booths.
-    BayStreetAction.stepFall(p,dt,p.venue==="heels"?(x,z,r)=>Math.abs(x)<4.8-r&&z>1.54+r&&z<4.95-r:()=>false);
+    const clear=p.venue!=="heels"?()=>false:p.stage?
+      (x,z,r)=>Math.abs(x)<4.8-r&&z>1.54+r&&z<4.95-r:BayHotHeels.clear;
+    BayStreetAction.stepFall(p,dt,clear);
     if((p.down.age+=dt)<p.down.duration)return;
     if(p.operator?.down===p.down)p.operator.down=null;
     p.down=null;venueInjuries.delete(p);
@@ -5355,7 +5356,7 @@
   }
   function savedCityPin(pin){
     const record={x:pin.x,z:pin.z,name:pin.postName||pin.name||"Map pin"};
-    if(["job-post","house","bus-stop"].includes(pin.kind)){record.kind=pin.kind;record.id=pin.id;}
+    if(["job-post","house","bus-stop","lookout-crate"].includes(pin.kind)){record.kind=pin.kind;record.id=pin.id;}
     if(pin.kind==="registered-car"){record.kind=pin.kind;record.key=pin.key;}
     return record;
   }
@@ -5398,6 +5399,9 @@
       waypoint=manualCityPin=homePin(civicBranch(nav.id));
     }else if(nav?.kind==="bus-stop"){
       waypoint=manualCityPin=BayTransit.stops.find(s=>s.id===nav.id);
+    }else if(nav&&typeof nav==="object"&&(nav.kind==="lookout-crate"||!nav.kind&&nav.name===BayNorthCounty.delivery.name&&nav.x===BayNorthCounty.delivery.x&&nav.z===BayNorthCounty.delivery.z&&BayNorthCounty.carrying)){
+      if(BayNorthCounty.carrying)waypoint=manualCityPin=BayNorthCounty.delivery;
+      else{save.civic.nav="off";civicSave();}
     }else if(nav&&typeof nav==="object"){
       waypoint=nav.kind==="job-post"?updateJobPost({...nav,postName:nav.name}):{...nav,kind:"map-pin"};manualCityPin=waypoint;
     }else if(nav!=="off"&&(save.civic.chapter||nav==="case"))waypoint=civicLead();
@@ -5959,7 +5963,7 @@
     if(room.kind==="heels"){
       if(action==="exit")leaveRoom();
       else if(action==="records"){const head=recordRack.floor();head.index=(head.index+1)%BayHotHeels.records.length;head.offset=0;head.cue=(head.cue||0)+1;}
-      else if(action==="floor"||action==="table"){keys.clear();BayHotHeels.begin(room,action);}
+      else if(action==="floor"||action==="table"||action==="vic"){keys.clear();BayHotHeels.begin(room,action);}
       return;
     }
     if(room.kind==="cinema"){
@@ -9742,6 +9746,9 @@
     list.push([streetBodyKey(actor,v,side),pt.x,pt.y,pt.z,v.yaw,body.pitch,body.lean]);
   }
   function ridgeNeighbor(){return hero.z>460&&onStreetFeet()&&!heat&&!streetAction.slot&&!unit.transition&&BayNorthCounty.locals.find(p=>!p.down&&dist(hero,p)<2.25);}
+  function ridgeBoxInHand(){
+    return BayNorthCounty.carrying&&onStreetFeet()&&!room&&!active&&!heat&&!transfer&&!streetRisk.down&&!streetAction.slot&&!luggage.hand(save.luggage)&&!save.airmail.bag&&!skateCarried()&&!fruitInHand();
+  }
   function atBarber(){return onStreetFeet()&&!heat&&!streetAction.slot&&!unit.transition&&BaySolsChair.service.available(hero);}
   function leaveBarber(line){
     BaySolsChair.service.end(motion);lastHud=lastMap=-10;
@@ -10408,6 +10415,10 @@
   }
   function roadGuide(target){
     if(!target)return null;
+    if(target.kind==="lookout-crate"&&!active&&(car||onStreetFeet())){
+      const leg=BayNorthCounty.lookoutDirections(car||hero,!!car,streetDirections);
+      return leg&&visitorLeg(leg.points,leg.turn);
+    }
     if(active?.drift&&car){
       const guide=streetDirections(car,target,true);
       return guide||{points:[car,target],meters:dist(car,target),turn:target.name};
@@ -11517,7 +11528,7 @@
       if(waypoint?.kind==="neighbor"){const who=neighbors.byId(waypoint.id);if(who){waypoint.x=who.x;waypoint.z=who.z;}}
       if(waypoint?.kind==="neighbor-place"&&onStreetFeet()&&dist(hero,waypoint)<2.55&&neighbors.known(unit.lead,neighbors.byId(waypoint.id),"visited"))waypoint=null;
     if(waypoint&&!airLine.aboard&&!parachute&&!(waypoint.kind==="job-post"&&jobContactAway(waypoint.id))&&!["registered-car","friend","friend-meetup","rent-case","cheap-seats","house-copy","dive-site","neighbor","neighbor-place","street-response","shift-print","meter-car","seat-car","flower-call","unit-four","chapter-radio"].includes(waypoint.kind)&&!(waypoint.kind==="surf-tower"&&save.shore.carried)&&dist(p,waypoint)<5&&
-      (!visitorPort(waypoint)||onStreetFeet()&&dist(p,waypoint)<1.95)&&(waypoint.kind!=="house"||civicDoor()?.id===waypoint.id)&&(waypoint.kind!=="bus-stop"||routeStop()?.id===waypoint.id)){
+      waypoint.kind!=="lookout-crate"&&(!visitorPort(waypoint)||onStreetFeet()&&dist(p,waypoint)<1.95)&&(waypoint.kind!=="house"||civicDoor()?.id===waypoint.id)&&(waypoint.kind!=="bus-stop"||routeStop()?.id===waypoint.id)){
         if(waypoint.kind!=="garage"||!car?.flatSide)note("City map","Waypoint reached.",1.7);
         if(waypoint.wakeCall===wakeBook.mark&&wakeBook.mark){wakeBook.mark=null;BayMarlinRoom.saveWake(wakeBook);}
         if(waypoint===manualCityPin&&save.civic.nav&&typeof save.civic.nav==="object"){save.civic.nav="off";civicSave();}
@@ -13918,7 +13929,7 @@
       pierRadio:modeName==="street"&&(save.deadAir.aired||active?.job?.id==="tape")?pierRadio:null,
       masterInHand:modeName==="street"&&masterInHand(),green:play?green:null,photograph:shooting(),take,stuntRecord:save.stunt,
       searchPoint:heat&&chase.searching?chase.lastSeen:null,
-      civicCast:modeName==="street"&&play?BayCivicLife.cast:null,floodRiders:play?BayFloodWatch.meeting(save.civic):null,friend:friendDrive.phase==="connected"?friendDrive.drawable():null,
+      ridgeBox:play&&modeName==="street"&&ridgeBoxInHand(),civicCast:modeName==="street"&&play?BayCivicLife.cast:null,floodRiders:play?BayFloodWatch.meeting(save.civic):null,friend:friendDrive.phase==="connected"?friendDrive.drawable():null,
       friends:friendDrive.isShared?friendDrive.drawables().map(p=>({...p,sharedCar:!!p.vehicleId&&friendWorld.vehicles.has(p.vehicleId),
         skin:p.lead==="frankie"?BayScoutArt.colors[0]:personColors[0][0],shirt:BayCourtPlayers.kitColors[p.outfit]})):null,
       barber:modeName==="street"&&play?BaySolsChair.sol:null,haircut:save.barberBook.styles[unit.lead],
@@ -15303,6 +15314,7 @@
         if(save.airmail.bag&&onStreetFeet()&&BayAirmailArt.carryPose(playerMesh,hero,t)){changed=true;BayAirmailArt.carry(visible,hero,t,playerMesh,BayAirPost.tagFor(save.airmail.bag));}
         if(skateCarried()&&BaySkateArt.carryPose(playerMesh,hero,t)){changed=true;BaySkateArt.carry(visible,hero,t,save.skate.deck,playerMesh);}
         if(active?.bottles?.phase==="carry"&&onStreetFeet()){BayBlueBottles.carry(visible,model,playerMesh,hero,active.bottles.rack.bottles);changed=true;}
+        if(ridgeBoxInHand()){BayNorthCounty.carryBox(visible,model,playerMesh,hero);changed=true;}
         if(rainWalk.amount>.01)BayRainCanopies.world(visible,model,hero,hero.y+motion.lift,rainWalk.amount,rainWalk.book.style,t);
         if(coffee.stage==="sip"||hero.hadCoffeePose){
           changed=BayPalmCoffeeArt.pose(playerMesh,0,coffee.stage==="sip"?coffee.lifts[0]:null)||changed;hero.hadCoffeePose=coffee.stage==="sip";
@@ -16385,7 +16397,9 @@
     }else if(room?.kind==="heels"){
       $("objective").hidden=true;$("mode").textContent="Hot Heels Revue";$("speed").textContent="";
       contextHint(...BayHotHeels.prompt(room,recordRack.floor()));
-    }else if(ridgeNeighbor())contextHint("F","Talk to "+ridgeNeighbor().name);
+    }else if(ridgeNeighbor()){
+      const p=ridgeNeighbor();contextHint("F",BayNorthCounty.carrying&&p===BayNorthCounty.locals[1]?"Give Lee the oranges":"Talk to "+p.name);
+    }
     else if(BaySolsChair.service.current)contextHint("F","Sol’s Barber Shop · Leave the chair");
     else if(onStreetFeet()&&!heat&&BaySolsChair.service.near(hero)){
       if(BaySolsChair.service.available(hero))contextHint("F","Sol · Take the barber’s chair");
@@ -19169,7 +19183,7 @@
       ev.preventDefault();if(!ev.repeat){
         const p=ridgeNeighbor(),reply=BayNorthCounty.errand(p);speak(p.name,reply.line);
         if(reply.pin&&!active)clockPin(reply.pin);
-        if(reply.done&&waypoint?.name==="Fire lookout · weather desk")rememberCityPin(null);
+        if(reply.done&&waypoint?.kind==="lookout-crate")rememberCityPin(null);
       }return;
     }
     if(ev.code==="KeyF"&&BaySolsChair.service.current){ev.preventDefault();if(!ev.repeat)leaveBarber("Come back when you have a minute.");return;}

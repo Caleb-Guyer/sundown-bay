@@ -6,7 +6,7 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   const stage=async expr=>js(`{const p=${expr};Object.assign(q.h,{x:p.x,z:p.z,y:q.ground(p.x,p.z),yaw:p.yaw||0});}`);
   for(const [i,id] of [[0,"aboard"],[1,"delivered"]]){
     await stage("BayNorthCounty.locals["+i+"]");
-    await verify("document.querySelector('#context').innerText.includes('Talk to ')");
+    await verify("document.querySelector('#context').innerText.includes("+JSON.stringify(i?"Give Lee the oranges":"Talk to Inés")+")");
     await tap("KeyF");await verify("localStorage.getItem('sundownBay.lookout-crate.v1')==="+JSON.stringify(id));
     await snap(i?"ridge-watch":"ridge-stand");
   }
@@ -35,7 +35,16 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
     if(i===0)await snap("shuffleboard");
     await verify("q.club.game?.phase==='aim'||!!q.club.result");
   }
-  await verify("!q.club.game&&q.club.result.includes('points')");await walk(-8,-3.5);await walk(0,-4.05);await tap("KeyF");
+  await verify("!q.club.game&&q.club.result.includes('points')");
+  await walk(-10,-1.2);await walk(-10,2.5);await verify("document.querySelector('#context').innerText.includes('Challenge Vic')");await tap("KeyF");
+  await verify("q.club.game?.vic");
+  for(let i=0;i<3;i++){
+    await verify("q.club.game?.phase==='aim'&&q.club.game.age%2>.7&&q.club.game.age%2<.94");
+    await tap(i===1?"KeyD":"KeyA");await tap("Space");
+    if(!i){await verify("q.club.game?.pucks.some(p=>p.vic)");await snap("vic-at-the-rail");}
+    await verify("q.club.game?.phase==='aim'||!!q.club.result",15000);
+  }
+  await verify("!q.club.game&&q.club.result.includes(' to ')");await walk(-8,-3.5);await walk(0,-4.05);await tap("KeyF");
   await verify("!document.querySelector('#mode').textContent.includes('Revue')");await quiet();
   console.log("PASS",mode,"ridge delivery, working traffic, venue entry, record selection, eight dance cues, three shuffleboard shots and street return.");
 };

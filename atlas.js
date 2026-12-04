@@ -1563,6 +1563,13 @@
           if(opt.airCarried)BayAirmailArt.carryMap(ctx,opt,px,py,s,opt.airCarried,streetTime,BayAirPost.tagFor(opt.airLine.saved.bag));
           if(opt.deckHand)BaySkateArt.carryMap(ctx,opt,px,py,s,opt.deckHand,streetTime,opt.skate.saved.deck);
           if(opt.bottleHand){const p=BayDriving.world(player,0,.36);BayBlueBottles.map(ctx,px(p.x),py(p.z),s,opt.bottleHand.bottles,player.yaw);}
+          if(opt.ridgeBox){
+            const p=BayDriving.world(player,0,.35);
+            ctx.save();ctx.translate(px(p.x),py(p.z));ctx.rotate(player.yaw);ctx.scale(s,s);
+            rect(ctx,-.38,-.24,.76,.48,"#b68754");
+            for(let i=0;i<8;i++)disc(ctx,(i%4-1.5)*.17,i<4?-.105:.105,.08,i%3?"#e98d39":"#d9a347");
+            ctx.restore();
+          }
           if(opt.boardwalk?.run?.phase==="deliver"){const hand=BayDriving.world(player,.28,.08);rect(ctx,px(hand.x)-.12*s,py(hand.z)-.08*s,.24*s,.16*s,"#bd5347");}
           if(opt.field?.phase==="listen")BayCutWildlife.mapMic(ctx,x,y,s,opt.field.yaw,streetTime,!!opt.field.slice);
         }

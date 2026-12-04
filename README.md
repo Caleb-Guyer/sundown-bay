@@ -20,9 +20,9 @@ In the passenger seat, your minimap and **J map** show the driver’s GPS. To su
 
 **Chalk on the Cut.** Read Lena’s timing board outside the quarry sheds with **F**, take the violet Switchback or teal Sidewinder, then press **N** while stopped in the paddock. Head west. Slide through the chalk at Scales bend and Crusher elbow, straighten out and cross the weighbridge line. Your score comes from the angle and distance of each slide, with more points close to the marked corner. The board keeps your best score, car and time. Finish the city’s **Three Corners** run at Portside Tire as well to claim **On both cards** under **J → Achievements**.
 
-Hot Heels shares its street frontage with Sol’s Barber Shop. Walk through the burgundy door. The west lounge has a three-puck shuffleboard table. Move your aim with **A / D** and press **F** to slide. A later puck can knock an earlier one out of scoring position. In the east gallery, start **House Steps** and follow eight left/right cues. The club keeps your best scores. At the jukebox, **F** changes the record. **E** leaves either game.
+Hot Heels shares its street frontage with Sol’s Barber Shop. Walk through the burgundy door. Practice at the shuffleboard table in the west lounge or walk up to Vic and press **F** for a match. You play red, Vic plays blue, and each of you gets three pucks. Aim with **A / D** and press **F** to slide. A late shot can bump the leader off the board. The club remembers your wins. In the east gallery, start **House Steps** and follow eight left/right cues. At the jukebox, **F** changes the record. **E** leaves either game.
 
-Up on Lantern Ridge, stop at Inés Palma’s citrus stand. She has a crate for Lee at the lookout weather desk. You can mark either stop from the city map.
+Pull off Lantern Ridge Road at Inés Palma’s citrus stand. Press **F** to take a box of oranges for Lee. Follow the purple route to the gravel bay on Fire Lookout Road, park, and carry the box to his weather desk. Lee keeps it on the counter for the night shift. You can finish the delivery after a reload.
 
 On the drive to Lot 14, watch Mara’s hand. She points through the windshield and calls the street just before the turn. Miss it and she’ll call the next turn when the route changes.
 
