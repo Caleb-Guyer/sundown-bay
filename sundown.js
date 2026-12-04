@@ -76717,12 +76717,12 @@ window.buildBayCity = function buildBayCity(g,water) {
       }catch{}
       return platform+" · "+renderer;
     }
-    start(id,device=""){this.run={id,device,samples:[],ms:0,metres:0,last:null,x:0,z:0};}
+    start(id,device=""){this.run={id,device,samples:[],positions:[],ms:0,metres:0,last:null,x:0,z:0};}
     suspend(){if(this.run)this.run.last=null;}
     frame(now,p,width,height){
       const r=this.run;if(!r)return;
       if(r.last!==null&&now>r.last){
-        const dt=now-r.last;r.samples.push(dt);r.ms+=dt;r.metres+=Math.hypot(p.x-r.x,p.z-r.z);
+        const dt=now-r.last;r.samples.push(dt);r.positions.push(r.x,r.z);r.ms+=dt;r.metres+=Math.hypot(p.x-r.x,p.z-r.z);
       }
       r.last=now;r.x=p.x;r.z=p.z;
       if(r.ms<60000)return;
@@ -76735,23 +76735,27 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
       // A hitch can straddle two clock seconds. Count completions in each full
       // moving second, advancing the left edge when a frame falls out of it.
-      let slowestRollingSecond=Infinity,right=0;
+      let slowestRollingSecond=Infinity,weakestStart=0,right=0;
       for(let left=0;ends[left]+1000<=elapsed;left++){
         const limit=ends[left]+1000;
         while(right+1<ends.length&&ends[right+1]<=limit)right++;
-        slowestRollingSecond=Math.min(slowestRollingSecond,right-left);
+        if(right-left<slowestRollingSecond){slowestRollingSecond=right-left;weakestStart=left;}
       }
       const values=r.samples.sort((a,b)=>a-b),at=q=>values[Math.ceil(values.length*q)-1];
       const result={fps:Math.round(values.length*10000/r.ms)/10,averageMs:r.ms/values.length,median:at(.5),p95:at(.95),
         worstMs:values[values.length-1],longFrames,
-        slowestSecond:Math.min(...seconds),slowestRollingSecond,device:r.device,frames:values.length,seconds:r.ms/1000,metres:Math.round(r.metres),width,height};
+        slowestSecond:Math.min(...seconds),slowestRollingSecond,
+        weakest:{ms:Math.round(ends[weakestStart]),x:r.positions[2*weakestStart],z:r.positions[2*weakestStart+1]},
+        device:r.device,frames:values.length,seconds:r.ms/1000,metres:Math.round(r.metres),width,height};
       this.records[r.id]=result;this.run=null;
       try{localStorage.setItem(key,JSON.stringify(this.records));}catch{}
       return result;
     }
-    describe(r){return r.fps+" FPS average · "+r.median.toFixed(1)+" ms median · "+r.p95.toFixed(1)+" ms at the 95th percentile · "+
-      (Number.isFinite(r.slowestRollingSecond)?r.slowestRollingSecond+" frames in the slowest rolling second · ":
-       Number.isFinite(r.slowestSecond)?r.slowestSecond+" frames in the slowest clock second · ":"")+r.metres+" m · "+r.width+" × "+r.height+(r.device?" · "+r.device:"");}
+    describe(r,place){return r.fps+" FPS average · "+r.median.toFixed(1)+" ms median · "+r.p95.toFixed(1)+" ms at the 95th percentile · "+
+      (Number.isFinite(r.slowestRollingSecond)?r.slowestRollingSecond+" frames in the slowest rolling second"+
+       (place&&Number.isFinite(r.weakest?.ms)?" ("+(r.weakest.ms/1000).toFixed(1)+" s, "+place+")":"")+" · ":
+       Number.isFinite(r.slowestSecond)?r.slowestSecond+" frames in the slowest clock second · ":"")+
+      r.metres+" m · "+r.width+" × "+r.height+(r.device?" · "+r.device:"");}
   }
   window.BayFrameCheck=FrameCheck;
 })();
@@ -103470,8 +103474,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     const license=document.createElement("a");license.href="https://creativecommons.org/licenses/by/4.0/";license.textContent="Creative Commons Attribution 4.0";license.target="_blank";license.rel="noopener";credits.append(text,license);b.append(credits);
     b.append(makeButton("Play with a friend","Join a public room or invite friends by code.",friendDrive.phase==="connected"?"Connected":"1–8 players",()=>openPanel("friend-drive")));
     const id=frameCheckId(),running=frameCheck.run;
+    function frameResult(r){
+      const p=r.weakest;
+      const place=p&&[p.x,p.z,p.ms].every(Number.isFinite)?BayStreetNames.mapLabel(p)||district(p):"";
+      return frameCheck.describe(r,place);
+    }
     const detail=running?running.id+" · "+Math.ceil((60000-running.ms)/1000)+" seconds left. Resume to continue.":
-      frameCheck.records[id]?frameCheck.describe(frameCheck.records[id]):
+      frameCheck.records[id]?frameResult(frameCheck.records[id]):
       "Measures a minute on this device. Walk on the street or drive a car to record a result.";
     const measure=makeButton("One-minute frame check",detail,running?"Cancel":id||"Unavailable",()=>{
       if(frameCheck.run){frameCheck.run=null;refresh();return;}
@@ -103479,7 +103488,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       frameCheck.start(id,view.rasterActive&&!isTop()?device+" · Street CPU raster":device);closePanel();note(id+" · Frame check","One minute. Your result will be in Pause.",3);
     });measure.disabled=!running&&!id;b.append(measure);
     for(const [name,r] of Object.entries(frameCheck.records))if(name!==id){
-      const row=document.createElement("p");row.className="statline";row.textContent=name+" · "+frameCheck.describe(r);b.append(row);
+      const row=document.createElement("p");row.className="statline";row.textContent=name+" · "+frameResult(r);b.append(row);
     }
   }
   let pickingRidePin=false,disposePauseMenu=null;
@@ -104056,7 +104065,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(listening()){active.field.slice=null;active.field.armed=true;}
     if(active?.angling?.phase==="wind"){active.angling.phase="ready";active.angling.power=0;}
     if(pickup?.human.shot?.stage==="wind"){const p=pickup.human;p.shot=null;p.wind=0;p.action="dribble";courtMeter();}
-    onAir=null;paintPreview=null;$("shade").className=shop?"paint-shade":next==="journal"?"journal-shade":"";
+    onAir=null;paintPreview=null;pauseBackdrop=null;$("shade").className=shop?"paint-shade":next==="journal"?"journal-shade":"";
     if(seatSearch&&next!=="under-seat")closeSeat();
     if(porchVisit&&next!=="pelican-porch")leavePorch();
     if(next!=="pelican-jacket")jacketBench=jacketView=null;
@@ -105270,7 +105279,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   });
   addEventListener("blur",()=>{keys.clear();resetPointer();if(porchVisit||jacketBench)closePanel();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");});
   document.addEventListener("visibilitychange",()=>{if(document.hidden){suspendCityRecords();if(porchVisit||jacketBench)closePanel();keys.clear();sound.reel(null);if(play)saveTime();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");}});
-  let last=performance.now(),lastIntroPaint=0,lastMenuPaint=0;
+  let last=performance.now(),lastIntroPaint=0,lastMenuPaint=0,pauseBackdrop=null;
   const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1};
   function useBudgetStreet(softwareDriver=false){
     view.budgetStreet=true;view.maxScale=softwareDriver?.51:.64;view.scale=Math.min(view.scale,view.maxScale);
@@ -105619,7 +105628,16 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(keyLamp)drawKeyLamp(now);
     if(spliceBench?.playing)drawSpliceBench(now);
     if(passFilm?.playing)rollPassFilm(now);
+    // The journal and its live crew map cover the whole city.
+    if(panel==="journal")return;
     if(panel&&now-lastMenuPaint<(skateProof?120:300))return;lastMenuPaint=now;
+    if(panel==="pause"&&friendDrive.phase!=="connected"){
+      // Solo play is frozen. Repaint the backdrop when display settings change.
+      const top=isTop(),ratio=window.devicePixelRatio||1;
+      if(pauseBackdrop&&pauseBackdrop.top===top&&pauseBackdrop.width===innerWidth&&pauseBackdrop.height===innerHeight&&
+        pauseBackdrop.ratio===ratio&&pauseBackdrop.gl===view.gl&&pauseBackdrop.canvasOnly===view.canvasOnly&&pauseBackdrop.lost===view.lost)return;
+      pauseBackdrop={top,width:innerWidth,height:innerHeight,ratio,gl:view.gl,canvasOnly:view.canvasOnly,lost:view.lost};
+    }else pauseBackdrop=null;
     if(needle&&!panel){if(now-lastCabinetStreet<150)return;lastCabinetStreet=now;}
     if(play&&!panel)(isTop()?overheadResolution:streetResolution).sample(raw);
     renderWorld(dt,streetTime);

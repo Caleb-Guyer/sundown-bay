@@ -183,6 +183,8 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
         const walk=await js(savedWalk),hurdles=await js("recQA.hurdles");
         const surface=await js("({directCanvas:!!recQA.view.streetRaster.displaySurface,fit:recQA.view.frameFit||1})");
         console.log("PERF private Street walk",JSON.stringify({...walk,hurdles,...surface}));
+        assert([walk.weakest?.ms,walk.weakest?.x,walk.weakest?.z].every(Number.isFinite));
+        assert(walk.weakest.ms>=0&&walk.weakest.ms+1000<=walk.seconds*1000+.5);
         assert(walk.seconds>=60&&walk.metres>120&&hurdles>=1&&meetsFrameBudget(walk));
       }finally{
         await js(`recQA.walkDirection=0;recQA.goal=null;

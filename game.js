@@ -17965,8 +17965,13 @@
     const license=document.createElement("a");license.href="https://creativecommons.org/licenses/by/4.0/";license.textContent="Creative Commons Attribution 4.0";license.target="_blank";license.rel="noopener";credits.append(text,license);b.append(credits);
     b.append(makeButton("Play with a friend","Join a public room or invite friends by code.",friendDrive.phase==="connected"?"Connected":"1–8 players",()=>openPanel("friend-drive")));
     const id=frameCheckId(),running=frameCheck.run;
+    function frameResult(r){
+      const p=r.weakest;
+      const place=p&&[p.x,p.z,p.ms].every(Number.isFinite)?BayStreetNames.mapLabel(p)||district(p):"";
+      return frameCheck.describe(r,place);
+    }
     const detail=running?running.id+" · "+Math.ceil((60000-running.ms)/1000)+" seconds left. Resume to continue.":
-      frameCheck.records[id]?frameCheck.describe(frameCheck.records[id]):
+      frameCheck.records[id]?frameResult(frameCheck.records[id]):
       "Measures a minute on this device. Walk on the street or drive a car to record a result.";
     const measure=makeButton("One-minute frame check",detail,running?"Cancel":id||"Unavailable",()=>{
       if(frameCheck.run){frameCheck.run=null;refresh();return;}
@@ -17974,7 +17979,7 @@
       frameCheck.start(id,view.rasterActive&&!isTop()?device+" · Street CPU raster":device);closePanel();note(id+" · Frame check","One minute. Your result will be in Pause.",3);
     });measure.disabled=!running&&!id;b.append(measure);
     for(const [name,r] of Object.entries(frameCheck.records))if(name!==id){
-      const row=document.createElement("p");row.className="statline";row.textContent=name+" · "+frameCheck.describe(r);b.append(row);
+      const row=document.createElement("p");row.className="statline";row.textContent=name+" · "+frameResult(r);b.append(row);
     }
   }
   let pickingRidePin=false,disposePauseMenu=null;
@@ -18551,7 +18556,7 @@
     if(listening()){active.field.slice=null;active.field.armed=true;}
     if(active?.angling?.phase==="wind"){active.angling.phase="ready";active.angling.power=0;}
     if(pickup?.human.shot?.stage==="wind"){const p=pickup.human;p.shot=null;p.wind=0;p.action="dribble";courtMeter();}
-    onAir=null;paintPreview=null;$("shade").className=shop?"paint-shade":next==="journal"?"journal-shade":"";
+    onAir=null;paintPreview=null;pauseBackdrop=null;$("shade").className=shop?"paint-shade":next==="journal"?"journal-shade":"";
     if(seatSearch&&next!=="under-seat")closeSeat();
     if(porchVisit&&next!=="pelican-porch")leavePorch();
     if(next!=="pelican-jacket")jacketBench=jacketView=null;
@@ -19765,7 +19770,7 @@
   });
   addEventListener("blur",()=>{keys.clear();resetPointer();if(porchVisit||jacketBench)closePanel();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");});
   document.addEventListener("visibilitychange",()=>{if(document.hidden){suspendCityRecords();if(porchVisit||jacketBench)closePanel();keys.clear();sound.reel(null);if(play)saveTime();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");}});
-  let last=performance.now(),lastIntroPaint=0,lastMenuPaint=0;
+  let last=performance.now(),lastIntroPaint=0,lastMenuPaint=0,pauseBackdrop=null;
   const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1};
   function useBudgetStreet(softwareDriver=false){
     view.budgetStreet=true;view.maxScale=softwareDriver?.51:.64;view.scale=Math.min(view.scale,view.maxScale);
@@ -20114,7 +20119,16 @@
     if(keyLamp)drawKeyLamp(now);
     if(spliceBench?.playing)drawSpliceBench(now);
     if(passFilm?.playing)rollPassFilm(now);
+    // The journal and its live crew map cover the whole city.
+    if(panel==="journal")return;
     if(panel&&now-lastMenuPaint<(skateProof?120:300))return;lastMenuPaint=now;
+    if(panel==="pause"&&friendDrive.phase!=="connected"){
+      // Solo play is frozen. Repaint the backdrop when display settings change.
+      const top=isTop(),ratio=window.devicePixelRatio||1;
+      if(pauseBackdrop&&pauseBackdrop.top===top&&pauseBackdrop.width===innerWidth&&pauseBackdrop.height===innerHeight&&
+        pauseBackdrop.ratio===ratio&&pauseBackdrop.gl===view.gl&&pauseBackdrop.canvasOnly===view.canvasOnly&&pauseBackdrop.lost===view.lost)return;
+      pauseBackdrop={top,width:innerWidth,height:innerHeight,ratio,gl:view.gl,canvasOnly:view.canvasOnly,lost:view.lost};
+    }else pauseBackdrop=null;
     if(needle&&!panel){if(now-lastCabinetStreet<150)return;lastCabinetStreet=now;}
     if(play&&!panel)(isTop()?overheadResolution:streetResolution).sample(raw);
     renderWorld(dt,streetTime);

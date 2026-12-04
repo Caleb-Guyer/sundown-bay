@@ -2,6 +2,8 @@ const assert=require("node:assert/strict");
 module.exports=async({tap,js,send,snap,waitFor})=>{
   const tab=async name=>{await js("document.querySelector('#pause-tab-"+name+"').click()");await waitFor("document.querySelector('.pause-shell').dataset.tab==='"+name+"'");};
   await tap("KeyJ");await waitFor("document.querySelector('.pause-shell')?.dataset.tab==='map'");
+  await js(`window.journalCityFrames=0;window.originalRainLayer=BayCoastArt.rain;
+    BayCoastArt.rain=function(...args){journalCityFrames++;return originalRainLayer.apply(this,args);};`);
   assert.deepEqual(await js("Array.from(document.querySelectorAll('[role=tab]'),n=>n.textContent)"),["Map & jobs","Story","Achievements","Settings"]);
   async function fit(label){
     await snap(label);
@@ -52,8 +54,11 @@ module.exports=async({tap,js,send,snap,waitFor})=>{
     await send("Emulation.setDeviceMetricsOverride",{width:1366,height:681,deviceScaleFactor:1,mobile:false});await fit("journal-chromebook");
     await send("Emulation.setDeviceMetricsOverride",{width:390,height:740,deviceScaleFactor:1,mobile:false});await fit("journal-narrow");
   }finally{await send("Emulation.clearDeviceMetricsOverride");}
-  await jobs();await js("document.querySelector('.pause-lead').click()");
+  await jobs();
+  assert.equal(await js("journalCityFrames"),0,"The full-screen journal redrew the hidden city");
+  await js("document.querySelector('.pause-lead').click()");
   await waitFor("document.querySelector('#panel').hidden&&document.querySelector('#objectiveText').textContent.includes('Sol Freight')");
+  await waitFor("journalCityFrames>=2");await js("BayCoastArt.rain=originalRainLayer");
   assert.equal(await js("audioStarts+cursorRequests"),0);
   console.log("PASS full-screen pause map at three sizes, keyboard pan and waypoint, zoom and recenter, saved story, reversible settings, recommendations, directory, frozen traffic and silent resume.");
 };
