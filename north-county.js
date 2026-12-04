@@ -402,7 +402,11 @@
         model("ridge/fruit-box",fruitBox);
         const z=site.z+3.1;list.push(["ridge/fruit-box",site.x+2.43,height(site.x,z)+1.153,z-1.33,.09]);
       }
-      const p=locals[i];if(!p.down&&see(p,52)){model(key+"/keeper",g=>buildBayPerson(g,...p.colors,0,p.role,0));list.push([key+"/keeper",p.x,floor(p.x,p.z),p.z,p.yaw]);}
+      const p=locals[i];if(!p.down&&see(p,52)){
+        const phase=p.postWalking?Math.round(p.postStride*4/Math.PI)%8:0,keeper=key+"/keeper"+(p.postWalking?"/step-"+phase:"");
+        model(keeper,g=>buildBayPerson(g,...p.colors,phase*Math.PI/4,p.role,0,null,{moving:!!p.postWalking}));
+        list.push([keeper,p.x,floor(p.x,p.z),p.z,p.yaw]);
+      }
     }
     for(let i=1;i<rows.length;i++){
       const a=rows[i-1],b=rows[i],lo=a[0],hi=b[0],mid={x:(a[1]+a[2]+b[1]+b[2])/4,z:(lo+hi)/2};

@@ -24,6 +24,8 @@ Hot Heels shares its street frontage with Sol’s Barber Shop. Walk through the 
 
 Pull off Lantern Ridge Road at Inés Palma’s citrus stand. Press **F** to take a box of oranges for Lee. Follow the purple route to the gravel bay on Fire Lookout Road, park, and carry the box to his weather desk. Lee keeps it on the counter for the night shift. You can finish the delivery after a reload.
 
+If someone takes a tumble, put away your weapon and face them once they have landed. When **Offer a hand** or **Help … up** appears, press **F**. Give them room and they can walk back to their spot. At Hot Heels, Vic can rejoin you at the table after he gets his footing.
+
 On the drive to Lot 14, watch Mara’s hand. She points through the windshield and calls the street just before the turn. Miss it and she’ll call the next turn when the route changes.
 
 At Lot 14 during **Last Exposure**, press **F** as you come to a stop. If traffic has boxed in Mara’s passenger door, she waits for a gap. You can ease forward to give her room. Driving away cancels her exit.

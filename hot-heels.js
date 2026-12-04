@@ -215,12 +215,26 @@
     const dt=Math.min(.12,Math.max(0,t-(room.lastCast??t)));room.lastCast=t;
     room.actors.forEach((actor,i)=>{
       if(actor.down)return;
-      if(i<3)Object.assign(actor,position(i,t),{y:.33});
+      if(i<3){
+        const pose=position(i,t),from=actor.rejoin;
+        if(from){
+          from.time+=dt;const step=Math.min(1,from.time/from.duration),mix=step*step*(3-2*step);
+          pose.x=from.x+(pose.x-from.x)*mix;pose.z=from.z+(pose.z-from.z)*mix;
+          pose.yaw=from.yaw+Math.atan2(Math.sin(pose.yaw-from.yaw),Math.cos(pose.yaw-from.yaw))*mix;
+          if(step===1)actor.rejoin=null;
+        }
+        Object.assign(actor,pose,{y:.33});
+      }
       else{
         const home=regulars[i-3],atRail=room.game?.vic&&actor.name==="Vic";
         const tx=atRail?-9.77:home.x,tz=atRail?-1.05:home.z,dx=tx-actor.x,dz=tz-actor.z,d=Math.hypot(dx,dz);
         const step=Math.min(d,dt*1.8);
-        if(d>.002){actor.x+=dx/d*step;actor.z+=dz/d*step;}
+        if(d>.002){
+          const x=actor.x+dx/d*step,z=actor.z+dz/d*step;
+          if(clear(x,actor.z,.22))actor.x=x;if(clear(actor.x,z,.22))actor.z=z;
+          actor.phase=(actor.phase||0)+step*6;
+        }
+        actor.stride=d>.08?Math.sin(actor.phase||0):0;
         actor.y=0;actor.yaw=d>.08?Math.atan2(dx,dz):atRail?.87:home.yaw+.13*Math.sin(t*.9+i);
       }
     });return room.actors;
@@ -247,9 +261,10 @@
       put("hand",s*.197+.28*Math.sin(spread),1.44-.28*Math.cos(arm)*Math.cos(spread),-.28*Math.sin(arm),arm-1.08,spread+s*.12);
     }
   }
-  function draw(view,model,t,room={}){
+  function draw(view,model,t,room={},drawFallen){
     install(model);view.draw("heels/shop");occupants(room,t).forEach((a,i)=>{
       if(i<3){dancer(view,i,t,a);return;}
+      if(a.down&&drawFallen){drawFallen(a);return;}
       const key="heels/regular-"+i;model(key,g=>buildBayPerson(g,...a.colors,0,a.role,0));
       const tilt=a.down?BayStreetAction.tilt(a):0;
       view.draw(key,a.x,(a.down?.fall?.lift||0)+.18*Math.sin(tilt),a.z,a.yaw,tilt,a.down?.fall?.roll||0);
@@ -288,13 +303,20 @@
     }
     for(const x of [-10.9,10.9])for(const z of [-1.9,4.9]){c.fillStyle="#be9b7a";c.beginPath();c.arc(x,z,.55,0,Math.PI*2);c.fill();c.fillStyle="#e9d2ae";c.fillRect(x+.05,z-.08,.17,.17);}
     c.fillStyle="#d3a775";c.fillRect(-.73,-4.51,1.46,.13);c.fillRect(2.79,-4.12,1.02,.22);
-    for(const a of occupants(r,t).slice(3)){c.fillStyle=a.colors[1];c.beginPath();c.ellipse(a.x,a.z,.28,a.down?.53:.17,-a.yaw,0,Math.PI*2);c.fill();c.fillStyle=a.colors[0];c.beginPath();c.arc(a.x,a.z,.115,0,Math.PI*2);c.fill();}
+    const cast=occupants(r,t);
+    function person(a,skin,shirt,pants){
+      c.save();c.translate(a.x,a.z);c.scale(1,-1);
+      BayMapPeople.draw(c,{yaw:a.yaw,stride:a.stride,down:a.down,skin,shirt,pants},0,0,1,false);
+      c.restore();
+    }
+    for(const a of cast.slice(3))person(a,...a.colors);
     if(r.game?.type==="floor"){c.fillStyle="#ffe19b";c.fillRect(7.58+r.game.steps[r.game.beat]*1.36,2.63,.84,1.05);}
     if(r.game?.type==="table")for(const p of r.game.pucks)if(p.z<=5.05){c.fillStyle=p.vic?"#458dad":"#a34f52";c.beginPath();c.arc(-8+p.x,p.z,.14,0,Math.PI*2);c.fill();}
     for(let i=0;i<3;i++){
-      const p=occupants(r,t)[i];c.fillStyle="#dfb378";c.beginPath();c.arc(poles[i],3,.82,0,Math.PI*2);c.fill();
+      const p=cast[i];c.fillStyle="#dfb378";c.beginPath();c.arc(poles[i],3,.82,0,Math.PI*2);c.fill();
+      if(p.down){person(p,["#ae785b","#815444","#c38d71"][i],uppers[i],["#544c68","#3b5c67","#66526a"][i]);continue;}
       c.save();c.translate(p.x,p.z);c.rotate(-p.yaw);
-      const swing=p.down?0:Math.sin(t*3.1+i*2.09);if(p.down)c.scale(1,2.6);
+      const swing=Math.sin(t*3.1+i*2.09);
       c.strokeStyle=uppers[i];c.lineWidth=.14;c.beginPath();c.moveTo(-.44,-.1+swing*.18);c.lineTo(-.16,.02);c.lineTo(.16,.02);c.lineTo(.44,-.1-swing*.18);c.stroke();
       c.fillStyle=uppers[i];c.beginPath();c.ellipse(0,0,.245,.164,0,0,2*Math.PI);c.fill();
       c.fillStyle=["#684c47","#514548","#77584e"][i];c.beginPath();c.arc(0,.026,.143,0,2*Math.PI);c.fill();

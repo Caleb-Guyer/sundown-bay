@@ -537,10 +537,12 @@
       const fall=p.down.fall,lift=fall?.lift||0;
       if(lift)c.translate(Math.sin(bearing)*lift*s*.83,-Math.cos(bearing)*lift*s*.83);
       c.rotate(p.yaw+(fall?.roll||0)*.55);c.scale(s,s);const roll=Math.sin(BayStreetAction.tilt(p));
+      const tuck=Math.sin(Math.PI*BayStreetAction.rising(p.down));
+      c.translate(0,-.55*roll);
       const trousers=p.pants||"#485867";
       line(c,0,.12,0,-.48*roll,p.shirt,.41);
       for(const side of [-1,1]){
-        const j=side<0?0:1,arm=fall?.joints?.[j]||0,knee=fall?.joints?.[2+j]||0;
+        const j=side<0?0:1,arm=(fall?.joints?.[j]||0)+tuck*(side<0?.9:.4),knee=(fall?.joints?.[2+j]||0)+tuck*(side<0?.8:.5);
         const elbowX=side*(.25+arm*.13),elbowZ=(-.36-arm*.09)*roll,kneeX=side*(.16+knee*.16);
         line(c,.09*side,0,kneeX,.33*roll,trousers,.18);line(c,kneeX,.33*roll,side*(.21+knee*.07),(.65-knee*.15)*roll,trousers,.16);
         line(c,.13*side,-.30*roll,elbowX,elbowZ,p.shirt,.13);line(c,elbowX,elbowZ,side*(.35+arm*.20),(-.31-arm*.23)*roll,p.skin,.10);
@@ -604,6 +606,7 @@
     disc(c,0,-.074,.154,p.skin||"#c58b68");disc(c,0,-.041,.127,p.cap||p.hair||"#53443e");
     c.restore();
   }
+  window.BayMapPeople={draw:personSprite};
   function streetActor(c,a,x,y,s,t) {
     c.save();c.translate(x,y);c.rotate(a.yaw||0);
     const k=(a.type==="cyclist"||a.type==="gull")?Math.max(2.8,s*1.24):s;

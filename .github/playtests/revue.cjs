@@ -44,7 +44,17 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
     if(!i){await verify("q.club.game?.pucks.some(p=>p.vic)");await snap("vic-at-the-rail");}
     await verify("q.club.game?.phase==='aim'||!!q.club.result",15000);
   }
-  await verify("!q.club.game&&q.club.result.includes(' to ')");await walk(-8,-3.5);await walk(0,-4.05);await tap("KeyF");
+  await verify("!q.club.game&&q.club.result.includes(' to ')");
+  await walk(-10,-1.25);await walk(-10.3,1.48);
+  await verify("!!(q.vic=q.club.actors.find(p=>p.name==='Vic'))&&Math.hypot(q.vic.x+10.3,q.vic.z-2.55)<.14");
+  await js("q.club.yaw=Math.atan2(q.vic.x-q.club.x,q.vic.z-q.club.z)");await tap("KeyB");
+  await verify("q.vic.down?.fall?.settled");await walk(-10.32,2.47);
+  await js("q.club.yaw=Math.atan2(q.vic.x+.52*Math.sin(q.vic.yaw)-q.club.x,q.vic.z+.52*Math.cos(q.vic.yaw)-q.club.z);q.club.pitch=-.48");
+  await verify("document.querySelector('#context').innerText.includes('Help Vic up')");await tap("KeyF");
+  await verify("q.vic.down&&BayStreetAction.rising(q.vic.down)>.1");await snap("vic-standing");
+  await verify("!q.vic.down");await verify("document.querySelector('#context').innerText.includes('Challenge Vic')");
+  await tap("KeyF");await verify("q.club.game?.vic");await tap("KeyE");
+  await walk(-8,-3.5);await walk(0,-4.05);await tap("KeyF");
   await verify("!document.querySelector('#mode').textContent.includes('Revue')");await quiet();
-  console.log("PASS",mode,"ridge delivery, working traffic, venue entry, record selection, eight dance cues, three shuffleboard shots and street return.");
+  console.log("PASS",mode,"ridge delivery, working traffic, House Steps, solo and head-to-head shuffleboard, helping Vic stand, rematch and street return.");
 };
