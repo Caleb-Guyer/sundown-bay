@@ -30,16 +30,20 @@ if __name__ == "__main__":
         finally:
             print("PERF proxy peak bytes", (group / "memory.peak").read_text().strip(), flush=True)
     else:
-        view, build = sys.argv[1:]
-        assert view in ("street", "overhead") and build in ("public", "candidate")
+        if sys.argv[1:] == ["private-campaign"]:
+            game_args = ["street", "--public-record", "--private-driver", "--two-core"]
+        else:
+            view, build = sys.argv[1:]
+            assert view in ("street", "overhead") and build in ("public", "candidate")
+            game_args = [view, "--pier-check"]
+            if build == "public":
+                game_args.append("--baseline")
         command = [
             "sudo", "systemd-run", "--quiet", "--wait", "--pipe", "--collect",
             f"--uid={os.getuid()}", f"--gid={os.getgid()}", f"--working-directory={Path.cwd()}",
             f"--property=AllowedCPUs={two_cores()}", "--property=MemoryMax=4G", "--property=MemorySwapMax=0",
-            "--setenv=GITHUB_ACTIONS=true", f"--setenv=HOME={os.environ['HOME']}",
+            "--setenv=GITHUB_ACTIONS=true", f"--setenv=GITHUB_REF={os.environ['GITHUB_REF']}", f"--setenv=HOME={os.environ['HOME']}",
             f"--setenv=RUNNER_TEMP={os.environ['RUNNER_TEMP']}", sys.executable, __file__, "--inside",
-            shutil.which("node"), ".github/playtests/live.cjs", view, "--pier-check",
+            shutil.which("node"), ".github/playtests/live.cjs", *game_args,
         ]
-        if build == "public":
-            command.append("--baseline")
         subprocess.run(command, check=True)

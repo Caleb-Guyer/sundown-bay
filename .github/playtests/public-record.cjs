@@ -130,7 +130,14 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
       }
       const attend=BaySoftSand.Beach.prototype.attend;
       BaySoftSand.Beach.prototype.attend=function(dt,t,hero,...rest){const out=attend.call(this,dt,t,hero,...rest),q=recQA;
-        q.hero=hero;q.now=t;if(!q.goal)return out;
+        q.hero=hero;q.now=t;
+        if(q.walkDirection){
+          q.rig.orbit(130*dt*Math.cos(t/3.6),0,t);
+          if(hero.z>=25)q.walkDirection=-1;
+          if(hero.z<=-43)q.walkDirection=1;
+          q.goal=[162.8,hero.z+2*q.walkDirection];
+        }
+        if(!q.goal)return out;
         const dx=q.goal[0]-hero.x,dz=q.goal[1]-hero.z,want=new Set();
         if(Math.hypot(dx,dz)<.29)q.goal=null;
         else{const c=Math.cos(q.yaw),s=Math.sin(q.yaw),f=dx*s+dz*c,r=dx*c-dz*s,gate=Math.max(Math.abs(f),Math.abs(r))*.46;
@@ -155,6 +162,23 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await waitFor("!document.querySelector('#chapterInsert').hidden&&document.querySelector('#chapterLine').textContent.includes('sale notice')",70000);await snap("notice");
     await waitFor("document.querySelector('#chapterLine').textContent.includes('coral coupe')",60000);await snap("key");
     await waitFor("document.querySelector('#chapterFilm').hidden&&recQA.hero&&recQA.rig",60000);
+    if(privateDriver&&process.argv.includes("--two-core")){
+      await tap("Escape");
+      await js(`const walkHome={x:recQA.hero.x,z:recQA.hero.z,yaw:recQA.hero.yaw};
+        Object.assign(recQA.hero,{x:162.8,z:-42});recQA.rig.reset(recQA.hero);
+        recQA.walkDirection=1;
+        Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click();`);
+      const savedWalk="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')['Street walk']";
+      try{
+        await waitFor(savedWalk,100000);
+        const walk=await js(savedWalk);console.log("PERF private Street walk",JSON.stringify(walk));
+        assert(walk.seconds>=60&&walk.metres>100&&walk.p95<=33.4&&walk.slowestRollingSecond>=30);
+      }finally{
+        await js(`recQA.walkDirection=0;recQA.goal=null;
+          for(const code of recQA.held)dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true}));
+          recQA.held.clear();Object.assign(recQA.hero,walkHome);recQA.rig.reset(recQA.hero);`);
+      }
+    }
     assert((await js(book)).intro);
     await send("Profiler.enable");await send("Profiler.start");
     await js("recQA.samples=true;recQA.goal=[151.65,-22.85]");

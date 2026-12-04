@@ -382,7 +382,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: node .github/playtests/live.cjs ${{ matrix.view }} --public-record ${{ matrix.profile == 'webgl' && '--webgl-geometry' || matrix.profile == 'private' && '--private-driver' || matrix.profile == 'private-small' && '--private-driver --two-core' || '--frames' }}
+      - if: matrix.profile != 'private-small'
+        run: node .github/playtests/live.cjs ${{ matrix.view }} --public-record ${{ matrix.profile == 'webgl' && '--webgl-geometry' || matrix.profile == 'private' && '--private-driver' || '--frames' }}
+      - if: matrix.profile == 'private-small'
+        run: |
+          lscpu | grep 'Model name'
+          python3 .github/benchmarks/chromebook-runner.py private-campaign
       - uses: actions/upload-artifact@v4
         if: always() && matrix.profile == 'default'
         with:
