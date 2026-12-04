@@ -17923,7 +17923,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
 
   let cpuSheets=false;
-  window.BayMapRaster={useCPU(){cpuSheets=true;}};
+  window.BayMapRaster={useCPU(){cpuSheets=true;},surface:mapSurface};
   function mapSurface(w,h){
     if(cpuSheets&&typeof document!=="undefined"){
       const sheet=document.createElement("canvas");sheet.width=w;sheet.height=h;
@@ -46989,42 +46989,33 @@ window.buildBayCity = function buildBayCity(g,water) {
         add(0,pale,splashDots);add(0,muck,sandDots);add(0,tone(paint,water,.5),rivulets);
       }
     }
-    const result={soil,rinse,cells,color,kind:v.kind,parts,damage:dents,width:b+.12,length:l+.12};
+    const result={soil,rinse,cells,color,kind:v.kind,parts,damage:dents,width:b+.12,length:l+.12,sheet:prior?.sheet,printed:0};
     sprites.set(key,result);return result;
   }
-  function sameFootprint(a,b){
-    // At 16 px/m these tolerances put even a long van's edge within 1/16 pixel.
-    return a&&Math.abs(a.a-b.a)<.003&&Math.abs(a.b-b.b)<.003&&Math.abs(a.c-b.c)<.003&&
-      Math.abs(a.d-b.d)<.003&&Math.abs(a.e-b.e)<.032&&Math.abs(a.f-b.f)<.032;
-  }
-  function closedPrint(ctx,rec){
-    const m=ctx.getTransform(),x=Math.floor(m.e),y=Math.floor(m.f);
-    m.e-=x;m.f-=y;
-    let sheet=rec.sheet;
-    if(!sameFootprint(sheet?.pose,m)){
-      // A continually turning car uses the live paths. Only spend a canvas
-      // on a projection that has already appeared on consecutive frames.
-      if(!sameFootprint(rec.previous,m)){rec.previous=m;return false;}
-      const hw=Math.ceil(Math.abs(m.a)*rec.width+Math.abs(m.c)*rec.length)+2;
-      const hh=Math.ceil(Math.abs(m.b)*rec.width+Math.abs(m.d)*rec.length)+2;
-      const canvas=sheet?.canvas||document.createElement("canvas");
-      if(canvas.width!==2*hw)canvas.width=2*hw;
-      if(canvas.height!==2*hh)canvas.height=2*hh;
-      const ink=canvas.getContext("2d");
-      ink.setTransform(1,0,0,1,0,0);ink.clearRect(0,0,canvas.width,canvas.height);
-      ink.setTransform(m.a,m.b,m.c,m.d,m.e+hw,m.f+hh);
+  function closedPrint(ctx,rec,scale){
+    // The print follows the panels as the car turns. Keep its texels near the
+    // displayed size so the little salt lines stay antialiased while driving.
+    const density=scale<=4?6:scale<=8?12:24;
+    if(rec.printed!==density){
+      if(!rec.seen){rec.seen=true;return false;}
+      const width=2*Math.ceil(rec.width*density+1),height=2*Math.ceil(rec.length*density+1);
+      const canvas=rec.sheet??=BayMapRaster.surface(width,height);
+      const ink=canvas?.getContext("2d");if(!ink)return false;
+      if(canvas.width!==width)canvas.width=width;if(canvas.height!==height)canvas.height=height;
+      ink.setTransform(1,0,0,1,0,0);ink.clearRect(0,0,width,height);
+      ink.setTransform(density,0,0,density,width/2,height/2);
       for(const part of rec.parts)for(const [shape,color] of part){ink.fillStyle=color;ink.fill(shape);}
-      sheet=rec.sheet={pose:m,canvas,hw,hh};
+      rec.printed=density;
     }
-    rec.previous=m;ctx.setTransform(1,0,0,1,0,0);
-    ctx.drawImage(sheet.canvas,x-sheet.hw,y-sheet.hh);return true;
+    const width=rec.sheet.width/density,height=rec.sheet.height/density;
+    ctx.drawImage(rec.sheet,-width/2,-height/2,width,height);return true;
   }
   function map(ctx,v,x,y,scale,t,lowDetail=false){
     if(scale<2.2||!v.soil&&!v.rinse||typeof Path2D==="undefined")return;
     const soil=stamp(v.soil),rinse=stamp(v.rinse);if(!soil&&!rinse)return;
     const rec=mapBody(v,soil,rinse),s=bayCarLayout(v.kind);
     ctx.save();ctx.translate(x,y);ctx.rotate(v.yaw||0);ctx.scale(scale,-scale);
-    if(lowDetail&&scale<=16&&ctx.globalAlpha===1&&!(v.doorAngle>.008||v.passengerDoor>.008)&&closedPrint(ctx,rec)){ctx.restore();return;}
+    if(lowDetail&&scale<=16&&ctx.globalAlpha===1&&!(v.doorAngle>.008||v.passengerDoor>.008)&&closedPrint(ctx,rec,scale)){ctx.restore();return;}
     for(let i=0;i<3;i++){
       if(!rec.parts[i].length)continue;
       ctx.save();

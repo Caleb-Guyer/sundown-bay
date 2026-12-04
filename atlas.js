@@ -230,7 +230,7 @@
   }
 
   let cpuSheets=false;
-  window.BayMapRaster={useCPU(){cpuSheets=true;}};
+  window.BayMapRaster={useCPU(){cpuSheets=true;},surface:mapSurface};
   function mapSurface(w,h){
     if(cpuSheets&&typeof document!=="undefined"){
       const sheet=document.createElement("canvas");sheet.width=w;sheet.height=h;
