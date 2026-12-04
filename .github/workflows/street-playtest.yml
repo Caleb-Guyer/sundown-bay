@@ -13,14 +13,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 7926f9053986aa8e7b11087ee65e5cc0f40a24e8
+          path: release
+          persist-credentials: false
       - name: Measure Street on the ridge
+        working-directory: release
         run: |
+          cp ../.github/benchmarks/{chromebook-runner.py,chromebook.cjs,ridge-pilot.cjs,frame-windows.cjs} .github/benchmarks/
           lscpu | grep 'Model name'
           python3 .github/benchmarks/chromebook-runner.py street candidate
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: lantern-ridge-drive
-          path: ridge-drive.jpg
+          path: release/ridge-drive.jpg
           retention-days: 3
           if-no-files-found: ignore
