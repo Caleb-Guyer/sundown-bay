@@ -120,6 +120,8 @@ async function run() {
         const error = message.params.exceptionDetails;
         errors.push(error.exception?.description || error.text);
       }
+      if(message.method==="Tracing.dataCollected"&&globalThis.walkTrace)for(const event of message.params.value)walkTrace.events.push(event);
+      if(message.method==="Tracing.tracingComplete"&&globalThis.walkTrace)walkTrace.complete=true;
       pending.get(message.id)?.(message);
     }
   });
