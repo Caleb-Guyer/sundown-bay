@@ -1,12 +1,12 @@
 name: Street playtest
 on:
   push:
-    branches: [perf/lantern-ridge-drive]
+    branches: [perf/fire-lookout-walk]
 permissions:
   contents: read
 jobs:
-  ridge-drive:
-    name: One minute climbing Lantern Ridge on two CPUs and 4 GiB
+  lookout-walk:
+    name: One minute climbing the lookout on two CPUs and 4 GiB
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -15,19 +15,20 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: ee21dd8ad0117ef15403a4ee59aaf5901c9bfb41
+          ref: cabec4ffbb1f9637a5eac8cc6f79cdc57db7044f
           path: release
           persist-credentials: false
-      - name: Measure Street on the ridge
+      - name: Measure the tower and its weather station in Street
         working-directory: release
         run: |
-          cp ../.github/benchmarks/{chromebook-runner.py,chromebook.cjs,ridge-pilot.cjs,frame-windows.cjs} .github/benchmarks/
+          cp ../.github/benchmarks/{chromebook-runner.py,frame-windows.cjs} .github/benchmarks/
+          cp ../.github/benchmarks/lookout-walk.cjs .github/benchmarks/chromebook.cjs
           lscpu | grep 'Model name'
           python3 .github/benchmarks/chromebook-runner.py street candidate
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: lantern-ridge-drive
-          path: release/ridge-drive.jpg
+          name: lookout-walk
+          path: release/lookout-walk.jpg
           retention-days: 3
           if-no-files-found: ignore
