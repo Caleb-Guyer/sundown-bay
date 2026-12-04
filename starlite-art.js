@@ -216,6 +216,7 @@
     if(!mesh||!view.inFrame(mesh.bounds,site.x,base,site.z,yaw,0,0))return 0;
     const eye=view.basis.camera;
     if(BayDriving.local(site,eye.x,eye.z).z>screenZ+.25)return 0;
+    if(view.rasterActive&&!view.raster.printVisible("starlite-film",site.x,base,site.z,yaw))return 0;
     if(view.scale>.75)return Infinity;
     const left=BayDriving.world(site,-screenWidth/2,screenZ),right=BayDriving.world(site,screenWidth/2,screenZ);
     const bottom=base+screenY-screenHeight/2,top=bottom+screenHeight;

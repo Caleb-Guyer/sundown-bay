@@ -23,7 +23,7 @@ jobs:
         run: |
           cp ../.github/benchmarks/{chromebook-runner.py,frame-windows.cjs} .github/benchmarks/
           lscpu | grep 'Model name'
-          cp ../street-raster.js .
+          cp ../{street-raster,starlite-art}.js .
           python3 build_bundle.py
           cp ../.github/benchmarks/shop-walk.cjs .github/benchmarks/chromebook.cjs
           python3 .github/benchmarks/chromebook-runner.py street candidate
