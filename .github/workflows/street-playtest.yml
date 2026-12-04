@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   ridge-drive:
-    name: One minute climbing Lantern Ridge on two CPUs and 4 GiB
+    name: Compare paused and uninterrupted ridge drives on one runner
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -23,7 +23,10 @@ jobs:
         run: |
           cp ../.github/benchmarks/{chromebook-runner.py,chromebook.cjs,ridge-pilot.cjs,frame-windows.cjs} .github/benchmarks/
           lscpu | grep 'Model name'
-          python3 .github/benchmarks/chromebook-runner.py street candidate
+          for treatment in pause uninterrupted uninterrupted pause; do
+            if [ "$treatment" = uninterrupted ]; then touch .github/benchmarks/continuous-drive; else rm -f .github/benchmarks/continuous-drive; fi
+            python3 .github/benchmarks/chromebook-runner.py street candidate
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

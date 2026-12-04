@@ -34,9 +34,7 @@ module.exports=async function ridgeDrive({js,send,tap,waitFor,mode,asset}){
   await tap("KeyJ");await waitFor("!!document.querySelector('.atlas-county')");
   await js(`{const s=document.querySelector(".atlas-county");s.value="quarry-sheds";s.dispatchEvent(new Event("change"));}`);
   await tap("KeyJ");await waitFor("document.querySelector('#roadTurn').textContent.includes('Quarry Switchbacks')");
-  await tap("Escape");
-  await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click()");
-  await waitFor("document.getElementById('panel').hidden");
+  const paused=!fs.existsSync(".github/benchmarks/continuous-drive");
   await js(`const route=id=>BayCut.routes.find(r=>r.id===id).points;
     const ridge=route("ridge"),mesa=route("mesa"),quarry=route("quarry");
     const line=BayCab.track([{x:q.ride.x,z:q.ride.z},...ridge.slice(1,9),...mesa.slice(1),...quarry.slice(1,5),{x:150,z:631}]);
@@ -47,8 +45,13 @@ module.exports=async function ridgeDrive({js,send,tap,waitFor,mode,asset}){
       for(const code of [...pedals])if(!wanted.includes(code)){dispatchEvent(new KeyboardEvent("keyup",{code}));pedals.delete(code);}
       for(const code of wanted)if(!pedals.has(code)){dispatchEvent(new KeyboardEvent("keydown",{code}));pedals.add(code);}
     }
-    function followRoad(){
+    const timer=new BayFrameCheck();
+    function followRoad(t){
       if(q.stop||!q.car){press([]);return;}
+      if(!q.paints)q.firstDelay=performance.now()-q.request;
+      const canvas=document.querySelector("#streetRaster");
+      const result=timer.frame(t,q.car,canvas.width,canvas.height);
+      if(result){q.score=result;q.stop=true;press([]);return;}
       const v=q.car,ground=q.floor(v.x,v.z),keys=drive(v,line,target,true,[],false,{straight:12,curve:7.5,bend:2.7});
       q.maxY=Math.max(q.maxY,ground);q.minY=Math.min(q.minY,ground);q.maxZ=Math.max(q.maxZ,v.z);q.minX=Math.min(q.minX,v.x);
       q.travel+=Math.hypot(v.x-prev.x,v.z-prev.z);prev={x:v.x,z:v.z};q.paints++;
@@ -56,14 +59,26 @@ module.exports=async function ridgeDrive({js,send,tap,waitFor,mode,asset}){
       if(v.z>548&&v.x<49&&/Turn around|County Line|Lantern Ridge Road|Quarry Switchbacks/.test(document.querySelector("#roadTurn").textContent))q.rerouted=true;
       if(v.z<414||BayCut.nearest(v.x,v.z).d>8)q.off++;
       press(keys.includes("park")?[]:keys);requestAnimationFrame(followRoad);
-    }requestAnimationFrame(followRoad);true`);
-  const result="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')['Street drive']";
+    }
+    q.go=(paused)=>{
+      q.request=performance.now();
+      if(paused){for(const type of ["keydown","keyup"])dispatchEvent(new KeyboardEvent(type,{code:"Escape",key:"Escape"}));}
+      if(!document.getElementById("panel").hidden)throw Error("The drive must start in free roam");
+      timer.start("Street drive","Street CPU raster");requestAnimationFrame(followRoad);
+    };true`);
+  await new Promise(resolve=>setTimeout(resolve,1500));
+  if(paused){await tap("Escape");await waitFor("!document.querySelector('#panel').hidden");}
+  await new Promise(resolve=>setTimeout(resolve,1500));
+  await js("q.go("+paused+");true");
+  const result="q.score";
   try{await waitFor(result,100000);}
   finally{await js("q.stop=true;true");}
   const performance=await js(result),route=await js(`({distance:q.travel,low:q.minY,crest:q.maxY,z:q.maxZ,x:q.minX,steeringFrames:q.turns,frames:q.paints,offRoad:q.off,rolling:q.windows,position:[q.car.x,q.car.z],activeStreetRaster:!document.querySelector("#streetRaster").hidden,overhead:!document.querySelector("#overhead").hidden})`);
   console.log("PERF ridge minute",asset,JSON.stringify(performance));
   console.log("PERF ridge journey",JSON.stringify(route));
   console.log("PERF ridge opening",await js("JSON.stringify(q.long||[])"));
+  console.log("PERF release comparison",JSON.stringify({paused,firstInputMs:await js("q.firstDelay"),fps:performance.fps,
+    p95:performance.p95,weakest:route.rolling.rollingLow,firstWindow:route.rolling.worstStartMs,metres:performance.metres}));
   const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:83});
   fs.writeFileSync("ridge-drive.jpg",Buffer.from(data,"base64"));
   assert(performance.seconds>=60&&performance.metres>250&&route.crest-route.low>24&&route.steeringFrames>10&&route.offRoad<route.frames*.035);
