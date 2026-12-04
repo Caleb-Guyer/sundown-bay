@@ -84,7 +84,7 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Wink')");
   await snap("sols-portrait");
   await js("[...document.querySelectorAll('#panelBody button')].find(b=>b.innerText.includes('Take the picture')).click()");
-  await verify("JSON.parse(localStorage.getItem('sundownBay.v1')).barberBook.print?.pose===2");
+  await verify("document.querySelector('#panel').hidden&&JSON.parse(localStorage.getItem('sundownBay.v1')).barberBook.print?.pose===2");
   await approach(86.65,-94.2,.32);
   await stage("({x:84.4,z:BayHotHeels.door.z})");await approach(86.95,-89,.24);
   await verify("BayHotHeels.swing>1.35");await snap("open-club-door");await js("q.rig.reset(q.h,Math.PI/2);true");
@@ -177,6 +177,7 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await js("[...document.querySelectorAll('.sol-poses button')].find(b=>b.textContent==='Vic’s red puck').click()");
   await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Vic’s red puck')");
   await js("[...document.querySelectorAll('#panelBody button')].find(b=>b.innerText.includes('Take the picture')).click()");
+  await verify("document.querySelector('#panel').hidden&&JSON.parse(localStorage.getItem('sundownBay.v1')).barberBook.print?.pose===3");
   await approach(87,-94.2);await approach(87,-89,.30);await tap("KeyF");
   await verify("document.querySelector('#mode').textContent.includes('Revue')");
   await walk(-2.45,-3.81);await tap("KeyF");
