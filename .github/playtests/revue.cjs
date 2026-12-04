@@ -29,6 +29,34 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
     await tap("KeyF");await verify("localStorage.getItem('sundownBay.lookout-crate.v1')==="+JSON.stringify(id));
     await snap(i?"ridge-watch":"ridge-stand");
   }
+  async function approach(x,z,range=.46){
+    await js("q.rig.reset(q.h,Math.atan2("+x+"-q.h.x,"+z+"-q.h.z));true");
+    await key("keyDown","KeyW");
+    try{await verify("Math.hypot(q.h.x-("+x+"),q.h.z-("+z+"))<"+range,12000);}
+    finally{await key("keyUp","KeyW");}
+  }
+  await approach(47.8,954.4);await approach(48.66,956.5);
+  await verify("document.querySelector('#context').textContent.includes('lookout ladder')");await tap("KeyF");
+  await key("keyDown","KeyW");try{
+    await verify("q.h.y>BayRidgeWatch.ladder.base+2&&q.h.y<BayRidgeWatch.deck-.8");await snap("lookout-ladder");
+    await verify("document.querySelector('#context').textContent.includes('Grab the lookout ladder')&&Math.abs(q.h.y-BayRidgeWatch.deck)<.06");
+  }finally{await key("keyUp","KeyW");}
+  await approach(52.5,955.5);
+  await verify("document.querySelector('#context').textContent.includes('Read the wind instrument')");await tap("KeyF");
+  await verify("!!document.querySelector('.ridge-sock')");await tap("KeyF");
+  await verify("!!document.querySelector('.ridge-reading').textContent");await snap("wind-dial");
+  const wanted=await js("(parseInt(document.querySelector('.ridge-sock').style.transform.slice(7))+180)%360");
+  for(let i=0;i<40;i++){
+    const current=await js("parseInt(document.querySelector('.ridge-strip').textContent)"),d=(current-wanted+540)%360-180;
+    if(Math.abs(d)<=2.5)break;await tap(d>0?"KeyA":"KeyD");
+  }
+  await tap("KeyF");await verify("BayRidgeWatch.latest?.error<=3&&document.querySelector('#panel').hidden");
+  await boot("",observe);await verify("q.h&&q.rig&&Math.abs(q.h.y-BayRidgeWatch.deck)<.05");
+  await approach(49.83,956.5);await verify("document.querySelector('#context').textContent.includes('lookout ladder')");await tap("KeyF");
+  await key("keyDown","KeyS");try{await verify("Math.abs(q.h.y-BayRidgeWatch.ladder.base)<.012&&document.querySelector('#mode').textContent!=='On the ladder'");}finally{await key("keyUp","KeyS");}
+  await approach(43,954,1.65);await tap("KeyF");await verify("document.querySelector('#speech').textContent.includes('awning tied')");
+  await stage("BayNorthCounty.locals[0]");await tap("KeyF");await verify("document.querySelector('#speech').textContent.includes('Lashed that corner')");
+  await snap("stand-after-wind");
   const start=await js("q.fleet.filter(v=>v.garageKey?.startsWith('ridge-')).map(v=>[v.x,v.z])");
   assert.equal(start.length,2);await verify("q.fleet.filter(v=>v.garageKey?.startsWith('ridge-')).every((v,i)=>Math.hypot(v.x-"+JSON.stringify(start)+"[i][0],v.z-"+JSON.stringify(start)+"[i][1])>.6)");
   if(mode==="street"){

@@ -1906,6 +1906,11 @@
       if(visit.record)Object.assign(recordRack.floor(),visit.record);
       room=enterVenue(BayHotHeels.open(visit));lastHud=lastMap=-10;hud();return;
     }
+    const perch=unit.places[unit.lead];
+    if(perch.lookout&&!active&&!car&&!heat){
+      Object.assign(hero,{x:perch.x,z:perch.z,yaw:perch.yaw,y:BayRidgeWatch.deck});roofs.level="lookout";cameraSnap();
+      note("Lantern Ridge","Back on the fire lookout deck.",2.7);return;
+    }
     if(waypoint?.kind==="meter-rank"||waypoint?.kind==="meter-car"){
       note("Mina’s driver’s copy",save.meterCopy.spent?"Your car is marked on the map.":"Take your slip to the Marlin cab stand. Mina saved you a ride.",4.3);return;
     }
@@ -1927,6 +1932,12 @@
     if(soundings){save.civic.soundings=soundings.snapshot();civicSave();return;}
     if(annexBoat&&save.civic.launch){civicSave();return;}
     if(room?.kind==="civic"){save.civic.room=BayCivicLife.record(room);save.civic.rev++;persist();return;}
+    if(!room&&!car&&!active&&!heat&&campaign.book.intro&&(roofs.level==="lookout"||roofs.action?.ladder===BayRidgeWatch.ladder||roofs.action?.to==="lookout")){
+      if(!unit.met)unit.solo=true;
+      const onDeck=roofs.level==="lookout",p=onDeck?hero:BayRidgeWatch.ladder;
+      unit.remember(p,null);if(onDeck)unit.places[unit.lead].lookout=true;
+      unit.save();return;
+    }
     if(room?.kind==="heels"&&!heat&&!active&&campaign.book.intro){
       if(!unit.met)unit.solo=true;
       unit.remember(BayHotHeels.door,null);
@@ -2053,7 +2064,7 @@
     }
     a.lastDrive={x:v.x,z:v.z,speed:Math.abs(v.speed)};
     if(!heat&&!active&&waypoint&&v.speed>1&&elapsed>=speechTill&&elapsed-a.lastLine>=6){
-      const turnout=waypoint.kind==="ridge-stop"||waypoint.kind==="lookout-crate";
+      const turnout=BayNorthCounty.turnoutStop(waypoint);
       const g=turnout?roadGuide(waypoint):lastGuide,m=g?.maneuver;
       if(m&&(turnout||(g.tx===waypoint.x&&g.tz===waypoint.z&&dist(v,g)<5))&&m.range>=4&&m.range<=clamp(v.speed*2.6,17,44)){
         const key=[waypoint.x,waypoint.z,m.kind,m.point.x,m.point.z].join("/");
@@ -3029,7 +3040,7 @@
     hero.x+=q.vx*dt;hero.z+=q.vz*dt;hero.y+=q.vy*dt;
     if(!q.open&&hero.y<17&&q.vy< -8){q.open=true;note("Reserve chute","A/D steer · S flare",2.5);}
     const sea=BaySwimming.water(hero.x,hero.z)&&!bay.landing(hero.x,hero.z);
-    const layer=!sea&&BayRooftops.near(hero.x,hero.z)&&["penthouse","roof","hangar","gallery","annex","loading","stairs"].find(id=>BayRooftops.on(id,hero.x,hero.z));
+    const layer=!sea&&BayRooftops.near(hero.x,hero.z)&&["lookout","penthouse","roof","hangar","gallery","annex","loading","stairs"].find(id=>BayRooftops.on(id,hero.x,hero.z));
     const solid=!sea&&!layer&&streetSpace.near(hero.x,hero.z,.32).filter(o=>Math.abs(hero.x-o.x)<o.w/2+.32&&Math.abs(hero.z-o.z)<o.d/2+.32)
       .reduce((height,o)=>Math.max(height,o.top||0),0);
     const aircraftTop=hero.y<8?BayMarlinField.canopyFloor(airFleet,hero.x,hero.z):0;
@@ -5420,7 +5431,8 @@
     }else if(nav&&typeof nav==="object"){
       waypoint=nav.kind==="job-post"?updateJobPost({...nav,postName:nav.name}):{...nav,kind:"map-pin"};manualCityPin=waypoint;
       if(nav.kind==="county-place"||!nav.kind){
-        const site=BayNorthCounty.places.find(p=>p.x===nav.x&&p.z===nav.z&&p.name===nav.name);
+        const site=BayNorthCounty.places.find(p=>nav.kind==="county-place"?p.id===nav.id:p.name===nav.name&&
+          (p.x===nav.x&&p.z===nav.z||p===BayNorthCounty.lookout&&nav.x===52&&nav.z===947));
         if(site)waypoint=manualCityPin={...site};
       }
     }else if(nav!=="off"&&(save.civic.chapter||nav==="case"))waypoint=civicLead();
@@ -9818,6 +9830,8 @@
     list.push([streetBodyKey(actor,v,side),pt.x,pt.y,pt.z,v.yaw,body.pitch,body.lean]);
   }
   function ridgeNeighbor(){return hero.z>460&&onStreetFeet()&&!heat&&!streetAction.slot&&!unit.transition&&BayNorthCounty.locals.find(p=>!p.down&&dist(hero,p)<2.25);}
+  let windDial=null;
+  function atWindDial(){return roofs.level==="lookout"&&!roofs.action&&!active&&!heat&&dist(hero,BayRidgeWatch.instrument)<1.65;}
   function ridgeBoxInHand(){
     return BayNorthCounty.carrying&&onStreetFeet()&&!room&&!active&&!heat&&!transfer&&!streetRisk.down&&!streetAction.slot&&!luggage.hand(save.luggage)&&!save.airmail.bag&&!skateCarried()&&!fruitInHand();
   }
@@ -10499,7 +10513,7 @@
   }
   function roadGuide(target){
     if(!target)return null;
-    if((target.kind==="lookout-crate"||target.kind==="ridge-stop")&&!active&&(car||onStreetFeet())){
+    if(BayNorthCounty.turnoutStop(target)&&!active&&(car||onStreetFeet())){
       const leg=BayNorthCounty.turnoutDirections(car||hero,target,!!car,streetDirections);
       return leg&&{...visitorLeg(leg.points,leg.turn),maneuver:leg.maneuver};
     }
@@ -11608,7 +11622,7 @@
       if(waypoint?.kind==="neighbor"){const who=neighbors.byId(waypoint.id);if(who){waypoint.x=who.x;waypoint.z=who.z;}}
       if(waypoint?.kind==="neighbor-place"&&onStreetFeet()&&dist(hero,waypoint)<2.55&&neighbors.known(unit.lead,neighbors.byId(waypoint.id),"visited"))waypoint=null;
     if(waypoint&&!airLine.aboard&&!parachute&&!(waypoint.kind==="job-post"&&jobContactAway(waypoint.id))&&!["registered-car","friend","friend-meetup","rent-case","cheap-seats","house-copy","dive-site","neighbor","neighbor-place","street-response","shift-print","meter-car","seat-car","flower-call","unit-four","chapter-radio"].includes(waypoint.kind)&&!(waypoint.kind==="surf-tower"&&save.shore.carried)&&dist(p,waypoint)<5&&
-      waypoint.kind!=="lookout-crate"&&(waypoint.kind!=="ridge-stop"||onStreetFeet()&&dist(p,waypoint)<1.95)&&(!visitorPort(waypoint)||onStreetFeet()&&dist(p,waypoint)<1.95)&&(waypoint.kind!=="house"||civicDoor()?.id===waypoint.id)&&(waypoint.kind!=="bus-stop"||routeStop()?.id===waypoint.id)){
+      waypoint.kind!=="lookout-crate"&&(!BayNorthCounty.turnoutStop(waypoint)||onStreetFeet()&&dist(p,waypoint)<1.95)&&(!visitorPort(waypoint)||onStreetFeet()&&dist(p,waypoint)<1.95)&&(waypoint.kind!=="house"||civicDoor()?.id===waypoint.id)&&(waypoint.kind!=="bus-stop"||routeStop()?.id===waypoint.id)){
         if(waypoint.kind!=="garage"||!car?.flatSide)note("City map","Waypoint reached.",1.7);
         if(waypoint.wakeCall===wakeBook.mark&&wakeBook.mark){wakeBook.mark=null;BayMarlinRoom.saveWake(wakeBook);}
         if(waypoint===manualCityPin&&save.civic.nav&&typeof save.civic.nav==="object"){save.civic.nav="off";civicSave();}
@@ -15101,7 +15115,7 @@
       if(!cutArtReady){registerCutModels(model);cutArtReady=true;}
       BayCutArt.world(cutTerrainView,see,hours,t);BayCutWildlife.world(visible,see,hours,t);drawCrossing(visible,see,t);
     }
-    if(eye.z>270||eye.x>240||airLine.aboard||parachute)BayNorthCounty.world(visible,model,see);
+    if(eye.z>270||eye.x>240||airLine.aboard||parachute)BayNorthCounty.world(visible,model,see,hours,t);
     drawMarlinRoof(visible,see,t);
     drawTransit(visible,see,t);drawSkate(visible,see,t);
     if(see(BayMarlinRoom.outside,105)){
@@ -16521,6 +16535,7 @@
       contextHint(a.kind==="ladder"?"W/S":"",a.kind==="ladder"?"Climb up or down  ·  Shift faster  ·  E let go  ·  "+hero.y.toFixed(1)+" m":"");
     }else if(active?.neon&&atNeonBoard()&&neon.shift.stage==="climb")contextHint("F","Set up Vera’s sign tester");
     else if(active?.neon&&neon.shift.stage==="proof"&&onStreetFeet()&&dist(hero,neon.vera)<3)contextHint("F","Sign the lighting ticket with Vera");
+    else if(atWindDial())contextHint("F","Read the wind instrument");
     else if(canTraverse()&&roofs.ladderAt(hero))contextHint("F","Grab the "+roofs.ladderAt(hero).name+"  ·  W/S climb");
     else if(canTraverse()&&roofs.ledgeAt(hero))contextHint("Space","Pull up onto the "+roofs.ledgeAt(hero).name);
     else if(atNeonBench())contextHint("F","Vera Cordero · Marlin Neon Service");
@@ -16730,6 +16745,7 @@
     if(!$("speech").hidden&&elapsed>speechTill)$("speech").hidden=true;
   }
   function closePanel(){
+    windDial=null;
     if(panel==="friend-drive")replacementLobby="";
     jacketBench=jacketView=null;
     if(porchVisit)leavePorch();
@@ -18265,7 +18281,7 @@
         if(BayCut.area({x,z})){const n=BayCut.nearest(x,z);if(n.d<=16)return {x:n.x,z:n.z,name:n.route.name};}
         const n=BayCityEdge.closest(point);return n.d<=22?{x:n.x,z:n.z,name:BayStreetNames.mapLabel(n)||district(n)}:null;
       },
-      route:pin=>(working||visitorPort(pin)||pin.kind==="ridge-stop"||pin.kind==="lookout-crate"||onApronWalk(pin)?roadGuide(pin):streetDirections(p,pin,true))?.points||[],
+      route:pin=>(working||visitorPort(pin)||BayNorthCounty.turnoutStop(pin)||onApronWalk(pin)?roadGuide(pin):streetDirections(p,pin,true))?.points||[],
       defaultPin:flight?clubStand(airLine):null,
       mark:place=>{
         if(flight){
@@ -18282,6 +18298,7 @@
     },tab);
   }
   function openPanel(next,redraw=false){
+    if(next==="ridge-wind"&&!atWindDial())return;
     if(next==="turnstile-rail"&&!atStoreStation("rack"))return;
     if(next==="civic-store"&&room?.place==="store"&&!atStoreStation("counter"))return;
     if(next==="home-deck"&&!atHomeDeck())return;
@@ -18355,7 +18372,14 @@
     let title="",kicker="";
     if(skate.rider){skate.rider.charging=false;skate.rider.charge=0;}
     skateProof=null;
-    if(next==="journal"){title="Sundown Bay";kicker="Paused";showJournal(b);}
+    windDial=null;
+    if(next==="ridge-wind"){
+      title="Wind from";kicker="Lantern Ridge  /  Lee Bell";
+      windDial=BayRidgeWatch.sheet(hours,b,r=>{
+        closePanel();speak("Lee Bell · Weather desk","Copy "+r.bearing+" degrees. I’ll call the citrus stand.");
+        saveTime();saveCrewPlace();
+      });
+    }else if(next==="journal"){title="Sundown Bay";kicker="Paused";showJournal(b);}
     else if(next==="cart-fruit"){title="Beto’s fruit cart";kicker="Ocean Drive";showCartFruit(b);}
     else if(next==="pelican-jacket"){
       jacketBench=BayRentJacket.begin();title="The blue thread";kicker="Turnstile Outfitters  /  Alterations";showJacket(b);
@@ -19105,6 +19129,10 @@
     if(filmControls(ev))return;
     if(!play){if(ev.code==="Enter"&&!ev.repeat){ev.preventDefault();playStart();}return;}
     if(panel){
+      if(panel==="ridge-wind"&&windDial){
+        if(["KeyA","ArrowLeft","KeyD","ArrowRight"].includes(ev.code)){ev.preventDefault();windDial.turn(ev.code==="KeyA"||ev.code==="ArrowLeft"?-5:5);return;}
+        if(ev.code==="KeyF"){ev.preventDefault();if(!ev.repeat)windDial.call();return;}
+      }
       if((ev.target?.type==="search"||ev.target?.tagName==="TEXTAREA")&&ev.code!=="Escape"&&ev.code!=="Tab")return;
       if(jacketBench){
         if(["KeyA","KeyD","ArrowLeft","ArrowRight"].includes(ev.code)){
@@ -19407,6 +19435,7 @@
       if(ev.code==="KeyE"){roofs.release(hero,roofEnv);lastHud=-10;return;}
       if(["KeyF","Space","KeyH","KeyT","KeyG"].includes(ev.code))return;
     }
+    if(ev.code==="KeyF"&&atWindDial()){if(!ev.repeat)openPanel("ridge-wind");return;}
     if(ev.code==="KeyF"&&canTraverse()&&roofs.grab(hero,roofs.ladderAt(hero))){lastHud=-10;return;}
     if(ev.code==="KeyF"&&neonAction())return;
     if(ev.code==="Space"&&canTraverse()){

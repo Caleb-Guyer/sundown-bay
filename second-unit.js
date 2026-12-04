@@ -17,6 +17,7 @@
     if(p.club&&!saved.ride&&Math.hypot(p.x-BayHotHeels.door.x,p.z-BayHotHeels.door.z)<1){
       const club=BayHotHeels.visit(p.club);if(club)saved.club=club;
     }
+    if(p.lookout===true&&!saved.ride&&BayRidgeWatch.clear(p.x,p.z))saved.lookout=true;
     return saved;
   }
   const record=r=>r&&typeof r.image==="string"&&r.image.length<97000&&/^data:image\/jpeg;base64,\/9j\//.test(r.image)&&Number.isSafeInteger(r.number)&&r.number>0&&

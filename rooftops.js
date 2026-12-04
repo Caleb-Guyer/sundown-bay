@@ -5,12 +5,13 @@
   const ease=f=>{f=clamp(f,0,1);return f*f*(3-2*f);};
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
   const rect=(x,z,a,b,c,d)=>x>=a&&x<=b&&z>=c&&z<=d;
-  const near=(x,z)=>x>92&&x<135&&z> -62&&z< -10||x>73&&x<96&&z> -215&&z< -203;
+  const near=(x,z)=>x>92&&x<135&&z> -62&&z< -10||x>73&&x<96&&z> -215&&z< -203||x>46&&x<57&&z>952&&z<961;
   const ground=.076,roofY=12.07,pentY=13.835;
   const ladders=[
     {id:"east",name:"gallery ladder",x:130.33,z:-39.8,yaw:-Math.PI/2,base:3.465,platform:"gallery",lip:129.47,topX:128.65,rung:.32},
     {id:"west",name:"pool ladder",x:101.67,z:-37,yaw:Math.PI/2,base:2.60,platform:"annex",lip:102.52,topX:103.43,rung:.32},
-    {id:"hangar",name:"hangar ladder",x:76.38,z:-209,yaw:Math.PI/2,base:.14,platform:null,lip:76.86,topX:77.62,rung:.30,roof:"hangar"}
+    {id:"hangar",name:"hangar ladder",x:76.38,z:-209,yaw:Math.PI/2,base:.14,platform:null,lip:76.86,topX:77.62,rung:.30,roof:"hangar"},
+    BayRidgeWatch.ladder
   ];
   function height(layer,x,z){
     switch(layer){
@@ -18,6 +19,7 @@
       case "gallery":return 3.465;
       case "roof":return roofY;
       case "hangar":return 6.44;
+      case "lookout":return BayRidgeWatch.deck;
       case "penthouse":return pentY;
       case "annex":return 2.60;
       case "loading":return mix(ground,.80,clamp((z+45.65)/1.60,0,1));
@@ -30,6 +32,7 @@
       case "gallery":return rect(x,z,129.88,131.23,-50.87,-13.38)||rect(x,z,130.62,132.18,-38.12,-25.88);
       case "roof":return rect(x,z,102.54,129.57,-51.51,-12.49);
       case "hangar":return rect(x,z,77.14,92.86,-211.86,-206.14);
+      case "lookout":return BayRidgeWatch.contains(x,z);
       case "penthouse":return rect(x,z,104.94,120.04,-28.09,-14.85);
       case "annex":return rect(x,z,96.22,100.41,-42.02,-29.99)||rect(x,z,100.25,102.04,-37.65,-36.35);
       case "loading":return rect(x,z,97.15,99.45,-45.68,-41.97);
@@ -37,12 +40,12 @@
     }
   }
   function lightFloor(x,z){
-    if(near(x,z))for(const layer of ["hangar","penthouse","roof","gallery","annex","stairs","loading"]){
+    if(near(x,z))for(const layer of ["lookout","hangar","penthouse","roof","gallery","annex","stairs","loading"]){
       if(on(layer,x,z))return height(layer,x,z);
     }
     return 0;
   }
-  const deckNames={stairs:"Marlin stairs",gallery:"Guest gallery",roof:"Marlin roof",penthouse:"Penthouse terrace",annex:"Linen room roof",loading:"Pool service",hangar:"Hangar roof"};
+  const deckNames={stairs:"Marlin stairs",gallery:"Guest gallery",roof:"Marlin roof",penthouse:"Penthouse terrace",annex:"Linen room roof",loading:"Pool service",hangar:"Hangar roof",lookout:"Fire lookout deck"};
   const ledges=[
     {from:"loading",to:"annex",name:"linen roof",z:-42.0,minX:97.2,maxX:99.4},
     {from:"roof",to:"penthouse",name:"penthouse terrace",z:-28.10,minX:105.35,maxX:119.6}
@@ -70,6 +73,7 @@
       for(const id of ["stairs","loading"])if(on(id,p.x,p.z)&&height(id,p.x,p.z)<p.y+.32){this.level=id;return;}
     }
     clear(level,x,z,env){
+      if(level==="lookout")return BayRidgeWatch.clear(x,z);
       if(!on(level,x,z))return false;
       const y=height(level,x,z);
       if(level==="roof"&&rect(x,z,104.72,120.26,-28.32,-14.62))return false;
@@ -85,7 +89,7 @@
       if((id==="stairs"&&z< -59.1||id==="loading"&&z< -45.65)&&height(id,p.x,p.z)<.22&&env.groundClear(x,z,null,true)){
         this.level=null;p.x=x;p.z=z;return;
       }
-      if(on(id,x,z)||id==="gallery"||id==="stairs"||id==="loading")return;
+      if(on(id,x,z)||id==="gallery"||id==="stairs"||id==="loading"||id==="lookout")return;
       if(ladders.some(l=>id===(l.roof||"roof")&&Math.hypot(l.topX-p.x,l.z-p.z)<1.14))return;
       const n=Math.hypot(dx,dz),ux=dx/n,uz=dz/n;
       for(const extra of [.88,1.35,1.85]){

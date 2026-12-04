@@ -754,3 +754,16 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
 .panel[data-screen="pelican-jacket"] .jacket-caption {margin:.7rem 0;min-height:2.6em;font:1.08rem/1.3 Georgia,serif;color:#fff2d8}
 .panel[data-screen="ward-effects"] .ward-ticket {display:block;width:100%;max-height:30vh;object-fit:contain;background:#426b65}
 .pocket-find {display:block;width:min(100%,30rem);height:auto;margin:.6rem auto;border-radius:2px}
+.panel[data-screen="ridge-wind"] {width:min(26rem,94vw);background:#e7dfc7;color:#273b34;border:4px solid #536555;border-radius:5px}
+.panel[data-screen="ridge-wind"] :is(h2,.kicker,p) {color:#34483c}
+.ridge-instructions {margin:.3rem 0 .75rem;font:1rem/1.35 Georgia,serif}
+.ridge-dial {position:relative;width:min(15rem,33vh,66vw);aspect-ratio:1;margin:auto;border:5px solid #917749;border-radius:50%;background:radial-gradient(circle at center,#e5d8ae 0 58%,transparent 59%),repeating-conic-gradient(#5d6959 0 1deg,#d7caa7 1deg 5deg);box-shadow:inset 0 0 0 3px #354c42,0 1px 4px #433e304d}
+.ridge-cardinal {position:absolute;transform:translate(-50%,-50%);padding:0 2px;background:#ddd2b1;color:#273e33;font:800 .78rem system-ui}
+.ridge-dial i {position:absolute;inset:8%;pointer-events:none}
+.ridge-sock::after {content:"";position:absolute;top:9%;bottom:50%;left:43%;width:14%;clip-path:polygon(25% 0,73% 0,100% 100%,0 100%);background:repeating-linear-gradient(#ba563b 0 24%,#fff2cc 24% 48%)}
+.ridge-index::before {content:"";position:absolute;top:3%;bottom:44%;left:44%;width:12%;clip-path:polygon(50% 0,100% 24%,64% 21%,64% 100%,35% 100%,35% 21%,0 24%);background:#74521e}
+.ridge-index::after {content:"";position:absolute;inset:46%;border:2px solid #614922;border-radius:50%;background:#bba168}
+.ridge-strip {display:block;text-align:center;margin:.55rem 0;font:700 1.2rem "Courier New",monospace;font-variant-numeric:tabular-nums;color:#23392e}
+.ridge-knobs {display:flex;justify-content:center;gap:.45rem}
+.ridge-knobs button {padding:.46rem .75rem;border:1px solid #466050;border-radius:3px;color:#efe9cf;background:#3d5849;font:700 .9rem system-ui}
+.ridge-reading {margin:.45rem 0 0;min-height:1.4em;text-align:center;font:italic .98rem/1.35 Georgia,serif}
