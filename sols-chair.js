@@ -5,7 +5,7 @@
   const cameraMark={x:92.26,z:-94.20};
   const inside=p=>p.x>88.72&&p.x<94.35&&p.z> -98.22&&p.z< -91.67&&p.y<3;
   const atMark=p=>inside(p)&&Math.hypot(p.x-cameraMark.x,p.z-cameraMark.z)<1.18;
-  const poses=["Straight on","Over the shoulder","Wink"];
+  const poses=["Straight on","Over the shoulder","Wink","Vic’s red puck"];
   function fitShop(g,block){
     const box=(x,y,z,w,h,d,color)=>g.box(x,y,z,w,h,d,color);
     // Warm linoleum, a waiting bench, and the counter Sol built around his sink.
@@ -65,7 +65,7 @@
     let styles=record?.styles;
     if(!styles)try{styles=JSON.parse(localStorage.getItem(legacyKey));}catch{}
     const cut=lead=>[1,2].includes(styles?.[lead])?styles[lead]:0;
-    const p=record?.print,print=p&&["guest","frankie"].includes(p.lead)&&Number.isInteger(p.cut)&&p.cut>=0&&p.cut<3&&Number.isInteger(p.pose)&&p.pose>=0&&p.pose<3
+    const p=record?.print,print=p&&["guest","frankie"].includes(p.lead)&&Number.isInteger(p.cut)&&p.cut>=0&&p.cut<3&&Number.isInteger(p.pose)&&p.pose>=0&&p.pose<poses.length
       ?{lead:p.lead,cut:p.cut,pose:p.pose,look:typeof p.look==="string"?p.look.slice(0,64):"street"}:null;
     return {rev:Number.isSafeInteger(record?.rev)&&record.rev>=0?record.rev:0,styles:{guest:cut("guest"),frankie:cut("frankie")},print};
   }

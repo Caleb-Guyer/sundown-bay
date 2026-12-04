@@ -6012,6 +6012,7 @@
     if(room.kind==="heels"){
       if(action==="exit")leaveRoom();
       else if(action==="photo-wall")openPanel("heels-portrait");
+      else if(action==="card")note("Hot Heels · West table",BayHotHeels.scoreLine(room),6);
       else if(action==="records"){const head=recordRack.floor();head.index=(head.index+1)%BayHotHeels.records.length;head.offset=0;head.cue=(head.cue||0)+1;}
       else if(action==="floor"||action==="table"||action==="vic"||action==="june"){keys.clear();BayHotHeels.begin(room,action,recordRack.floor().index);}
       return;
@@ -9900,7 +9901,8 @@
     const paint=()=>{picture.setAttribute("aria-label",BaySecondUnit.names[p.lead]+" with "+BayHotHeels.cuts[p.cut]+", "+BaySolsChair.poses[p.pose]);BaySolsChair.printCard(picture,p);};
     paint();if(!atShop)return;
     const choices=document.createElement("div");choices.className="sol-poses";body.append(choices);
-    const buttons=BaySolsChair.poses.map((name,i)=>{
+    const poses=BayHotHeels.hasPrizePuck()?BaySolsChair.poses:BaySolsChair.poses.slice(0,3);
+    const buttons=poses.map((name,i)=>{
       const button=document.createElement("button");button.type="button";button.textContent=name;button.setAttribute("aria-pressed",String(i===0));
       button.onclick=()=>{p.pose=i;for(const [j,b] of buttons.entries())b.setAttribute("aria-pressed",String(i===j));paint();};
       choices.append(button);return button;
@@ -19249,7 +19251,8 @@
   addEventListener("keydown",ev=>{
     if(ev.ctrlKey||ev.metaKey||ev.altKey)return;
     if(streetRisk.down&&!panel&&ev.code!=="Escape"){ev.preventDefault();return;}
-    if(!panel&&room?.kind==="heels"&&room.game&&["KeyA","KeyD","KeyE","KeyF","ArrowLeft","ArrowRight","Space"].includes(ev.code)){
+    if(!panel&&room?.kind==="heels"&&room.game&&(["KeyA","KeyD","KeyE","KeyF","ArrowLeft","ArrowRight","Space"].includes(ev.code)||
+        room.game.type==="table"&&["KeyQ","KeyC"].includes(ev.code))){
       ev.preventDefault();if(!ev.repeat)BayHotHeels.input(room,ev.code);return;
     }
     if(ev.code==="Escape"&&document.pointerLockElement===lookSurface()){

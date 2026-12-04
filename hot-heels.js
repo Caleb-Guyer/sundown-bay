@@ -68,11 +68,12 @@
     if(Math.abs(x-3.3)<.57+r&&z< -3.95+r)return false;
     return !(Math.abs(Math.abs(x)-4.62)<.31+r&&Math.abs(z+1.4)<1.62+r);
   }
-  const labels={exit:"Step back outside",floor:"House Steps · join the dance floor",table:"Play a three-puck shuffleboard end",vic:"Challenge Vic at shuffleboard",records:"Put the next record on"};
+  const labels={exit:"Step back outside",floor:"House Steps · join the dance floor",table:"Play a three-puck shuffleboard end",vic:"Challenge Vic at shuffleboard",records:"Put the next record on",card:"Read the score at the end of the table"};
   function action(r){
     if(r.game)return r.game.type;
     for(const p of r.actors||[])if(p.name&&!p.down&&Math.hypot(r.x-p.x,r.z-p.z)<1.24)return p.name==="Vic"?"vic":"june";
     if(Math.hypot(r.x+2.45,r.z+3.81)<1.12)return "photo-wall";
+    if(Math.hypot(r.x+8,r.z-5.90)<1.15)return "card";
     for(const [id,p] of [["exit",{x:0,z:-4.05}],["records",jukebox],["table",tableSpot],["floor",floorSpot]])
       if(Math.hypot(r.x-p.x,r.z-p.z)<(id==="floor"?2.65:1.38))return id;
     return null;
@@ -81,6 +82,41 @@
     try{const k="sundownBay.revue."+id,old=Number(localStorage.getItem(k))||0;
       if(value>old)localStorage.setItem(k,String(value));return Math.max(old,value);
     }catch{return value;}
+  }
+  const railLimit=.83,turnAngle=Math.PI/36,tableKey="sundownBay.revue.lastEnd";
+  const inRange=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
+  const dots=p=>p.out?0:p.z>=4.62?3:p.z>=3.94?2:p.z>=3.12?1:0;
+  function tableState(g,complete=false){
+    if(!g||g.type!=="table"||typeof g.vic!=="boolean"||typeof g.id!=="string"||!g.id.length||g.id.length>64||
+      !["aim","slide","vic","done"].includes(g.phase)||!inRange(g.aim,-.64,.64)||!Number.isInteger(g.angle)||Math.abs(g.angle)>6||
+      !Number.isFinite(g.age)||g.age<0||!Array.isArray(g.pucks))return null;
+    const n=g.pucks.length,limit=g.vic?6:3;
+    if(n>limit||complete!==(g.phase==="done")||
+      (complete?(!g.vic||n!==limit):g.phase==="aim"?n===limit||g.vic&&n%2!==0:
+        g.phase==="vic"?!g.vic||n%2!==1:!n))return null;
+    const pucks=[];
+    for(const [i,p] of g.pucks.entries()){
+      if(!p||!!p.vic!==(g.vic&&i%2===1)||!inRange(p.x,-railLimit-.001,railLimit+.001)||
+        !inRange(p.z,-.55,5.12)||!inRange(p.speed,-6,6)||!inRange(p.vx,-6,6)||
+        !Number.isInteger(p.points)||!inRange(p.points,0,3)||
+        (g.phase!=="slide"||p.out)&&(p.vx!==0||p.speed!==0))return null;
+      pucks.push({x:p.x,z:p.z,speed:p.speed,vx:p.vx,points:p.points,vic:!!p.vic,bank:!!p.bank,out:!!p.out});
+    }
+    const reply=g.reply&&inRange(g.reply.x,-railLimit,railLimit)&&inRange(g.reply.speed,1,5.1)
+      ?{x:g.reply.x,speed:g.reply.speed}:null;
+    if(g.phase==="vic"&&!reply)return null;
+    return {type:"table",id:g.id,vic:g.vic,age:g.age,phase:g.phase,aim:g.aim,angle:g.angle,pucks,reply,
+      windup:inRange(g.windup,0,.9)?g.windup:0,
+      score:pucks.reduce((n,p)=>n+(p.vic?0:p.points),0),house:pucks.reduce((n,p)=>n+(p.vic?p.points:0),0),
+      feedback:typeof g.feedback==="string"?g.feedback.slice(0,80):""};
+  }
+  function readEnd(){
+    try{return tableState(JSON.parse(localStorage.getItem(tableKey)),true);}catch{return null;}
+  }
+  function scoreLine(r){
+    const end=r.lastEnd;
+    const note=best("rail-three")?"Sol has your red-puck portrait pose.":"Vic wants a red puck off the rail into the three. Sol wants a picture.";
+    return (end?"Red "+end.score+" · Vic "+end.house+". ":"")+note;
   }
   // June calls two counts, then three, then four. Each side of the jukebox has its own steps.
   const sets=[
@@ -99,11 +135,23 @@
     const g=r.game?.type==="duet"?r.game:r.duet;
     if(g&&Number.isInteger(g.side)&&sets[g.side]&&Number.isInteger(g.round)&&g.round>=0&&g.round<3&&
       Number.isInteger(g.bank)&&g.bank>=0&&g.bank<=[0,4,10][g.round])v.duet={side:g.side,round:g.round,bank:g.bank};
+    const table=tableState(r.game?.type==="table"?r.game:r.table);
+    if(table&&!v.duet){
+      v.table=table;
+      const a=r.actors?.find(a=>a.name==="Vic")||r.thrower;
+      if(table.vic&&a&&[a.x,a.z,a.yaw].every(Number.isFinite)&&clear(a.x,a.z,.22))
+        v.thrower={x:a.x,z:a.z,yaw:a.yaw};
+    }
     return v;
   }
   function open(saved){
     const v=visit(saved),r={kind:"heels",x:0,z:-3.65,yaw:0,pitch:-.04,stride:0,bob:0};
-    if(v){Object.assign(r,{x:v.x,z:v.z,yaw:v.yaw,pitch:v.pitch});if(v.duet){r.game=duet(v.duet.side,v.duet.round,v.duet.bank);r.playedJune=true;}}
+    r.lastEnd=readEnd();
+    if(v){Object.assign(r,{x:v.x,z:v.z,yaw:v.yaw,pitch:v.pitch});if(v.duet){r.game=duet(v.duet.side,v.duet.round,v.duet.bank);r.playedJune=true;}
+      else if(v.table){
+        r.game=v.table;r.playedVic=v.table.vic;
+        if(v.thrower)Object.assign(occupants(r,0).find(a=>a.name==="Vic"),v.thrower);
+      }}
     return r;
   }
   function nextMark(a,p,dt){
@@ -152,7 +200,9 @@
     if(g.vic){
       const win=g.score>g.house;
       const previousWins=best("vic-wins");
-      const wins=win?best("vic-wins",previousWins+1):previousWins;
+      const wins=win&&readEnd()?.id!==g.id?best("vic-wins",previousWins+1):previousWins;
+      g.phase="done";r.lastEnd=tableState(g,true);
+      try{localStorage.setItem(tableKey,JSON.stringify(r.lastEnd));}catch{}
       r.result=(win?"You beat Vic":g.score===g.house?"Draw with Vic":"Vic wins")+" · "+g.score+" to "+g.house+" · "+wins+(wins===1?" win":" wins");
       r.game=null;return;
     }
@@ -165,6 +215,7 @@
     Object.assign(r,{x:p.x,z:p.z,yaw:0,pitch:floor?-.21:-.40,result:"",playedVic:type==="vic",playedJune:false});
     r.game={type:type==="vic"?"table":type,vic:type==="vic",house:0,age:0,beat:0,score:0,feedback:"",pressed:false,phase:"aim",pucks:[],aim:0,
       steps:Array.from({length:8},()=>Math.random()<.5?-1:1)};
+    if(!floor){r.game.angle=0;r.game.id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);}
   }
   const beatTime=.78;
   function input(r,code){
@@ -182,12 +233,38 @@
       const points=correct?(delta<.095?2:1):0;g.score+=points;g.step=side;g.feedback=points===2?"Right on the beat":points?"In time":"Miss";
     }else if(g.type==="table"&&g.phase==="aim"){
       if(side)g.aim=Math.max(-.64,Math.min(.64,g.aim+side*.16));
+      if(code==="KeyQ"||code==="KeyC")g.angle=Math.max(-6,Math.min(6,g.angle+(code==="KeyQ"?-1:1)));
       if(code==="KeyF"||code==="Space"){
-        g.pucks.push({x:g.aim,z:0,speed:1.2+power(g)*3.55,points:0});g.phase="slide";
+        const pace=1.2+power(g)*3.55,angle=g.angle*turnAngle;
+        g.pucks.push({x:g.aim,z:0,speed:pace*Math.cos(angle),vx:pace*Math.sin(angle),points:0});g.phase="slide";
       }
     }
   }
   function power(g){return 1-Math.abs(g.age%2-1);}
+  function slidePucks(pucks,dt){
+    for(const p of pucks){
+      const speed=Math.hypot(p.vx,p.speed);if(!speed)continue;
+      const time=Math.min(dt,speed/2.04),remaining=Math.max(0,speed-2.04*dt),travel=time*(1+remaining/speed)*.5;
+      p.x+=p.vx*travel;p.z+=p.speed*travel;
+      p.vx*=remaining/speed;p.speed*=remaining/speed;
+      if(p.z>5.05||p.z<-.46){p.z=p.z>5.05?5.10:-.50;p.out=true;p.speed=p.vx=0;}
+      if(Math.abs(p.x)>railLimit){
+        const side=Math.sign(p.x);p.x=side*(2*railLimit-Math.abs(p.x));
+        if(side*p.vx>0){p.vx*=-.86;p.bank=true;}
+      }
+    }
+    for(let i=1;i<pucks.length;i++){
+      const a=pucks[i];if(a.out)continue;
+      for(let j=0;j<i;j++){
+        const b=pucks[j];if(b.out)continue;
+        const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);if(d>=.22||d<.00001)continue;
+        const nx=dx/d,nz=dz/d,closing=(a.vx-b.vx)*nx+(a.speed-b.speed)*nz;
+        if(closing<=0)continue;
+        const impulse=.78*closing;
+        a.vx-=impulse*nx;a.speed-=impulse*nz;b.vx+=impulse*nx;b.speed+=impulse*nz;
+      }
+    }
+  }
   function tick(r,dt){
     const g=r.game;if(!g)return;g.age+=dt;
     if(g.type==="duet"){duetStep(r,g,dt);return;}
@@ -198,29 +275,35 @@
     }
     if(g.phase==="aim")return;
     if(g.phase==="vic"){
-      if(g.age<1.4)return;
-      // Play a free lane, or bump the best red puck when it is close enough to the end.
-      const red=g.pucks.filter(p=>!p.vic&&p.z>=3.94&&p.z<=5.05).sort((a,b)=>b.z-a.z)[0];
-      const lanes=[-.48,0,.48],lane=lanes.find(x=>g.pucks.every(p=>p.z>5.05||Math.abs(p.x-x)>.24));
-      const x=red?red.x:lane??lanes[1],pace=red?4.72:Math.sqrt(2*2.04*(3.82+Math.random()*.79));
-      g.pucks.push({vic:true,x:x+(Math.random()-.5)*.085,z:0,speed:pace,points:0});g.phase="slide";
-    }
-    for(const p of g.pucks){
-      if(!p.speed)continue;
-      p.z+=p.speed*dt;p.speed=p.z>5.05?0:Math.max(0,p.speed-2.04*dt);
-      for(const other of g.pucks){
-        if(p===other||other.z<=p.z||other.z>5.05||p.speed<=other.speed||Math.hypot(p.x-other.x,p.z-other.z)>.22)continue;
-        const transfer=(p.speed-other.speed)*.78;p.speed-=transfer;other.speed+=transfer;
+      const vic=r.actors?.find(a=>a.name==="Vic"),mark={x:-8+g.reply.x-.19,z:-.91};
+      if(vic){
+        vic.yaw=Math.atan2(mark.x-vic.x,mark.z-vic.z);
+        if(!nextMark(vic,mark,dt))return;
+        vic.yaw=0;
       }
+      g.windup=Math.min(.9,g.windup+dt);
+      if(g.windup<.9)return;
+      g.pucks.push({vic:true,x:g.reply.x,z:-.34,speed:g.reply.speed,vx:0,points:0});g.phase="slide";
     }
-    if(g.pucks.some(p=>p.speed>0))return;
+    for(let left=dt;left>1e-8;left-=1/120)slidePucks(g.pucks,Math.min(left,1/120));
+    if(g.pucks.some(p=>p.speed||p.vx))return;
     const p=g.pucks.at(-1);
-    for(const disk of g.pucks)disk.points=disk.z>5.05?0:disk.z>=4.62?3:disk.z>=3.94?2:disk.z>=3.12?1:0;
+    for(const disk of g.pucks)disk.points=dots(disk);
     g.score=g.pucks.reduce((n,disk)=>n+(disk.vic?0:disk.points),0);
     g.house=g.pucks.reduce((n,disk)=>n+(disk.vic?disk.points:0),0);
-    g.feedback=p.z>5.05?"Over the end":p.points?String(p.points)+" on the board":"Short";
+    g.feedback=p.out?"Over the end":p.points?(p.bank?"Off the rail · ":"")+String(p.points)+" on the board":"Short";
+    if(g.vic&&!p.vic&&p.bank&&p.points===3&&!best("rail-three")){
+      best("rail-three",1);g.feedback="Vic · That’s a banked three. Take the red puck to Sol for a picture.";
+    }
     if(g.pucks.length===(g.vic?6:3)){finish(r,g);return;}
     g.phase=g.vic&&!p.vic?"vic":"aim";g.age=0;
+    if(g.phase==="vic"){
+      const red=g.pucks.filter(p=>!p.vic&&p.points>=2).sort((a,b)=>b.z-a.z)[0];
+      const lane=[-.48,0,.48].find(x=>g.pucks.every(p=>p.out||Math.abs(p.x-x)>.24));
+      const x=(red?.x??lane??0)+(Math.random()-.5)*.085;
+      const end=red?4.72**2/(2*2.04):3.82+Math.random()*.79;
+      g.reply={x:Math.max(-railLimit,Math.min(railLimit,x)),speed:Math.sqrt(2*2.04*(end+.34))};g.windup=0;
+    }else g.reply=null;
   }
   function prompt(r,head){
     if(!r.game&&action(r)==="photo-wall")return ["F","Look at Sol’s portrait wall"];
@@ -228,7 +311,7 @@
     if(!g){
       const a=action(r);
       if(a==="june"){const n=best("duet-"+head.index);return ["F","June · Dance the two-step"+(n?" · Best "+n+"/18":"")];}
-      if(a==="vic"){const wins=best("vic-wins");return ["F",labels.vic+(wins?" · "+wins+" won":"")];}
+      if(a==="vic"){const wins=best("vic-wins");return ["F",labels.vic+(wins?" · "+wins+" won":"")+" · Bank a three for Sol"]; }
       return a?["F",(r.result&&(a==="floor"||a==="table")?r.result+(r.playedJune?" · House Steps":r.playedVic?" · Play solo":" · Play again"):labels[a])+(a==="records"?" · "+records[head.index].name:"")]:["",r.result||"Shuffleboard in the west lounge · House Steps on the east floor"];
     }
     if(g.type==="duet"){
@@ -240,10 +323,11 @@
     if(g.type==="floor")return ["A / D",(g.steps[g.beat]<0?"LEFT":"RIGHT")+" · "+(g.pressed?g.feedback:g.age<.31?"Get ready":"Step now")+" · "+(g.beat+1)+"/8 · "+g.score+" pts · E to leave"];
     if(g.vic){
       const board="Red "+g.score+" · Vic "+g.house;
-      if(g.phase!=="aim")return ["E",board+" · "+(g.phase==="vic"?"Vic lines up":g.pucks.at(-1)?.vic?"Vic’s blue puck":"Your red puck")+" · Leave match"];
-      return ["A / D · F",board+" · Aim "+Math.round(g.aim*10)+" · Power "+Math.round(power(g)*100)+"% · Your puck "+(1+Math.floor(g.pucks.length/2))+"/3"];
+      if(g.phase!=="aim")return ["E",g.phase==="vic"&&g.feedback.startsWith("Vic ·")?g.feedback:board+" · "+(g.phase==="vic"?"Vic lines up":g.pucks.at(-1)?.vic?"Vic’s blue puck":"Your red puck")+" · Leave match"];
     }
-    return ["A / D · F",g.phase==="slide"?"Puck sliding…":"Aim "+Math.round(g.aim*10)+" · Power "+Math.round(power(g)*100)+"% · Puck "+(g.pucks.length+1)+"/3"+(g.feedback?" · "+g.feedback:"")+" · E to leave"];
+    if(g.phase==="slide")return ["E","Puck sliding… · Leave"];
+    return ["F · Slide","A/D move · Q/C angle "+(g.angle*5)+"° · Power "+Math.round(power(g)*100)+"% · "+
+      (g.vic?"Red "+g.score+" · Vic "+g.house:"Puck "+(g.pucks.length+1)+"/3")];
   }
   function position(i,t){
     const beat=t*Math.PI*.92+i*2.2,step=Math.sin(beat*.5+i);
@@ -292,6 +376,8 @@
         for(let j=0;j<=i;j++)g.box(-8+(j-i*.5)*.24,1.077,z+.21,.09,.012,.095,"#604747");
       }
       for(const z of [.1,4.55])g.box(-8,.48,z,1.4,.91,.34,"#735d50");
+      g.box(-8,1.07,5.20,1.85,.15,.09,"#8c6650");
+      for(let i=0;i<6;i++)g.box(-8.68+i*.27,1.15,5.20,.18,.032,.10,i<3?"#a14646":"#457f95");
       g.box(3.3,.9,-4.15,1.12,1.8,.64,"#95554e");g.box(3.3,1.43,-3.8,.91,.56,.08,"#ecc488");
       g.box(-2.45,1.69,-4.37,1.54,1.04,.10,"#a88961");
       for(const [x,y,tint] of [[-2.91,1.78,"#81968a"],[-1.99,1.77,"#887c8a"]]){
@@ -364,6 +450,7 @@
       else{
         const home=regulars[i-3],atRail=room.game?.vic&&actor.name==="Vic";
         if(room.game?.type==="duet"&&actor.name==="June")return;
+        if(atRail&&room.game.reply)return;
         const tx=atRail?-9.77:home.x,tz=atRail?-1.05:home.z,dx=tx-actor.x,dz=tz-actor.z,d=Math.hypot(dx,dz);
         const step=Math.min(d,dt*1.8);
         if(d>.002){
@@ -430,6 +517,22 @@
       if(resting&&view.cpu?.has(name+"/body"))restedCast.set(d,rows);
     }
   }
+  const vicRigs=new WeakMap();
+  function drawVic(view,t,g,a){
+    let rig=vicRigs.get(view);
+    if(!rig){
+      rig={mesh:new BayPlayerMesh(a.colors,"local"),motion:new BayPlayerMotion(),frame:-1};
+      vicRigs.set(view,rig);view.add("heels/vic-shooting",rig.mesh,true);
+    }
+    const frame=Math.floor(t*30),release=g.phase==="slide"?1:g.windup/.9;
+    if(rig.frame!==frame){
+      const reach=Math.min(1,release*release);
+      rig.motion.console={amount:.78*reach,left:{x:-.31,y:1.12,z:.39,weight:.75*reach},
+        right:{x:.19,y:1.15,z:.21+.36*reach,weight:reach}};
+      rig.motion.step(1/30,0,0);if(rig.mesh.update(rig.motion,true))view.updateAnimated("heels/vic-shooting");rig.frame=frame;
+    }
+    view.draw("heels/vic-shooting",a.x,0,a.z,a.yaw);
+  }
   function draw(view,model,t,room={},drawFallen,drawPartner,print){
     install(model);view.draw("heels/shop");
     if(print){
@@ -441,7 +544,8 @@
         paper(0,0,0,.37,.43,"#efdfbd");paper(0,.022,.001,.33,.32,"#638074");
         paper(0,-.073,.002,.23,.13,shirt);paper(shift,.028,.003,.097,.12,lead==="frankie"?"#ba8467":"#b58062");
         paper(shift,.086,.004,.11,cut===1?.060:.046,cut===2?"#a65f3b":"#453837");
-        if(pose===2)paper(.10,.016,.005,.033,.071,"#ba8467");
+        if(pose===2||pose===3)paper(.10,.016,.005,.033,.071,"#ba8467");
+        if(pose===3){paper(.10,.053,.007,.061,.043,"#a13d3d");paper(.10,.057,.009,.046,.009,"#f2bf77");}
         paper(0,.21,.006,.10,.05,"#bd9a6e");
       });
       view.draw(name,-2.44,1.60,-4.28);
@@ -450,6 +554,7 @@
       if(i<3){dancer(view,i,t,a);return;}
       if(a.down&&drawFallen){drawFallen(a);return;}
       if(a.name==="June"&&room.game?.type==="duet"&&drawPartner){drawPartner(a,t);return;}
+      if(a.name==="Vic"&&room.game?.reply&&view.add){drawVic(view,t,room.game,a);return;}
       const key="heels/regular-"+i;model(key,g=>buildBayPerson(g,...a.colors,0,a.role,0));
       const tilt=a.down?BayStreetAction.tilt(a):0;
       view.draw(key,a.x,(a.down?.fall?.lift||0)+.18*Math.sin(tilt),a.z,a.yaw,tilt,a.down?.fall?.roll||0);
@@ -464,18 +569,27 @@
       });
       if(drawPartner)drawPartner(null,t);
     }
-    if(game?.type==="table"){
+    const table=game?.type==="table"?game:room.lastEnd;
+    if(table){
       model("heels/puck",g=>g.cyl(0,0,0,.11,.115,.073,10,"#8b3e43"));
-      if(game.vic)model("heels/blue-puck",g=>g.cyl(0,0,0,.11,.115,.073,10,"#458dad"));
-      for(const p of game.pucks)if(p.z<=5.05)view.draw(p.vic?"heels/blue-puck":"heels/puck",-8+p.x,1.111,p.z);
-    }else if(game?.type==="floor"){
+      if(table.vic)model("heels/blue-puck",g=>g.cyl(0,0,0,.11,.115,.073,10,"#458dad"));
+      for(const p of table.pucks)if(!p.out)view.draw(p.vic?"heels/blue-puck":"heels/puck",-8+p.x,1.111,p.z);
+      if(table.phase==="vic"&&table.windup>0)view.draw("heels/blue-puck",-8+table.reply.x,1.111,-.70+.36*(table.windup/.9)**2);
+      if(table.phase==="aim"){
+        model("heels/aim-chalk",g=>{for(const z of [.26,.57,.88])g.box(0,0,z,.037,.012,.16,"#fff0c0");});
+        view.draw("heels/aim-chalk",-8+table.aim,1.081,0,table.angle*turnAngle);
+        view.draw("heels/puck",-8+table.aim,1.111,0);
+      }
+    }
+    if(game?.type==="floor"){
       model("heels/step-light",g=>g.box(0,0,0,.84,.035,1.05,"#ffe19b"));
       view.draw("heels/step-light",8+game.steps[game.beat]*1.36,.062,3.15);
     }
   }
   function map(c,r,t,playerLook){
-    const w=c.canvas.width,h=c.canvas.height,duet=r.game?.type==="duet",scale=duet?Math.min(w/5.9,h/3.8):Math.min(w/25,h/15);
-    const centerX=duet?(r.x+(r.actors?.find(a=>a.name==="June")?.x??marks[1].x))*.5:0,centerZ=duet?r.z:2.15;
+    const w=c.canvas.width,h=c.canvas.height,duet=r.game?.type==="duet",playingTable=r.game?.type==="table";
+    const scale=duet?Math.min(w/5.9,h/3.8):playingTable?Math.min(w/6.8,h/8.5):Math.min(w/25,h/15);
+    const centerX=duet?(r.x+(r.actors?.find(a=>a.name==="June")?.x??marks[1].x))*.5:playingTable?-8:0,centerZ=duet?r.z:playingTable?2:2.15;
     c.fillStyle="#342b34";c.fillRect(0,0,w,h);c.save();c.translate(w/2-centerX*scale,h/2+centerZ*scale);c.scale(scale,-scale);
     c.fillStyle="#784b51";c.fillRect(-11.9,-4.5,23.8,13.4);c.fillStyle="#ae6b70";c.fillRect(-4.8,1.55,9.6,3.55);
     c.fillStyle="#5e4147";for(let z=-4.3;z<8.65;z+=.58)c.fillRect(-11.85,z,23.7,.028);
@@ -494,7 +608,9 @@
       c.fillStyle="#764b46";c.fillRect(-8.94,z,1.88,.09);
       for(let j=0;j<=i;j++)c.fillRect(-8.045+(j-i*.5)*.24,z+.16,.09,.095);
     }
-    c.fillRect(2.75,-4.5,1.1,.7);
+    c.fillStyle="#815e4a";c.fillRect(-8.85,5.14,1.7,.15);
+    for(let i=0;i<6;i++){c.fillStyle=i<3?"#a34f52":"#458dad";c.fillRect(-8.69+i*.248,5.17,.13,.073);}
+    c.fillStyle="#764b46";c.fillRect(2.75,-4.5,1.1,.7);
     for(const x of [-8.1,8.1]){
       c.fillStyle="#925653";c.fillRect(x-2.7,7.39,5.4,.98);c.fillStyle="#b47968";c.fillRect(x-2.7,8.12,5.4,.22);
       c.fillStyle="#6f4446";for(const dx of [-1.35,0,1.35])c.fillRect(x+dx,7.39,.05,.75);
@@ -522,7 +638,16 @@
       if(a.name==="June"&&!a.down&&r.game?.type==="duet")twoStep(a,a.colors,true);else person(a,...a.colors);
     }
     if(r.game?.type==="floor"){c.fillStyle="#ffe19b";c.fillRect(7.58+r.game.steps[r.game.beat]*1.36,2.63,.84,1.05);}
-    if(r.game?.type==="table")for(const p of r.game.pucks)if(p.z<=5.05){c.fillStyle=p.vic?"#458dad":"#a34f52";c.beginPath();c.arc(-8+p.x,p.z,.14,0,Math.PI*2);c.fill();}
+    const table=playingTable?r.game:r.lastEnd;
+    if(table){
+      for(const p of table.pucks)if(!p.out){c.fillStyle=p.vic?"#458dad":"#a34f52";c.beginPath();c.arc(-8+p.x,p.z,.11,0,Math.PI*2);c.fill();}
+      if(table.phase==="vic"&&table.windup>0){c.fillStyle="#458dad";c.beginPath();c.arc(-8+table.reply.x,-.70+.36*(table.windup/.9)**2,.11,0,Math.PI*2);c.fill();}
+      if(table.phase==="aim"){
+        c.save();c.translate(-8+table.aim,0);c.rotate(-table.angle*turnAngle);
+        c.fillStyle="#fff0c0";for(const z of [.26,.57,.88])c.fillRect(-.019,z-.08,.038,.16);
+        c.fillStyle="#a34f52";c.beginPath();c.arc(0,0,.11,0,Math.PI*2);c.fill();c.restore();
+      }
+    }
     for(let i=0;i<3;i++){
       const p=cast[i];c.fillStyle="#dfb378";c.beginPath();c.arc(poles[i],3,.82,0,Math.PI*2);c.fill();
       if(p.down){person(p,["#ae785b","#815444","#c38d71"][i],uppers[i],["#544c68","#3b5c67","#66526a"][i]);continue;}
@@ -641,5 +766,5 @@
     align();if(deck?.state==="suspended")deck.resume().catch(()=>{});
     record.play().catch(()=>{});
   }
-  window.BayHotHeels={door,moveDoor,atSill,outside,facadeMap,streetDoorMap,get swing(){return swing;},clear,draw,map,position,occupants,music,records,Decks,barber,cuts,haircut,action,begin,input,tick,prompt,visit,open,danceFoot};
+  window.BayHotHeels={door,moveDoor,atSill,outside,facadeMap,streetDoorMap,get swing(){return swing;},clear,draw,map,position,occupants,music,records,Decks,barber,cuts,haircut,action,begin,input,tick,prompt,visit,open,danceFoot,scoreLine,hasPrizePuck:()=>best("rail-three")>0};
 })();

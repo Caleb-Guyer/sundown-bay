@@ -80,7 +80,7 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   if(mode==="street")await verify("q.rig.distance<2.65");
   else await verify("q.shopMap&&Math.hypot(q.shopMap[0]-q.h.x,q.shopMap[1]-q.h.z)<1.6&&q.shopMap[2]>14");
   await snap("sols-interior");await tap("KeyF");
-  await js("document.querySelector('.sol-poses button:last-child').click()");
+  await js("[...document.querySelectorAll('.sol-poses button')].find(b=>b.textContent==='Wink').click()");
   await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Wink')");
   await snap("sols-portrait");
   await js("[...document.querySelectorAll('#panelBody button')].find(b=>b.innerText.includes('Take the picture')).click()");
@@ -133,13 +133,27 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await verify("!q.club.game&&q.club.result.includes('points')");
   await walk(-10,-1.2);await walk(-10,2.5);await verify("document.querySelector('#context').innerText.includes('Challenge Vic')");await tap("KeyF");
   await verify("q.club.game?.vic");
-  for(let i=0;i<3;i++){
+  const match=await js("q.club.game.id");
+  for(let turn=0;turn<3;turn++)await tap("KeyC");
+  await verify("q.club.game.angle===3");
+  await js(`requestAnimationFrame(function fire(){
+    const g=q.club.game,p=1-Math.abs(g.age%2-1);
+    if(p<.925||p>.95){requestAnimationFrame(fire);return;}
+    for(const type of ["keydown","keyup"])window.dispatchEvent(new KeyboardEvent(type,{code:"Space",bubbles:true,cancelable:true}));
+  });true`);
+  await verify("q.club.game?.phase==='slide'&&q.club.game.pucks[0].z>.3");
+  await boot("",observe);await verify("q.club?.game?.id==="+JSON.stringify(match)+"&&q.club.game.angle===3");
+  await verify("q.club.game.pucks[0].bank&&q.club.game.pucks[0].points===3&&BayHotHeels.hasPrizePuck()");
+  await verify("q.club.game.phase==='vic'&&q.club.game.windup>.12");await snap("vic-at-the-rail");
+  await verify("q.club.game?.phase==='aim'",15000);
+  for(let turn=0;turn<3;turn++)await tap("KeyQ");
+  for(let i=1;i<3;i++){
     await verify("q.club.game?.phase==='aim'&&q.club.game.age%2>.7&&q.club.game.age%2<.94");
     await tap(i===1?"KeyD":"KeyA");await tap("Space");
-    if(!i){await verify("q.club.game?.pucks.some(p=>p.vic)");await snap("vic-at-the-rail");}
     await verify("q.club.game?.phase==='aim'||!!q.club.result",15000);
   }
   await verify("!q.club.game&&q.club.result.includes(' to ')");
+  await verify("q.club.lastEnd?.id==="+JSON.stringify(match)+"&&q.club.lastEnd.pucks.length===6");
   await walk(-10,-1.25);await walk(-10.3,1.48);
   await verify("!!(q.vic=q.club.actors.find(p=>p.name==='Vic'))&&Math.hypot(q.vic.x+10.3,q.vic.z-2.55)<.14");
   await js("q.club.yaw=Math.atan2(q.vic.x-q.club.x,q.vic.z-q.club.z)");await tap("KeyB");
@@ -158,6 +172,15 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await verify("!q.performer.down",16000);
   await walk(0,-3.5);await js("q.club.yaw=Math.PI;true");
   await key("keyDown","KeyW");try{await verify("!document.querySelector('#mode').textContent.includes('Revue')");}finally{await key("keyUp","KeyW");}
-  await verify("!document.querySelector('#mode').textContent.includes('Revue')");await quiet();
-  console.log("PASS",mode,"ridge delivery, Sol’s haircut, June's three dance phrases with a reload, solo and head-to-head shuffleboard, helping Vic stand, rematch and street return.");
+  await approach(87,-94.2);await approach(92.26,-94.2,.42);
+  await verify("document.querySelector('#context').textContent.includes('Sol’s camera')");await tap("KeyF");
+  await js("[...document.querySelectorAll('.sol-poses button')].find(b=>b.textContent==='Vic’s red puck').click()");
+  await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Vic’s red puck')");
+  await js("[...document.querySelectorAll('#panelBody button')].find(b=>b.innerText.includes('Take the picture')).click()");
+  await approach(87,-94.2);await approach(87,-89,.30);await tap("KeyF");
+  await verify("document.querySelector('#mode').textContent.includes('Revue')");
+  await walk(-2.45,-3.81);await tap("KeyF");
+  await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Copper curls, Vic’s red puck')");
+  await snap("red-puck-portrait");await tap("Escape");await quiet();
+  console.log("PASS",mode,"ridge delivery, Sol’s haircut, June’s dance with a reload, saved bank shot, Vic’s six-puck match and recovery, return to Sol’s for the prize portrait and the club wall.");
 };
