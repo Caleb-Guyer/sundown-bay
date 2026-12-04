@@ -561,6 +561,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     }
     if(webglGeometry){
       await checkCity("after drive");
+      await require("./motel-scenery.cjs")(js,waitFor);
       assert.deepEqual(errors,[]);
       console.log("PASS WebGL geometry, camera and submissions at the motel and after the one-minute drive");
       return;

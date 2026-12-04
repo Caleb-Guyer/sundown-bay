@@ -357,7 +357,18 @@
           if(box)end+=36;
           else do{end+=3;}while(end<section.end&&!boxes.has(end));
           const bounds=first===section.first&&end===section.end?section.bounds:meshBounds(data,first,end);
-          this.parts.push({first,end,bounds,box,planes:box?boxes.get(first):null});first=end;
+          const planes=box?boxes.get(first):null;
+          // Thin boards and signs can share a depth value with their back
+          // faces. Keep their authored order on the low-precision depth buffer.
+          let cullBox=box;
+          if(box&&!model.city){
+            const thin=planes?planes.some((face,i)=>{
+              const opposite=planes[(i+2)%4];
+              return Math.abs(face.nx*(opposite.x-face.x)+face.nz*(opposite.z-face.z))<=.5;
+            }):Math.min(bounds.hw,bounds.hd)<=.25;
+            cullBox=bounds.hh>.25&&!thin;
+          }
+          this.parts.push({first,end,bounds,box:cullBox,planes});first=end;
         }
         this.ends.push(this.parts.length);
       }
