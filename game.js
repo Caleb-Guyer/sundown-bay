@@ -6448,6 +6448,9 @@
     if(!green.run){const s=green.challenge(car);if(s)green.approach(s,car);}
     if(!green.accept())return false;
     const a=green.run;trafficHonk(a.s.v);
+    const filed=save.palmQuarryCopy;
+    if(a.s.route.id==="ocean"&&BayDriftCard.matchesCar(filed,car,formatVehicle(car)))a.quarryNumber=filed.number;
+    if(waypoint?.kind==="green-start"&&waypoint.id===a.s.route.id)rememberCityPin(null);
     speak(a.s.route.driver,"You’re on. Stop next to me before the crosswalk. We leave on green.");
     lastHud=lastMap=-10;return true;
   }
@@ -6682,7 +6685,10 @@
     if(tradeFree()){
       if(green.trade)return;
       const s=green.sites.find(s=>s.v===car);
-      if(s&&green.startTrade(s,save.green.cards[s.route.id])){lastMap=lastHud=-10;note("Trade Keys","Hold the car here until the light turns green.",3);return;}
+      if(s&&green.startTrade(s,save.green.cards[s.route.id])){
+        if(waypoint?.kind==="green-start"&&waypoint.id===s.route.id)rememberCityPin(null);
+        lastMap=lastHud=-10;note("Trade Keys","Hold the car here until the light turns green.",3);return;
+      }
     }
     if(!active&&askForGap())return;
     if(cupEntry())return;
@@ -10581,6 +10587,13 @@
   }
   function roadGuide(target){
     if(!target)return null;
+    if(target.kind==="green-start"&&!active&&(car||onStreetFeet())){
+      const site=BayOnGreen.route(target.id),p=car||hero;
+      if(site){
+        if(!car)return dist(p,target)<25?visitorLeg([p],"Bring your car to the starting light"):streetDirections(p,site.grid,true);
+        if(dist(p,target)<14)return visitorLeg([p,target],"Face "+(site.yaw===0?"north":"west")+" at the light · Honk to race");
+      }
+    }
     if(target.kind==="timing-clock"&&!active&&(car||onStreetFeet())){
       const site=BayOnGreen.route(target.id);
       if(site)return BayOnGreen.clockApproach(site,car||hero,!!car,streetDirections,visitorLeg);
@@ -11704,7 +11717,7 @@
       if(waypoint?.kind==="neighbor"){const who=neighbors.byId(waypoint.id);if(who){waypoint.x=who.x;waypoint.z=who.z;}}
       if(waypoint?.kind==="neighbor-place"&&onStreetFeet()&&dist(hero,waypoint)<2.55&&neighbors.known(unit.lead,neighbors.byId(waypoint.id),"visited"))waypoint=null;
     if(waypoint&&!airLine.aboard&&!parachute&&!(waypoint.kind==="job-post"&&jobContactAway(waypoint.id))&&!["registered-car","friend","friend-meetup","rent-case","cheap-seats","house-copy","dive-site","neighbor","neighbor-place","street-response","shift-print","meter-car","seat-car","flower-call","unit-four","chapter-radio"].includes(waypoint.kind)&&!(waypoint.kind==="surf-tower"&&save.shore.carried)&&dist(p,waypoint)<5&&
-      waypoint.kind!=="timing-clock"&&waypoint.kind!=="lookout-crate"&&(!BayNorthCounty.turnoutStop(waypoint)||onStreetFeet()&&dist(p,waypoint)<1.95)&&(!visitorPort(waypoint)||onStreetFeet()&&dist(p,waypoint)<1.95)&&(waypoint.kind!=="house"||civicDoor()?.id===waypoint.id)&&(waypoint.kind!=="bus-stop"||routeStop()?.id===waypoint.id)){
+      waypoint.kind!=="timing-clock"&&waypoint.kind!=="green-start"&&waypoint.kind!=="lookout-crate"&&(!BayNorthCounty.turnoutStop(waypoint)||onStreetFeet()&&dist(p,waypoint)<1.95)&&(!visitorPort(waypoint)||onStreetFeet()&&dist(p,waypoint)<1.95)&&(waypoint.kind!=="house"||civicDoor()?.id===waypoint.id)&&(waypoint.kind!=="bus-stop"||routeStop()?.id===waypoint.id)){
         if(waypoint.kind!=="garage"||!car?.flatSide)note("City map","Waypoint reached.",1.7);
         if(waypoint.wakeCall===wakeBook.mark&&wakeBook.mark){wakeBook.mark=null;BayMarlinRoom.saveWake(wakeBook);}
         if(waypoint===manualCityPin&&save.civic.nav&&typeof save.civic.nav==="object"){save.civic.nav="off";civicSave();}
@@ -14100,7 +14113,7 @@
       marina:{boats,mantaRide,lead:unit.lead,rival:clubBoat,patrol:friendWorld?.live?roomBoats():harbor.units,player:skiff,annexVisited:!!save.civic.landings,surveyVisible:!!save.civic.landings&&!save.civic.launch,soundings,filedFrame:filedSoundingPoint(),race:active?.regatta,bayChart:chartMode==="bay"},aboard:!!skiff&&!deckStep,
       swim:swim?.actor(hero),submerged:!!swim?.underwater,patrol:play?watchCrew:null,returned:save.shore.returned,found:save.shore.carried?save.shore.returned.concat(save.shore.carried):save.shore.returned,
       tailgateLevel:tailgateSet?.light()||0,tailgateBest:Math.max(...save.soundcheck.best),
-      field:active?.field,countyChart:chartMode==="cut",cars:take?allTraffic.filter(v=>!BayTake.onSet(v)):allTraffic,peds,outsideCopies:outsideCases.mounted,inkPosted:inkBook.posted,
+      field:active?.field,countyChart:chartMode==="cut",cars:take?allTraffic.filter(v=>!BayTake.onSet(v)):allTraffic,peds,outsideCopies:outsideCases.mounted,inkPosted:inkBook.posted,curbStock:play&&modeName==="street"?curbStock:null,
       bottleSlip:play&&modeName==="street"&&save.bottles.orders?save.bottles:null,bottleHand:active?.bottles?.phase==="carry"?active.bottles.rack:null,
       slideProjection:play&&modeName==="street"?projection:null,jobPins:modeName==="radar"||modeName==="atlas"&&chartMode!=="bay"?availableJobPins(true):[],
       homeSites:modeName==="radar"&&save.civic.houses.length?homeSites:null,ownedHomes:save.civic.houses,
@@ -18385,7 +18398,7 @@
         if(BayCut.area({x,z})){const n=BayCut.nearest(x,z);if(n.d<=16)return {x:n.x,z:n.z,name:n.route.name};}
         const n=BayCityEdge.closest(point);return n.d<=22?{x:n.x,z:n.z,name:BayStreetNames.mapLabel(n)||district(n)}:null;
       },
-      route:pin=>(working||pin?.kind==="timing-clock"||visitorPort(pin)||BayNorthCounty.turnoutStop(pin)||onApronWalk(pin)?roadGuide(pin):streetDirections(p,pin,true))?.points||[],
+      route:pin=>(working||pin?.kind==="timing-clock"||pin?.kind==="green-start"||visitorPort(pin)||BayNorthCounty.turnoutStop(pin)||onApronWalk(pin)?roadGuide(pin):streetDirections(p,pin,true))?.points||[],
       defaultPin:flight?clubStand(airLine):null,
       mark:place=>{
         if(flight){

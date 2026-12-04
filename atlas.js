@@ -1302,6 +1302,7 @@
       const [skin,shirt]=BayCabArt.colors[p.id];personSprite(ctx,{...p,skin,shirt},px(p.x),py(p.z),Math.max(2.3,s*1.42),false,rotation);
     }
     let playerCar;
+    if(street&&opt.curbStock)opt.curbStock.map(ctx,px,py,s,visible);
     if(street&&opt.green)for(const site of opt.green.sites){
       const p=site.route.post;if(visible(px(p.x),py(p.z),12*s))BayOnGreenArt.finishMap(ctx,px,py,s,p,site.route.id,Math.min(1,site.flash),site.clock,opt.palmCarbon);
     }
