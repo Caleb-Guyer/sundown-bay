@@ -59,6 +59,22 @@ module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
   await photo("chalk-finish");
   await key("keyDown","Space");try{await waitFor("Math.abs(q.drift.speed)<.8",12000);}finally{await key("keyUp","Space");}
   await tap("KeyE");await waitFor('!q.car&&document.querySelector("#mode").textContent.toLowerCase().includes("foot")');
+  await js(`const timing=BayDriftCard.board;q.at(q.h,timing.x,timing.z-3.4,0);q.rig.reset(q.h,0);true`);
+  await walkTo(152,640.1);await tap("KeyF");await waitFor("document.querySelector('.quarry-slip')?.width===480");
+  const cb='Array.from(document.querySelectorAll("#panelBody button")).find(b=>b.innerText.includes("Call Lena"))';
+  await js(cb+".click()");
+  await waitFor('document.querySelector("#panelBody [aria-live=polite]")?.innerText.includes("crusher")');
+  const slip=await js('JSON.parse(localStorage.getItem("sundownBay.v1")).quarrySlip');
+  assert.equal(slip.card.corners.length,2);assert.equal(slip.card.points,slip.card.corners[0]+slip.card.corners[1]);
+  await photo("timing-slip");
+  const button=text=>'Array.from(document.querySelectorAll("#panelBody button")).find(b=>b.innerText.includes('+JSON.stringify(text)+'))';
+  await js(button("Take the carbon to Ocean Drive")+".click()");await waitFor('document.querySelector("#panel").hidden');
+  const palm=await js('BayOnGreen.routes.find(r=>r.id==="ocean").post');
+  await js(`q.at(q.h,${palm.x},${palm.z}-3.4,0);q.rig.reset(q.h,0);true`);
+  await walkTo(palm.x,palm.z-.65);await tap("KeyF");await waitFor(button("Leave your quarry carbon"));
+  await js(button("Leave your quarry carbon")+".click()");
+  await waitFor('JSON.parse(localStorage.getItem("sundownBay.v1")).palmQuarryCopy?.number===1');
+  await waitFor('document.querySelector(".quarry-slip")?.width===480');await photo("palm-carbon");await tap("Escape");
   await tap("KeyJ");await waitFor(selector);
   await js(`const countyMenu=${selector};countyMenu.value="alcatraz";countyMenu.dispatchEvent(new Event("change"));true`);
   await waitFor('document.querySelector(".atlas-location").textContent.includes("Alcatraz")');

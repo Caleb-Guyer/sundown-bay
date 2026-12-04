@@ -231,12 +231,14 @@
     result.clubCup=BayCoastCup.read(null);result.catchBook=BayRedCork.read(null);
     result.collection={last:"",luna:0,port:0,best:0,print:0,envelopes:null,call:null,slips:[]};
     result.freight=BayPortSpur.saved(null);result.bayIceRegular=false;result.bottles=BayBlueBottles.read(null);
-    result.oceanBeat=BayOceanBeat.read(null);result.releaseCopy=null;result.meterCopy=null;result.driftCards={};
+    result.oceanBeat=BayOceanBeat.read(null);result.releaseCopy=null;result.meterCopy=null;result.driftCards={};result.quarrySlip=result.palmQuarryCopy=null;
     result.pictureJumps=jumps.read(null);result.copies=carbon.read(null);result.motorBook=BayMotorBook.read(null);
     try{const raw=JSON.parse(localStorage.getItem("sundownBay.v1")||"null");if(!raw||typeof raw!=="object")return result;
       if(raw.barberBook)result.barberBook=BaySolsChair.read(raw.barberBook);
       result.keyRunBest=Number.isFinite(raw.keyRunBest)&&raw.keyRunBest>0?raw.keyRunBest:0;
       result.driftCards=BayDriftCard.read(raw.driftCards);
+      result.quarrySlip=BayDriftCard.slip(raw.quarrySlip);
+      result.palmQuarryCopy=BayDriftCard.slip(raw.palmQuarryCopy);
       result.pockets=BayPocketFinds.read(raw.pockets);
       result.soundcheck=BaySoundcheck.read(raw.soundcheck);
       result.deadAir=readMasterSlip(raw.deadAir);
@@ -574,6 +576,12 @@
     if(Number.isFinite(latest?.keyRunBest)&&latest.keyRunBest>0)save.keyRunBest=Math.min(save.keyRunBest||Infinity,latest.keyRunBest);
     if(latest?.driftCards)for(const [id,card] of Object.entries(BayDriftCard.read(latest.driftCards))){
       if(BayDriftCard.better(card,save.driftCards[id]))save.driftCards[id]=card;
+    }
+    if(latest?.quarrySlip?.number>(save.quarrySlip?.number||0)){
+      const slip=BayDriftCard.slip(latest.quarrySlip);if(slip)save.quarrySlip=slip;
+    }
+    if(latest?.palmQuarryCopy?.number>(save.palmQuarryCopy?.number||0)){
+      const slip=BayDriftCard.slip(latest.palmQuarryCopy);if(slip)save.palmQuarryCopy=slip;
     }
     if(latest?.bayIceRegular===true)save.bayIceRegular=true;
     if(Number.isSafeInteger(latest?.bottles?.orders)&&latest.bottles.orders>save.bottles.orders){
@@ -1092,7 +1100,7 @@
   for(const [v,name] of [[addCar("marea","#e2b345",137.7,-102,Math.PI),"Marea Clubsport"],[addCar("coupe","#58698a",-66.4,-110,0),"Marlin Interceptor"]]){
     v.factoryTurbo=true;v.badge=name;
   }
-  for(const spec of BayMotorBook.fleet)BayMotorBook.fit(addCar(spec.kind,spec.paint,spec.x,spec.z,spec.yaw),spec);
+  for(const spec of BayMotorBook.fleet)BayMotorBook.fit(addCar(spec.kind,spec.paint,spec.x,spec.z,spec.yaw,null,0,spec.identity),spec);
   for(const [quarryRun,kind,paint,start,pace] of [[false,"van","#9b9b72",6,5.3],[true,"hatch","#bf795a",8,6.1]]){
     const path=BayNorthCounty.trafficLoop(quarryRun),a=path[start],b=path[start+1];
     const v=addCar(kind,paint,a.x,a.z,Math.atan2(b.x-a.x,b.z-a.z),path,pace,"ridge-"+kind);
@@ -5395,7 +5403,7 @@
     if(place?.kind==="friend"){routeWithFriend(liveFriendPin());return;}
     const casePin=place?.kind==="rent-case";
     waypoint=casePin?civicLead():place?{...place}:null;manualCityPin=waypoint;
-    if(casePin||visitorPort(place)||place?.id&&BayNorthCounty.places.some(p=>p.id===place.id)||["registered-car","job-post","house","bus-stop"].includes(place?.kind)||save.civic.soundingFile==="letter"||save.civic.chapter&&civicLead()){
+    if(casePin||visitorPort(place)||place?.id&&BayNorthCounty.places.some(p=>p.id===place.id)||["registered-car","job-post","house","bus-stop","timing-clock"].includes(place?.kind)||save.civic.soundingFile==="letter"||save.civic.chapter&&civicLead()){
       save.civic.nav=casePin?"case":waypoint?savedCityPin(waypoint):"off";
       civicSave();
     }else if(save.civic.nav){save.civic.nav=null;civicSave();}
@@ -6605,6 +6613,17 @@
   }
   function clockCard(b,s){
     const r=s.route,c=save.green.cards[r.id];
+    if(r.id==="ocean"&&save.quarrySlip){
+      const latest=save.quarrySlip,filed=save.palmQuarryCopy;
+      if(filed){quarryPaper(b,filed.card,filed.number);signedNote(b,"No. "+filed.number+" stays under the Palm clock. I told Nico that second chalk dash was worth waiting for.","Lena Ríos");}
+      if(latest.number>(filed?.number||0))b.append(makeButton("Leave your quarry carbon","Slip No. "+latest.number+" under the clock glass.","File copy",()=>{
+        exchangeSale(()=>{
+          if(latest.number>(save.palmQuarryCopy?.number||0))save.palmQuarryCopy=latest;
+          if(waypoint?.x===r.post.x&&waypoint.z===r.post.z)rememberCityPin(null);
+          persist();openPanel("green-clock",true);
+        });
+      }));
+    }
     signedNote(b,"Bring your car to the light on "+r.street+". Stop before the crosswalk, facing "+(r.yaw===0?"north":"west")+
       ". Tap the horn when you see "+r.plate+". First bumper to this clock takes "+cash(r.pay)+".",r.driver);
     const ink=c?.autograph;
@@ -11567,7 +11586,7 @@
     if(!hill&&dist(car,garage)>18)return false;
     const course=hill?BayDriftCard.hill:BayDriftCard.street;
     active={job:{id:"drift-night",name:course.name,by:course.host},
-      drift:{car,course,gates:course.gates,i:0,time:course.limit,points:0,lastTurn:0,pointsThisTurn:0,scoredMeters:0,slide:0,inside:false,qualified:false}};
+      drift:{car,course,gates:course.gates,i:0,time:course.limit,points:0,lastTurn:0,pointsThisTurn:0,scoredMeters:0,slide:0,inside:false,qualified:false,corners:[]}};
     waypoint=null;lastGuide=null;lastMap=lastHud=-10;
     if(hill)speak(course.host,"Head west out of the sheds. Scales first, crusher second. I’ve chalked the finish up at the weighbridge.");
     else note(course.name,"Slide through all three marked corners before the clock runs out.",4);
@@ -11578,6 +11597,13 @@
     return card?card.points+" pts · "+card.time.toFixed(1)+" s · "+(card.lead==="romy"?"Romy":"Jules")+"’s "+card.car:"Open card";
   }
   function quarryBoard(){return onStreetFeet()&&dist(hero,BayDriftCard.board)<2.65;}
+  function quarryPaper(b,card,number){
+    const paper=BayDriftCard.sheet(card,number);if(!paper)return;
+    paper.className="quarry-slip";
+    const corners=card?.corners?.map((p,i)=>BayDriftCard.hill.gates[i].name+" "+p).join(", ");
+    paper.setAttribute("aria-label",card?[card.car,card.points+" points",corners].filter(Boolean).join(". "):"Old Quarry course card");
+    b.append(paper);
+  }
   function advanceDrift(dt){
     const r=active.drift,course=r.course;
     if(car!==r.car||car.wrecked||heat||(r.time-=dt)<=0){
@@ -11585,14 +11611,17 @@
     }
     const result=BayDriftCard.score(r,car,dt);if(!result)return;
     if(result==="miss"){note("Corner still open","Circle back and slide through "+r.gates[r.i].name+".",2.4);return;}
+    const call=result==="signed"?BayDriftCard.cornerCall(course,save.driftCards[course.id],r.i,r.lastTurn):"";
+    if(call)r.corners.push(r.lastTurn);
     r.i++;lastHud=lastMap=-10;
-    if(r.i<r.gates.length){note("Corner signed","+"+r.lastTurn+" pts · "+r.gates[r.i].name+" next",2.4);return;}
+    if(r.i<r.gates.length){note(r.gates[r.i].name+" next",call,3);return;}
     active=null;
-    const card={points:Math.min(9999,r.points),time:Math.max(.1,Math.round((course.limit-r.time)*10)/10),car:formatVehicle(car),lead:unit.lead};
+    const card={points:Math.min(9999,r.points),time:Math.max(.1,Math.round((course.limit-r.time)*10)/10),car:formatVehicle(car),lead:unit.lead,corners:r.corners};
     const pay=course.base+Math.ceil(r.time);
     exchangeSale(()=>{
       const record=BayDriftCard.better(card,save.driftCards[course.id]);
       if(record)save.driftCards[course.id]=card;
+      if(course===BayDriftCard.hill)save.quarrySlip={number:(save.quarrySlip?.number||0)+1,card};
       save.wallet+=pay;save.paid++;persist();sound.cue("paid");
       note(course.name,card.points+" pts · "+cash(pay)+(record?" · New best":" · Card signed"),4);
     });
@@ -15515,6 +15544,10 @@
       if(play&&!ada.down&&see(ada,65))visible.push([personSkin(4,"local",0,theatre.run?1:0),ada.x,footLevel(ada.x,ada.z),ada.z,ada.yaw]);
     }
     view.drawOpaque(visible);
+    if(eye.z>600&&see(BayDriftCard.board,30)&&eye.z<BayDriftCard.board.z+.49){
+      const b=BayDriftCard.board,slip=save.quarrySlip,print=BayDriftCard.sheet(slip?.card||save.driftCards.hill,slip?.number);
+      if(print){model("ridge/quarry-slip",BayDriftCard.printFace);view.drawPrint("ridge/quarry-slip",print,1,b.x,BayNorthCounty.floor(b.x,b.z),b.z,0);}
+    }
     if(eye.z>440)BayNorthCounty.printSigns(view,model,see,eye);
     if(play)for(const wall of inkWalls){
       const copy=inkBook.posted[wall.inkId];if(!copy||!see(wall,38))continue;
@@ -18450,10 +18483,18 @@
       }
     }else if(next==="quarry-board"){
       title="Old Quarry timing board";kicker="Lantern Ridge · Club records";
-      signedNote(b,"Keep the tail out between the chalk marks. Scales bends right, the crusher folds left. Cross the stripe up at the weighbridge and I’ll sign your card.","Lena Ríos");
+      const last=save.quarrySlip,card=last?.card||save.driftCards.hill;quarryPaper(b,card,last?.number);
+      const reply=document.createElement("p");reply.hidden=true;reply.setAttribute("aria-live","polite");
+      b.append(makeButton("Call Lena at the Palm clock","Use the field radio beside the timing board.","Key the mic",()=>{
+        const line=BayDriftCard.coach(card);speak("Lena Ríos · Quarry net",line);
+        reply.textContent=line;reply.hidden=false;
+      }),reply);
+      if(last&&last.number>(save.palmQuarryCopy?.number||0))b.append(makeButton("Take the carbon to Ocean Drive","Lena keeps a copy at the Palm timing clock.","Mark clock",()=>clockPin(green.sites.find(s=>s.route.id==="ocean").route.post)));
       for(const c of BayDriftCard.courses){
-        const line=document.createElement("p");line.textContent=c.name+" · "+driftRecord(c);b.append(line);
+        const line=document.createElement("p");line.textContent=c.name+" best · "+driftRecord(c);b.append(line);
       }
+      if(save.driftCards.hill?.corners){const best=save.driftCards.hill.corners,record=document.createElement("p");
+        record.textContent="Best card · Scales "+best[0]+" / Crusher "+best[1];b.append(record);}
       b.append(makeButton("Quarry paddock","Take either car outside. Press N while stopped to start.","Back outside",closePanel));
     }else if(next==="club-parking"){
       title="On the street this week";kicker="Portside Tire · Club parking cards";

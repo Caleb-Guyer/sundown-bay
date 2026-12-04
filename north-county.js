@@ -199,22 +199,43 @@
     }
   }
   function yardPad(g){
-    g.quad([138,height(138,633)+.12,633],[138,height(138,649)+.12,649],
-      [169,height(169,649)+.12,649],[169,height(169,633)+.12,633],"#aaa18a");
+    const vertex=(x,z)=>[x,height(x,z)+.084,z];
+    for(let z=633;z<649;z+=4)for(let x=138;x<169;x+=4){
+      const end=Math.min(x+4,169);
+      g.quad(vertex(x,z),vertex(x,z+4),vertex(end,z+4),vertex(end,z),"#aaa18a");
+    }
+  }
+  function bayLines(line){
+    for(const car of BayMotorBook.fleet)if(car.drift){
+      for(const side of [-1,1]){
+        line(car.x-2.55,car.z+side*1.17-.065,5.1,.13);
+        line(car.x+2.42,car.z+(side<0?-1.17:.62),.13,.55);
+      }
+    }
   }
   function quarryYard(g){
-    function yardQuad(x,z,w,d,lift,color){
-      g.quad([x,height(x,z)+lift,z],[x,height(x,z+d)+lift,z+d],
-        [x+w,height(x+w,z+d)+lift,z+d],[x+w,height(x+w,z)+lift,z],color);
-    }
     yardPad(g);
-    const board=BayDriftCard.board,by=height(board.x,board.z);
+    const board=BayDriftCard.board,by=floor(board.x,board.z);
     for(const dx of [-.92,.92])g.box(board.x+dx,by+.91,board.z+.65,.12,1.82,.12,"#8f7254");
     g.box(board.x,by+1.48,board.z+.65,2.22,1.05,.14,"#846443");
     g.box(board.x,by+1.48,board.z+.56,2.03,.86,.06,"#354740");
-    for(const dx of [-.59,.13]){g.box(board.x+dx,by+1.46,board.z+.51,.56,.55,.035,"#d5c89c");
-      for(const h of [1.42,1.52])g.box(board.x+dx,by+h,board.z+.48,.36,.024,.025,"#586562");}
-    for(const x of [145,153,161])yardQuad(x,633.3,.14,5.4,.15,"#ead4a3");
+    g.box(board.x,by+1.53,board.z+.521,1.70,.88,.028,"#d5c89c");
+    const painted=(x,z)=>[x,floor(x,z)+.022,z];
+    bayLines((x,z,w,d)=>{
+      const pieces=Math.ceil(w/1.25);
+      for(let i=0;i<pieces;i++){
+        const a=x+w*i/pieces,b=x+w*(i+1)/pieces;
+        g.quad(painted(a,z),painted(a,z+d),painted(b,z+d),painted(b,z),"#ead4a3");
+      }
+    });
+    // Lena runs the quarry net from the Palm clock. The field set and timing
+    // slips share the shelf under the board so a driver can read either one.
+    g.box(board.x,by+.91,board.z+.31,2.40,.11,.78,"#ab8560");
+    g.box(board.x-.61,by+1.09,board.z+.21,.73,.26,.38,"#52605a");
+    g.box(board.x-.68,by+1.12,board.z+.009,.37,.10,.018,"#cdb875");
+    g.box(board.x-.40,by+1.08,board.z+.001,.085,.08,.04,"#283733");
+    g.pole([board.x-.88,by+1.20,board.z+.33],[board.x-1.08,by+2.34,board.z+.33],.018,"#b5c0ad",5);
+    for(let i=0;i<3;i++)g.box(board.x+.48+i*.026,by+.981+i*.008,board.z+.18,.46,.012,.27,"#dccb99");
     for(const [x,z,r] of [[183,627,3.8],[188,633,5],[192,629,3.6],[172,649,2.2]]){
       const y=height(x,z);g.cyl(x,y+.9,z,r*.70,r,2.15,7,"#9c927a");g.cyl(x,y+2.23,z,r*.32,r*.72,1.1,7,"#b5ab91");
     }
@@ -637,6 +658,15 @@
       c.fillStyle=i%3?"#718261":"#637b65";c.fill();
     }
     c.fillStyle="#9d947d";c.fillRect(138,633,31,16);
+    if(frame&&Math.abs(frame.x-quarry.x)<frame.rx+24&&Math.abs(frame.z-quarry.z)<frame.rz+20){
+      c.fillStyle="#ead4a3";bayLines((x,z,w,d)=>c.fillRect(x,z,w,d));
+      for(const x of [150,161]){
+        c.fillStyle="#52635f";c.fillRect(x-4,643.5,8,5);c.fillStyle="#798b83";c.fillRect(x-4.5,643,9,6);
+        c.fillStyle="#aeb1a1";c.fillRect(x-4.5,645.9,9,.16);
+      }
+      const b=BayDriftCard.board;c.fillStyle="#936e4d";c.fillRect(b.x-1.2,b.z-.08,2.4,.78);
+      c.fillStyle="#455650";c.fillRect(b.x-.98,b.z+.02,.73,.38);
+    }
     for(const line of pullOffs){
       c.beginPath();line.forEach((p,i)=>i?c.lineTo(p.x,p.z):c.moveTo(p.x,p.z));
       c.lineWidth=pullWidth*2;c.strokeStyle="#ac9c7d";c.stroke();
