@@ -141,6 +141,9 @@ async function fourSeats(host,guests,{wait,click,menu}){
   console.log("PASS four room-code players marked the Marlin wagon, took four distinct seats with E, shared the driver's Lantern Ridge GPS, drove together and let one rear passenger out.");
   for(const p of people){
     if(await p.read("Boolean(s.local.seat)")){await p.tap("KeyE");await wait(p,'s.local?.kind==="foot"');}
+    // The body becomes visible to friends while the exit animation is still
+    // running. Wait for the player to have their own walking controls back.
+    await wait(p,'document.querySelector("#mode").textContent==="On foot"&&!s.local.seat');
     if(p===guests[0]){
       await wait(p,"s.clubGuests().some(f=>f.id==='host')");await menu(p);
       await wait(p,"document.querySelector('ul[aria-label=\"Drivers in this room\"]')?.textContent.includes('Host · Hot Heels')");
@@ -155,7 +158,7 @@ async function fourSeats(host,guests,{wait,click,menu}){
           return paint.apply(this,arguments);};
       }
       Object.assign(crewWalker,BayHotHeels.door);}`);
-    await wait(p,"Math.hypot(s.local.x-BayHotHeels.door.x,s.local.z-BayHotHeels.door.z)<1");
+    await wait(p,"Math.hypot(s.local.x-BayHotHeels.door.x,s.local.z-BayHotHeels.door.z)<1&&document.querySelector('#context').textContent.includes('Hot Heels')");
     await p.tap("KeyF");await wait(p,"s.local?.club");
   }
   const player=guests[1],watcher=guests[0],playerId=ids[2];

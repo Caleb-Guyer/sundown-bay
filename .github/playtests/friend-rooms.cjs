@@ -19,7 +19,8 @@ module.exports=async function friendRooms({js,send,tap,site}){
     const end=Date.now()+ms;while(Date.now()<end){if(await p.read("Boolean("+condition+")"))return;await sleep(110);}
     const state=await p.read(`({phase:window.s?.phase,message:window.s?.message,role:window.s?.role,room:window.s?.roomName,
       count:window.s?.names?.size,seen:window.s?.peers?.size,listed:window.s?.directory?.listed,
-      panel:document.querySelector("#panelBody")?.innerText.slice(0,400)})`);
+      pose:s?.local,mode:document.querySelector("#mode")?.textContent,hint:document.querySelector("#context")?.textContent,
+      panel:document.querySelector("#panel:not([hidden]) #panelBody")?.innerText.slice(0,400)})`);
     throw Error("Room condition "+condition+" "+JSON.stringify(state));
   }
   const button=text=>'[...document.querySelectorAll("#panelBody button")].find(b=>b.textContent.includes('+JSON.stringify(text)+')&&!b.disabled)';
