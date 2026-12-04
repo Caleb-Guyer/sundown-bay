@@ -158,9 +158,9 @@
       arm:new Bone(shoulder,elbow),forearm:new Bone(elbow,hand),handPivot:hand,hand:point(),
       hip:point(),knee:point(),ankle:point(),shoulder:point(),elbow:point()};
   }
-  function articulateLeg(limb,foot,weight,ride){
+  function articulateLeg(limb,foot,weight,ride,lateral=0){
     const a=limb.hip,b=limb.ankle,k=limb.knee;
-    b[0]=limb.side*(.111-.014*weight);b[1]=foot.y;b[2]=foot.z;
+    b[0]=limb.side*(.111-.014*weight)+lateral;b[1]=foot.y;b[2]=foot.z;
     let pitch=foot.pitch;
     if(ride){
       const tuck=limb.side===ride.side?ride.outer:ride.inner,over=Math.sin(Math.PI*tuck);
@@ -341,6 +341,24 @@
       // character is drawn. Transform the clothing once at the final pose.
       if(deferSkin)this.skinPending=true;else this.skin();
       return true;
+    }
+    twoStep(shift,bob){
+      // Face the floor camera. The outside shoe taps sideways while the other stays planted.
+      const at=this.pivot;
+      at[0]=shift*.105;at[1]=hipY-.035-.052*bob;at[2]=0;
+      this.pelvis.place(at,.025,shift*.14,-shift*.055);
+      this.pelvis.map(this.chest.pivot,at);this.chest.place(at,.045,-shift*.19,shift*.057);
+      this.chest.map(this.head.pivot,at);this.head.place(at,.035+bob*.045,-shift*.085);
+      for(const limb of this.sides){
+        const tap=Math.max(0,limb.side*shift);
+        this.pelvis.map(limb.thigh.pivot,limb.hip);
+        articulateLeg(limb,{y:ankleY+.15*tap,z:.07*tap,pitch:.13*tap},0,null,limb.side*.28*tap);
+        this.chest.map(limb.arm.pivot,limb.shoulder);
+        limb.arm.place(limb.shoulder,-.18,0,.23*limb.side);
+        limb.arm.map(limb.forearm.pivot,limb.elbow);limb.forearm.place(limb.elbow,-.78);
+        reachFor(limb,limb.side*(.32+.13*tap),1.15+.19*(1-tap)*bob,.22,1);
+      }
+      this.lastRevision=-1;this.skin();
     }
     startle(r){
       const guard=r.guard,air=r.air,bend=r.bend,at=this.pivot;

@@ -12,8 +12,12 @@
   function place(p,id){
     if(!p||![p.x,p.z,p.yaw].every(Number.isFinite)||(Math.abs(p.x)>380||p.z>438)&&!BayNorthCounty.land(p.x,p.z)&&!BayNorthCounty.islandLand(p.x,p.z)||
       p.z< -195&&!BayCityEdge.land(p.x,p.z,.3)&&!BayMarlinField.land(p.x,p.z,.3))return {...home[id],ride:""};
-    return {x:p.x,z:p.z,yaw:Math.atan2(Math.sin(p.yaw),Math.cos(p.yaw)),ride:typeof p.ride==="string"?p.ride.slice(0,100):"",
+    const saved={x:p.x,z:p.z,yaw:Math.atan2(Math.sin(p.yaw),Math.cos(p.yaw)),ride:typeof p.ride==="string"?p.ride.slice(0,100):"",
       flat:p.flat===1||p.flat===-1?p.flat:0,axle:Number.isFinite(p.axle)?p.axle:0};
+    if(p.club&&!saved.ride&&Math.hypot(p.x-BayHotHeels.door.x,p.z-BayHotHeels.door.z)<1){
+      const club=BayHotHeels.visit(p.club);if(club)saved.club=club;
+    }
+    return saved;
   }
   const record=r=>r&&typeof r.image==="string"&&r.image.length<97000&&/^data:image\/jpeg;base64,\/9j\//.test(r.image)&&Number.isSafeInteger(r.number)&&r.number>0&&
     [r.day,r.minute,r.score].every(Number.isFinite)&&r.score>=0&&r.score<=100&&typeof r.district==="string"&&typeof r.title==="string"&&typeof r.by==="string";

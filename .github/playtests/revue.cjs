@@ -1,7 +1,8 @@
 const assert=require("node:assert/strict");
 module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
-  await boot("",`const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h)=>{q.club=r;q.head=h;return draw(r,h);};
-    const camera=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;q.frames=(q.frames||0)+1;return camera.apply(this,arguments);};`);
+  const observe=`const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h)=>{q.club=r;q.head=h;return draw(r,h);};
+    const camera=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;q.frames=(q.frames||0)+1;return camera.apply(this,arguments);};`;
+  await boot(`{const s=JSON.parse(localStorage.getItem("sundownBay.v1")||"{}");s.wallet=100;localStorage.setItem("sundownBay.v1",JSON.stringify(s));}`,observe);
   await verify("q.h&&q.fleet");
   const stage=async expr=>js(`{const p=${expr};Object.assign(q.h,{x:p.x,z:p.z,y:q.ground(p.x,p.z),yaw:p.yaw||0});}`);
   for(const [i,id] of [[0,"aboard"],[1,"delivered"]]){
@@ -16,6 +17,9 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
     await stage("({x:82,z:-91.3,yaw:Math.PI/2})");await verify("!!q.rig");
     const next=await js("q.rig.reset(q.h,Math.PI/2);q.frames+8");await verify("q.frames>="+next);await snap("storefronts");
   }
+  await stage("BayHotHeels.barber");await tap("KeyF");await verify("document.querySelector('#panelBody').innerText.includes('Copper curls')");
+  await js("[...document.querySelectorAll('#panelBody button')].find(b=>b.innerText.includes('Copper curls')).click()");
+  await verify("JSON.parse(localStorage.getItem('sundownBay.v1')).barberBook.styles.guest===2");
   await stage("BayHotHeels.door");await verify("document.querySelector('#context').innerText.includes('Hot Heels')");await tap("KeyF");await verify("!!q.club");
   async function walk(x,z){
     await js("q.club.yaw=Math.atan2("+x+"-q.club.x,"+z+"-q.club.z)");
@@ -29,6 +33,25 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
     if(i===1)await snap("house-steps");
   }
   await verify("!q.club.game&&q.club.result.includes('points')");assert((await js("Number(localStorage.getItem('sundownBay.revue.floor'))"))>0);
+  await walk(9.93,3.94);await verify("document.querySelector('#context').innerText.includes('June')");await tap("KeyF");
+  const side=await js("q.club.game.side");
+  for(let round=0;round<3;round++){
+    if(round===1){
+      await verify("q.club.game?.round===1");
+      await boot("",observe);await verify("q.club?.game?.type==='duet'&&q.club.game.round===1");
+    }
+    const phrase=[];
+    for(let count=0;count<2+round;count++){
+      await verify("q.club.game?.phase==='watch'&&q.club.game.count==="+count+"&&q.club.game.age>.14");
+      const cue=await js("BayHotHeels.prompt(q.club,q.head)[1]");phrase.push(cue.includes('Left')?"KeyA":"KeyD");
+      if(round===0&&count===0)await snap("june-calls");
+    }
+    for(let count=0;count<phrase.length;count++){
+      await verify("q.club.game?.phase==='echo'&&q.club.game.count==="+count+"&&q.club.game.age>.24");
+      await tap(phrase[count]);if(round===0&&count===0)await snap("two-step");
+    }
+  }
+  await verify("!q.club.game&&q.club.result.includes('/18')");assert(await js("Number(localStorage.getItem('sundownBay.revue.duet-"+side+"'))>=9"));
   await walk(8,-3.5);await walk(-8,-3.5);await walk(-8,-1.5);await tap("KeyF");await verify("q.club.game?.type==='table'");
   for(let i=0;i<3;i++){
     await verify("q.club.game?.phase==='aim'&&q.club.game.age>.80&&q.club.game.age<.95");await tap("Space");
@@ -56,5 +79,5 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await tap("KeyF");await verify("q.club.game?.vic");await tap("KeyE");
   await walk(-8,-3.5);await walk(0,-4.05);await tap("KeyF");
   await verify("!document.querySelector('#mode').textContent.includes('Revue')");await quiet();
-  console.log("PASS",mode,"ridge delivery, working traffic, House Steps, solo and head-to-head shuffleboard, helping Vic stand, rematch and street return.");
+  console.log("PASS",mode,"ridge delivery, Sol’s haircut, June's three dance phrases with a reload, solo and head-to-head shuffleboard, helping Vic stand, rematch and street return.");
 };

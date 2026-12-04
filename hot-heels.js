@@ -17,7 +17,7 @@
   const poles=[-2.6,0,2.6],uppers=["#e85a59","#e3bd64","#57aaba"];
   const floorSpot={x:8,z:1.2},tableSpot={x:-8,z:-1.5},jukebox={x:3.3,z:-3.65};
   const regulars=[
-    {name:"June",x:10.35,z:4.65,yaw:-2.42,role:"local",style:2,colors:["#aa795f","#b88859","#504751"]},
+    {name:"June",x:9.98,z:4.45,yaw:-2.42,role:"local",style:2,colors:["#aa795f","#b88859","#504751"]},
     {name:"Vic",x:-10.3,z:2.55,yaw:1.39,role:"local",style:1,colors:["#88604b","#708b8b","#4d515d"]}
   ];
   function clear(x,z,r){
@@ -32,8 +32,7 @@
   const labels={exit:"Step back outside",floor:"House Steps · join the dance floor",table:"Play a three-puck shuffleboard end",vic:"Challenge Vic at shuffleboard",records:"Put the next record on"};
   function action(r){
     if(r.game)return r.game.type;
-    const vic=r.actors?.find(p=>p.name==="Vic");
-    if(vic&&!vic.down&&Math.hypot(r.x-vic.x,r.z-vic.z)<1.24)return "vic";
+    for(const p of r.actors||[])if(p.name&&!p.down&&Math.hypot(r.x-p.x,r.z-p.z)<1.24)return p.name==="Vic"?"vic":"june";
     for(const [id,p] of [["exit",{x:0,z:-4.05}],["records",jukebox],["table",tableSpot],["floor",floorSpot]])
       if(Math.hypot(r.x-p.x,r.z-p.z)<(id==="floor"?2.65:1.38))return id;
     return null;
@@ -42,6 +41,66 @@
     try{const k="sundownBay.revue."+id,old=Number(localStorage.getItem(k))||0;
       if(value>old)localStorage.setItem(k,String(value));return Math.max(old,value);
     }catch{return value;}
+  }
+  // June calls two counts, then three, then four. Each side of the jukebox has its own steps.
+  const sets=[
+    [[-1,1],[-1,-1,1],[1,-1,1,1]],
+    [[1,1],[1,-1,-1],[-1,1,1,-1]],
+    [[1,-1],[-1,1,-1],[-1,-1,1,1]]
+  ];
+  const counts=[.69,.62,.74],marks=[{x:7.04,z:2.55},{x:8.93,z:2.55}];
+  function duet(side,round=0,bank=0){
+    return {type:"duet",side,round,bank,score:bank,phase:"places",age:0,count:0,pressed:false,foot:0,footAt:0,feedback:""};
+  }
+  function visit(r){
+    if(!r||![r.x,r.z,r.yaw,r.pitch].every(Number.isFinite)||!clear(r.x,r.z,.23))return null;
+    const v={x:r.x,z:r.z,yaw:Math.atan2(Math.sin(r.yaw),Math.cos(r.yaw)),pitch:Math.max(-.95,Math.min(.81,r.pitch))};
+    if(Number.isInteger(r.record?.index)&&records[r.record.index]&&Number.isFinite(r.record.offset)&&r.record.offset>=0&&r.record.offset<records[r.record.index].duration)v.record={index:r.record.index,offset:r.record.offset};
+    const g=r.game?.type==="duet"?r.game:r.duet;
+    if(g&&Number.isInteger(g.side)&&sets[g.side]&&Number.isInteger(g.round)&&g.round>=0&&g.round<3&&
+      Number.isInteger(g.bank)&&g.bank>=0&&g.bank<=[0,4,10][g.round])v.duet={side:g.side,round:g.round,bank:g.bank};
+    return v;
+  }
+  function open(saved){
+    const v=visit(saved),r={kind:"heels",x:0,z:-3.65,yaw:0,pitch:-.04,stride:0,bob:0};
+    if(v){Object.assign(r,{x:v.x,z:v.z,yaw:v.yaw,pitch:v.pitch});if(v.duet){r.game=duet(v.duet.side,v.duet.round,v.duet.bank);r.playedJune=true;}}
+    return r;
+  }
+  function nextMark(a,p,dt){
+    const dx=p.x-a.x,dz=p.z-a.z,d=Math.hypot(dx,dz),step=Math.min(d,dt*1.85);
+    if(d>.001){
+      if(clear(a.x+dx/d*step,a.z,.23))a.x+=dx/d*step;
+      if(clear(a.x,a.z+dz/d*step,.23))a.z+=dz/d*step;
+    }
+    return d<.045;
+  }
+  function duetStep(r,g,dt){
+    const june=r.actors?.find(a=>a.name==="June");
+    if(!june||june.down){r.game=null;r.result="June stepped off the floor";return;}
+    const beat=counts[g.side],phrase=sets[g.side][g.round];
+    if(g.phase==="places"){
+      june.yaw=Math.atan2(marks[1].x-june.x,marks[1].z-june.z);
+      const partnerReady=nextMark(june,marks[1],dt),playerReady=nextMark(r,marks[0],dt);
+      if(playerReady&&partnerReady){g.phase="watch";g.age=0;june.yaw=Math.PI;r.yaw=1.45;r.pitch=-.04;}
+      return;
+    }
+    if(g.age<beat)return;
+    g.age-=beat;g.pressed=false;g.foot=0;g.count++;
+    if(g.count<phrase.length)return;
+    g.count=0;
+    if(g.phase==="watch"){g.phase="echo";g.feedback="";return;}
+    if(++g.round===3){
+      r.result="June · "+(g.score>=15?"We could take that one on the road.":g.score>=8?"There you go. You found the turn.":"Try it again. Watch my outside foot.")+" "+g.score+"/18 · Best "+best("duet-"+g.side,g.score);
+      r.game=null;return;
+    }
+    g.bank=g.score;g.phase="watch";g.feedback="";
+  }
+  function danceFoot(g,partner){
+    if(g.phase==="places")return null;
+    const beat=counts[g.side],age=partner?g.age/beat:(g.age-g.footAt)/beat;
+    const side=partner&&g.phase==="watch"?sets[g.side][g.round][g.count]:!partner&&g.phase==="echo"?g.foot:0;
+    const pulse=Math.sin(Math.PI*Math.max(0,Math.min(1,partner?age:age*2.55)));
+    return {side:side*pulse,lift:Math.abs(side)*pulse,bob:.5-.5*Math.cos(2*Math.PI*g.age/beat)};
   }
   function finish(r,g){
     if(g.vic){
@@ -54,9 +113,10 @@
     r.result=(g.type==="floor"?"House Steps":"Shuffleboard")+" · "+g.score+" points · Best "+best(g.type,g.score);
     r.game=null;
   }
-  function begin(r,type){
+  function begin(r,type,side=0){
+    if(type==="june"){r.game=duet(side);r.result="";r.playedVic=false;r.playedJune=true;return;}
     const floor=type==="floor",p=floor?floorSpot:tableSpot;
-    Object.assign(r,{x:p.x,z:p.z,yaw:0,pitch:floor?-.21:-.40,result:"",playedVic:type==="vic"});
+    Object.assign(r,{x:p.x,z:p.z,yaw:0,pitch:floor?-.21:-.40,result:"",playedVic:type==="vic",playedJune:false});
     r.game={type:type==="vic"?"table":type,vic:type==="vic",house:0,age:0,beat:0,score:0,feedback:"",pressed:false,phase:"aim",pucks:[],aim:0,
       steps:Array.from({length:8},()=>Math.random()<.5?-1:1)};
   }
@@ -65,7 +125,13 @@
     const g=r.game;if(!g)return;
     if(code==="KeyE"){r.game=null;r.result="";return;}
     const side=code==="KeyA"||code==="ArrowLeft"?-1:code==="KeyD"||code==="ArrowRight"?1:0;
-    if(g.type==="floor"&&side&&!g.pressed){
+    if(g.type==="duet"){
+      if(!side||g.phase!=="echo"||g.pressed)return;
+      g.pressed=true;g.foot=side;g.footAt=g.age;
+      const error=Math.abs(g.age/counts[g.side]-.48),correct=side===sets[g.side][g.round][g.count];
+      const points=correct?(error<=.18?2:error<=.39?1:0):0;
+      g.score+=points;g.feedback=points===2?"Together":points?"Caught it":correct?"Off beat":"Other foot";
+    }else if(g.type==="floor"&&side&&!g.pressed){
       g.pressed=true;const delta=Math.abs(g.age-.53),correct=side===g.steps[g.beat]&&delta<=.22;
       const points=correct?(delta<.095?2:1):0;g.score+=points;g.step=side;g.feedback=points===2?"Right on the beat":points?"In time":"Miss";
     }else if(g.type==="table"&&g.phase==="aim"){
@@ -78,6 +144,7 @@
   function power(g){return 1-Math.abs(g.age%2-1);}
   function tick(r,dt){
     const g=r.game;if(!g)return;g.age+=dt;
+    if(g.type==="duet"){duetStep(r,g,dt);return;}
     if(g.vic&&r.actors?.find(a=>a.name==="Vic")?.down){r.game=null;r.result="Match interrupted";return;}
     if(g.type==="floor"){
       r.x+=((floorSpot.x+(g.step||0)*.43)-r.x)*(1-Math.exp(-10*dt));
@@ -113,8 +180,15 @@
     const g=r.game;
     if(!g){
       const a=action(r);
+      if(a==="june"){const n=best("duet-"+head.index);return ["F","June · Dance the two-step"+(n?" · Best "+n+"/18":"")];}
       if(a==="vic"){const wins=best("vic-wins");return ["F",labels.vic+(wins?" · "+wins+" won":"")];}
-      return a?["F",(r.result&&(a==="floor"||a==="table")?r.result+(r.playedVic?" · Play solo":" · Play again"):labels[a])+(a==="records"?" · "+records[head.index].name:"")]:["",r.result||"Shuffleboard in the west lounge · House Steps on the east floor"];
+      return a?["F",(r.result&&(a==="floor"||a==="table")?r.result+(r.playedJune?" · House Steps":r.playedVic?" · Play solo":" · Play again"):labels[a])+(a==="records"?" · "+records[head.index].name:"")]:["",r.result||"Shuffleboard in the west lounge · House Steps on the east floor"];
+    }
+    if(g.type==="duet"){
+      if(g.phase==="places")return ["E","June · Come stand on my right. Watch my feet, then do it back. · Leave"];
+      const phrase=sets[g.side][g.round],count=(g.count+1)+" of "+phrase.length;
+      if(g.phase==="watch")return ["","Watch June · "+(phrase[g.count]<0?"Left":"Right")+" · "+count];
+      return ["A / D", "Your turn · "+count+" · "+(g.pressed?g.feedback:g.age/counts[g.side]<.28?"Ready":"Step")+" · E to leave"];
     }
     if(g.type==="floor")return ["A / D",(g.steps[g.beat]<0?"LEFT":"RIGHT")+" · "+(g.pressed?g.feedback:g.age<.31?"Get ready":"Step now")+" · "+(g.beat+1)+"/8 · "+g.score+" pts · E to leave"];
     if(g.vic){
@@ -227,6 +301,7 @@
       }
       else{
         const home=regulars[i-3],atRail=room.game?.vic&&actor.name==="Vic";
+        if(room.game?.type==="duet"&&actor.name==="June")return;
         const tx=atRail?-9.77:home.x,tz=atRail?-1.05:home.z,dx=tx-actor.x,dz=tz-actor.z,d=Math.hypot(dx,dz);
         const step=Math.min(d,dt*1.8);
         if(d>.002){
@@ -261,15 +336,17 @@
       put("hand",s*.197+.28*Math.sin(spread),1.44-.28*Math.cos(arm)*Math.cos(spread),-.28*Math.sin(arm),arm-1.08,spread+s*.12);
     }
   }
-  function draw(view,model,t,room={},drawFallen){
+  function draw(view,model,t,room={},drawFallen,drawPartner){
     install(model);view.draw("heels/shop");occupants(room,t).forEach((a,i)=>{
       if(i<3){dancer(view,i,t,a);return;}
       if(a.down&&drawFallen){drawFallen(a);return;}
+      if(a.name==="June"&&room.game?.type==="duet"&&drawPartner){drawPartner(a,t);return;}
       const key="heels/regular-"+i;model(key,g=>buildBayPerson(g,...a.colors,0,a.role,0));
       const tilt=a.down?BayStreetAction.tilt(a):0;
       view.draw(key,a.x,(a.down?.fall?.lift||0)+.18*Math.sin(tilt),a.z,a.yaw,tilt,a.down?.fall?.roll||0);
     });
     const game=room.game;
+    if(game?.type==="duet"&&drawPartner)drawPartner(null,t);
     if(game?.type==="table"){
       model("heels/puck",g=>g.cyl(0,0,0,.11,.115,.073,10,"#8b3e43"));
       if(game.vic)model("heels/blue-puck",g=>g.cyl(0,0,0,.11,.115,.073,10,"#458dad"));
@@ -279,7 +356,7 @@
       view.draw("heels/step-light",8+game.steps[game.beat]*1.36,.062,3.15);
     }
   }
-  function map(c,r,t){
+  function map(c,r,t,playerLook){
     const w=c.canvas.width,h=c.canvas.height,scale=Math.min(w/25,h/15);
     c.fillStyle="#342b34";c.fillRect(0,0,w,h);c.save();c.translate(w/2,h/2+2.15*scale);c.scale(scale,-scale);
     c.fillStyle="#784b51";c.fillRect(-11.9,-4.5,23.8,13.4);c.fillStyle="#ae6b70";c.fillRect(-4.8,1.55,9.6,3.55);
@@ -309,7 +386,16 @@
       BayMapPeople.draw(c,{yaw:a.yaw,stride:a.stride,down:a.down,skin,shirt,pants},0,0,1,false);
       c.restore();
     }
-    for(const a of cast.slice(3))person(a,...a.colors);
+    function twoStep(a,look,partner){
+      const foot=danceFoot(r.game,partner),side=foot?.side||0;
+      c.fillStyle=look[2];for(const s of [-1,1]){
+        const outside=Math.max(0,s*side);c.fillRect(a.x+s*(.105+.28*outside)-.065,a.z-.24+.08*outside,.13,.25);
+      }
+      person({...a,x:a.x+.105*side,yaw:Math.PI,stride:side*.48},...look);
+    }
+    for(const a of cast.slice(3)){
+      if(a.name==="June"&&!a.down&&r.game?.type==="duet")twoStep(a,a.colors,true);else person(a,...a.colors);
+    }
     if(r.game?.type==="floor"){c.fillStyle="#ffe19b";c.fillRect(7.58+r.game.steps[r.game.beat]*1.36,2.63,.84,1.05);}
     if(r.game?.type==="table")for(const p of r.game.pucks)if(p.z<=5.05){c.fillStyle=p.vic?"#458dad":"#a34f52";c.beginPath();c.arc(-8+p.x,p.z,.14,0,Math.PI*2);c.fill();}
     for(let i=0;i<3;i++){
@@ -322,7 +408,11 @@
       c.fillStyle=["#684c47","#514548","#77584e"][i];c.beginPath();c.arc(0,.026,.143,0,2*Math.PI);c.fill();
       c.restore();
     }
-    c.fillStyle="#aef0d7";c.beginPath();c.arc(r.x,r.z,.24,0,Math.PI*2);c.fill();c.restore();
+    if(playerLook){
+      if(r.game?.type==="duet")twoStep(r,playerLook,false);
+      else person({...r,stride:r.bob>.004?Math.sin(r.stride):0},...playerLook);
+    }else{c.fillStyle="#aef0d7";c.beginPath();c.arc(r.x,r.z,.24,0,Math.PI*2);c.fill();}
+    c.restore();
   }
   // Scott Joplin, Maple Leaf Rag. U.S. Marine Band, 1906. Public-domain recording.
   const records=[
@@ -426,5 +516,5 @@
     align();if(deck?.state==="suspended")deck.resume().catch(()=>{});
     record.play().catch(()=>{});
   }
-  window.BayHotHeels={door,clear,draw,map,position,occupants,music,records,Decks,barber,cuts,haircut,action,begin,input,tick,prompt};
+  window.BayHotHeels={door,clear,draw,map,position,occupants,music,records,Decks,barber,cuts,haircut,action,begin,input,tick,prompt,visit,open,danceFoot};
 })();
