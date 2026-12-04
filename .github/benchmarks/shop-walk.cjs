@@ -7,10 +7,15 @@ module.exports=async function shopWalk({js,send,tap,waitFor,mode,asset}){
     function keepLongest(list,record){list.push(record);list.sort((a,b)=>b.ms-a.ms);if(list.length>5)list.pop();}
     BayCamera.prototype.update=function(cam,subject){q.h=subject;q.rig=this;return follow.apply(this,arguments);};
     const begin=BayView.prototype.begin,present=BayStreetRaster.prototype.present;
-    BayView.prototype.begin=function(){q.worldAt=performance.now();const result=begin.apply(this,arguments);
+    BayView.prototype.begin=function(){q.worldAt=performance.now();q.cost={};const result=begin.apply(this,arguments);
       if(this.rasterActive&&this.rasterDisplayed)q.surface=this.streetRaster;return result;};
-    BayStreetRaster.prototype.present=function(){const result=present.apply(this,arguments);
-      if(this===q.surface)q.presentAt=performance.now();return result;};
+    BayStreetRaster.prototype.present=function(){const before=performance.now(),result=present.apply(this,arguments);
+      if(this===q.surface){q.presentAt=performance.now();q.cost.upload=Math.round(q.presentAt-before);}return result;};
+    for(const [o,k] of [[BayView.prototype,"drawOpaque"],[BayView.prototype,"drawCityAndWater"],[BayView.prototype,"drawPrint"],
+      [BayStreetRaster.prototype,"begin"],[BayCoastArt,"streetRain"]]){
+      const fn=o[k];o[k]=function(){if(!q.cost)return fn.apply(this,arguments);
+        const before=performance.now();try{return fn.apply(this,arguments);}finally{q.cost[k]=(q.cost[k]||0)+Math.round(performance.now()-before);}};
+    }
     if(PerformanceObserver.supportedEntryTypes.includes("long-animation-frame"))new PerformanceObserver(list=>{
       for(const e of list.getEntries())if(q.start&&e.startTime>=q.start&&e.startTime-q.start<60000){
         const longest=e.scripts.reduce((a,b)=>!a||b.duration>a.duration?b:a,null);
@@ -24,7 +29,7 @@ module.exports=async function shopWalk({js,send,tap,waitFor,mode,asset}){
       if(r?.last!=null&&t-r.last>40&&q.presentAt>=q.tickAt){
         keepLongest(q.stalls,{at:Math.round(r.ms),ms:Math.round(t-r.last),x:+q.h.x.toFixed(2),z:+q.h.z.toFixed(2),
           indoors:BaySolsChair.inside(q.h),yaw:+q.rig.yaw.toFixed(2),gameToPresent:Math.round(q.presentAt-q.tickAt),
-          rendering:Math.round(q.presentAt-q.worldAt),afterPresent:Math.round(now-q.presentAt),betweenCallbacks:Math.round(now-q.tickAt)});
+          rendering:Math.round(q.presentAt-q.worldAt),parts:q.cost,afterPresent:Math.round(now-q.presentAt),betweenCallbacks:Math.round(now-q.tickAt)});
       }
       q.tickAt=now;
       if(r?.last!=null&&r.ms+t-r.last>=60000)q.rolling=(${frameWindows.toString()})([...r.samples,t-r.last]);
