@@ -475,12 +475,20 @@
     BayRidgeWatch.world(list,model,see,clock,t);
     for(const [i,site] of [fruit,station].entries())if(see(site,92)){
       const key="ridge/"+site.id;model(key,g=>restStop(g,site));list.push([key,0,0,0]);
-      if(i===0&&BayRidgeWatch.tieSide()){
-        const side=BayRidgeWatch.tieSide(),x=site.x+side*2.76,z=site.z+1.50,y=height(site.x,site.z+3.1);
-        model("ridge/tied-canvas",g=>{
+      if(i===0)for(const side of [-1,1]){
+        const tied=side===BayRidgeWatch.tieSide(),canvas=tied?"ridge/tied-canvas":"ridge/loose-canvas";
+        model(canvas,tied?g=>{
           g.box(0,2.60,0,.21,.40,2.76,"#bd7855");g.pole([0,2.53,-1.21],[0,1.18,-1.48],.036,"#dfc48c",5);
           g.box(0,1.23,-1.48,.27,.115,.14,"#d6bd88");
-        });list.push(["ridge/tied-canvas",x,y,z+1.30]);
+        }:g=>{
+          for(let band=0;band<5;band++){
+            const a=-1.38+band*.552,b=a+.552,cloth=band%2?"#cdb18a":"#b87753";
+            g.quad([0,2.96,a],[0,2.96,b],[.53,2.26,b],[.53,2.26,a],cloth);
+            g.quad([.53,2.26,a],[.53,2.26,b],[.50,2.02,b],[.50,2.02,a],cloth);
+          }
+          for(const end of [-1.23,1.23])g.pole([0,1.82,end],[.50,2.25,end],.035,"#ac8a63",4);
+        });
+        list.push([canvas,site.x+side*2.99,height(site.x,site.z+3.1),site.z+2.80,side<0?Math.PI:0]);
       }
       if(i===0&&!crate||i===1&&crate==="delivered"){
         model("ridge/fruit-box",fruitBox);
@@ -552,7 +560,10 @@
     for(const [i,p] of [fruit,station].entries()){
       c.fillStyle=i?"#697f80":"#af6c55";c.fillRect(p.x-3.3,p.z+1,6.6,4.3);
       c.fillStyle="#d4b28b";c.fillRect(p.x-3.3,p.z+3.03,6.6,.19);c.fillRect(p.x-2.8,p.z+.70,5.6,.28);
-      if(i===0&&BayRidgeWatch.tieSide()){c.fillStyle="#cf855b";c.fillRect(p.x+BayRidgeWatch.tieSide()*2.76-.12,p.z+1.43,.24,2.76);}
+      if(i===0)for(const side of [-1,1]){
+        const width=side===BayRidgeWatch.tieSide()?.22:.55,left=p.x+side*2.99-(side<0?width:0);
+        for(let band=0;band<5;band++){c.fillStyle=band%2?"#cdb18a":"#b87753";c.fillRect(left,p.z+1.42+band*.552,width,.552);}
+      }
       if(frame&&!locals[i].down){c.fillStyle=locals[i].colors[1];c.fillRect(locals[i].x-.22,locals[i].z-.19,.44,.38);}
     }
     c.beginPath();c.ellipse(437,70,25,16,0,0,Math.PI*2);c.fillStyle="#80856b";c.fill();c.fillStyle="#a39077";c.fillRect(402,52.4,26,7.2);

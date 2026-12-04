@@ -1,6 +1,11 @@
 const assert=require("node:assert/strict");
 module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   const observe=`const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h)=>{q.club=r;q.head=h;return draw(r,h);};
+    const traverse=BayRooftops.Traversal.prototype.step;BayRooftops.Traversal.prototype.step=function(dt,h){
+      const a=this.action,result=traverse.apply(this,arguments);q.traversal=this;
+      if(a?.kind==="ladder"&&a.ladder===BayRidgeWatch.ladder&&a.dir<0&&!this.raised)q.touchdown={x:h.x,z:h.z,y:h.y};
+      return result;
+    };
     const house=BayPalmLeague.House.prototype.step;BayPalmLeague.House.prototype.step=function(dt,e){q.driver=e.driver();return house.apply(this,arguments);};
     const camera=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;q.seat=arguments[2];q.frames=(q.frames||0)+1;return camera.apply(this,arguments);};`;
   await boot(`{const s=JSON.parse(localStorage.getItem("sundownBay.v1")||"{}");s.wallet=100;localStorage.setItem("sundownBay.v1",JSON.stringify(s));}`,observe);
@@ -53,9 +58,10 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await tap("KeyF");await verify("BayRidgeWatch.latest?.error<=3&&document.querySelector('#panel').hidden");
   await boot("",observe);await verify("q.h&&q.rig&&Math.abs(q.h.y-BayRidgeWatch.deck)<.05");
   await approach(49.83,956.5);await verify("document.querySelector('#context').textContent.includes('lookout ladder')");await tap("KeyF");
-  await key("keyDown","KeyS");try{await verify("Math.abs(q.h.y-BayRidgeWatch.ladder.base)<.012&&document.querySelector('#mode').textContent!=='On the ladder'");}finally{await key("keyUp","KeyS");}
-  await approach(43,954,1.65);await tap("KeyF");await verify("document.querySelector('#speech').textContent.includes('awning tied')");
-  await stage("BayNorthCounty.locals[0]");await tap("KeyF");await verify("document.querySelector('#speech').textContent.includes('Lashed that corner')");
+  await verify("q.traversal.action?.kind==='ladder'&&q.traversal.action.down");
+  await key("keyDown","KeyS");try{await verify("q.touchdown&&Math.hypot(q.touchdown.x-BayRidgeWatch.ladder.x,q.touchdown.z-BayRidgeWatch.ladder.z)<.01&&Math.abs(q.touchdown.y-BayRidgeWatch.ladder.base)<.01&&!q.traversal.raised");}finally{await key("keyUp","KeyS");}
+  await approach(43,954,1.65);await verify("document.querySelector('#context').textContent.includes('Lee')");await tap("KeyF");await verify("document.querySelector('#speech').textContent.includes('awning tied')");
+  await stage("BayNorthCounty.locals[0]");await verify("document.querySelector('#context').textContent.includes('Inés')");await tap("KeyF");await verify("document.querySelector('#speech').textContent.includes('Lashed that corner')");
   await snap("stand-after-wind");
   const start=await js("q.fleet.filter(v=>v.garageKey?.startsWith('ridge-')).map(v=>[v.x,v.z])");
   assert.equal(start.length,2);await verify("q.fleet.filter(v=>v.garageKey?.startsWith('ridge-')).every((v,i)=>Math.hypot(v.x-"+JSON.stringify(start)+"[i][0],v.z-"+JSON.stringify(start)+"[i][1])>.6)");

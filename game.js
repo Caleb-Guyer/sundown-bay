@@ -19639,7 +19639,7 @@
     return true;
   }
   function frameCheckId(){
-    const travel=canUseSeat()?"drive":onStreetFeet()||freeFeet()&&motion.jumpTime>=0?"walk":"";
+    const travel=canUseSeat()?"drive":freeFeet()&&!luz.rider&&!needle&&!broadcastDesk.mix?"walk":"";
     return travel?(isTop()?"Overhead ":"Street ")+travel:"";
   }
   function tick(now){

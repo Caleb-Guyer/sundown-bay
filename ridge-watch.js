@@ -106,7 +106,9 @@
     for(const [label,fn] of [["A  ↶",()=>turn(-5)],["F  Radio Lee",call],["D  ↷",()=>turn(5)]]){
       const b=el("button","",label);b.type="button";b.addEventListener("click",fn);buttons.append(b);}
     dial.setAttribute("aria-label","Wind sock streaming toward "+cardinal(bearing+180));
-    body.append(hint,dial,strip,buttons,status);render();return {turn,call};
+    body.append(hint,dial,strip,buttons,status);
+    if(latest)body.append(el("p","ridge-last","Last call · Day "+latest.day+" · "+BayHours.time(latest.minute)+" · "+String(latest.bearing).padStart(3,"0")+"° "+cardinal(latest.bearing)));
+    render();return {turn,call};
   }
   window.BayRidgeWatch={ladder,deck,instrument,pole,contains,clear,world,chart,from,cardinal,sheet,tieSide,get latest(){return latest;}};
 })();
