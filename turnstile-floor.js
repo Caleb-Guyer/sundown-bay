@@ -151,7 +151,7 @@
     model("turnstile/nilo",g=>buildBayPerson(g,"#925c46","#7287ba","#ede3ba",0,"local",0));
     if(!a.down)a.yaw=Math.atan2(r.x-a.x,r.z-a.z);
     const tilt=a.down?BayStreetAction.tilt(a):0;
-    view.draw("turnstile/nilo",a.x,.13*Math.sin(tilt),a.z,a.yaw,tilt);
+    view.draw("turnstile/nilo",a.x,.13*Math.abs(Math.sin(tilt)),a.z,a.yaw,tilt);
     const twin=playerModel&&reflection(r);
     if(twin)view.draw(playerModel,twin.x,0,twin.z,twin.yaw);
   }
@@ -175,10 +175,10 @@
     const lean=a.down?Math.sin(BayStreetAction.tilt(a)):0;
     c.save();c.translate(a.x,a.z);c.rotate(-a.yaw);
     for(const side of [-1,1]){
-      rect(side*.13,.44*lean,.19,.18+.57*lean,"#ede3ba");
+      rect(side*.13,.44*lean,.19,.18+.57*Math.abs(lean),"#ede3ba");
       rect(side*.13,.11*lean,.19,.24,"#504d43");
     }
-    rect(0,1.16*lean,.53,.35+.27*lean,"#7287ba");
+    rect(0,1.16*lean,.53,.35+.27*Math.abs(lean),"#7287ba");
     rect(0,.06+1.46*lean,.26,.25,"#925c46");rect(0,-.01+1.47*lean,.25,.13,"#473b36");c.restore();
     const target=goal(r);
     c.strokeStyle="#e7c77c";c.lineWidth=.075;c.beginPath();c.arc(target.x,target.z,.41,0,Math.PI*2);c.stroke();

@@ -9824,18 +9824,19 @@
   function addStreetBody(list,p,feet,terrain=true){
     const fall=p.down.fall,lift=fall?.lift||0;
     let pitch=BayStreetAction.tilt(p),roll=fall?.roll||0;
-    if(terrain&&fall&&lift<.22&&pitch>.4){
+    if(terrain&&fall&&lift<.22&&Math.abs(pitch)>.4){
       if(fall.groundPose?.x!==p.x||fall.groundPose.z!==p.z||fall.groundPose.yaw!==p.yaw){
         const sx=Math.sin(p.yaw),sz=Math.cos(p.yaw);
-        const front=(footLevel(p.x+sx*1.55,p.z+sz*1.55)-footLevel(p.x,p.z))/1.55;
+        const reach=(fall.direction||1)*1.55;
+        const front=(footLevel(p.x+sx*reach,p.z+sz*reach)-footLevel(p.x,p.z))/reach;
         const right=footLevel(p.x+sz*.36,p.z-sx*.36),left=footLevel(p.x-sz*.36,p.z+sx*.36);
         const cross=(right-left)/.72;
         fall.groundPose={x:p.x,z:p.z,yaw:p.yaw,front,right:cross,pitch:clamp(Math.atan(front),-.65,.65),roll:clamp(Math.atan(cross),-.60,.60)};
       }
-      const contact=Math.sin(pitch)*(1-lift/.22);
+      const contact=Math.abs(Math.sin(pitch))*(1-lift/.22);
       pitch-=contact*fall.groundPose.pitch;roll+=contact*fall.groundPose.roll;
     }
-    const specialY=feet+lift+.19*Math.sin(pitch)+Math.abs(Math.sin(roll))*.38;
+    const specialY=feet+lift+.19*Math.abs(Math.sin(pitch))+Math.abs(Math.sin(roll))*.38;
     if(p===BayStreetArt.seller){
       list.push(["street-vendor-0",p.x,specialY,p.z,p.yaw,pitch,roll]);return;
     }

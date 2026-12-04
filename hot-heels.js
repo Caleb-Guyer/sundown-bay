@@ -677,7 +677,7 @@
       if(a.name==="Vic"&&room.game?.reply&&view.add){drawVic(view,t,room.game,a);return;}
       const key="heels/regular-"+i;model(key,g=>buildBayPerson(g,...a.colors,0,a.role,0));
       const tilt=a.down?BayStreetAction.tilt(a):0;
-      view.draw(key,a.x,(a.down?.fall?.lift||0)+.18*Math.sin(tilt),a.z,a.yaw,tilt,a.down?.fall?.roll||0);
+      view.draw(key,a.x,(a.down?.fall?.lift||0)+.18*Math.abs(Math.sin(tilt)),a.z,a.yaw,tilt,a.down?.fall?.roll||0);
     });
     const game=room.game;
     if(game?.type==="duet"){

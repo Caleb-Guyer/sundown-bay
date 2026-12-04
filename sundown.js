@@ -76848,7 +76848,8 @@ window.buildBayCity = function buildBayCity(g,water) {
   function startFall(d,yaw,force,side=0,facing=yaw){
     const twist=Math.max(-1,Math.min(1,side));
     const kick=Math.min(9,1+force);
-    d.fall={yaw,turnTo:yaw,turnLeft:Number.isFinite(facing)?.30:0,travel:force,lift:0,up:Math.max(0,force-1)*.78,pitch:0,spin:4+force*.42,
+    const direction=Math.cos(facing-yaw)<0?-1:1;
+    d.fall={yaw,direction,turnTo:yaw+(direction<0?Math.PI:0),turnLeft:.30,travel:force,lift:0,up:Math.max(0,force-1)*.78,pitch:0,spin:4+force*.42,
       roll:0,twist:twist*(1+force*.6),settled:false,
       joints:[0,0,0,0],rates:[kick*(.88-twist*.34),kick*(.88+twist*.34),kick*(.53+twist*.22),kick*(.53-twist*.22)]};
   }
@@ -76903,7 +76904,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       f.twist+=(-22*f.roll-5*f.twist)*h;f.roll+=f.twist*h;
         // The pivot fits at a wall long before the shoulders do. Let the body turn along it.
         if(Number.isFinite(p.yaw)&&f.pitch>.38){
-          const reach=1.59*Math.sin(f.pitch);
+          const reach=f.direction*1.59*Math.sin(f.pitch);
           const fits=yaw=>{
             const x=Math.sin(yaw)*reach,z=Math.cos(yaw)*reach;
             return clear(p.x+x,p.z+z,.20)&&clear(p.x+x*.54,p.z+z*.54,.23);
@@ -76941,7 +76942,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const t=Math.min(1,Math.max(0,1-(d.duration-d.age)/standTime));
     return t*t*(3-2*t);
   }
-  function tilt(p){const d=p.down;return (d.fall?.pitch??Math.min(1,d.age/.31)*1.49)*(1-rising(d));}
+  function tilt(p){const d=p.down;return (d.fall?.direction||1)*(d.fall?.pitch??Math.min(1,d.age/.31)*1.49)*(1-rising(d));}
   function bodyMesh(g,look,kind,side=-1,brace=0){
     const rig=new BayPlayerMesh(look.colors,look.role),motion=new BayPlayerMotion();
     look.dress?.(rig);
@@ -81544,7 +81545,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(a.name==="Vic"&&room.game?.reply&&view.add){drawVic(view,t,room.game,a);return;}
       const key="heels/regular-"+i;model(key,g=>buildBayPerson(g,...a.colors,0,a.role,0));
       const tilt=a.down?BayStreetAction.tilt(a):0;
-      view.draw(key,a.x,(a.down?.fall?.lift||0)+.18*Math.sin(tilt),a.z,a.yaw,tilt,a.down?.fall?.roll||0);
+      view.draw(key,a.x,(a.down?.fall?.lift||0)+.18*Math.abs(Math.sin(tilt)),a.z,a.yaw,tilt,a.down?.fall?.roll||0);
     });
     const game=room.game;
     if(game?.type==="duet"){
@@ -84059,7 +84060,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     model("turnstile/nilo",g=>buildBayPerson(g,"#925c46","#7287ba","#ede3ba",0,"local",0));
     if(!a.down)a.yaw=Math.atan2(r.x-a.x,r.z-a.z);
     const tilt=a.down?BayStreetAction.tilt(a):0;
-    view.draw("turnstile/nilo",a.x,.13*Math.sin(tilt),a.z,a.yaw,tilt);
+    view.draw("turnstile/nilo",a.x,.13*Math.abs(Math.sin(tilt)),a.z,a.yaw,tilt);
     const twin=playerModel&&reflection(r);
     if(twin)view.draw(playerModel,twin.x,0,twin.z,twin.yaw);
   }
@@ -84083,10 +84084,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     const lean=a.down?Math.sin(BayStreetAction.tilt(a)):0;
     c.save();c.translate(a.x,a.z);c.rotate(-a.yaw);
     for(const side of [-1,1]){
-      rect(side*.13,.44*lean,.19,.18+.57*lean,"#ede3ba");
+      rect(side*.13,.44*lean,.19,.18+.57*Math.abs(lean),"#ede3ba");
       rect(side*.13,.11*lean,.19,.24,"#504d43");
     }
-    rect(0,1.16*lean,.53,.35+.27*lean,"#7287ba");
+    rect(0,1.16*lean,.53,.35+.27*Math.abs(lean),"#7287ba");
     rect(0,.06+1.46*lean,.26,.25,"#925c46");rect(0,-.01+1.47*lean,.25,.13,"#473b36");c.restore();
     const target=goal(r);
     c.strokeStyle="#e7c77c";c.lineWidth=.075;c.beginPath();c.arc(target.x,target.z,.41,0,Math.PI*2);c.stroke();
@@ -95173,18 +95174,19 @@ window.buildBayCity = function buildBayCity(g,water) {
   function addStreetBody(list,p,feet,terrain=true){
     const fall=p.down.fall,lift=fall?.lift||0;
     let pitch=BayStreetAction.tilt(p),roll=fall?.roll||0;
-    if(terrain&&fall&&lift<.22&&pitch>.4){
+    if(terrain&&fall&&lift<.22&&Math.abs(pitch)>.4){
       if(fall.groundPose?.x!==p.x||fall.groundPose.z!==p.z||fall.groundPose.yaw!==p.yaw){
         const sx=Math.sin(p.yaw),sz=Math.cos(p.yaw);
-        const front=(footLevel(p.x+sx*1.55,p.z+sz*1.55)-footLevel(p.x,p.z))/1.55;
+        const reach=(fall.direction||1)*1.55;
+        const front=(footLevel(p.x+sx*reach,p.z+sz*reach)-footLevel(p.x,p.z))/reach;
         const right=footLevel(p.x+sz*.36,p.z-sx*.36),left=footLevel(p.x-sz*.36,p.z+sx*.36);
         const cross=(right-left)/.72;
         fall.groundPose={x:p.x,z:p.z,yaw:p.yaw,front,right:cross,pitch:clamp(Math.atan(front),-.65,.65),roll:clamp(Math.atan(cross),-.60,.60)};
       }
-      const contact=Math.sin(pitch)*(1-lift/.22);
+      const contact=Math.abs(Math.sin(pitch))*(1-lift/.22);
       pitch-=contact*fall.groundPose.pitch;roll+=contact*fall.groundPose.roll;
     }
-    const specialY=feet+lift+.19*Math.sin(pitch)+Math.abs(Math.sin(roll))*.38;
+    const specialY=feet+lift+.19*Math.abs(Math.sin(pitch))+Math.abs(Math.sin(roll))*.38;
     if(p===BayStreetArt.seller){
       list.push(["street-vendor-0",p.x,specialY,p.z,p.yaw,pitch,roll]);return;
     }

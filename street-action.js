@@ -144,7 +144,8 @@
   function startFall(d,yaw,force,side=0,facing=yaw){
     const twist=Math.max(-1,Math.min(1,side));
     const kick=Math.min(9,1+force);
-    d.fall={yaw,turnTo:yaw,turnLeft:Number.isFinite(facing)?.30:0,travel:force,lift:0,up:Math.max(0,force-1)*.78,pitch:0,spin:4+force*.42,
+    const direction=Math.cos(facing-yaw)<0?-1:1;
+    d.fall={yaw,direction,turnTo:yaw+(direction<0?Math.PI:0),turnLeft:.30,travel:force,lift:0,up:Math.max(0,force-1)*.78,pitch:0,spin:4+force*.42,
       roll:0,twist:twist*(1+force*.6),settled:false,
       joints:[0,0,0,0],rates:[kick*(.88-twist*.34),kick*(.88+twist*.34),kick*(.53+twist*.22),kick*(.53-twist*.22)]};
   }
@@ -199,7 +200,7 @@
       f.twist+=(-22*f.roll-5*f.twist)*h;f.roll+=f.twist*h;
         // The pivot fits at a wall long before the shoulders do. Let the body turn along it.
         if(Number.isFinite(p.yaw)&&f.pitch>.38){
-          const reach=1.59*Math.sin(f.pitch);
+          const reach=f.direction*1.59*Math.sin(f.pitch);
           const fits=yaw=>{
             const x=Math.sin(yaw)*reach,z=Math.cos(yaw)*reach;
             return clear(p.x+x,p.z+z,.20)&&clear(p.x+x*.54,p.z+z*.54,.23);
@@ -237,7 +238,7 @@
     const t=Math.min(1,Math.max(0,1-(d.duration-d.age)/standTime));
     return t*t*(3-2*t);
   }
-  function tilt(p){const d=p.down;return (d.fall?.pitch??Math.min(1,d.age/.31)*1.49)*(1-rising(d));}
+  function tilt(p){const d=p.down;return (d.fall?.direction||1)*(d.fall?.pitch??Math.min(1,d.age/.31)*1.49)*(1-rising(d));}
   function bodyMesh(g,look,kind,side=-1,brace=0){
     const rig=new BayPlayerMesh(look.colors,look.role),motion=new BayPlayerMotion();
     look.dress?.(rig);
