@@ -2820,7 +2820,15 @@
         if(paintedDash(a,b,j,steps)){
           // The visible stripe follows the pavement panels and crosses turnout seams.
           const mark=(u,d)=>{
-            const p=at(u,d,.26);p[1]=floor(p[0],p[2])+.022;return p;
+            const p=at(u,d,.26);
+            // The same two lane vertices are already available from the road
+            // survey. Building wheel-collision cells just to paint a distant
+            // road can stall the first second of a drive.
+            const center=at(u,0,.26),edge=at(u,Math.sign(d)*2*w/lanes,.26);
+            p[1]=center[1]+(edge[1]-center[1])*Math.abs(d)*lanes/(2*w);
+            if(p[0]>=138&&p[0]<=169&&p[2]>=633&&p[2]<=649||
+              pullOffs.some(line=>drivewayNear(line,p[0],p[2],pullWidth+.3)))p[1]=floor(p[0],p[2]);
+            p[1]+=.022;return p;
           };
           for(let h=0;h<panels;h++){
             const start=t+(s-t)*h/panels,end=t+(s-t)*(h+1)/panels;
@@ -2847,29 +2855,42 @@
     }
     return true;
   }
-  // Index the same pavement triangles as the renderer. Only cells visited by a wheel, foot or camera are built.
-  const surfaceCells=new Map();
-  function surfaceCell(cx,cz){
-    const faces=[],left=cx*20,right=left+20,near=cz*20,far=near+20;
-    function face(a,b,c){
-      if(Math.max(a[0],b[0],c[0])<left||Math.min(a[0],b[0],c[0])>right||Math.max(a[2],b[2],c[2])<near||Math.min(a[2],b[2],c[2])>far)return;
-      const bx=b[0]-a[0],bz=b[2]-a[2],dx=c[0]-a[0],dz=c[2]-a[2],det=bx*dz-bz*dx;
-      if(Math.abs(det)>.00001)faces.push({x:a[0],z:a[2],y:a[1],ux:dz/det,uz:-dx/det,vx:-bz/det,vz:bx/det,uy:b[1]-a[1],vy:c[1]-a[1]});
+  // Build each nearby road segment once. Wheels crossing a grid boundary can
+  // reuse the same triangle and its interpolation coefficients on either side.
+  const surfaceCells=new Map(),surveyedCells=new Set(),surveyedSegments=new WeakSet();
+  function addSurface(a,b,c){
+    const bx=b[0]-a[0],bz=b[2]-a[2],dx=c[0]-a[0],dz=c[2]-a[2],det=bx*dz-bz*dx;
+    if(Math.abs(det)<=.00001)return;
+    const face={x:a[0],z:a[2],y:a[1],ux:dz/det,uz:-dx/det,vx:-bz/det,vz:bx/det,uy:b[1]-a[1],vy:c[1]-a[1]};
+    const left=Math.floor(Math.min(a[0],b[0],c[0])/20),right=Math.floor(Math.max(a[0],b[0],c[0])/20);
+    const near=Math.floor(Math.min(a[2],b[2],c[2])/20),far=Math.floor(Math.max(a[2],b[2],c[2])/20);
+    for(let z=near;z<=far;z++)for(let x=left;x<=right;x++){
+      const key=z*64+x;
+      if(!surfaceCells.has(key))surfaceCells.set(key,[]);
+      surfaceCells.get(key).push(face);
     }
-    const g={quad(a,b,c,d){face(a,b,c);face(a,c,d);}};
+  }
+  const roadIndex={quad(a,b,c,d){addSurface(a,b,c);addSurface(a,c,d);}};
+  function surveyCell(cx,cz){
+    const left=cx*20,right=left+20,near=cz*20,far=near+20;
     for(const r of BayCut.routes)if(r.northern)for(let i=0;i<r.segments.length;i++){
-      const {a,b}=r.segments[i],w=r.halfWidth+1;
+      const segment=r.segments[i];if(surveyedSegments.has(segment))continue;
+      const {a,b}=segment,w=r.halfWidth+1;
       if(Math.max(a.x,b.x)+w<left||Math.min(a.x,b.x)-w>right||Math.max(a.z,b.z)+w<near||Math.min(a.z,b.z)-w>far)continue;
-      roadModel(g,r,i,i+1,true);
+      roadModel(roadIndex,r,i,i+1,true);surveyedSegments.add(segment);
     }
-    if(right>=138&&left<=169&&far>=633&&near<=649)yardPad(g);
-    for(const line of pullOffs)if(Math.abs(left+10-line[3].x)<38&&Math.abs(near+10-line[3].z)<34)gravel(g,line);
-    return faces;
+    if(!surveyedSegments.has(quarry)&&right>=138&&left<=169&&far>=633&&near<=649){
+      yardPad(roadIndex);surveyedSegments.add(quarry);
+    }
+    for(const line of pullOffs)if(!surveyedSegments.has(line)&&Math.abs(left+10-line[3].x)<38&&Math.abs(near+10-line[3].z)<34){
+      gravel(roadIndex,line);surveyedSegments.add(line);
+    }
   }
   function floor(x,z){
     const cx=Math.floor(x/20),cz=Math.floor(z/20),key=cz*64+cx;
-    let faces=surfaceCells.get(key);if(!faces){faces=surfaceCell(cx,cz);surfaceCells.set(key,faces);}
+    if(!surveyedCells.has(key)){surveyCell(cx,cz);surveyedCells.add(key);}
     let y=height(x,z);
+    const faces=surfaceCells.get(key);if(!faces)return y;
     for(const f of faces){const dx=x-f.x,dz=z-f.z,u=f.ux*dx+f.uz*dz,v=f.vx*dx+f.vz*dz;
       if(u>=-.00001&&v>=-.00001&&u+v<=1.00001)y=Math.max(y,f.y+u*f.uy+v*f.vy);}
     return y;
