@@ -68591,7 +68591,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       c.save();c.scale(side,1);
       path(c,"M43 78 Q47 43 43 17 L48 6 Q49 0 54 2 L69 8 Q74 11 70 18 L58 26 L57 77Z",shade);
       oval(c,54,4,12,11,"#693c40");oval(c,54,1.5,12,9,"#a64143");oval(c,54,1,9,6.6,"#c15a51");
-      path(c,"M51 -2 Q59 -5 57 0 L54 1 Q60 1 56 5 L51 5","#f0cf8e",1.6);
+      c.save();c.translate(54,1);c.scale(side,1);
+      path(c,"M-3 -3 Q5 -6 3 -1 L0 0 Q6 0 2 4 L-3 4","#f0cf8e",1.6);c.restore();
       path(c,"M45 20 Q42 12 45 6 Q48 4 50 7 L52 13 L62 15 Q66 14 68 10 Q72 9 71 14 Q69 21 56 25 L55 48Z",skin);
       c.restore();
     }
@@ -98987,6 +98988,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     if(room){
       if(room.kind==="cinema"){Object.assign(cam,BayCineRoom.camera(room,innerWidth/innerHeight));return;}
+      if(room.kind==="heels"&&room.game?.type==="table"){
+        // From the aisle, Vic's shoulders stay clear of the line between the two rails.
+        Object.assign(cam,{x:-4.5,y:3.60,z:-2,yaw:-.7644,pitch:-.4623,focal:Math.min(2.25,innerWidth/innerHeight*1.45)});return;
+      }
       if(room.game?.type==="duet"){
         const x=(room.x+(room.actors?.find(a=>a.name==="June")?.x??8.93))*.5;
         const back=Math.max(0,1.22-innerWidth/innerHeight)*2;

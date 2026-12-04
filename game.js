@@ -13908,6 +13908,10 @@
     }
     if(room){
       if(room.kind==="cinema"){Object.assign(cam,BayCineRoom.camera(room,innerWidth/innerHeight));return;}
+      if(room.kind==="heels"&&room.game?.type==="table"){
+        // From the aisle, Vic's shoulders stay clear of the line between the two rails.
+        Object.assign(cam,{x:-4.5,y:3.60,z:-2,yaw:-.7644,pitch:-.4623,focal:Math.min(2.25,innerWidth/innerHeight*1.45)});return;
+      }
       if(room.game?.type==="duet"){
         const x=(room.x+(room.actors?.find(a=>a.name==="June")?.x??8.93))*.5;
         const back=Math.max(0,1.22-innerWidth/innerHeight)*2;

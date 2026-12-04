@@ -2,6 +2,7 @@ const assert=require("node:assert/strict");
 module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await require("./road-finish.cjs")(js);
   const observe=`{const paint=drawBayMap;window.drawBayMap=(c,s)=>{if(s.solsInterior)q.shopMap=[s.cx,s.cz,s.scale];return paint(c,s);};
+    const beginView=BayView.prototype.begin;BayView.prototype.begin=function(){const result=beginView.apply(this,arguments);q.view=this;return result;};
     const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h)=>{q.club=r;q.head=h;return draw(r,h);};
     const traverse=BayRooftops.Traversal.prototype.step;BayRooftops.Traversal.prototype.step=function(dt,h){
       const a=this.action,result=traverse.apply(this,arguments);q.traversal=this;
@@ -145,6 +146,10 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await boot("",observe);await verify("q.club?.game?.id==="+JSON.stringify(match)+"&&q.club.game.angle===3");
   await verify("q.club.game.pucks[0].bank&&q.club.game.pucks[0].points===3&&BayHotHeels.hasPrizePuck()");
   await verify("q.club.game.phase==='vic'&&q.club.game.windup>.12");await snap("vic-at-the-rail");
+  if(mode==="street"){
+    const board=await js("[-9,-7].flatMap(x=>[-.65,5.22].map(z=>{const p=q.view.project(x,1.08,z);return p&&[p.x/innerWidth,p.y/innerHeight];}))");
+    assert(board.every(p=>p&&p[0]>.055&&p[0]<.945&&p[1]>.10&&p[1]<.85),"The playing surface must fit above the controls: "+JSON.stringify(board));
+  }
   await verify("q.club.game?.phase==='aim'",15000);
   for(let turn=0;turn<3;turn++)await tap("KeyQ");
   for(let i=1;i<3;i++){
