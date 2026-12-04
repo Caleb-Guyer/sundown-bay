@@ -1,5 +1,10 @@
 const openDirectory=require("./open-directory.cjs");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+// Timestamp subtraction can turn a 33.4 ms frame into 33.400000000001455 ms.
+// Compare in whole nanoseconds and preserve the original value in the report.
+function meetsFrameBudget(record){
+  return Math.round(record.p95*1e6)<=33_400_000&&record.slowestRollingSecond>=30;
+}
 module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
   const route=mode==="street"?"print":"live",credit=mode==="street"?"crew":"signed";
   const webglGeometry=process.argv.includes("--webgl-geometry");
@@ -176,7 +181,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
       try{
         await waitFor(savedWalk,100000);
         const walk=await js(savedWalk),hurdles=await js("recQA.hurdles");console.log("PERF private Street walk",JSON.stringify({...walk,hurdles}));
-        assert(walk.seconds>=60&&walk.metres>120&&hurdles>=1&&walk.p95<=33.4&&walk.slowestRollingSecond>=30);
+        assert(walk.seconds>=60&&walk.metres>120&&hurdles>=1&&meetsFrameBudget(walk));
       }finally{
         await js(`recQA.walkDirection=0;recQA.goal=null;
           for(const code of recQA.held)dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true}));
@@ -509,7 +514,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await waitFor("document.querySelector('#panel').hidden&&recQA.map?.streetCar");
     const checkId=mode==="street"?"Street drive":"Overhead drive";
     await js(`const driveKeys=(${require("./coast-driver.cjs").toString()});
-      const mem={cruise:true},held=new Set();recQA.driving=true;recQA.blocks=new Set();
+      const mem={cruise:true},held=new Set(),testCar=recQA.map.streetCar;recQA.driving=true;recQA.blocks=new Set();
       const timing=recQA.timing={physics:0,traffic:0,oldPhysics:0,oldTraffic:0,seconds:0,trafficSeconds:0,frame:0};
       const physics=BayPavement.Street.prototype.physics,people=BayLocals.animatePeople;
       BayPavement.Street.prototype.physics=function(d,...args){timing.frame+=d;timing.physics++;timing.seconds+=d;return physics.call(this,d,...args);};
@@ -526,7 +531,12 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
         countOldSteps();
         const map=recQA.map,v=map.streetCar;
         if(v)recQA.blocks.add(Math.floor(v.x/36)+','+Math.floor(v.z/36));
-        else{recQA.driving=false;recQA.interruption=document.querySelector('#toast').innerText||'Driver left the car';}
+        else{
+          recQA.driving=false;
+          recQA.interruption={mode:document.querySelector('#mode').textContent,notice:document.querySelector('#toast').innerText,
+            car:{x:testCar.x,z:testCar.z,speed:testCar.speed,damage:testCar.damage},blocks:recQA.blocks.size,
+            stars:document.querySelector('#stars').getAttribute('aria-label')};
+        }
         const wanted=new Set(recQA.driving?driveKeys({...map,coastCup:{phase:'race',clock:t/1000}},mem):[]);
         for(const code of held)if(!wanted.has(code)){dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true}));held.delete(code);}
         for(const code of wanted)if(!held.has(code)){dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));held.add(code);}
@@ -542,7 +552,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     assert(timing.physics<=timing.oldPhysics&&timing.traffic<=timing.oldTraffic);
     assert(minute.device.startsWith("Linux · "+(mode==="street"?"WebGL":"Canvas 2D"))&&Number.isInteger(minute.slowestSecond));
     if(privateDriver){
-      assert(minute.p95<=33.4&&minute.slowestRollingSecond>=30,"Private-driver Street drive missed the 30 FPS budget: "+JSON.stringify(minute));
+      assert(meetsFrameBudget(minute),"Private-driver Street drive missed the 30 FPS budget: "+JSON.stringify(minute));
       assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);
       console.log("PASS masked-driver campaign drive",minute.device,minute.metres+" m",minute.fps+" FPS");
       return;
