@@ -49,7 +49,10 @@ module.exports=async function lookoutWalk({js,send,tap,waitFor,mode,asset}){
       requestAnimationFrame(act);
     }requestAnimationFrame(act);true`);
   const result="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')['Street walk']";
-  try{await waitFor(result,100000);}finally{await js("q.stop=true;true");}
+  try{await waitFor(result,100000);}catch(error){
+    console.log("PERF incomplete lookout walk",await js("({stage:q.stage,climbs:q.climbs,returns:q.returns,travel:q.travel,position:[q.h.x,q.h.y,q.h.z],level:q.roof.level,action:q.roof.action?.kind,mode:document.querySelector('#mode').textContent,panel:document.querySelector('#panel').hidden})"));
+    throw error;
+  }finally{await js("q.stop=true;true");}
   const timing=await js(result),path=await js("({stage:q.stage,climbs:q.climbs,returns:q.returns,distance:q.travel,turns:q.turns,rise:q.maxY-q.minY,rolling:q.windows,street:!document.querySelector('#streetRaster').hidden,overhead:!document.querySelector('#overhead').hidden})");
   console.log("PERF lookout minute",asset,JSON.stringify(timing));
   console.log("PERF lookout path",JSON.stringify(path));
