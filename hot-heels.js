@@ -708,9 +708,17 @@
   }
   function map(c,r,t,playerLook){
     const w=c.canvas.width,h=c.canvas.height,duet=r.game?.type==="duet",playingTable=r.game?.type==="table";
-    const rolling=r.game?.type==="roll";
-    const scale=duet?Math.min(w/5.9,h/3.8):playingTable?Math.min(w/6.8,h/8.5):rolling?Math.min(w/7,h/10):Math.min(w/25,h/15);
-    const centerX=duet?(r.x+(r.actors?.find(a=>a.name==="June")?.x??marks[1].x))*.5:playingTable?-8:rolling?18:Math.min(12,Math.max(0,r.x-5)),centerZ=duet?r.z:playingTable?2:rolling?3:2.15;
+    const rolling=r.game?.type==="roll",tree=r.game?.type==="signal"?r.game:null;
+    let scale=Math.min(w/25,h/15),centerX=Math.min(12,Math.max(0,r.x-5)),centerZ=2.15;
+    if(tree){
+      scale=Math.min(w/4.4,h/3.8);centerX=dragLight.x;centerZ=dragLight.z-.83;
+    }else if(rolling){
+      scale=Math.min(w/7,h/10);centerX=18;centerZ=3;
+    }else if(playingTable){
+      scale=Math.min(w/6.8,h/8.5);centerX=-8;centerZ=2;
+    }else if(duet){
+      scale=Math.min(w/5.9,h/3.8);centerX=(r.x+(r.actors?.find(a=>a.name==="June")?.x??marks[1].x))*.5;centerZ=r.z;
+    }
     c.fillStyle="#342b34";c.fillRect(0,0,w,h);c.save();c.translate(w/2-centerX*scale,h/2+centerZ*scale);c.scale(scale,-scale);
     c.fillStyle="#784b51";c.fillRect(-11.9,-4.5,23.8,13.4);c.fillStyle="#ae6b70";c.fillRect(-4.8,1.55,9.6,3.55);
     c.fillStyle="#486462";c.fillRect(11.9,-4.5,12.2,13.4);
@@ -721,9 +729,13 @@
     for(const [x,z,points] of cups){c.fillStyle=points===50?"#ebbd66":"#e1d1ae";c.beginPath();c.arc(18+x,z,.32,0,Math.PI*2);c.fill();c.fillStyle="#403e3f";c.beginPath();c.arc(18+x,z,.237,0,Math.PI*2);c.fill();}
     if(rolling){const b=rollPoint(r.game);c.fillStyle="#ac4541";c.beginPath();c.arc(b.x,b.z,.13,0,Math.PI*2);c.fill();}
     c.fillStyle="#b18260";c.fillRect(20.17,-4.45,1.65,.77);
-    const tree=r.game?.type==="signal"?r.game:null;
-    c.fillStyle=tree?.waiting?(tree.age>=tree.greenAt?"#8bebac":tree.age>.67?"#f6c36c":"#dc705a"):"#375754";
-    c.fillRect(20.48,-4.24,1.04,.28);
+    c.fillStyle="#304846";c.fillRect(20.34,-4.38,1.32,.38);
+    const lit=tree?.waiting?(tree.age>=tree.greenAt?2:tree.age>.67?1:0):-1;
+    for(let i=0;i<3;i++){
+      c.fillStyle=i===lit?["#dc705a","#f6c36c","#8bebac"][i]:"#516260";
+      c.beginPath();c.arc(20.56+i*.44,-4.19,.135,0,2*Math.PI);c.fill();
+    }
+    c.fillStyle="#b24e46";c.beginPath();c.arc(21,-3.84,.125,0,2*Math.PI);c.fill();
     c.fillStyle="#5e4147";for(let z=-4.3;z<8.65;z+=.58)c.fillRect(-11.85,z,23.7,.028);
     c.fillStyle="#874954";c.fillRect(-1.26,-4.47,2.52,5.85);
     c.fillStyle="#d1aa79";for(const x of [-1.23,1.18])c.fillRect(x,-4.47,.05,5.85);

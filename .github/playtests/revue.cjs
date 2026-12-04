@@ -115,7 +115,17 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await walk(21,-2.9);await tap("KeyF");await verify("q.club.game?.type==='signal'");
   for(let i=0;i<3;i++){
     await verify("q.club.game?.tries==="+i+"&&q.club.game.waiting&&q.club.game.age>=q.club.game.greenAt");
-    if(i===2)await snap("tree-lights");
+    if(i===2){
+      if(mode==="overhead"){
+        const lamp=await js(`(()=>{
+          const canvas=document.getElementById("overhead"),scale=Math.min(canvas.width/4.4,canvas.height/3.8);
+          const x=Math.round(canvas.width*.5+.44*scale),y=Math.round(canvas.height*.5+.46*scale);
+          return Array.from(canvas.getContext("2d").getImageData(x,y,1,1).data);
+        })()`);
+        assert(lamp[1]>195&&lamp[1]>lamp[0]+55&&lamp[1]>lamp[2]+35,"Green lamp is visible above the prompt: "+lamp);
+      }
+      await snap("tree-lights");
+    }
     await tap("KeyF");
   }
   await verify("!q.club.game&&q.club.result.includes('Tree Lights')");await quiet();
