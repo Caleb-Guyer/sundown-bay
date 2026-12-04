@@ -14,7 +14,8 @@ module.exports=async function shopWalk({js,send,tap,waitFor,mode,asset}){
     for(const [o,k] of [[BayView.prototype,"drawOpaque"],[BayView.prototype,"drawCityAndWater"],[BayView.prototype,"drawPrint"],
       [BayStreetRaster.prototype,"begin"],[BayCoastArt,"streetRain"]]){
       const fn=o[k];o[k]=function(){if(!q.cost)return fn.apply(this,arguments);
-        const before=performance.now();try{return fn.apply(this,arguments);}finally{q.cost[k]=(q.cost[k]||0)+Math.round(performance.now()-before);}};
+        const before=performance.now();try{return fn.apply(this,arguments);}finally{const label=k==="drawPrint"?k+"/"+arguments[0]:k;
+          q.cost[label]=(q.cost[label]||0)+Math.round(performance.now()-before);}};
     }
     if(PerformanceObserver.supportedEntryTypes.includes("long-animation-frame"))new PerformanceObserver(list=>{
       for(const e of list.getEntries())if(q.start&&e.startTime>=q.start&&e.startTime-q.start<60000){
