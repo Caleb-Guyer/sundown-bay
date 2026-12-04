@@ -135,10 +135,13 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
           q.rig.orbit(130*dt*Math.cos(t/3.6),0,t);
           if(hero.z>=25)q.walkDirection=-1;
           if(hero.z<=-43)q.walkDirection=1;
-          q.goal=[162.8,hero.z+2*q.walkDirection];
+          if(q.previousWalkZ<q.hurdleZ&&hero.z>=q.hurdleZ)q.hurdles++;
+          q.previousWalkZ=hero.z;
+          q.goal=[q.walkDirection>0?162.8:158.5,hero.z+2*q.walkDirection];
         }
         if(!q.goal)return out;
         const dx=q.goal[0]-hero.x,dz=q.goal[1]-hero.z,want=new Set();
+        if(q.walkDirection===1&&q.hurdleZ-hero.z>=0&&q.hurdleZ-hero.z<1.15)want.add("Space");
         if(Math.hypot(dx,dz)<.29)q.goal=null;
         else{const c=Math.cos(q.yaw),s=Math.sin(q.yaw),f=dx*s+dz*c,r=dx*c-dz*s,gate=Math.max(Math.abs(f),Math.abs(r))*.46;
           if(Math.abs(f)>gate)want.add(f>0?'KeyW':'KeyS');if(Math.abs(r)>gate)want.add(r>0?'KeyD':'KeyA');}
@@ -166,13 +169,14 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
       await tap("Escape");
       await js(`const walkHome={x:recQA.hero.x,z:recQA.hero.z,yaw:recQA.hero.yaw};
         Object.assign(recQA.hero,{x:162.8,z:-42});recQA.rig.reset(recQA.hero);
-        recQA.walkDirection=1;
+        recQA.walkDirection=1;recQA.hurdles=0;recQA.previousWalkZ=recQA.hero.z;
+        recQA.hurdleZ=BayBeachDash.gates.find(g=>g.type==="rail").z;
         Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click();`);
       const savedWalk="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')['Street walk']";
       try{
         await waitFor(savedWalk,100000);
-        const walk=await js(savedWalk);console.log("PERF private Street walk",JSON.stringify(walk));
-        assert(walk.seconds>=60&&walk.metres>100&&walk.p95<=33.4&&walk.slowestRollingSecond>=30);
+        const walk=await js(savedWalk),hurdles=await js("recQA.hurdles");console.log("PERF private Street walk",JSON.stringify({...walk,hurdles}));
+        assert(walk.seconds>=60&&walk.metres>120&&hurdles>=1&&walk.p95<=33.4&&walk.slowestRollingSecond>=30);
       }finally{
         await js(`recQA.walkDirection=0;recQA.goal=null;
           for(const code of recQA.held)dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true}));
