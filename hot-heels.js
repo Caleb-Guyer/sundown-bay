@@ -3,6 +3,44 @@
   "use strict";
   const door={x:87.4,z:-89,yaw:-Math.PI/2,name:"Hot Heels · Live Revue",kind:"shoe-shop"};
   const barber={x:87.4,z:-94.2,yaw:-Math.PI/2,name:"Sol’s Barber Shop",kind:"barber"};
+  const hinge={x:88.42,z:door.z+.8},innerSill=-4.42,doorWidth=1.6;
+  let swing=0;
+  function moveDoor(dt,approach){
+    const target=approach?1.49:0;
+    if(swing!==target){swing+=(target-swing)*-Math.expm1(-dt*(approach?8:3.3));if(Math.abs(swing-target)<.005)swing=target;}
+  }
+  function atSill(p){return swing>1.14&&p.x>hinge.x-.43&&p.x<hinge.x+.04&&Math.abs(p.z-door.z)<.40;}
+  function leaf(model){
+    model("heels/swing-door",g=>{
+      g.box(.8,1.22,0,doorWidth,2.44,.09,"#733e50");
+      g.box(.8,1.54,0,1.12,1.25,.102,"#3e5862");
+      g.box(1.34,1.08,-.095,.09,.36,.10,"#dba978");
+      g.box(.80,1.04,.105,1.17,.08,.085,"#e9c184");
+      for(const y of [.39,1.99])g.cyl(0,y,0,.047,.047,.19,6,"#b99f7c");
+    });
+  }
+  function outside(list,model,see){
+    if(!see(door,68))return;
+    leaf(model);list.push(["heels/swing-door",hinge.x,0,hinge.z,Math.PI/2-swing]);
+  }
+  function doorMap(c,x,y,scale,angle){
+    c.save();c.translate(x,y);c.rotate(angle);c.scale(scale,scale);
+    c.fillStyle="#733e50";c.fillRect(0,-.075,doorWidth,.15);
+    c.fillStyle="#bdd4be";c.fillRect(.24,-.058,1.12,.060);
+    c.fillStyle="#eac38e";c.fillRect(1.26,-.14,.17,.085);c.restore();
+  }
+  function facadeMap(c){
+    const x=hinge.x,z=door.z;
+    c.fillStyle="#47323e";c.fillRect(x-.12,z-.92,1.86,1.84);
+    c.fillStyle="#934e5c";c.fillRect(x-.67,z-.72,2.18,1.44);
+    c.fillStyle="#ddba88";for(const side of [-1,1])c.fillRect(x-.68,z+side*.62-.05,2.16,.10);
+    c.fillStyle="#5a3449";c.fillRect(x-.21,z+.90,.33,2.70);c.fillRect(x-.21,z-3.63,.33,2.73);
+    c.fillStyle="#426869";c.fillRect(x-.24,barber.z-.70,.37,1.4);
+    c.fillStyle="#c3a07b";c.fillRect(x-.48,barber.z-.78,.24,1.56);
+    c.fillStyle="#9d7261";c.fillRect(x-.55,barber.z+.65,.52,.42);
+    c.fillStyle="#e3caa0";c.beginPath();c.arc(x-.57,barber.z+.86,.24,0,2*Math.PI);c.fill();
+  }
+  function streetDoorMap(c,px,py,s){doorMap(c,px(hinge.x),py(hinge.z),s,Math.PI/2-swing);}
   const cuts=["House cut","High top","Copper curls"];
   function haircut(list,model,mesh,actor,cut){
     if(!cut||!mesh?.head)return;
@@ -217,7 +255,19 @@
     model("heels/shop",g=>{
       g.box(0,-.08,2.18,24,.16,13.7,"#533e49");
       g.box(0,2.15,5.23,10,4.3,.18,"#703748");
-      g.box(0,2.15,-4.58,24,4.3,.18,"#4d3a47");
+      for(const side of [-1,1])g.box(side*6.4,2.15,-4.58,11.2,4.3,.18,"#4d3a47");
+      g.box(0,3.39,-4.58,1.60,1.82,.18,"#4d3a47");
+      // The open push door frames the curb and the shopfronts across Neon Mile.
+      g.box(0,-.055,-5.99,16,.11,3.20,"#b6a997");
+      g.box(0,-.08,-7.65,16,.14,.16,"#c3a16b");
+      g.box(0,-.16,-10.55,21,.09,5.8,"#525964");
+      for(const x of [-4.3,.5,5.3])g.box(x,-.106,-10.55,2.05,.012,.09,"#c9ae71");
+      g.box(0,-.047,-14.50,21,.14,2.12,"#ae9d89");
+      for(const [x,wall,awning] of [[-5.2,"#ac8073","#885154"],[0,"#cfac87","#4f7779"],[5.2,"#a5aea2","#805b5a"]]){
+        g.box(x,2.18,-15.9,5.2,4.36,.7,wall);
+        g.box(x,1.33,-15.50,3.9,1.69,.09,"#586a71");
+        g.box(x,2.36,-15.28,4.42,.20,.65,awning);
+      }
       for(const x of [-11.94,11.94])g.box(x,2.15,2.17,.18,4.3,13.7,"#463341");
       g.box(0,2.15,8.95,24,4.3,.18,"#583b49");g.box(0,4.36,2.18,24,.20,13.7,"#362c39");
       for(const x of [-8.1,8.1]){
@@ -273,11 +323,8 @@
           g.box(side*4.385,y+.23,z,.014,.13,.22,"#f2dfb8");
         }
       }
-      g.box(0,1.22,-4.42,1.6,2.44,.10,"#733e50");
-      g.box(0,1.53,-4.35,1.12,1.25,.04,"#3e5862");
       for(const side of [-1,1])g.box(side*.86,1.28,-4.40,.12,2.56,.18,"#775b4c");
       g.box(0,2.52,-4.40,1.84,.13,.18,"#b99f7c");
-      g.box(0,1.04,-4.30,1.17,.08,.085,"#e9c184");
     });
     for(const [i,shirt] of uppers.entries()){
       const name="heels/performer"+i,skin=["#ae785b","#815444","#c38d71"][i],cloth=["#544c68","#3b5c67","#66526a"][i];
@@ -346,7 +393,7 @@
     }
   }
   function draw(view,model,t,room={},drawFallen,drawPartner){
-    install(model);view.draw("heels/shop");occupants(room,t).forEach((a,i)=>{
+    install(model);view.draw("heels/shop");leaf(model);view.draw("heels/swing-door",-.80,0,innerSill,-swing);occupants(room,t).forEach((a,i)=>{
       if(i<3){dancer(view,i,t,a);return;}
       if(a.down&&drawFallen){drawFallen(a);return;}
       if(a.name==="June"&&room.game?.type==="duet"&&drawPartner){drawPartner(a,t);return;}
@@ -381,6 +428,8 @@
     c.fillStyle="#5e4147";for(let z=-4.3;z<8.65;z+=.58)c.fillRect(-11.85,z,23.7,.028);
     c.fillStyle="#874954";c.fillRect(-1.26,-4.47,2.52,5.85);
     c.fillStyle="#d1aa79";for(const x of [-1.23,1.18])c.fillRect(x,-4.47,.05,5.85);
+    c.fillStyle="#b3a58b";c.fillRect(-.8,innerSill-.33,1.6,.33);
+    doorMap(c,-.8,innerSill,1,swing);
     c.fillRect(-4.8,1.54,9.6,.09);for(let i=0;i<18;i++){c.fillStyle=i%2?"#8b4758":"#773d50";c.fillRect(-4.82+i*.54,4.69,.54,.44);}
     c.fillStyle="#c09872";c.fillRect(5.5,-1.4,5,5.6);c.fillRect(-9.02,-.65,2.04,5.8);
     c.fillStyle="#987659";for(let i=0;i<9;i++)c.fillRect(5.55+i*.55,-1.4,.034,5.6);
@@ -538,5 +587,5 @@
     align();if(deck?.state==="suspended")deck.resume().catch(()=>{});
     record.play().catch(()=>{});
   }
-  window.BayHotHeels={door,clear,draw,map,position,occupants,music,records,Decks,barber,cuts,haircut,action,begin,input,tick,prompt,visit,open,danceFoot};
+  window.BayHotHeels={door,moveDoor,atSill,outside,facadeMap,streetDoorMap,get swing(){return swing;},clear,draw,map,position,occupants,music,records,Decks,barber,cuts,haircut,action,begin,input,tick,prompt,visit,open,danceFoot};
 })();

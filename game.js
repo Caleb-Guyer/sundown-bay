@@ -5313,6 +5313,9 @@
     for(const p of r[field])p.venue=r.kind;
     return r;
   }
+  function enterRevue(){
+    room=enterVenue(BayHotHeels.open());keys.clear();resetPointer();lastHud=lastMap=-10;hud();
+  }
   function roomArmed(){return room&&!room.float&&(room.kind==="civic"||room.kind==="heels"||room.kind==="cinema"&&!room.seated&&!room.reader&&!room.transition)&&!campaign.scene&&!campaign.table&&!streetRisk.down;}
   function roomPeople(){return room.kind==="cinema"?BayCineRoom.occupants(room):room.kind==="heels"?BayHotHeels.occupants(room,streetTime):BayCivicLife.occupants(room);}
   function roomShotWalls(){return room.kind==="cinema"?BayCineRoom.shotWalls:BayCivicLife.walls(room);}
@@ -5984,6 +5987,7 @@
     const clear=room.kind==="civic"?(x,z,r)=>BayCivicLife.clear(room,x,z,r):room.kind==="booking"?BayLockup.clear:room.kind==="heels"?BayHotHeels.clear:BayMarlinRoom.clear;
     if(clear(x,room.z,.23))room.x=x;
     if(clear(room.x,z,.23))room.z=z;
+    if(room.kind==="heels"&&room.z< -4.10&&Math.abs(room.x)<.40&&z<oldZ&&BayHotHeels.swing>1.14){leaveRoom();return;}
     const distance=Math.hypot(room.x-oldX,room.z-oldZ);
     room.stride+=distance*4.9;room.bob=ease(room.bob,distance>0?.025:0,9,dt);
   }
@@ -11815,6 +11819,7 @@
         if(roofs.level)roofs.along(hero,0,stepZ,roofEnv);else if(!roofs.action)tryMove(hero,0,stepZ,.36);
       }else{tryMove(hero,stepX,stepZ,.36);roofs.enter(hero);}
     }
+    if(dx>.15&&BayHotHeels.atSill(hero)&&onStreetFeet()&&!heat&&!streetAction.slot){enterRevue();return;}
     if(roofs.action){motion.vx=motion.vz=0;return;}
     const movedX=hero.x-oldX,movedZ=hero.z-oldZ,distance=Math.hypot(movedX,movedZ);
     if(movedX===0||(!n&&Math.abs(motion.vx)<.004))motion.vx=0;
@@ -14991,6 +14996,7 @@
     drawSkids();
     if(play)BaySandArt.world(view,model,see,sandBeach,t,hero,car);
     const visible=[],owned=transfer?.v||car;
+    BayHotHeels.outside(visible,model,see);
     if(play){
       BayCivicLife.outside(visible,model,see);
       if(save.pockets.loose.length)BayPocketFinds.world(model,visible,see,footLevel,save.pockets);
@@ -19315,7 +19321,7 @@
     if(ev.code==="KeyF"&&BaySolsChair.service.current){ev.preventDefault();if(!ev.repeat)leaveBarber("Come back when you have a minute.");return;}
     if(ev.code==="KeyF"&&atBarber()){ev.preventDefault();if(!ev.repeat){speak("Sol",save.barberBook.styles[unit.lead]?"Same as last time, or something different?":"Chair’s yours. What are we doing?");openPanel("sols-chair");}return;}
     if(ev.code==="KeyF"&&!room&&!streetAction.slot&&onStreetFeet()&&!heat&&dist(hero,BayHotHeels.door)<2.3){
-      ev.preventDefault();if(!ev.repeat){room=enterVenue(BayHotHeels.open());keys.clear();resetPointer();lastHud=lastMap=-10;hud();}return;
+      ev.preventDefault();if(!ev.repeat)enterRevue();return;
     }
     if(ev.code==="KeyF"&&(room&&room.kind!=="cinema"||byRoomDoor()&&dist(hero,BayMarlinRoom.outside)<.92)){
       ev.preventDefault();if(!ev.repeat){if(room)useRoom();else enterRoom();}return;
@@ -19783,6 +19789,12 @@
       return;
     }
     const raw=Math.max(0,(now-last)/1000),dt=clamp(raw,0,.10)*(transit.waitFast&&!panel?4:1);last=now;
+    if(play&&!panel){
+      const door=BayHotHeels.door;
+      const near=room?.kind==="heels"?Math.abs(room.x)<1.15&&room.z< -3.18:
+        Math.abs(hero.z-door.z)<1.05&&Math.abs(hero.x-door.x)<1.4&&onStreetFeet()&&!heat&&!streetAction.slot;
+      BayHotHeels.moveDoor(dt,near);
+    }
     if(seatSearch)stepSeat(dt);
     if(porchVisit)stepPorch(dt);
     if(jacketBench)stepJacket(dt);
