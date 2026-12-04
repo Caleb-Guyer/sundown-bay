@@ -337,9 +337,13 @@
         const t=this.clock(),prev=this.peers.get(id),wasVisible=prev&&prev.kind!=="away"&&t-prev.at<=3500;
         const meetups=m.meetups===true;
         const pose={id,x:m.x,y:m.y,z:m.z,yaw:m.yaw,kind:m.kind,paint:m.paint,paused:m.paused,at:t,meetups};
-        if(typeof m.vehicleId==="string"&&/^[A-Za-z0-9@,:._-]{1,80}$/.test(m.vehicleId)&&["driver","passenger"].includes(m.seat)){
+        if(typeof m.vehicleId==="string"&&/^[A-Za-z0-9@,:._-]{1,80}$/.test(m.vehicleId)&&["driver","passenger","rear-left","rear-right"].includes(m.seat)){
           pose.vehicleId=m.vehicleId;pose.seat=m.seat;
         }
+        const door=m.boarding;
+        if(m.kind==="foot"&&door&&typeof door.key==="string"&&/^[A-Za-z0-9@,:._-]{1,80}$/.test(door.key)&&
+          ["rear-left","rear-right"].includes(door.seat)&&Number.isFinite(door.angle)&&door.angle>=0&&door.angle<=1.14)
+          pose.boarding={key:door.key,seat:door.seat,angle:door.angle};
         if(typeof m.outfit==="string"&&/^[a-z0-9-]{1,30}$/.test(m.outfit))pose.outfit=m.outfit;
         if(m.lead==="guest"||m.lead==="frankie")pose.lead=m.lead;
         if(Number.isInteger(m.wanted)&&m.wanted>=0&&m.wanted<=6)pose.wanted=m.wanted;

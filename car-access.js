@@ -35,8 +35,9 @@
     }
     return length;
   }
-  function plan(v,hero,exiting,clear,requiredSide=0){
-    const s=bayCarLayout(v.kind),start=local(v,hero.x,hero.z);
+  function plan(v,hero,exiting,clear,requiredSide=0,rear=false){
+    const body=bayCarLayout(v.kind),s=rear?body.rearDoor:body,start=local(v,hero.x,hero.z);
+    if(!s)return null;
     let best=null,cost=Infinity;
     for(const side of [-1,1]){
       if(requiredSide&&side!==requiredSide)continue;
@@ -57,15 +58,20 @@
     }
     return best;
   }
-  function pose(v,side,p,hero,m,ground,dt,passenger=false){
-    const s=bayCarLayout(v.kind),bodyY=ground(v.x,v.z)+.008;
+  function setDoor(v,side,angle,passenger,rear){
+    if(rear){(v.rearDoors||={})[side]=angle;}
+    else if(passenger)v.passengerDoor=angle;
+    else{v.doorAngle=angle;v.doorSide=side;}
+  }
+  function pose(v,side,p,hero,m,ground,dt,passenger=false,rear=false){
+    const layout=bayCarLayout(v.kind),s=rear?layout.rearDoor:layout,bodyY=ground(v.x,v.z)+.008;
     const r=m.ride||(m.ride={handle:[0,0,0]});
     r.side=side;r.seatY=s.seatY;r.floor=s.floorY;r.steer=v.steer;r.passenger=passenger;
     if(p===1){
       // Once the door latches, the occupant moves with the chassis.
       const x=(passenger?side:-1)*s.seatX,pt=world(v,x,s.seatZ);
       hero.x=pt.x;hero.z=pt.z;hero.y=bodyY;hero.yaw=v.yaw;
-      if(passenger)v.passengerDoor=0;else{v.doorAngle=0;v.doorSide=side;}
+      setDoor(v,side,0,passenger,rear);
       r.seat=r.inner=r.outer=1;r.latchDip=r.duck=r.reach=r.pull=0;
       r.handle[0]=side*s.grabX-x;r.handle[1]=s.grabY;r.handle[2]=s.grabZ-s.seatZ;
       r.brace=passenger?smooth(.02,.09,v.pitch||0):0;
@@ -91,7 +97,7 @@
     const pt=world(v,x,z),twist=-side*.63*(1-smooth(.26,.75,p))+side*.64*smooth(.27,.48,p)*(1-smooth(.53,.82,p));
     hero.x=pt.x;hero.z=pt.z;hero.y=mix(ground(pt.x,pt.z),bodyY,seat);
     hero.yaw=v.yaw+twist;
-    if(passenger)v.passengerDoor=door;else{v.doorAngle=door;v.doorSide=side;}
+    setDoor(v,side,door,passenger,rear);
     r.seat=seat;
     r.latchDip=latch*Math.max(.06,.97-s.handleY);
     r.duck=latch*.84+
@@ -118,5 +124,5 @@
     actor.y=ground(actor.x,actor.z);motion.step(dt,step,dt?(actor.yaw-old)/dt:0);
     if(len<=step+.001)path.shift();return !path.length;
   }
-  window.BayCarAccess={plan,pose,outside,walkPath};
+  window.BayCarAccess={plan,pose,setDoor,outside,walkPath};
 })();

@@ -48,6 +48,12 @@
     s.grabZ=s.handleZ+.187;s.grabY=s.handleY-.039;s.grabX=s.hingeX-.134;
     s.seatZ=s.back+(wagon(s)?.210:.245);s.seatY=roof-(wagon(s)?.944:.977);s.seatX=wagon(s)?.436:.448;
     s.floorY=wagon(s)?.271:.368;s.halfLength=Math.max(-s.sections[0][0],s.sections.at(-1)[0]);
+    if(wagon(s)){
+      const back=mix(rear,front,.316),hingeZ=s.back,handleZ=back+.156;
+      s.rearDoor={back,hingeZ,hingeX:section(s,hingeZ).w-.016,handleZ,handleY:sill-.105,
+        handleX:sideX(s,handleZ,sill-.105)+.021,grabX:s.hingeX-.134,grabY:s.grabY,grabZ:handleZ+.187,
+        seatX:.426,seatY:s.seatY,seatZ:-1.048,floorY:s.floorY,track:s.track,halfLength:s.halfLength};
+    }
   }
   for(const s of Object.values(shapes))fit(s);
   function face(g,points,col){
@@ -93,16 +99,17 @@
     return zs.filter(z=>z>=start&&z<=end).sort((a,b)=>a-b).filter((z,i,a)=>!i||z-a[i-1]>.0001);
   }
   const innerW=s=>s.glass[6];
-  function exterior(g,s,paint,doors){
+  function exterior(g,s,paint,doors,rearDoors){
     const estate=wagon(s),[rear,,,front]=s.glass,axles=estate?s.axles:[s.axles[1]];
     const end=s.sections.at(-1)[0],start=estate?s.sections[0][0]:-.815;
-    const zs=slices(s,start,end,[s.back,rear,front,1.78],axles);
+    const splits=[s.back,rear,front,1.78];if(estate)splits.push(s.rearDoor.back);
+    const zs=slices(s,start,end,splits,axles);
     const lightPaint=tint(paint,"#faeacd",.22),midPaint=tint(paint,"#e8e5c9",.085),lower=tint(paint,"#3b4443",.24);
     const deep=tint(paint,"#303b42",.48),grain=["#99764c","#ae8655","#ad8250","#936f4b"];
     for(let i=1;i<zs.length;i++){
       const a=zs[i-1],b=zs[i],z=(a+b)*.5,isDoor=z>s.back&&z<front,opening=z>rear&&z<front;
       for(const k of sides){
-        const m=isDoor?doors[k]:g;
+        const m=isDoor?doors[k]:estate&&z>s.rearDoor.back&&z<s.back&&rearDoors?rearDoors[k]:g;
         function row(t){
           const {w,h}=section(s,t),toe=arcHeight(s,t,axles);
           const pt=(y,out=0)=>[k*(sideX(s,t,y)+out),y,t];
@@ -128,6 +135,7 @@
     }
     // The painted molding follows the panel breaks. Only the bottom of the timber has to clear a tire.
     const trimCuts=[start,end,s.back,front,...s.sections.map(p=>p[0])];
+    if(estate)trimCuts.push(s.rearDoor.back);
     for(const z of axles)trimCuts.push(z-.34,z-.21,z,z+.21,z+.34);
     const trim=trimCuts.filter(t=>t>=start&&t<=end).sort((a,b)=>a-b).filter((t,i,v)=>!i||t-v[i-1]>.0001);
     const lines=estate?[[0,.067,chrome],[.08,.15,"#c7a274"],[.398,.421,grain[0]],[.65,.672,grain[2]],[.938,1,grain[3]]]:
@@ -138,7 +146,8 @@
       const left=levels(a),right=levels(b);
       for(const k of sides){
         const pos=(t,v,f)=>{const y=mix(v[0],v[1],f);return [k*(sideX(s,t,y)+.006),y,t];};
-        for(const [f0,f1,col] of lines)(door?doors[k]:g).quad(pos(a,left,f0),pos(b,right,f0),pos(b,right,f1),pos(a,left,f1),col);
+        const m=door?doors[k]:estate&&a>=s.rearDoor.back&&b<=s.back&&rearDoors?rearDoors[k]:g;
+        for(const [f0,f1,col] of lines)m.quad(pos(a,left,f0),pos(b,right,f0),pos(b,right,f1),pos(a,left,f1),col);
       }
     }
     const {w,h}=section(s,end);endPlate(g,end,0,(h+low(s))/2,2*(w-.051),h-low(s),lower);
@@ -150,7 +159,7 @@
     if(wagon(s))return p.h+.022*(1-u)+.016*Math.max(0,1-Math.abs(u-.64)/.07);
     return p.h+.105*(1-clamp((u-.31)/.43,0,1))+.010*(1-u);
   }
-  function windows(g,s,paint,doors,windshield){
+  function windows(g,s,paint,doors,windshield,rearDoors){
     const estate=wagon(s),[rear,rr,rf,front,sill,roof,base,cap]=s.glass;
     const capPaint=estate?cream:tint(paint,"#e8dfbf",.60),gasket="#334443";
     const side=(k,u,v,off=0)=>[k*(mix(base,cap,v)+off),mix(sill,roof,v),mix(mix(rear,front,u),mix(rr,rf,u),v)];
@@ -159,15 +168,18 @@
     const endPane=(m,dir,u0,u1,v0,v1,col,off=0)=>m.quad(end(dir,u0,v0,off),end(dir,u1,v0,off),end(dir,u1,v1,off),end(dir,u0,v1,off),col);
     for(const k of sides){
       const d=doors[k],b=s.divider;
-      pane(g,k,0,b,0,1,estate?chrome:capPaint);
+      pane(g,k,0,estate?.316:b,0,1,estate?chrome:capPaint);
       if(estate){
         const fixedPane=(u0,u1,quarter)=>{
           pane(g,k,u0,u1,.06,.92,gasket,.004);pane(g,k,u0+.007,u1-.007,.105,.877,glass,.008);
           pane(g,k,u0+.009,u1-.008,.65,.865,"#6c9094",.011);
           face(g,[side(k,u0+.018,.175,.014),side(k,u0+.052,.175,.014),side(k,u0+(quarter?.13:.095),.838,.014),side(k,u0+(quarter?.093:.062),.838,.014)],"#799397");
         };
-        fixedPane(.046,.305,true);fixedPane(.333,b-.017,false);
-        pane(g,k,.307,.331,.075,.94,capPaint,.011);
+        fixedPane(.046,.305,true);
+        const rear=rearDoors?.[k]||g;
+        pane(rear,k,.316,b,0,.09,chrome);pane(rear,k,.316,.337,.076,.97,capPaint);
+        pane(rear,k,b-.022,b,.076,.97,gasket);pane(rear,k,.316,b,.924,1,capPaint);
+        pane(rear,k,.338,b-.023,.092,.185,"#6c8888",.005);pane(rear,k,.338,b-.023,.185,.202,bright,.006);
       }else{
         pane(g,k,.019,b-.017,.16,.87,gasket,.006);pane(g,k,.032,b-.029,.23,.78,"#52767d",.010);
       }
@@ -179,7 +191,9 @@
       pane(d,k,divider+.011,.971,.098,.923,"#739197",.003);
       pane(d,k,b+.022,divider-.004,.099,.198,"#6c8888",.003);
       pane(d,k,b+.024,divider-.005,.186,.202,bright,.005);
-      pane(g,k,0,b,.976,1,bright,.007);pane(d,k,b,1,.976,1,bright,.007);
+      pane(g,k,0,estate?.316:b,.976,1,bright,.007);
+      if(estate)pane(rearDoors?.[k]||g,k,.316,b,.976,1,bright,.007);
+      pane(d,k,b,1,.976,1,bright,.007);
     }
     endPane(g,0,0,1,0,1,capPaint);
     const inset=estate?.057:.125;
@@ -457,7 +471,7 @@
     g.pole([-.394,base+.33,z+.425],[-.286,base+.398,z+.371],.009,chrome,5);
     g.box(-.281,base+.398,z+.371,.034,.027,.031,dark);
   }
-  function fittings(g,s,paint,doors){
+  function fittings(g,s,paint,doors,rearDoors){
     const estate=wagon(s),[, , ,front,sill]=s.glass;
     const skin=estate?"#8f7857":"#708074",edge=estate?"#c2ae8a":"#acaf98";
     for(const k of sides){
@@ -477,9 +491,11 @@
       BayDoorGeometry.housing(d,estate?"estate":"stepside",k,paint);
       g.box(k*(s.hingeX-.060),s.floorY+.012,(back+nose)/2,.113,.047,nose-back,chrome);
       if(estate){
-        const seam=mix(s.glass[0],front,.316),h=sill-.105;
-        for(const t of [seam,s.back-.013])g.pole([k*(sideX(s,t,.740)+.010),.740,t],[k*(sideX(s,t,h+.066)+.010),h+.066,t],.006,dark,4);
-        g.box(k*(sideX(s,seam+.156,h)+.021),h,seam+.156,.038,.032,.146,chrome);
+        const rd=s.rearDoor,rear=rearDoors?.[k]||g,h=rd.handleY;
+        for(const t of [rd.back,s.back-.013])rear.pole([k*(sideX(s,t,.740)+.010),.740,t],[k*(sideX(s,t,h+.066)+.010),h+.066,t],.006,dark,4);
+        rear.box(k*rd.handleX,h,rd.handleZ,.038,.032,.146,chrome);
+        upright(rear,k,ix,rd.back+.018,rd.hingeZ-.02,.716,sill-.026,skin);
+        rear.box(k*rd.grabX,rd.grabY,rd.grabZ,.049,.037,.151,chrome);
       }
     }
   }
@@ -519,10 +535,12 @@
   }
   function buildShell(g,s,paint,parts){
     const doors=parts?parts.doors:{[-1]:g,1:g};
-    exterior(g,s,paint,doors);windows(g,s,paint,doors,parts?.windshield||g.frontPane);cabin(g,s);
+    const rear=parts?.rearDoors;
+    exterior(g,s,paint,doors,rear);windows(g,s,paint,doors,parts?.windshield||g.frontPane,rear);cabin(g,s);
     if(wagon(s))roofRack(g,s);else cargoBed(g,s,paint);
-    ends(g,s,paint);fittings(g,s,paint,doors);
+    ends(g,s,paint);fittings(g,s,paint,doors,rear);
     if(parts)for(const k of sides)shiftOrigin(doors[k],k*s.hingeX,s.hingeZ);
+    if(rear)for(const k of sides)shiftOrigin(rear[k],k*s.rearDoor.hingeX,s.rearDoor.hingeZ);
   }
   function build(g,s,paint,parts){
     buildShell(g,s,paint||s.paint,parts);
@@ -550,10 +568,12 @@
     if(hit)return hit;
     const shell=new BayMesh(),pair=()=>({[-1]:new BayMesh(),1:new BayMesh()});
     const parts={doors:pair(),brakes:new BayMesh(),reverse:new BayMesh()};
+    if(wagon(s))parts.rearDoors=pair();
     buildShell(shell,s,paint,parts);brakeLights(parts.brakes,v.kind);reverseLights(parts.reverse,s,true);
     const sprite=BayDealerCars.sprite,bend=stamp&&window.BayBodyworkArt?.deformer?.(v);
     const result={body:sprite(shell,0,0,bend),door:{},brake:sprite(parts.brakes,0,0,bend),reverse:sprite(parts.reverse,0,0,bend),bend};
     for(const k of sides)result.door[k]=sprite(parts.doors[k],k*s.hingeX,s.hingeZ,bend);
+    if(parts.rearDoors){result.rear={};for(const k of sides)result.rear[k]=sprite(parts.rearDoors[k],k*s.rearDoor.hingeX,s.rearDoor.hingeZ,bend);}
     const points=[];
     for(const k of sides)for(const [z,w,h] of (k===-1?s.sections:[...s.sections].reverse())){
       const p=[k*w,.69*h,z];if(bend)bend(p[0],p[1],p[2],p);
@@ -603,6 +623,7 @@
     for(const k of sides){
       const open=Math.max(v.doorSide===k?v.doorAngle||0:0,k===1?v.passengerDoor||0:0);
       c.save();c.translate(k*s.hingeX,-s.hingeZ);c.rotate(-k*open);draw(c,art.door[k]);c.restore();
+      if(art.rear){const r=s.rearDoor;c.save();c.translate(k*r.hingeX,-r.hingeZ);c.rotate(-k*(v.rearDoors?.[k]||0));draw(c,art.rear[k]);c.restore();}
     }
     if(lit)draw(c,art.brake);if(v.reversing)draw(c,art.reverse);
     const point=[0,0,0];

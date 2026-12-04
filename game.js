@@ -178,7 +178,14 @@
   const streetAction=new BayStreetAction.Action();
   const streetRisk=new BayStreetRisk();
   const models=new Set(), keys=new Set(), cars=[], walkers=BayLocals.makeWalkers(), patrol=[], skids=[];
-  let friendWorld=null,roomPassenger=null,roomCar=null;
+  let friendWorld=null,roomPassenger=null,roomCar=null,roomRiderSeat="";
+  const rearSeat=seat=>seat==="rear-left"||seat==="rear-right";
+  const riderSide=seat=>seat==="rear-left"?-1:1;
+  function preferredRoomSeat(v){
+    if(v.kind!=="estate")return "";
+    const p=BayDriving.local(v,hero.x,hero.z);
+    return p.z<bayCarLayout(v.kind).back?(p.x<0?"rear-left":"rear-right"):"passenger";
+  }
   const recordRack=new BayHotHeels.Decks();
   const pierDeck={index:1,offset:0,at:0,cue:0};
   const titleWalkers=walkers.filter(p=>p.name!=="June"&&!p.coffeeRegular);
@@ -816,6 +823,7 @@
     if(vehicleRigs.has(identity))return vehicleRigs.get(identity);
     const pair=()=>({[-1]:new BayMesh(),1:new BayMesh()});
     const parts={doors:pair(),wheels:pair(),brakes:new BayMesh(),reverse:new BayMesh()},shell=new BayMesh();
+    if(v.kind==="estate")parts.rearDoors=pair();
     parts.windshield=new BayMesh();
     if(bootArt.supports(v.kind))parts.trunk=new BayMesh();
     buildBayCar(shell,v.kind,paint,parts);
@@ -825,6 +833,7 @@
     if(parts.trunk)rig.trunk=install("trunk",parts.trunk);
     for(const side of [-1,1]){
       rig.doors[side]=install("door"+side,parts.doors[side]);
+      if(parts.rearDoors)(rig.rearDoors||={})[side]=install("rear-door"+side,parts.rearDoors[side]);
       rig.wheels[side]=install("wheel"+side,parts.wheels[side]);
     }
     vehicleRigs.set(identity,rig);return rig;
@@ -1107,6 +1116,9 @@
     const v=addCar(kind,paint,a.x,a.z,Math.atan2(b.x-a.x,b.z-a.z),path,pace,"ridge-"+kind);
     v.corner=start+1;v.speed=pace;
   }
+  const crewBay=BayMotelParking.crewBay;
+  const motelCrewWagon=addCar("estate","#517e79",crewBay.x,crewBay.z,crewBay.yaw,null,0,"marlin-crew-wagon");
+  motelCrewWagon.plate="CREW 4";streetFleet.add(motelCrewWagon);
   if(!personalCar)restoreParking();
   if(save.tuned){
     for(const v of cars){v.upgrades.engine=true;save.upgrades[v.garageKey]=v.upgrades;}
@@ -6081,7 +6093,8 @@
   function vehicleEntryLabel(v){
     if(friendWorld?.live&&friendWorld.occupant(v,"driver")){
       const name=friendDrive.names.get(friendWorld.occupant(v,"driver"))||"your friend";
-      return friendWorld.occupant(v,"passenger")?"Both front seats are taken":"Ride with "+name;
+      const seat=friendWorld.available(v,preferredRoomSeat(v));
+      return rearSeat(seat)?"Ride with "+name+" · "+(seat==="rear-left"?"rear left":"rear right"):seat?"Ride with "+name:"All seats are taken";
     }
     if(v.downSeats?.[-1])return "Clear the driver’s seat · "+formatVehicle(v);
     if(v===otherCar&&fleetAvailable(v))return "Ask "+BaySecondUnit.names[unit.other]+" for the wheel";
@@ -8877,16 +8890,17 @@
     if(requestedCar&&v!==requestedCar)return;
     const dutySeat=!car&&(v===beat.v||patrol.includes(v));
     if(!car&&!roomGrant&&friendWorld?.ask(v,side=>{
-      if(!side){note("Doors locked","Both front seats are taken.",2);return;}
+      if(!side){note("Car seats","All seats are taken.",2);return;}
       switchCar(side,v,dutySeat);
       if(!transfer&&car!==v)friendWorld.release();
-    }))return;
+    },preferredRoomSeat(v)))return;
     if(car&&Math.max(Math.abs(v.speed),Math.hypot(v.vx,v.vz))>4){note("Driver's seat","Slow down to step out.",1.8);return;}
     if(car&&v.hydraulic&&(v.hydraulic.contacts!==15||v.hydraulic.bodyLift>.18)){club.lowerPlayer();note("Driver’s seat","Let the tires settle before you open the door.",1.8);return;}
     if(!car&&motion.jumpTime>=0){note("Driver's seat","Land beside the car.",1.5);return;}
-    const roomRide=roomGrant==="passenger"||!!car&&car===roomPassenger;
+    const sharedSeat=car&&car===roomPassenger?roomRiderSeat:roomGrant;
+    const rear=rearSeat(sharedSeat),roomRide=sharedSeat==="passenger"||rear;
     const passenger=roomRide||ridingWithJules();
-    const approach=doorPlan(v,!!car,hero,passenger?1:0);
+    const approach=doorPlan(v,!!car,hero,passenger?riderSide(sharedSeat):0,rear);
     if(!approach){note("Driver's seat",car?"Both doors need more room.":"Walk around to a clear door.",2);return;}
     if(car){club.lowerPlayer();if(club.remember(v))persist();}
     if(!car&&!roomRide&&(patrol.includes(v)||v===beat.v)){
@@ -8897,7 +8911,7 @@
     if(cabs.booking)cabs.cancelBooking();
     if(active?.dash){active=null;note("Low Tide Dash","You left the course.",2);}
     dashResult=null;skidLast=null;
-    transfer={v,passenger,roomRide,exiting:!!car,side:approach.side,points:approach.points,next:0,
+    transfer={v,passenger,roomRide,sharedSeat,rear,exiting:!!car,side:approach.side,points:approach.points,next:0,
       parked:roomRide||!car||Math.hypot(v.vx,v.vz)<.16,p:car?1:0,aligned:!!car,turnTime:0};
     if(roomRide){lastHud=-10;return;}
     const lender=!car&&lendingSite(v);
@@ -8909,7 +8923,7 @@
     if(!car){BayDriving.settle(v);v.reaction=null;v.hornAt=-100;}
     lastHud=-10;
   }
-  function doorPlan(v,exiting,actor=hero,side=0){
+  function doorPlan(v,exiting,actor=hero,side=0,rear=false){
     const clear=(x,z,r)=>{
       if(!valid(x,z,r)||works&&Math.abs(x-works.trailer.x)<5&&Math.abs(z-works.trailer.z)<5&&works.trailer.clearance(x,z)<r)return false;
       for(const o of (patrol.length?cars.concat(patrol):cars)){
@@ -8918,6 +8932,7 @@
       }
       return true;
     };
+    if(rear)return BayCarAccess.plan(v,actor,exiting,clear,side,true);
     if(actor===hero&&(palm.visit?.a.ride===v||active?.palm&&palm.visit||gull.drive?.v===v||v===unit4||active?.story?.ride===v||active?.ferry?.ride===v||active?.cabFare?.ride===v||band.june.ride===v||v===wrecker&&recovery.people.some(p=>p.ride===v)))side=-1;
     if(actor===hero&&(v===homeWalk.car||v===active?.payroll?.car||v===iceVan||afternoon.vehicle===v&&(afternoon.seated||afternoon.inDoor)))side=-1;
     const stationDoor=v===engine7&&!exiting&&dist(v,fireHouse)<5;
@@ -8968,13 +8983,13 @@
     a.p=clamp(a.p+(a.exiting?-dt/1.42:dt/1.57),0,1);
     if(!a.exiting&&!a.passenger&&a.p>=.23&&v.downSeats?.[-1])clearDriverSeat(v,a.side);
     if((was>.13&&a.p<=.13)||(was<.935&&a.p>=.935))sound.cue("enter");
-    BayCarAccess.pose(v,a.side,a.p,hero,motion,footLevel,dt,a.passenger);
+    BayCarAccess.pose(v,a.side,a.p,hero,motion,footLevel,dt,a.passenger,a.rear);
     if(a.exiting?a.p>0:a.p<1)return;
-    if(a.passenger)v.passengerDoor=0;else v.doorAngle=0;
+    BayCarAccess.setDoor(v,a.side,0,a.passenger,a.rear);
     transfer=null;lastHud=-10;lastMap=-10;skidLast=null;
     if(a.roomRide){
-      if(a.exiting){roomPassenger=roomCar=car=null;friendWorld.release();resetFeet();}
-      else {car=roomPassenger=roomCar=v;driverSeat.center();}
+      if(a.exiting){roomPassenger=roomCar=car=null;roomRiderSeat="";friendWorld.release();resetFeet();}
+      else {car=roomPassenger=roomCar=v;roomRiderSeat=a.sharedSeat;driverSeat.center();}
       return;
     }
     if(a.exiting&&friendWorld?.live){friendWorld.release();roomCar=null;}
@@ -12244,7 +12259,9 @@
     }
   }
   function drive(dt,parking=false){
-    if(car&&car===roomPassenger)return;
+    if(car&&car===roomPassenger){
+      BayCarAccess.pose(car,riderSide(roomRiderSeat),1,hero,motion,footLevel,dt,true,rearSeat(roomRiderSeat));return;
+    }
     if(active?.minute?.ride.holding&&car===active.minute.vehicle)parking=true;
     const v=car,oldX=v.x,oldZ=v.z,oldYaw=v.yaw;
     const tr=works.trailer,towing=tr.hitched===v;
@@ -12941,10 +12958,10 @@
     return heat>0&&elapsed<armedCall.until&&!streetRisk.down&&!panel&&!campaign.scene&&!campaign.table&&!room&&!transfer&&
       (!!car||freeFeet()&&!luz.rider&&!needle&&!broadcastDesk.mix&&!!streetAction.slot&&!armedCall.carThreat);
   }
-  function playerSeatSide(){return car&&car===roomPassenger||ridingWithJules()||windowRide?.vehicle===car&&windowRide.seat===1?1:-1;}
+  function playerSeatSide(){return car&&car===roomPassenger?riderSide(roomRiderSeat):ridingWithJules()||windowRide?.vehicle===car&&windowRide.seat===1?1:-1;}
   function patrolTarget(){
     if(car){
-      const body=bayCarLayout(car.kind);
+      const shape=bayCarLayout(car.kind),body=car===roomPassenger&&rearSeat(roomRiderSeat)?shape.rearDoor:shape;
       return chassisPoint(roadBody(car),playerSeatSide()*body.seatX,body.seatY+.53,body.seatZ,cabinGround(car));
     }
     return {x:hero.x,y:hero.y+1.2+motion.lift-.45*(motion.crouch||0),z:hero.z};
@@ -14203,12 +14220,12 @@
   function cabinActor(v,side){
     if(!v||v.wrecked)return null;
     if(friendWorld?.live){
-      const seat=side===1?"passenger":"driver",who=friendWorld.occupant(v,seat);
+      const seat=side===-2?"rear-left":side===2?"rear-right":side===1?"passenger":"driver",who=friendWorld.occupant(v,seat);
       if(who&&who!==friendWorld.me){
         const peer=friendDrive.peers.get(who);
         return peer?.vehicleId===friendWorld.key(v)&&peer.seat===seat?roomRider(peer):null;
       }
-      if(side===1&&v===roomPassenger)return hero;
+      if(seat===roomRiderSeat&&v===roomPassenger)return hero;
     }
     const fallen=v.downSeats?.[side];if(fallen?.down)return fallen;
     if(side===1){
@@ -14256,9 +14273,9 @@
     }
     return null;
   }
-  function drawInSeat(list,key,v,side){
-    if(v.downSeats?.[side]?.down)return;
-    const s=bayCarLayout(v.kind),b=roadBody(v),p=chassisPoint(b,side*s.seatX,0,s.seatZ,footLevel(v.x,v.z)+.008+serviceLift(v));
+  function drawInSeat(list,key,v,side,rear=false){
+    if(!rear&&v.downSeats?.[side]?.down)return;
+    const shape=bayCarLayout(v.kind),s=rear?shape.rearDoor:shape,b=roadBody(v),p=chassisPoint(b,side*s.seatX,0,s.seatZ,footLevel(v.x,v.z)+.008+serviceLift(v));
     list.push([key,p.x,p.y,p.z,v.yaw,b.pitch,b.lean]);
   }
   function cabinGround(v){
@@ -14270,7 +14287,7 @@
     return view.scale<=.74&&eye&&(Math.abs(v.x-eye.x)>15||Math.abs(v.z-eye.z)>15);
   }
   // Small reflections and distant drivers share one static bust per outfit across all cars and both seats.
-  function drawSmallSitter(list,a,v,side,body,ground){
+  function drawSmallSitter(list,a,v,side,body,ground,s=bayCarLayout(v.kind)){
     const look=streetAppearance(a),key="seated-small/"+look.id;
     if(!models.has(key))model(key,g=>{
       const [skin,shirt,trousers]=look.colors;
@@ -14281,28 +14298,29 @@
         g.quad([.055,.410,.098],[.101,.410,.098],[.101,.461,.098],[.055,.461,.098],"#c4af79");
       }
     });
-    const s=bayCarLayout(v.kind),pt=chassisPoint(body,side*s.seatX,s.seatY,s.seatZ,ground);
+    const pt=chassisPoint(body,side*s.seatX,s.seatY,s.seatZ,ground);
     list.push([key,pt.x,pt.y,pt.z,v.yaw,body.pitch,body.lean]);
   }
   function drawCabinSeats(list,v,body,ground,mirror=false){
-    const s=bayCarLayout(v.kind);
-    for(const side of [-1,1]){
-      const fallen=v.downSeats?.[side];if(fallen?.down){addDownSeat(list,fallen,v,side,ground);continue;}
-      const missionSeat=side===1&&active?.rideCar===v;
-      const remoteSeat=friendWorld?.live&&friendWorld.occupant(v,side===1?"passenger":"driver");
+    const shape=bayCarLayout(v.kind);
+    for(const place of (shape.rearDoor&&friendWorld?.live?[-1,1,-2,2]:[-1,1])){
+      const rear=Math.abs(place)===2,side=Math.sign(place),s=rear?shape.rearDoor:shape;
+      const fallen=!rear&&v.downSeats?.[side];if(fallen?.down){addDownSeat(list,fallen,v,side,ground);continue;}
+      const missionSeat=place===1&&active?.rideCar===v;
+      const remoteSeat=friendWorld?.live&&friendWorld.occupant(v,rear?(side<0?"rear-left":"rear-right"):side===1?"passenger":"driver");
       if(!mirror&&side===1&&!missionSeat&&!remoteSeat)continue;
-      const a=cabinActor(v,side);if(!a||a.down)continue;
+      const a=cabinActor(v,place);if(!a||a.down)continue;
       // Named passengers and traffic owners have animated meshes in the main camera.
       if(!mirror&&!missionSeat&&!a.remoteRider&&!a.trafficDriver&&!(a===v.cabinOfficer&&!v.footUnit))continue;
       if(a.trafficDriver){
         const hip=chassisPoint(body,side*s.seatX,s.seatY,s.seatZ,ground);
         list.push(["traffic-driver",hip.x,hip.y,hip.z,v.yaw,body.pitch,body.lean]);continue;
       }
-      if(mirror||distantCabin(v)){drawSmallSitter(list,a,v,side,body,ground);continue;}
-      const look=streetAppearance(a),key="seated/"+look.id+"/"+v.kind+"/"+side;
+      if(mirror||distantCabin(v)){drawSmallSitter(list,a,v,side,body,ground,s);continue;}
+      const look=streetAppearance(a),key="seated/"+look.id+"/"+v.kind+"/"+place;
       model(key,g=>{
         const m=new BayPlayerMotion(),rig=new BayPlayerMesh(look.colors,look.role);look.dress?.(rig);
-        BayCarAccess.pose({kind:v.kind,x:0,z:0,yaw:0,steer:0},side,1,{},m,()=>0,0,side===1);
+        BayCarAccess.pose({kind:v.kind,x:0,z:0,yaw:0,steer:0},side,1,{},m,()=>0,0,rear||side===1,rear);
         rig.update(m);g.vertices=rig.vertices;
       });
       const pt=chassisPoint(body,side*s.seatX,0,s.seatZ,ground);
@@ -14355,6 +14373,10 @@
       const hinge=chassisPoint(v,side*s.hingeX,0,s.hingeZ,bodyGround);
       const open=Math.max(side===v.doorSide?v.doorAngle||0:0,side===1?v.passengerDoor||0:0);
       list.push([rig.doors[side],hinge.x,hinge.y,hinge.z,...BayDoorGeometry.doorPose(v,-side*open),0,v,side]);
+      if(rig.rearDoors){
+        const r=s.rearDoor,p=chassisPoint(v,side*r.hingeX,0,r.hingeZ,bodyGround);
+        list.push([rig.rearDoors[side],p.x,p.y,p.z,...BayDoorGeometry.doorPose(v,-side*(v.rearDoors?.[side]||0))]);
+      }
       for(const axle of s.axles){
         const damaged=side===v.flatSide&&axle===v.flatAxle;
         const out=damaged&&phase>0 ? .33*Math.sin(Math.PI*clamp((phase-.22)/.54,0,1))**2 : 0;
@@ -15367,7 +15389,8 @@
     if(play&&!beat.v.wrecked&&see(beat.v,110))BayOceanBeatArt.car(visible,model,beat.v,footLevel(beat.v.x,beat.v.z)+.008,t,beat.v.beatLights);
     for(const v of cars)if(!v.wrecked&&see(v,160)&&!(film&&BayTake.onSet(v))&&!(v===windowRide?.vehicle&&unit.eye?.window)&&!(v===car&&!transfer&&(hideActor||insideSeat()))){
       const ground=footLevel(v.x,v.z)+.008+serviceLift(v)+(v.towLift||0);
-      const closed=view.scale<=.74&&!v.countyArmor&&v!==owned&&v!==story?.ride&&!v.damage&&!v.doorAngle&&!v.passengerDoor&&
+      const rearOpen=v.rearDoors&&(v.rearDoors[-1]>.01||v.rearDoors[1]>.01);
+      const closed=view.scale<=.74&&!v.countyArmor&&v!==owned&&v!==story?.ride&&!v.damage&&!v.doorAngle&&!v.passengerDoor&&!rearOpen&&
         !v.hydraulic&&!v.serviceCar&&!v.cupNumber&&!v.greenId&&v!==surfWagon&&v!==iceVan&&trafficShells.has(v.kind);
       const shell=closed&&view.scale<=.65&&Math.hypot(eye.x-v.x,eye.z-v.z)>25;
       if(shell&&!view.trafficVisible(v.x,ground,v.z))continue;
@@ -15386,7 +15409,7 @@
       const rigBody=v===owned&&paintPreview?paintPreview:body;
       const nativeWheels=(v.brisasLead||v.lanes?.change||v.lanes?.reverse||v.kind==="estate"||v.kind==="stepside")&&see(v,29);
       const split=v===owned||nativeWheels||v.hydraulic&&!v.hydraulic.rest&&see(v,85)||v===otherCar||v===afternoon.vehicle||v===windowRide?.vehicle||v===story?.ride||v===active?.ferry?.ride||v===active?.cabFare?.ride||v===band.june.ride||v===unit4&&(dist(cam,v)<72||v.rearOpen>.01)||v===taxi||v===wrecker||v.onLift||v.doorAngle>.01;
-      const rigged=split||v.passengerDoor>.01||v===bell.lid||v===engine7&&see(v,38);
+      const rigged=split||rearOpen||v.passengerDoor>.01||v===bell.lid||v===engine7&&see(v,38);
       // Below the projected-shadow tier a closed, single-piece car and its
       // driver share one bound. Ground shadows still get their own pass.
       if(closed&&!rigged&&v!==spider&&v!==unit4&&!view.trafficVisible(v.x,ground,v.z))continue;
@@ -15568,7 +15591,7 @@
           else{const p=seatPoint(skiff);visible.push([playerModel,p.x,p.y,p.z,skiff.yaw,skiff.pitch,skiff.lean]);}
         }else if(windowRide?.seat===1){drawInSeat(visible,playerModel,windowRide.vehicle,1);
         }else if(car&&!transfer){
-          drawInSeat(visible,playerModel,car,playerSeatSide());
+          drawInSeat(visible,playerModel,car,playerSeatSide(),car===roomPassenger&&rearSeat(roomRiderSeat));
         }else if(streetRisk.down)addStreetBody(visible,hero,hero.y);
         else visible.push([playerModel,hero.x,hero.y+motion.lift,hero.z,hero.yaw]);
       }
@@ -15937,7 +15960,7 @@
     let next="",bit=0;
     if(play&&!panel&&!transfer&&!tailgateSet&&!campaign.scene&&!campaign.table&&!streetRisk.down){
       if(!car&&actionFeet()&&!(learned&1)){next="WASD move · E take a car · B punch";bit=1;}
-      if(car&&playerSeatSide()===-1&&!serviceVehicle&&!active?.take){
+      if(car&&!roomPassenger&&playerSeatSide()===-1&&!serviceVehicle&&!active?.take){
         if(!(learned&2)&&Math.abs(car.speed)<6){next="W accelerate · A/D steer · S brake";bit=2;}
         else if(!(learned&4)&&car.speed>5){
           const ns=Math.abs(Math.cos(car.yaw))>.70,along=ns?car.z:car.x;
@@ -18009,10 +18032,11 @@
   }
   function leaveRoomSeat(){
     if(roomPassenger||!friendWorld.host&&car&&car===roomCar){
-      const p=BayDriving.world(car||roomPassenger,2,0);Object.assign(hero,p);car=null;resetFeet();
+      const v=car||roomPassenger,seat=roomPassenger?roomRiderSeat:"driver",side=seat==="driver"?-1:riderSide(seat);
+      const s=bayCarLayout(v.kind),p=BayDriving.world(v,side*(s.track+.64),rearSeat(seat)?s.rearDoor.seatZ:s.seatZ);Object.assign(hero,p);car=null;resetFeet();
     }
-    if(transfer?.roomRide){transfer.v.passengerDoor=0;transfer=null;resetFeet();}
-    roomPassenger=roomCar=null;
+    if(transfer?.roomRide){BayCarAccess.setDoor(transfer.v,transfer.side,0,true,transfer.rear);transfer=null;resetFeet();}
+    roomPassenger=roomCar=null;roomRiderSeat="";
   }
   function cabinNavigation(){
     return roomPassenger&&car===roomPassenger&&!transfer?friendWorld.passengerRoute(car):null;
@@ -18094,14 +18118,14 @@
     roomPatrol(Math.min(.08,Math.max(0,(now-last)/1000)));
     if(!car&&!transfer){
       if(roomCar)friendWorld.release();
-      roomPassenger=roomCar=null;return;
+      roomPassenger=roomCar=null;roomRiderSeat="";return;
     }
     if(!car||transfer||car===roomCar||!friendWorld.key(car))return;
     const v=car;
     friendWorld.ask(v,side=>{
       if(car!==v){friendWorld.release();return;}
       if(!side){const p=BayDriving.world(v,2,0);Object.assign(hero,p);car=null;resetFeet();return;}
-      roomCar=v;roomPassenger=side==="passenger"?v:null;
+      roomCar=v;roomPassenger=side!=="driver"?v:null;roomRiderSeat=roomPassenger?side:"";
     });
   }
   window.addEventListener("pagehide",()=>{if(friendDrive.phase!=="idle")friendDrive.close();});
@@ -18207,6 +18231,9 @@
     if(car&&!transfer&&friendWorld?.live){
       const seat=friendWorld.seat();if(seat?.v===car){pose.vehicleId=seat.key;pose.seat=seat.side;}
     }
+    if(transfer?.rear&&friendWorld?.live){
+      pose.boarding={key:friendWorld.key(transfer.v),seat:transfer.sharedSeat,angle:transfer.v.rearDoors?.[transfer.side]||0};
+    }
     if(BayFriendDrive.cars.includes(kind)){
       if(BayFriendDrive.knownCoats.has(color))pose.coat=color;
       if(kind==="cruiser"&&p.countyArmor)pose.armor=p.countyArmor;
@@ -18271,6 +18298,10 @@
       const visibility=f.publicRoom?(f.directory&&!f.directory.listed?"Publishing…":"Public"):"Invite only";
       b.append(el("h3",f.roomName),el("p",visibility+" · "+(legacy?"2/2":(f.names.size||1)+"/8")));
       action(room?"Return to room":"Return to city",closePanel);
+      if(car!==motelCrewWagon&&!motelCrewWagon.wrecked)action("Mark the four-seat wagon",()=>{
+        rememberCityPin({x:motelCrewWagon.x,z:motelCrewWagon.z,name:"Marisma Estate · CREW 4"});
+        closePanel();note("CREW 4","Wagon marked. Press E beside a door to get in.",3);
+      });
       if(f.names.size){const roster=el("ul","");roster.setAttribute("aria-label","Drivers in this room");
         for(const [id,name] of f.names)roster.append(el("li",name+(id==="host"?" · Host":"")+(id===f.localId?" · You":"")));b.append(roster);}
       const code=el("strong",f.lobbyId);code.className="lobby-code";b.append(code);
@@ -18422,7 +18453,7 @@
         }
         if(engaged)return false;
         rememberCityPin(place);
-        if(car&&!roomPassenger&&friendWorld?.occupant(car,"passenger")){
+        if(car&&!roomPassenger&&friendWorld?.live){
           const target=currentTarget();friendWorld.publishRoute(car,target,roadGuide(target));
         }
         return true;

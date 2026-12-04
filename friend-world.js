@@ -4,6 +4,8 @@
   "use strict";
   const validId=id=>typeof id==="string"&&id.length>1&&id.length<=80&&/^[a-zA-Z0-9@.:,_/-]+$/.test(id);
   const participant=id=>id==="host"||/^guest[1-7]$/.test(id);
+  const seatsByName=["driver","passenger","rear-left","rear-right"];
+  const isRider=(seats,id)=>!!id&&seats?.indexOf(id)>0;
   const within=(n,limit)=>Number.isFinite(n)&&Math.abs(n)<=limit;
   const round=(n,scale)=>Math.round((n||0)*scale)/scale;
   const chartPoint=p=>Array.isArray(p)&&p.length===2&&p.every(n=>within(n,2048));
@@ -39,27 +41,37 @@
     get host(){return this.session.localId==="host";}
     get me(){return this.session.localId;}
     key(v){return v&&this.ids.get(v)||"";}
-    occupant(v,side){return this.seats.get(this.key(v))?.[side==="passenger"?1:0]||"";}
+    occupant(v,side){return this.seats.get(this.key(v))?.[seatsByName.indexOf(side)]||"";}
+    available(v,preferred="",bench=true){
+      const seats=this.seats.get(this.key(v))||[];
+      if(!seats[0])return "driver";
+      const rear=bench&&v.kind==="estate";
+      if(rear&&seatsByName.indexOf(preferred)>=2&&!seats[seatsByName.indexOf(preferred)])return preferred;
+      if(!seats[1]&&this.env.passengerFree(v))return "passenger";
+      if(rear&&!seats[2])return "rear-left";
+      if(rear&&!seats[3])return "rear-right";
+      return "";
+    }
     passengerRoute(v){
       const gps=this.receivedRoute;
       if(!gps||!v||this.key(v)!==gps.key)return null;
       const seats=this.seats.get(gps.key);
-      return seats?.[0]===gps.driver&&seats[1]===this.me?gps:null;
+      return seats?.[0]===gps.driver&&isRider(seats,this.me)?gps:null;
     }
     proposedStop(v){
       const stop=this.stopRequest,seats=this.seats.get(this.key(v));
-      return stop&&this.key(v)===stop.key&&seats?.[0]===this.me&&seats[1]===stop.rider?stop:null;
+      return stop&&this.key(v)===stop.key&&seats?.[0]===this.me&&isRider(seats,stop.rider)?stop:null;
     }
     askForStop(v,pin){
       const key=this.key(v),seats=this.seats.get(key);
-      if(!this.live||!seats?.[0]||seats[1]!==this.me||!pin)return false;
+      if(!this.live||!seats?.[0]||!isRider(seats,this.me)||!pin)return false;
       const point=[pin.x,pin.z];
       if(!chartPoint(point)||!chartText(pin.name,96)||!pin.name.trim())return false;
       return this.session.sendWorld({op:"stop",key,driver:seats[0],rider:this.me,point,name:pin.name},this.host?seats[0]:"host");
     }
     publishRoute(v,pin,guide){
       const key=this.key(v),seats=this.seats.get(key);
-      if(!this.live||seats?.[0]!==this.me||!seats[1]){this.sentRoute=null;return;}
+      if(!this.live||seats?.[0]!==this.me||!seats.slice(1).some(Boolean)){this.sentRoute=null;return;}
       let route=null;
       if(pin){
         const xy=p=>[round(p.x,10),round(p.z,10)];
@@ -73,14 +85,16 @@
         if(!validRoute(route))return;
       }
       const now=this.env.now(),state=JSON.stringify(route),last=this.sentRoute;
-      if(last&&last.key===key&&last.rider===seats[1]&&last.state===state&&now-last.at<1500)return;
-      if(this.session.sendWorld({op:"gps",key,driver:this.me,rider:seats[1],route},this.host?seats[1]:"host"))
-        this.sentRoute={key,rider:seats[1],state,at:now};
+      const riders=seats.slice(1).filter(Boolean),crew=riders.join(",");
+      if(last&&last.key===key&&last.crew===crew&&last.state===state&&now-last.at<1500)return;
+      let delivered=true;
+      for(const rider of riders)if(!this.session.sendWorld({op:"gps",key,driver:this.me,rider,route},this.host?rider:"host"))delivered=false;
+      if(delivered)this.sentRoute={key,crew,state,at:now};
     }
     receiveCabin(sender,p){
       if(!validId(p.key))return;
       const seats=this.seats.get(p.key);
-      if(!seats||!seats[0]||!seats[1]||seats[0]!==p.driver||seats[1]!==p.rider)return;
+      if(!seats?.[0]||seats[0]!==p.driver||!isRider(seats,p.rider))return;
       const stop=p.op==="stop",to=stop?p.driver:p.rider;
       if(this.host?sender!==(stop?p.rider:p.driver):sender!=="host")return;
       if(stop?!chartPoint(p.point)||!chartText(p.name,96)||!p.name.trim():!validRoute(p.route))return;
@@ -101,7 +115,7 @@
     seat(id=this.me){
       for(const [key,pair] of this.seats){
         const side=pair.indexOf(id);
-        if(side!==-1)return {key,v:this.vehicles.get(key),side:side?"passenger":"driver"};
+        if(side!==-1)return {key,v:this.vehicles.get(key),side:seatsByName[side]};
       }
       return null;
     }
@@ -131,42 +145,45 @@
       // nobody has claimed that car. Occupied vehicles and units always lead.
       const items=[...this.vehicles].sort(([a,v],[b,w])=>Number(this.seats.has(b)||this.env.police(w))-Number(this.seats.has(a)||this.env.police(v)));
       const rows=items.slice(0,192).map(([key,v])=>this.row(key,v));
-      this.session.sendWorld({op:"fleet",n:++this.epoch,rows,response:this.env.response?.()},target);
+      const benches=[];
+      for(const [key,seats] of this.seats)if(seats[2]||seats[3])benches.push([key,seats[2]||"",seats[3]||""]);
+      this.session.sendWorld({op:"fleet",n:++this.epoch,rows,benches,response:this.env.response?.()},target);
     }
-    claim(who,key){
+    claim(who,key,preferred,bench){
       const v=this.vehicles.get(key),old=this.seat(who);
       if(old)return old.key===key?old.side:"";
       if(!v||v.wrecked)return "";
-      const seats=this.seats.get(key)||["",""],index=seats[0]?1:0;
-      if(seats[index]||index===1&&!this.env.passengerFree(v))return "";
+      const seats=this.seats.get(key)||["",""],side=this.available(v,preferred,bench),index=seatsByName.indexOf(side);
+      if(index<0)return "";
       if(index===0&&who!==this.me){
         const replacement=this.env.remoteDriver?.(v);
         if(replacement&&replacement!==v)this.attach(key,replacement);
       }
-      seats[index]=who;this.seats.set(key,seats);return index?"passenger":"driver";
+      seats[index]=who;this.seats.set(key,seats);return side;
     }
     leave(who){
       const s=this.seat(who);if(!s)return;
-      if(this.receivedRoute?.key===s.key)this.receivedRoute=null;
-      if(this.stopRequest?.key===s.key)this.stopRequest=null;
+      if(this.receivedRoute?.key===s.key&&(s.side==="driver"||who===this.me))this.receivedRoute=null;
+      if(this.stopRequest?.key===s.key&&(s.side==="driver"||who===this.stopRequest.rider))this.stopRequest=null;
       if(this.sentRoute?.key===s.key)this.sentRoute=null;
-      const pair=this.seats.get(s.key);pair[s.side==="driver"?0:1]="";
-      if(!pair[0]&&!pair[1])this.seats.delete(s.key);
+      const pair=this.seats.get(s.key);pair[seatsByName.indexOf(s.side)]="";
+      if(s.v?.rearDoors&&seatsByName.indexOf(s.side)>=2)s.v.rearDoors[s.side==="rear-left"?-1:1]=0;
+      if(!pair.some(Boolean))this.seats.delete(s.key);
       if(s.side==="driver"){this.samples.delete(s.key);if(this.host&&s.v)this.env.park?.(s.v);}
       if(this.host)this.broadcast();
     }
-    ask(v,done){
+    ask(v,done,preferred=""){
       const key=this.key(v);
       if(!this.live||!key)return false;
       if(this.pending)return true;
-      if(this.host){const side=this.claim(this.me,key);done(side);this.broadcast();return true;}
-      this.pending={key,done,until:this.env.now()+4500};this.session.sendWorld({op:"board",key});return true;
+      if(this.host){const side=this.claim(this.me,key,preferred,true);done(side);this.broadcast();return true;}
+      this.pending={key,done,until:this.env.now()+4500};this.session.sendWorld({op:"board",key,preferred,bench:true});return true;
     }
     release(){
       if(!this.live)return;
       this.receivedRoute=this.sentRoute=this.stopRequest=null;
       if(this.host)this.leave(this.me);
-      else {this.session.sendWorld({op:"leave"});const s=this.seat();if(s)this.seats.get(s.key)[s.side==="driver"?0:1]="";}
+      else {this.session.sendWorld({op:"leave"});const s=this.seat();if(s)this.seats.get(s.key)[seatsByName.indexOf(s.side)]="";}
     }
     receive(sender,p){
       if(!this.session.isShared||!p||typeof p!=="object")return;
@@ -176,7 +193,7 @@
         if(!participant(sender)||sender==="host")return;
         if(p.op==="contact"){this.contacts.accept(sender,p);return;}
         if(p.op==="board"&&validId(p.key)){
-          this.scan();const side=this.claim(sender,p.key);this.broadcast();
+          this.scan();const side=this.claim(sender,p.key,p.preferred,p.bench===true);this.broadcast();
           this.session.sendWorld({op:"seat",key:p.key,side},sender);
         }else if(p.op==="leave")this.leave(sender);
         else if(p.op==="wheel"&&validId(p.key)&&validMotion(p.motion)){
@@ -191,7 +208,7 @@
       }
       if(sender!=="host")return;
       if(p.op==="impact"){this.contacts.apply(p);return;}
-      if(p.op==="seat"&&this.pending?.key===p.key&&["","driver","passenger"].includes(p.side)){
+      if(p.op==="seat"&&this.pending?.key===p.key&&(p.side===""||seatsByName.includes(p.side))){
         const r=this.pending;this.pending=null;r.done(p.side);return;
       }
       if(p.op!=="fleet"||!Number.isSafeInteger(p.n)||p.n<=this.lastFrame||!Array.isArray(p.rows)||p.rows.length>192||!p.rows.every(parseRow))return;
@@ -200,6 +217,25 @@
         if(present.has(key)||driver&&occupied.has(driver)||rider&&occupied.has(rider))return;
         present.add(key);if(driver)occupied.add(driver);if(rider)occupied.add(rider);
         if(driver||rider)nextSeats.set(key,[driver,rider]);
+      }
+      if(p.benches!==undefined){
+        if(!Array.isArray(p.benches)||p.benches.length>8)return;
+        const seen=new Set();
+        for(const row of p.benches){
+          if(!Array.isArray(row)||row.length!==3)return;
+          const [key,left,right]=row;
+          if(seen.has(key)||!present.has(key)||!p.rows.some(r=>r[0]===key&&r[1]==="estate"))return;
+          seen.add(key);
+          for(const who of [left,right])if(who!==""){
+            if(!participant(who)||occupied.has(who))return;
+            occupied.add(who);
+          }
+          const seats=nextSeats.get(key)||["",""];seats.push(left,right);nextSeats.set(key,seats);
+        }
+      }
+      for(const [key,old] of this.seats)if(old.length>2){
+        const doors=this.vehicles.get(key)?.rearDoors;
+        if(doors)for(const i of [2,3])if(old[i]!==nextSeats.get(key)?.[i])doors[i===2?-1:1]=0;
       }
       this.lastFrame=p.n;this.seats=nextSeats;
       if(this.receivedRoute&&!this.passengerRoute(this.vehicles.get(this.receivedRoute.key)))this.receivedRoute=null;
@@ -248,6 +284,7 @@
     stop(){
       if(!this.live)return;
       this.env.detach?.();this.live=false;
+      for(const v of this.vehicles.values())if(v.rearDoors)delete v.rearDoors;
       for(const [key,state] of this.original){const v=this.vehicles.get(key);if(v)Object.assign(v,state);}
       for(const key of this.spawned)this.env.remove(this.vehicles.get(key));
       this.env.stop?.();this.vehicles.clear();this.ids=new WeakMap();this.seats.clear();this.samples.clear();this.spawned.clear();this.original.clear();
@@ -265,6 +302,15 @@
           color:s.v.color||"#293e52",state:condition(s.v),fit:fittings(s.v),wear:BayFriendContacts.wear(s.v),rev:this.contacts.revision(s.key)});}
       }
       if(this.pending&&now>this.pending.until){const r=this.pending;this.pending=null;r.done("");this.release();}
+      for(const [key,seats] of this.seats)if(seats.length>2){
+        const v=this.vehicles.get(key);if(!v)continue;
+        for(const index of [2,3]){
+          const who=seats[index];if(who===this.me)continue;
+          const door=who&&this.session.peers.get(who)?.boarding,side=index===2?-1:1;
+          const angle=door?.key===key&&door.seat===seatsByName[index]?door.angle:0;
+          if(angle||v.rearDoors?.[side])(v.rearDoors||={})[side]=angle;
+        }
+      }
       for(const [key,s] of this.samples){
         const v=this.vehicles.get(key);if(!v||this.host&&!this.occupant(v,"driver")){this.samples.delete(key);continue;}
         this.place(v,s,now);

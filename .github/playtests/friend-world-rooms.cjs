@@ -105,4 +105,39 @@ async function check({host,mover,spectator,wait,click,menu}){
     console.log("PASS real RTC traffic, both front doors, two human-driven cars collided, police and helicopter",JSON.stringify({ambient:ambient.id,key,second,damage,moverId,riderId}));
   }finally{for(const p of [host,mover,spectator])await menu(p);}
 }
-module.exports={observe,check};
+async function fourSeats(host,guests,{wait,click,menu}){
+  const people=[host,...guests],wagon='sharedFleet.vehicles.get("marlin-crew-wagon")';
+  await menu(host);
+  for(const p of people){
+    await click(p,"Mark the four-seat wagon");
+    await wait(p,'!document.querySelector("#panel:not([hidden])")&&s.local?.kind==="foot"');
+    await p.read(`{const previous=BayRescue.Service.prototype.step;
+      BayRescue.Service.prototype.step=function(dt,e){window.crewWalker=e.hero;return previous.apply(this,arguments);};}`);
+  }
+  const seats=["driver","passenger","rear-left","rear-right"];
+  for(const [i,p] of people.entries()){
+    await wait(p,"window.crewWalker&&"+wagon);
+    await p.read(`{const v=${wagon},spot=BayDriving.world(v,${i%2?1.85:-1.85},${i>1?-1.12:-.1});
+      Object.assign(crewWalker,spot,{yaw:v.yaw});}`);
+    await p.tap("KeyE");await wait(p,'s.local?.vehicleId==="marlin-crew-wagon"&&s.local.seat==='+JSON.stringify(seats[i]));
+  }
+  const ids=await Promise.all(people.map(p=>p.read("s.localId")));
+  for(const p of people)await wait(p,JSON.stringify(seats)+".every((seat,i)=>sharedFleet.occupant("+wagon+",seat)==="+JSON.stringify(ids)+"[i])");
+  await host.tap("KeyJ");
+  await wait(host,'document.querySelector(".atlas-county")');
+  const stop=await host.read(`(()=>{const list=document.querySelector(".atlas-county");list.value="ridge-lookout";
+    list.dispatchEvent(new Event("change"));return list.selectedOptions[0].textContent;})()`);
+  await host.tap("KeyJ");
+  for(const p of guests)await wait(p,'document.querySelector("#objectiveTag").textContent==="Driver’s GPS"&&document.querySelector("#objectiveText").textContent.includes('+JSON.stringify(stop)+')');
+  await guests[2].capture("meetup-four-seat-wagon.jpg");
+  const start=await host.read("({x:"+wagon+".x,z:"+wagon+".z})");
+  await host.key("keyDown","KeyW");
+  try{await wait(host,distance(wagon,start)+">6");}finally{await host.key("keyUp","KeyW");}
+  await host.key("keyDown","Space");
+  try{for(const p of people)await wait(p,distance(wagon,start)+">4&&Math.abs("+wagon+".speed)<1");}
+  finally{await host.key("keyUp","Space");}
+  await guests[1].tap("KeyE");await wait(guests[1],'s.local?.kind==="foot"&&!s.local.seat');
+  await wait(host,"!sharedFleet.occupant("+wagon+",'rear-left')&&sharedFleet.occupant("+wagon+",'rear-right')==="+JSON.stringify(ids[3]));
+  console.log("PASS four room-code players marked the Marlin wagon, took four distinct seats with E, shared the driver's Lantern Ridge GPS, drove together and let one rear passenger out.");
+}
+module.exports={observe,check,fourSeats};

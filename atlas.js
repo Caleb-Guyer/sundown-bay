@@ -458,7 +458,7 @@
     // The flash, damage, steer and door poses still come from this exact car.
     // At dashboard-map scale only an unchanged body can use the shared print.
     if(!lowDetail||s<2||s>16||!printKinds.has(v.kind)||v.damage||v.hydraulic||v.flatSide||
-      v.doorAngle||v.passengerDoor||movingLamps&&!separateLamps||Math.abs(v.steer||0)>.0001||BayStreetReactions.hornPulse(v,t)){
+      v.doorAngle||v.passengerDoor||v.rearDoors?.[-1]||v.rearDoors?.[1]||movingLamps&&!separateLamps||Math.abs(v.steer||0)>.0001||BayStreetReactions.hornPulse(v,t)){
       carSprite(c,v,x,y,s,t);BayStreetCars.map(c,v,x,y,s,t);return false;
     }
     // Registry lenses appear at 2.2 px/m, coachwork changes at 3.5, and mirrors and plates at 4.
@@ -961,6 +961,8 @@
       if(visible(px(rear.x-8),py(rear.z),18*s))BayMercadoArt.receivingMap(ctx,px,py,s,streetTime);
       const bay=BayMotelParking.bay;
       if(visible(px(bay.x),py(bay.z),6*s))BayMotelParking.map(ctx,px,py,s,opt.lowDetail);
+      const crew=BayMotelParking.crewBay;
+      if(visible(px(crew.x),py(crew.z),6*s))BayMotelParking.map(ctx,px,py,s,opt.lowDetail,true);
     }
     if(opt.neon&&visible(px(117),py(-36),54*s)){
       BayMarlinRoofArt.map(ctx,opt,px,py,s,visible);BayMarlinNeonArt.map(ctx,opt,px,py,s,visible);

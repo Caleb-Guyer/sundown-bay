@@ -2,6 +2,7 @@
 (() => {
   "use strict";
   const bay={x:133.75,z:-36.4,yaw:0,kind:"parking",name:"Room 14 guest parking"};
+  const crewBay={x:135.5,z:-51,yaw:Math.PI};
   const key="sundownBay.guestParking.v1",halfWidth=1.68,halfLength=3.42;
   const stop={x:bay.x,z:bay.z+halfLength+.12,w:1.70,d:.21,top:.27,bottom:0,streetProp:true};
   function inside(v){
@@ -44,6 +45,14 @@
       stripe(.16,z+.18,.093,.35,paint);stripe(.36,z,.10,.70,paint);stripe(.25,z-.032,.32,.083,paint);
       g.box(0,.18,halfLength+.12,1.70,.18,.21,"#beb79f");g.box(-.61,.282,halfLength+.12,.23,.03,.12,"#cf9d68");
       g.box(.61,.282,halfLength+.12,.23,.03,.12,"#cf9d68");
+      const dx=crewBay.x-bay.x,dz=crewBay.z-bay.z,teal="#81b4a7";
+      for(const side of [-1,1]){
+        stripe(dx+side*1.44,dz,.08,6.2,teal);
+        stripe(dx+side*1.18,dz-3.08,.60,.08,teal);
+      }
+      stripe(dx,dz+3.06,2.96,.08,teal);
+      stripe(dx-.44,dz-3.56,.12,.44,paint);stripe(dx-.18,dz-3.77,.64,.13,paint);
+      stripe(dx+.08,dz-3.72,.12,.80,paint);
     });
   }
   function paintBay(ctx){
@@ -52,7 +61,13 @@
     ctx.fillStyle="#f2dfa8";ctx.textAlign="center";ctx.font="bold .77px sans-serif";ctx.fillText("14",0,-2.25);
   }
   let baySheet;
-  function map(ctx,px,py,scale,lowDetail=false){
+  function map(ctx,px,py,scale,lowDetail=false,crew=false){
+    if(crew){
+      ctx.save();ctx.translate(px(crewBay.x),py(crewBay.z));ctx.scale(scale,scale);
+      ctx.strokeStyle="#81b4a7";ctx.lineWidth=.09;ctx.beginPath();
+      ctx.moveTo(-.88,3.1);ctx.lineTo(-1.44,3.1);ctx.lineTo(-1.44,-3.06);ctx.lineTo(1.44,-3.06);ctx.lineTo(1.44,3.1);ctx.lineTo(.88,3.1);ctx.stroke();
+      ctx.fillStyle="#e7d5a7";ctx.textAlign="center";ctx.font="bold 1px sans-serif";ctx.fillText("4",0,4.03);ctx.restore();return;
+    }
     ctx.save();ctx.translate(px(bay.x),py(bay.z));ctx.scale(scale,scale);
     if(lowDetail&&scale<=16){
       baySheet??=BayMapSheet(-1.8,-3.8,3.6,7.4,32,paintBay);
@@ -60,5 +75,5 @@
     }else paintBay(ctx);
     ctx.restore();
   }
-  window.BayMotelParking={bay,stop,inside,read,write,release,install,map};
+  window.BayMotelParking={bay,crewBay,stop,inside,read,write,release,install,map};
 })();
