@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 428be102efafae4f3df4089cfa78b85fa4696c4b
+          ref: b9d75aeabd2daea08d8c0792dd614a1aae022c78
           path: release
           persist-credentials: false
       - name: Measure the tower and its weather station in Street
