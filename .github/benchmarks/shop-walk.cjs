@@ -1,7 +1,7 @@
 const assert=require("node:assert/strict");
 const frameWindows=require("./frame-windows.cjs");
 
-module.exports=async function shopWalk({js,tap,waitFor,mode,asset}){
+module.exports=async function shopWalk({js,send,tap,waitFor,mode,asset}){
   assert.equal(mode,"street");
   await js(`window.shopTiming={stalls:[],longFrames:[]};const q=shopTiming,follow=BayCamera.prototype.update,sample=BayFrameCheck.prototype.frame;
     function keepLongest(list,record){list.push(record);list.sort((a,b)=>b.ms-a.ms);if(list.length>5)list.pop();}
@@ -47,12 +47,26 @@ module.exports=async function shopWalk({js,tap,waitFor,mode,asset}){
       }
       requestAnimationFrame(step);
     }requestAnimationFrame(step);true`);
+  await send("Profiler.enable");await send("Profiler.setSamplingInterval",{interval:2500});await send("Profiler.start");
+  const origin=await js("performance.now()");
   await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click()");
   const result="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')['Street walk']";
   try{await waitFor(result,100000);}finally{await js("q.stop=true;true");}
   const row=await js(result),path=await js("({entries:q.cuts,exits:q.exits,rolling:q.rolling,street:!document.querySelector('#streetRaster').hidden})");
   console.log("PERF shop walk",asset,JSON.stringify(row));console.log("PERF shop route",JSON.stringify(path));
   console.log("PERF shop frame timings",JSON.stringify(await js("({stalls:q.stalls,longFrames:q.longFrames})")));
+  const {profile}=await send("Profiler.stop");
+  const {nodes,samples,timeDeltas}=profile;
+  const byId=new Map(nodes.map(n=>[n.id,n])),parents=new Map();
+  for(const n of nodes)for(const c of n.children||[])parents.set(c,n.id);
+  const spans=await js("q.longFrames.map(f=>[q.start+f.at,q.start+f.at+f.ms])"),hits=new Map();
+  let ms=origin;
+  for(let i=0;i<samples.length;i++){
+    ms+=timeDeltas[i]/1000;if(!spans.some(([a,b])=>ms>=a&&ms<b))continue;
+    const stack=[];for(let id=samples[i];id;id=parents.get(id))stack.push(byId.get(id).callFrame.functionName||"(anonymous)");
+    const key=stack.slice(0,8).join(" < ");hits.set(key,(hits.get(key)||0)+1);
+  }
+  for(const [stack,count] of [...hits].sort((a,b)=>b[1]-a[1]).slice(0,12))console.log("PERF shop sampled stack",count,stack);
   assert(row.seconds>=60&&row.metres>=35&&path.entries>=3&&path.exits>=3&&path.street);
   assert(row.p95<=33.4&&path.rolling.rollingLow>=30,"Shop walk missed the Street budget");
 };
