@@ -173,13 +173,11 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     if(privateDriver&&process.argv.includes("--two-core")){
       await tap("Escape");
       await js("("+require("./campaign-frame-trace.cjs").toString()+")()");
-      const finishTrace=await require("./walk-timeline.cjs")(send);
       await js(`const walkHome={x:recQA.hero.x,z:recQA.hero.z,yaw:recQA.hero.yaw};
         Object.assign(recQA.hero,{x:162.8,z:-42});recQA.rig.reset(recQA.hero);
         recQA.walkDirection=1;recQA.hurdles=0;recQA.previousWalkZ=recQA.hero.z;
         recQA.hurdleZ=BayBeachDash.gates.find(g=>g.type==="rail").z;
         performance.mark('walk-start');Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click();`);
-      await finishTrace();
       const savedWalk="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')['Street walk']";
       try{
         await waitFor(savedWalk,100000);
