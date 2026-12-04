@@ -5,31 +5,36 @@ on:
 permissions:
   contents: read
 jobs:
-  ocean-drive:
-    name: Trace the first city-drive second after the street walk
+  ridge-drive:
+    name: Measure release ridge ${{ matrix.route }} in Street
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [walk, drive]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: c12f49fdc4dc18dd041d13a23230a3fdeff05fd6
-          path: runner
+          ref: 81125a9383b26bcb937cb66c347796a1a5cd7675
+          path: release
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: fd05c4501a6b50bddff511568952ea6cd798df6c
-          path: runner/baseline-release
-          persist-credentials: false
-      - name: Time mesh creation and drawing in the opening frames
-        working-directory: runner
+      - name: Measure Street on the ridge
+        working-directory: release
+        env:
+          ROUTE: ${{ matrix.route }}
         run: |
+          cp ../.github/benchmarks/{chromebook-runner.py,chromebook.cjs,ridge-pilot.cjs,frame-windows.cjs} .github/benchmarks/
           lscpu | grep 'Model name'
-          mv .github/benchmarks/chromebook.cjs .github/benchmarks/street-route.cjs
-          cp baseline-release/.github/benchmarks/street-budget.cjs .github/benchmarks/release-budget.cjs
-          cp baseline-release/.github/benchmarks/drive.cjs .github/benchmarks/drive.cjs
-          cp baseline-release/.github/playtests/coast-driver.cjs .github/playtests/coast-driver.cjs
-          cp ../.github/benchmarks/drive-opening.cjs .github/benchmarks/chromebook.cjs
-          python3 .github/benchmarks/chromebook-runner.py street public
+          if [ "$ROUTE" = walk ]; then cp ../.github/benchmarks/lookout-walk.cjs .github/benchmarks/chromebook.cjs; fi
+          python3 .github/benchmarks/chromebook-runner.py street candidate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lantern-ridge-${{ matrix.route }}
+          path: release/*.jpg
+          retention-days: 3
+          if-no-files-found: ignore
