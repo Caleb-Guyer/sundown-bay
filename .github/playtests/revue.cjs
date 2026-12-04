@@ -1,7 +1,8 @@
 const assert=require("node:assert/strict");
 module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await require("./road-finish.cjs")(js);
-  const observe=`const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h)=>{q.club=r;q.head=h;return draw(r,h);};
+  const observe=`const paint=drawBayMap;window.drawBayMap=(c,s)=>{if(s.solsInterior)q.shopMap=[s.cx,s.cz,s.scale];return paint(c,s);};
+    const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h)=>{q.club=r;q.head=h;return draw(r,h);};
     const traverse=BayRooftops.Traversal.prototype.step;BayRooftops.Traversal.prototype.step=function(dt,h){
       const a=this.action,result=traverse.apply(this,arguments);q.traversal=this;
       if(a?.kind==="ladder"&&a.ladder===BayRidgeWatch.ladder&&a.dir<0&&!this.raised)q.touchdown={x:h.x,z:h.z,y:h.y};
@@ -77,12 +78,13 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await verify("document.querySelector('#context').textContent.includes('Sol’s camera')");
   await verify("document.querySelector('#rain').hidden&&BaySolsChair.inside(q.h)");
   if(mode==="street")await verify("q.rig.distance<2.65");
+  else await verify("q.shopMap&&Math.hypot(q.shopMap[0]-q.h.x,q.shopMap[1]-q.h.z)<1.6&&q.shopMap[2]>14");
   await snap("sols-interior");await tap("KeyF");
   await js("document.querySelector('.sol-poses button:last-child').click()");
   await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Wink')");
   await snap("sols-portrait");
   await js("[...document.querySelectorAll('#panelBody button')].find(b=>b.innerText.includes('Take the picture')).click()");
-  await verify("JSON.parse(localStorage.getItem('sundownBay.v1')).barberBook.print.pose===2");
+  await verify("JSON.parse(localStorage.getItem('sundownBay.v1')).barberBook.print?.pose===2");
   await approach(86.65,-94.2,.32);
   await stage("({x:84.4,z:BayHotHeels.door.z})");await approach(86.95,-89,.24);
   await verify("BayHotHeels.swing>1.35");await snap("open-club-door");await js("q.rig.reset(q.h,Math.PI/2);true");

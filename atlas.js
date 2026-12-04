@@ -918,6 +918,9 @@
       if(roofs)drawLayer(roofs);
       else{ctx.save();ctx.translate(w/2-opt.cx*s,h/2+opt.cz*s);ctx.scale(s,-s);paintBuildings(ctx,solids,true);oceanFrontages(ctx);ctx.restore();}
     }
+    if(street&&opt.solsInterior){
+      ctx.save();ctx.translate(px(0),py(0));ctx.scale(s,-s);BaySolsChair.shopMap(ctx,true);ctx.restore();
+    }
     if(street&&!patch?.signals)for(const sig of opt.signals||empty)if(visible(px(sig.x),py(sig.z),12*s))BayCrosswalkArt.mapPaint(ctx,px,py,s,sig);
     if(visible(px(226),py(327),143*s)){
       const shore=[];for(let z=208;z<=478;z+=5)shore.push([px(BayCut.coast(z)-.28),py(z)]);

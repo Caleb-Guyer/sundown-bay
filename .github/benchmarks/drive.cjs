@@ -19,16 +19,21 @@ module.exports=async({js,tap,waitFor,mode})=>{
   await waitFor("stageDrive(pair.map,v)",20000);
   await js("pair.start=[v.x,v.z];true");
   await tap("Escape");
-  await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click()");
-  await waitFor("document.getElementById('panel').hidden");
+  await waitFor("!document.getElementById('panel').hidden");
+  // Install the keyboard driver while paused. The first playable frame still
+  // counts, including scene changes, input handling and presentation.
   await js(`const memory={cruise:true},held=new Set();pair.blocks=new Set();pair.history=[];
-    const driveStart=performance.now();let nextSnapshot=0;
+    let driveStart=null,nextSnapshot=0;
     function releaseDriveKeys(){
       for(const code of held)dispatchEvent(new KeyboardEvent('keyup',{code}));
       held.clear();
     }
     function driver(t){const map=pair.map;
       if(pair.stop){releaseDriveKeys();return;}
+      if(driveStart===null){
+        if(!document.getElementById("panel").hidden){pair.driverFrame=requestAnimationFrame(driver);return;}
+        driveStart=t;
+      }
       if(map.streetCar!==v){
         releaseDriveKeys();
         const text=id=>document.getElementById(id)?.textContent?.trim();
@@ -48,6 +53,8 @@ module.exports=async({js,tap,waitFor,mode})=>{
       for(const k of want)if(!held.has(k)){dispatchEvent(new KeyboardEvent('keydown',{code:k}));held.add(k);}
       pair.driverFrame=requestAnimationFrame(driver);
     }pair.driverFrame=requestAnimationFrame(driver);true`);
+  await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click()");
+  await waitFor("document.getElementById('panel').hidden");
   const row="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')["+JSON.stringify(mode==="street"?"Street drive":"Overhead drive")+"]";
   try{await waitFor("pair.lost||Boolean("+row+")",100000);}finally{await js("pair.stop=true;cancelAnimationFrame(pair.driverFrame);releaseDriveKeys();true");}
   const lost=await js("pair.lost||null");

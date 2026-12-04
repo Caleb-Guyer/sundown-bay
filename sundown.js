@@ -18727,6 +18727,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(roofs)drawLayer(roofs);
       else{ctx.save();ctx.translate(w/2-opt.cx*s,h/2+opt.cz*s);ctx.scale(s,-s);paintBuildings(ctx,solids,true);oceanFrontages(ctx);ctx.restore();}
     }
+    if(street&&opt.solsInterior){
+      ctx.save();ctx.translate(px(0),py(0));ctx.scale(s,-s);BaySolsChair.shopMap(ctx,true);ctx.restore();
+    }
     if(street&&!patch?.signals)for(const sig of opt.signals||empty)if(visible(px(sig.x),py(sig.z),12*s))BayCrosswalkArt.mapPaint(ctx,px,py,s,sig);
     if(visible(px(226),py(327),143*s)){
       const shore=[];for(let z=208;z<=478;z+=5)shore.push([px(BayCut.coast(z)-.28),py(z)]);
@@ -81235,7 +81238,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     box(91.36,2.92,-94.70,1.18,.10,.39,"#ebd9af");
   }
-  function shopMap(c){
+  function shopMap(c,close=false){
     const tile=(x,z,w,d,color)=>{c.fillStyle=color;c.fillRect(x,z,w,d);};
     tile(88.72,-98.22,5.63,6.55,"#c6b991");
     for(let i=0;i<7;i++)for(let j=i%2;j<8;j+=2)tile(88.73+i*.8,-98.21+j*.81,.79,.8,"#a1aa94");
@@ -81244,6 +81247,17 @@ window.buildBayCity = function buildBayCity(g,water) {
     tile(91.82,-92.29,.54,.38,"#718c87");tile(cameraMark.x-.22,-93.13,.44,.31,"#4a4944");
     tile(90.48,-98.08,3.36,.11,"#627e73");
     tile(cameraMark.x-.25,-94.23,.50,.06,"#fff1c9");tile(cameraMark.x-.03,-94.44,.06,.24,"#fff1c9");
+    if(close){
+      tile(88.44,-98.48,5.92,.26,"#716c5e");tile(94.35,-98.48,.22,7.04,"#716c5e");tile(88.44,-91.67,5.91,.22,"#716c5e");
+      tile(88.46,-98.22,.26,3.39,"#716c5e");tile(88.46,-93.57,.26,1.90,"#716c5e");
+      tile(90.07,-98.15,2.5,.14,"#6c443e");tile(90.12,-97.68,2.40,.057,"#c38568");
+      tile(91.24,-92.33,2.81,.052,"#738681");tile(91.95,-91.97,.11,.16,"#b7b7a8");
+      for(let i=0;i<4;i++)tile(92.97+i*.18,-92.10,.10,.10,["#b87856","#728772","#cbad7a","#8d6354"][i]);
+      c.strokeStyle="#675f51";c.lineWidth=.045;c.beginPath();
+      for(const [dx,dz] of [[-.28,.28],[.30,.22],[.02,-.34]]){c.moveTo(cameraMark.x,-92.98);c.lineTo(cameraMark.x+dx,-92.98+dz);}
+      c.stroke();tile(cameraMark.x-.22,-93.13,.44,.31,"#534b43");tile(cameraMark.x-.082,-93.23,.164,.12,"#303f40");
+      tile(cameraMark.x+.04,-93.05,.16,.12,"#e1d6b8");
+    }
   }
   const sol={id:"sol-barber",name:"Sol",x:86.78,z:-94.88,yaw:.09,style:3,role:"local",
     skin:"#986b51",shirt:"#d0d6ca",pants:"#465254",hair:"#464342"};
@@ -99670,6 +99684,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(inShop){
         const depth=clamp((hero.x-88.72)/2.3,0,1);
         state.scale+=(h/(14*cameraRig.zoom)-state.scale)*depth;
+        state.cx+=(91.53-state.cx)*depth;state.cz+=(-94.95-state.cz)*depth;
+        state.solsInterior=true;
       }
       if(unit.eye)scoutMapView(state,w,h);
       if(unit.transition&&!unit.transition.braking){const q=BaySecondUnit.travel(unit.transition);state.cx=q.x;state.cz=q.z;state.scale=h/(47+q.high*2.65);state.rotation=state.cameraYaw=0;}

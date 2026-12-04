@@ -14935,6 +14935,8 @@
       if(inShop){
         const depth=clamp((hero.x-88.72)/2.3,0,1);
         state.scale+=(h/(14*cameraRig.zoom)-state.scale)*depth;
+        state.cx+=(91.53-state.cx)*depth;state.cz+=(-94.95-state.cz)*depth;
+        state.solsInterior=true;
       }
       if(unit.eye)scoutMapView(state,w,h);
       if(unit.transition&&!unit.transition.braking){const q=BaySecondUnit.travel(unit.transition);state.cx=q.x;state.cz=q.z;state.scale=h/(47+q.high*2.65);state.rotation=state.cameraYaw=0;}
