@@ -16,8 +16,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Measure one minute after the opening ferry
+      - name: Compare the same walk in three presentation modes
+        env:
+          WORKER: ${{ matrix.worker }}
         run: |
           lscpu | grep 'Model name'
           touch .github/playtests/walk-study
-          python3 .github/benchmarks/chromebook-runner.py private-campaign
+          modes=(original layout cpu-layout)
+          for offset in 0 1 2; do
+            mode=${modes[$(( (WORKER - 1 + offset) % 3 ))]}
+            echo "PERF presentation mode $mode"
+            python3 .github/benchmarks/study-canvas.py "$mode"
+            python3 .github/benchmarks/chromebook-runner.py private-campaign
+          done
