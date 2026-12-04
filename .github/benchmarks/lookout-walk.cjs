@@ -30,13 +30,13 @@ module.exports=async function lookoutWalk({js,send,tap,waitFor,mode,asset}){
       for(const e of list.getEntries())if(q.started&&e.startTime<q.started+1900&&e.startTime+e.duration>q.started){
         const heaviest=e.scripts.slice().sort((a,b)=>b.duration-a.duration)[0];
         (q.long??=[]).push({start:Math.round(e.startTime-q.started),ms:Math.round(e.duration),script:heaviest?.sourceFunctionName,
-          scriptMs:Math.round(heaviest?.duration||0),render:e.renderStart?Math.round(e.startTime+e.duration-e.renderStart):0});
+          scriptMs:Math.round(heaviest?.duration||0),allScriptsMs:Math.round(e.scripts.reduce((n,s)=>n+s.duration,0)),
+          blockingMs:Math.round(e.blockingDuration),render:e.renderStart?Math.round(e.startTime+e.duration-e.renderStart):0});
       }
     }).observe({type:"long-animation-frame"});true`);
   await waitFor("q.h&&q.rig&&q.roof");
   await js(`const lot=BayNorthCounty.pullOffs[1][3];Object.assign(q.h,lot,{y:BayNorthCounty.floor(lot.x,lot.z),yaw:0});q.rig.reset(q.h,0);true`);
-  await tap("Escape");await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click()");
-  await waitFor("document.querySelector('#panel').hidden");
+  await tap("Escape");await waitFor("!document.querySelector('#panel').hidden");
   await js(`const controls=new Set(),l=BayRidgeWatch.ladder,approach=[[47.6,953.3],[l.x,l.z]],deck=[[51,955.4],[53.3,956.9],[53.8,957.2],[50.6,956.9],[l.topX,l.z]],back=[[47.5,953.3],[40,950.3]];
     Object.assign(q,{stage:"approach",i:0,climbs:0,returns:0,frames:0,turns:0,travel:0,minY:q.h.y,maxY:q.h.y});
     let previous={x:q.h.x,z:q.h.z};
@@ -67,7 +67,10 @@ module.exports=async function lookoutWalk({js,send,tap,waitFor,mode,asset}){
         if(!q.roof.raised){q.returns++;phase("back");}else hold("KeyS");
       }
       requestAnimationFrame(act);
-    }requestAnimationFrame(act);true`);
+    }q.act=act;true`);
+  // Install the keyboard driver while paused. Its setup must not occupy the
+  // first second of play. The clock still includes every frame from resuming.
+  await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click();requestAnimationFrame(q.act);true");
   const result="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')['Street walk']";
   try{await waitFor(result,100000);}catch(error){
     console.log("PERF incomplete lookout walk",await js("({stage:q.stage,climbs:q.climbs,returns:q.returns,travel:q.travel,position:[q.h.x,q.h.y,q.h.z],level:q.roof.level,action:q.roof.action?.kind,mode:document.querySelector('#mode').textContent,panel:document.querySelector('#panel').hidden})"));
