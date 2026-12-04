@@ -6014,7 +6014,7 @@
       else if(action==="photo-wall")openPanel("heels-portrait");
       else if(action==="card")note("Hot Heels · West table",BayHotHeels.scoreLine(room),6);
       else if(action==="records"){const head=recordRack.floor();head.index=(head.index+1)%BayHotHeels.records.length;head.offset=0;head.cue=(head.cue||0)+1;}
-      else if(action==="floor"||action==="table"||action==="vic"||action==="june"){keys.clear();BayHotHeels.begin(room,action,recordRack.floor().index);}
+      else if(["floor","table","vic","june","roll","signal"].includes(action)){keys.clear();BayHotHeels.begin(room,action,recordRack.floor().index);}
       return;
     }
     if(room.kind==="cinema"){
@@ -9202,7 +9202,7 @@
       note("Injured",reason+" · Health "+Math.ceil(streetRisk.health),2.4);return;
     }
     const down={age:0,duration:6,reason,custody};
-    streetRisk.down=down;if(!car){hero.down=down;down.appearance=streetAppearance(hero);hero.yaw=impactYaw;BayStreetAction.startFall(down,impactYaw,force,side);}
+    streetRisk.down=down;if(!car){hero.down=down;down.appearance=streetAppearance(hero);BayStreetAction.startFall(down,impactYaw,force,side,hero.yaw);}
     if(transit.engaged)transit.releaseForBust();
     if(custody)lockupStart();
     else{holdWardEffects();save.civic.discharges++;save.civic.room=BayCivicLife.record(BayCivicLife.spawn("ward"));civicSave();}
@@ -9886,6 +9886,7 @@
     list.push([streetBodyKey(actor,v,side),pt.x,pt.y,pt.z,v.yaw,body.pitch,body.lean]);
   }
   function ridgeNeighbor(){return hero.z>460&&onStreetFeet()&&!heat&&!streetAction.slot&&!unit.transition&&BayNorthCounty.locals.find(p=>!p.down&&dist(hero,p)<2.25);}
+  function atPackingScale(){return hero.z>598&&hero.z<602&&onStreetFeet()&&!heat&&!streetAction.slot&&dist(hero,BayNorthCounty.packing)<1.42;}
   let windDial=null;
   function atWindDial(){return roofs.level==="lookout"&&!roofs.action&&!active&&!heat&&dist(hero,BayRidgeWatch.instrument)<1.65;}
   function ridgeBoxInHand(){
@@ -13908,6 +13909,9 @@
     }
     if(room){
       if(room.kind==="cinema"){Object.assign(cam,BayCineRoom.camera(room,innerWidth/innerHeight));return;}
+      if(room.kind==="heels"&&room.game?.type==="roll"){
+        Object.assign(cam,{x:18,z:-1.58,y:2.48,yaw:0,pitch:-.34,focal:1.37});return;
+      }
       if(room.kind==="heels"&&room.game?.type==="table"){
         // From the aisle, Vic's shoulders stay clear of the line between the two rails.
         Object.assign(cam,{x:-4.5,y:3.60,z:-2,yaw:-.7644,pitch:-.4623,focal:Math.min(2.25,innerWidth/innerHeight*1.45)});return;
@@ -14309,8 +14313,11 @@
     if(f)return {...v,pitch:f.pitch,lean:v.lean+f.spin*.09,onDeck:true};
     if(deck){const relative=v.yaw-deck.yaw;return {...v,pitch:v.pitch-Math.atan(deck.grade*Math.cos(relative)),lean:v.lean-Math.atan(deck.grade*Math.sin(relative)),onDeck:true};}
     if(BayButtonwoodYard.onRamp(v.x,v.z)||v.z>=414&&BayNorthCounty.land(v.x,v.z)){
-      const s=BayDriving.world(v,0,1.4),b=BayDriving.world(v,0,-1.4),r=BayDriving.world(v,1,0),l=BayDriving.world(v,-1,0);
-      return {...v,pitch:v.pitch-Math.atan((footLevel(s.x,s.z)-footLevel(b.x,b.z))/2.8),lean:v.lean+Math.atan((footLevel(r.x,r.z)-footLevel(l.x,l.z))/2)};
+      const shape=v.footprint?.axles?v.footprint:bayCarLayout(v.kind),[back,front]=shape.axles;
+      const wheel=(side,axle)=>{const p=BayDriving.world(v,side*shape.track,axle);return footLevel(p.x,p.z);};
+      const fl=wheel(-1,front),fr=wheel(1,front),bl=wheel(-1,back),br=wheel(1,back);
+      const forward=(fl+fr-bl-br)/(2*(front-back)),across=(fr+br-fl-bl)/(4*shape.track);
+      return {...v,pitch:(v.pitch||0)-Math.atan(forward),lean:(v.lean||0)+Math.atan(across/Math.hypot(1,forward))};
     }
     const grade=v.z>181?BayCut.grade(v.x,v.z):0,h=v.hydraulic;if(!grade&&(!h||h.rest))return v;
     return {...v,pitch:(v.pitch||0)+(h?.pitch||0)-Math.atan(grade*Math.cos(v.yaw)),lean:(v.lean||0)+(h?.lean||0)-Math.atan(grade*Math.sin(v.yaw))};
@@ -16627,7 +16634,8 @@
     }else if(room?.kind==="heels"){
       $("objective").hidden=true;$("mode").textContent="Hot Heels Revue";$("speed").textContent="";
       contextHint(...BayHotHeels.prompt(room,recordRack.floor()));
-    }else if(ridgeNeighbor()){
+    }else if(atPackingScale())contextHint("F",BayNorthCounty.carrying?"Weigh Lee’s orange crate":"Read the packing scale ticket");
+    else if(ridgeNeighbor()){
       const p=ridgeNeighbor();contextHint("F",BayNorthCounty.carrying&&p===BayNorthCounty.locals[1]?"Give Lee the oranges":"Talk to "+p.name);
     }
     else if(BaySolsChair.service.current)contextHint("F","Sol’s Barber Shop · Leave the chair");
@@ -19441,6 +19449,9 @@
     }
     if(ev.code==="KeyF"&&facilityDoor()){ev.preventDefault();if(!ev.repeat)enterFacility(facilityDoor());return;}
     if(ev.code==="KeyF"&&byWardWindow()){ev.preventDefault();if(!ev.repeat)visitPilar();return;}
+    if(ev.code==="KeyF"&&atPackingScale()){
+      ev.preventDefault();if(!ev.repeat)note("Palma Citrus",BayNorthCounty.scaleTicket(),6);return;
+    }
     if(ev.code==="KeyF"&&ridgeNeighbor()){
       ev.preventDefault();if(!ev.repeat){
         const p=ridgeNeighbor(),reply=BayNorthCounty.errand(p);speak(p.name,reply.line);

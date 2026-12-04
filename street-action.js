@@ -22,10 +22,10 @@
     }
     fall(p,yaw,lethal=false,cabin=null,force=1.6,side=Math.sin((p.yaw||0)-yaw)){
       if(cabin?p.down:!eligible(p))return false;
-      p.down={age:0,duration:lethal?32:12,dead:lethal};p.yaw=yaw;p.moving=false;p.startle=p.sprayPose=null;p.flee=null;
+      p.down={age:0,duration:lethal?32:12,dead:lethal};p.moving=false;p.startle=p.sprayPose=null;p.flee=null;
       this.lastFalls.push(p);this.count++;
       if(cabin){p.down.seatedIn=cabin.car;p.down.side=cabin.side;return true;}
-      startFall(p.down,yaw,force,side);
+      startFall(p.down,yaw,force,side,p.yaw);
       if(this.marks.length>=20)this.marks.shift();
       this.marks.push({x:p.x+.36*Math.sin(yaw),z:p.z+.36*Math.cos(yaw),yaw,life:19});
       return true;
@@ -141,10 +141,10 @@
       if(hits)this.scatter(people,v);return hits;
     }
   }
-  function startFall(d,yaw,force,side=0){
+  function startFall(d,yaw,force,side=0,facing=yaw){
     const twist=Math.max(-1,Math.min(1,side));
     const kick=Math.min(9,1+force);
-    d.fall={yaw,travel:force,lift:0,up:Math.max(0,force-1)*.78,pitch:0,spin:4+force*.42,
+    d.fall={yaw,turnTo:yaw,turnLeft:Number.isFinite(facing)?.30:0,travel:force,lift:0,up:Math.max(0,force-1)*.78,pitch:0,spin:4+force*.42,
       roll:0,twist:twist*(1+force*.6),settled:false,
       joints:[0,0,0,0],rates:[kick*(.88-twist*.34),kick*(.88+twist*.34),kick*(.53+twist*.22),kick*(.53-twist*.22)]};
   }
@@ -152,6 +152,11 @@
     const f=p.down.fall;if(!f||f.settled||p.down.seatedIn||p.down.inCare)return;
     for(let left=Math.min(dt,2);left>.00001&&!f.settled;){
       const h=Math.min(left,1/60);left-=h;
+      if(f.turnLeft>0&&Number.isFinite(p.yaw)){
+        const delta=f.turnTo-p.yaw;
+        p.yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.min(1,h/f.turnLeft);
+        f.turnLeft=Math.max(0,f.turnLeft-h);
+      }
       const dx=Math.sin(f.yaw)*f.travel*h,dz=Math.cos(f.yaw)*f.travel*h;
       if(f.travel>.02){
         const oldX=p.x,oldZ=p.z;
@@ -165,8 +170,22 @@
         if(ground&&(p.x!==oldX||p.z!==oldZ))f.lift+=ground(oldX,oldZ)-ground(p.x,p.z);
       }
       f.up-=12*h;f.lift+=f.up*h;
-      const impact=f.lift<=0&&f.up<-.9?-f.up:0;
-      if(f.lift<=0){f.lift=0;f.up=impact*.21;}
+      let impact=0;
+      if(f.lift<=0){
+        f.lift=0;
+        if(f.up<-.9){
+          // Rebound from the ground normal. A downhill landing carries along
+          // the slope and an uphill landing sheds horizontal momentum.
+          const sx=ground?(ground(p.x+.3,p.z)-ground(p.x-.3,p.z))/.6:0;
+          const sz=ground?(ground(p.x,p.z+.3)-ground(p.x,p.z-.3))/.6:0;
+          let vx=Math.sin(f.yaw)*f.travel,vz=Math.cos(f.yaw)*f.travel;
+          const inward=Math.max(0,vx*sx+vz*sz-f.up),impulse=1.21*inward/(1+sx*sx+sz*sz);
+          impact=inward/Math.hypot(1,sx,sz);
+          vx-=impulse*sx;vz-=impulse*sz;
+          f.travel=Math.hypot(vx,vz);if(f.travel>.001)f.yaw=Math.atan2(vx,vz);
+          f.up+=impulse;
+        }else f.up=0;
+      }
       for(let i=0;i<4;i++){
         const arm=i<2,angle=f.joints[i],limit=arm?1.05:.85;
         if(impact)f.rates[i]+=impact*(arm?-.36:.24);
@@ -186,6 +205,7 @@
             return clear(p.x+x,p.z+z,.20)&&clear(p.x+x*.54,p.z+z*.54,.23);
           };
           if(!fits(p.yaw)){
+            f.turnLeft=0;
             const side=f.wallSide||(f.roll<0?-1:1);
             for(let n=1;n<=8;n++){
               const offset=n*Math.PI/8;

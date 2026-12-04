@@ -99,7 +99,14 @@
   ];
   const crateKey="sundownBay.lookout-crate.v1";
   let crate="";
+  let weighed=false;
   try{const stored=localStorage.getItem(crateKey);if(stored==="aboard"||stored==="delivered")crate=stored;}catch{}
+  try{weighed=localStorage.getItem(crateKey+".ticket")==="18";}catch{}
+  function scaleTicket(){
+    if(crate!=="aboard")return crate==="delivered"&&weighed?"Filed · Lee Bell · 18 lb of windfalls.":"Bring a box from Inés’s citrus stand to weigh it here.";
+    weighed=true;try{localStorage.setItem(crateKey+".ticket","18");}catch{}
+    return "18 lb · Windfalls · Fire lookout. A copy of the weight ticket is tucked under the twine.";
+  }
   function errand(p){
     const stand=p===locals[0];
     if(stand&&crate==="aboard")return {line:BayRidgeWatch.latest?"I tied the canvas like Lee said. His oranges go up Fire Lookout Road.":"Fire Lookout Road. There's a gravel pull-off below Lee's desk.",pin:delivery};
@@ -114,7 +121,7 @@
     }
     try{localStorage.setItem(crateKey,crate);}catch{}
     return stand?{line:BayRidgeWatch.latest?"Lee called about my canvas. Take him these windfalls for me?":"Lee's doing a double up at the lookout. Take him this box of windfalls?",pin:delivery}:
-      {line:"My grandmother always got the split ones. Thanks. Take the west ladder if you want to call in the wind.",done:true};
+      {line:weighed?"Eighteen pounds? I’ll pin the packing slip by the weather log. Night shift gets half.":"My grandmother always got the split ones. Thanks. Take the west ladder if you want to call in the wind.",done:true};
   }
   const jail={id:"city-jail",kind:"institution",x:-78,z:-52,name:"County Jail · booking desk",place:"booking"};
   const island={id:"alcatraz",kind:"institution",x:418,z:59,name:"Alcatraz · visitors’ landing",place:"island"};
@@ -128,7 +135,8 @@
       return {x:x+1.65*dz/d,z:z-1.65*dx/d};
     });
   }
-  const roadPins=[prison,lookout,quarry],places=[...roadPins,jail,island,fruit,station];
+  const packing={id:"palma-packing",kind:"packing-house",name:"Palma Citrus · packing house",x:-111,z:600};
+  const roadPins=[prison,lookout,quarry],places=[...roadPins,jail,island,fruit,station,packing];
   const grades=rows.map((p,i)=>{
     if(!i||i===rows.length-1)return 0;
     const a=rows[i-1],b=rows[i+1],incoming=(p[3]-a[3])/(p[0]-a[0]),outgoing=(b[3]-p[3])/(b[0]-p[0]);
@@ -360,24 +368,67 @@
     c.lineWidth=.20;c.strokeStyle="#d3ba80";
     if(inkPath)c.stroke(inkPath);else{c.beginPath();trace(c);c.stroke();}
   }
+  function roadNormal(route,i){
+    const p=route.points,end=p.length-1,loop=p[0]===p[end];
+    const a=p[i===0&&loop?end-1:Math.max(0,i-1)],b=p[i===end&&loop?1:Math.min(end,i+1)];
+    const n=Math.hypot(b.x-a.x,b.z-a.z);return [(b.z-a.z)/n,(a.x-b.x)/n];
+  }
+  // Cut the joining ribbon at the through road's edge. Both the visible
+  // asphalt and the wheel surface use the surviving polygons.
+  const forkMasks=new WeakMap();
+  function masksAt(route,i){
+    const seg=route.segments[i];if(forkMasks.has(seg))return forkMasks.get(seg);
+    const masks=[];
+    for(const other of BayCut.routes)if(other.northern&&other!==route){
+      for(const [j,s] of other.segments.entries()){
+        if(s.a!==seg.a&&s.a!==seg.b&&s.b!==seg.a&&s.b!==seg.b)continue;
+        const n=roadNormal(other,j),m=roadNormal(other,j+1),w=other.halfWidth;
+        const edge=(p,v,d)=>[p.x+v[0]*d,p.z+v[1]*d];
+        masks.push({corners:[edge(s.a,n,-w),edge(s.b,m,-w),edge(s.b,m,w),edge(s.a,n,w)],
+          through:BayCut.routes.indexOf(other)<BayCut.routes.indexOf(route)});
+      }
+    }
+    forkMasks.set(seg,masks);return masks;
+  }
+  function subtractLane(poly,corners){
+    const outside=[];
+    for(let i=0;i<4;i++){
+      const a=corners[i],b=corners[(i+1)%4],dx=b[0]-a[0],dz=b[1]-a[1];
+      const distance=p=>(p[0]-a[0])*dz-(p[2]-a[1])*dx;
+      const inside=[],out=[];let prev=poly.at(-1),d=distance(prev);
+      for(const p of poly){
+        const e=distance(p);
+        if((d<0)!==(e<0)){
+          const t=d/(d-e),q=prev.map((v,k)=>v+t*(p[k]-v));inside.push(q);out.push(q);
+        }
+        (e<0?out:inside).push(p);prev=p;d=e;
+      }
+      if(inside.length<3)return [poly,...outside];
+      if(out.length>=3)outside.push(out);
+      poly=inside;
+    }
+    return outside;
+  }
   function roadModel(g,route,first,last,surfaceOnly=false){
     const points=route.points,rails=route.id==="quarry"||route.id==="summit",w=route.halfWidth;
-    function normal(i){
-      const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],n=Math.hypot(b.x-a.x,b.z-a.z);
-      return [(b.z-a.z)/n,(a.x-b.x)/n];
-    }
     for(let i=first;i<last;i++){
-      const a=points[i],b=points[i+1],n=normal(i),m=normal(i+1);
+      const a=points[i],b=points[i+1],n=roadNormal(route,i),m=roadNormal(route,i+1),masks=masksAt(route,i);
       const steps=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/6);
       function at(t,d,y){
         const x=a.x+(b.x-a.x)*t+(n[0]+(m[0]-n[0])*t)*d,z=a.z+(b.z-a.z)*t+(n[1]+(m[1]-n[1])*t)*d;
         const join=Math.max(0,Math.min(1,(424-z)/10));
         return [x,height(x,z)+y+.08*Math.min(1,y/.26)*(1-join)-Math.min(y,.232)*join,z];
       }
+      function panel(a,b,c,d,color,shoulder){
+        if(!masks.length){g.quad(a,b,c,d,color);return;}
+        let pieces=[[a,b,c],[a,c,d]];
+        for(const mask of masks)if(shoulder||mask.through)pieces=pieces.flatMap(p=>subtractLane(p,mask.corners));
+        for(const p of pieces)for(let j=2;j<p.length;j++)g.quad(p[0],p[j-1],p[j],p[j],color);
+      }
       for(let j=0;j<steps;j++){
         const t=j/steps,s=(j+1)/steps;
-        g.quad(at(t,-w-.7,.012),at(s,-w-.7,.012),at(s,-w,.26),at(t,-w,.26),"#b3a58b");
-        g.quad(at(t,w,.26),at(s,w,.26),at(s,w+.7,.012),at(t,w+.7,.012),"#b3a58b");
+        panel(at(t,-w-2.2,.012),at(s,-w-2.2,.012),at(s,-w,.26),at(t,-w,.26),"#b3a58b",true);
+        panel(at(t,w,.26),at(s,w,.26),at(s,w+2.2,.012),at(t,w+2.2,.012),"#b3a58b",true);
         // Split the asphalt across the crown where a wide quad cuts into a slope.
         const mid=(t+s)*.5,l=at(mid,-w,.26),r=at(mid,w,.26);
         const bent=Math.abs((l[1]+r[1])*.5-at(mid,0,.26)[1])>.06||
@@ -385,7 +436,7 @@
         const lanes=bent?6:2,panels=bent?3:1;
         for(let h=0;h<panels;h++)for(let lane=0;lane<lanes;lane++){
           const near=t+(s-t)*h/panels,far=t+(s-t)*(h+1)/panels,left=w*(2*lane/lanes-1),right=left+2*w/lanes;
-          g.quad(at(near,left,.26),at(far,left,.26),at(far,right,.26),at(near,right,.26),"#5c6261");
+          panel(at(near,left,.26),at(far,left,.26),at(far,right,.26),at(near,right,.26),"#5c6261",false);
         }
         if(surfaceOnly)continue;
         if(paintedDash(a,b,j,steps)){
@@ -446,7 +497,7 @@
     const left=cx*20,right=left+20,near=cz*20,far=near+20;
     for(const r of BayCut.routes)if(r.northern)for(let i=0;i<r.segments.length;i++){
       const segment=r.segments[i];if(surveyedSegments.has(segment))continue;
-      const {a,b}=segment,w=r.halfWidth+1;
+      const {a,b}=segment,w=r.halfWidth+2.3;
       if(Math.max(a.x,b.x)+w<left||Math.min(a.x,b.x)-w>right||Math.max(a.z,b.z)+w<near||Math.min(a.z,b.z)-w>far)continue;
       roadModel(roadIndex,r,i,i+1,true);surveyedSegments.add(segment);
     }
@@ -510,6 +561,52 @@
     for(const x of [-193,-165])watchtower(g,x,height(x,745),745);
     for(const x of [150,161]){const z=646,y=height(x,z);g.box(x,y+1.62,z,8,3.24,5,"#bd8d65");g.box(x,y+3.38,z,9,.29,6,"#778882");}
   }
+  const sheds=[{x:-106,z:605,w:11,d:6,h:3.8},{x:-91,z:612,w:6.4,d:4.8,h:2.8}];
+  const tank={x:-95,z:603};
+  let packingTrees;
+  function citrusRows(){
+    if(packingTrees)return packingTrees;
+    packingTrees=[];
+    for(let j=0;j<4;j++)for(let i=0;i<6;i++){
+      const x=-113+i*4.6,z=618+j*4.5;
+      if(land(x,z,2.5)&&roadsideClear(x,z,3.1))packingTrees.push({x,z});
+    }
+    return packingTrees;
+  }
+  function packingHouse(g){
+    const scaleY=height(packing.x,packing.z+1);
+    g.box(packing.x,scaleY+.46,packing.z+1,1.42,.90,.75,"#66827b");
+    g.box(packing.x,scaleY+.94,packing.z+1,1.48,.10,.81,"#c0b298");
+    g.box(packing.x+.48,scaleY+1.25,packing.z+1.23,.34,.50,.13,"#e2c997");
+    g.pole([packing.x+.48,scaleY+1.25,packing.z+1.15],[packing.x+.57,scaleY+1.34,packing.z+1.15],.017,"#964f43",4);
+    for(const [i,b] of sheds.entries()){
+      const {x,z,w,d,h}=b,y=height(x,z);
+      const base=Math.min(...[-1,1].flatMap(s=>[-1,1].map(t=>height(x+s*w/2,z+t*d/2))))-.15;
+      g.box(x,(y+h+base)/2,z,w,y+h-base,d,i?"#939b8c":"#c5ad83");
+      for(const s of [-1,1]){
+        const end=z+s*(d/2+.4);
+        g.quad([x-w/2-.37,y+h,end],[x+w/2+.37,y+h,end],[x+w/2+.37,y+h+.83,z],[x-w/2-.37,y+h+.83,z],i?"#7c887c":"#9d6e58");
+      }
+      const front=z-d/2;
+      g.box(x,y+1.28,front-.04,w*.48,2.56,.11,"#687875");
+      for(let n=0;n<5;n++)g.box(x,y+.36+n*.42,front-.109,w*.46,.045,.045,"#91a09a");
+      if(!i){
+        g.box(x,y+3.13,front-.08,6.6,.85,.12,"#486359");
+        BayCutArt.signText(g,"PALMA CITRUS",.082,"#ead8ad",(u,v)=>[x+u,y+3.13+v,front-.15]);
+        for(const s of [-1,1])g.box(x+s*4.20,y+1.62,front-.06,1.12,.86,.10,"#637e7c");
+      }
+    }
+    const y=height(tank.x,tank.z);
+    for(const x of [-.83,.83])for(const z of [-.83,.83])g.box(tank.x+x,y+1.45,tank.z+z,.17,3.4,.17,"#746c56");
+    g.cyl(tank.x,y+3.45,tank.z,1.50,1.50,1.60,10,"#89968a");
+    g.cyl(tank.x,y+4.32,tank.z,.35,1.64,.24,10,"#796c5b");
+    for(const {x,z} of citrusRows()){
+      const y=height(x,z);
+      g.box(x,y+.72,z,.24,1.52,.24,"#816b50");
+      g.cyl(x,y+1.86,z,1.09,1.39,1.44,8,"#60794f");
+      for(const dx of [-.7,.67])g.cyl(x+dx,y+1.89,z-.91,.14,.15,.22,6,"#ce9353");
+    }
+  }
   function restStop(g,site){
     const isStand=site===fruit,x=site.x,z=site.z+3.1,y=height(x,z);
     gravel(g,pullOffs[isStand?0:1],true);
@@ -566,6 +663,7 @@
   function world(list,model,see,clock,t=0){
     if(see(island,145)){model("ridge/annex",islandModel);list.push(["ridge/annex",0,0,0]);}
     if(!see({x:0,z:710},490))return;
+    if(see(packing,108)){model("ridge/palma-citrus",packingHouse);list.push(["ridge/palma-citrus",0,0,0]);}
     BayRidgeWatch.world(list,model,see,clock,t);
     for(const [i,site] of [fruit,station].entries())if(see(site,92)){
       const key="ridge/"+site.id;model(key,g=>restStop(g,site));list.push([key,0,0,0]);
@@ -644,15 +742,20 @@
         c.fillStyle="#3d6055";c.fillRect(-boardWidth/2,-.12,boardWidth,.25);c.restore();
       }
     }
+    if(!frame||Math.abs(frame.x-packing.x)<frame.rx+45&&Math.abs(frame.z-packing.z)<frame.rz+46){
+      for(const t of citrusRows()){c.fillStyle="#58754f";c.beginPath();c.arc(t.x,t.z,1.4,0,Math.PI*2);c.fill();}
+      for(const [i,b] of sheds.entries()){c.fillStyle=i?"#7c887c":"#9d6e58";c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);}
+      c.fillStyle="#89968a";c.beginPath();c.arc(tank.x,tank.z,1.56,0,Math.PI*2);c.fill();
+    }
     c.fillStyle="#626f53";
     for(const [i,patch] of groves.entries()){
       const [x,z,rx,rz]=patch;
-      if(!frame){c.beginPath();c.ellipse(x,z,rx,rz,-.22,0,Math.PI*2);c.fill();continue;}
-      if(Math.abs(x-frame.x)>frame.rx+rx+3||Math.abs(z-frame.z)>frame.rz+rz+3)continue;
+      if(frame&&(Math.abs(x-frame.x)>frame.rx+rx+3||Math.abs(z-frame.z)>frame.rz+rz+3))continue;
       const grove=trees(patch,i);
       c.beginPath();
       for(const tree of grove){const r=1.1+tree.h*.16;c.moveTo(tree.x+r,tree.z);c.arc(tree.x,tree.z,r,0,Math.PI*2);}
       c.fillStyle="#526d55";c.fill();
+      if(!frame)continue;
       c.beginPath();
       for(const tree of grove){const r=(1.1+tree.h*.16)*.68;c.moveTo(tree.x+r-.18,tree.z+.22);c.arc(tree.x-.18,tree.z+.22,r,0,Math.PI*2);}
       c.fillStyle=i%3?"#718261":"#637b65";c.fill();
@@ -685,6 +788,10 @@
   }
   function obstacles(){
     const buildings=walls.concat(islandWalls,[{x:150,z:646,w:8,d:5},{x:161,z:646,w:8,d:5},...[fruit,station].map(p=>({x:p.x,z:p.z+3.1,w:6.4,d:3.8}))]).map(b=>({...b,top:(b.z>414?height(b.x,b.z):islandFloor(b.x,b.z))+5,streetProp:true}));
+    for(const b of sheds)buildings.push({...b,top:height(b.x,b.z)+b.h+.83,streetProp:true});
+    buildings.push({x:packing.x,z:packing.z+1,w:1.48,d:.81,top:height(packing.x,packing.z+1)+1.51,streetProp:true});
+    buildings.push({...tank,w:2.1,d:2.1,top:height(tank.x,tank.z)+4.44,streetProp:true});
+    for(const p of citrusRows())buildings.push({...p,w:.25,d:.25,top:height(p.x,p.z)+2.6,streetProp:true});
     for(const s of signs)for(const side of [-1,1])buildings.push({...postAt(s,side),w:.19,d:.19,top:height(s.x,s.z)+boardTop,streetProp:true});
     for(const dx of [-2.5,2.5])for(const dz of [-1.88,1.88])buildings.push({x:52+dx,z:956.5+dz,w:.32,d:.32,top:BayRidgeWatch.deck,streetProp:true});
     return buildings;
@@ -696,5 +803,5 @@
     }
     return false;
   }
-  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,locals,errand,delivery,pullOffs,turnoutDirections,turnoutStop,carryBox,get carrying(){return crate==="aboard";},trafficLoop,section,land,height,floor,islandLand,islandFloor,world,printSigns,chart,chalkMap,lanePaint,obstacles,treeContact};
+  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,locals,errand,delivery,packing,scaleTicket,pullOffs,turnoutDirections,turnoutStop,carryBox,get carrying(){return crate==="aboard";},trafficLoop,section,land,height,floor,islandLand,islandFloor,world,printSigns,chart,chalkMap,lanePaint,obstacles,treeContact,roadsideClear};
 })();

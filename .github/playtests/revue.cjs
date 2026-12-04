@@ -105,6 +105,21 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
     if(i===1)await snap("house-steps");
   }
   await verify("!q.club.game&&q.club.result.includes('points')");assert((await js("Number(localStorage.getItem('sundownBay.revue.floor'))"))>0);
+  await walk(14,2);await walk(15,.15);await walk(18,.15);await tap("KeyF");
+  await verify("q.club.game?.type==='roll'");await tap("KeyD");await tap("KeyD");await tap("KeyD");
+  for(let i=0;i<5;i++){
+    await verify("q.club.game?.phase==='aim'&&q.club.game.balls==="+i+"&&Math.abs(1-q.club.game.age%2)>.01&&Math.abs(1-q.club.game.age%2)<.15");
+    await tap("Space");if(i===0){await verify("q.club.game.flight>.28");await snap("boardwalk-roll");}
+  }
+  await verify("!q.club.game&&q.club.result.includes('Boardwalk Roll')");assert(await js("Number(localStorage.getItem('sundownBay.revue.arcade-roll'))>0"));
+  await walk(21,-2.9);await tap("KeyF");await verify("q.club.game?.type==='signal'");
+  for(let i=0;i<3;i++){
+    await verify("q.club.game?.tries==="+i+"&&q.club.game.waiting&&q.club.game.age>=q.club.game.greenAt");
+    if(i===2)await snap("tree-lights");
+    await tap("KeyF");
+  }
+  await verify("!q.club.game&&q.club.result.includes('Tree Lights')");await quiet();
+  await walk(15,.15);await walk(14,2);await walk(10,2);
   await walk(9.93,3.94);await verify("document.querySelector('#context').innerText.includes('June')");await tap("KeyF");
   const side=await js("q.club.game.side");
   for(let round=0;round<3;round++){

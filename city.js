@@ -673,16 +673,26 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   heels.box(0,.043,-.77,1.56,.08,2.76,"#934e5c");
   for(const side of [-1,1])heels.box(side*.65,.089,-.77,.055,.014,2.76,"#ddba88");
-  heels.box(0,1.22,-2.04,1.60,2.44,.06,"#653a48");
-  for(const u of [-.52,0,.52])heels.box(u,1.27,-1.99,.10,2.24,.07,"#7f4955");
+  // Beyond the swing door is a lit vestibule and the show card on its back wall.
+  heels.box(0,1.22,-2.04,1.60,2.44,.06,"#634350");
+  heels.box(-.12,1.56,-1.98,.83,1.03,.07,"#b69773");
+  heels.box(-.12,1.56,-1.93,.72,.92,.045,"#456d70");
+  sign(heels,"LATE",-.12,1.69,-1.899,.042,"#f6ddaf");
+  sign(heels,"SHOW",-.12,1.43,-1.899,.042,"#f4ba95");
+  heels.box(0,2.35,-1.5,.74,.085,.26,"#f7d5a1");
   heels.box(0,3.43,.08,7.3,1.42,.24,"#5a3449");
   sign(heels,"HOT HEELS",0,3.44,.22,.163,"#ffc391");
   // Teal door propped inside against its jamb. Its thickness, glass, hinges
   // and handle can be seen from either side of the open threshold.
   const tealDoor=facade(89.07,-94.80,0,1);
-  tealDoor.box(0,1.16,0,1.22,2.32,.085,"#426869");
-  tealDoor.box(0,1.57,0,.93,1.00,.098,"#86a7a1");
+  for(const u of [-.55,.55])tealDoor.box(u,1.16,0,.12,2.32,.085,"#426869");
+  tealDoor.box(0,.53,0,.98,1.06,.085,"#426869");
+  tealDoor.box(0,2.20,0,.98,.24,.085,"#426869");
+  for(const y of [1.06,2.08])tealDoor.box(0,y,0,1.02,.045,.10,"#b4ba9a");
+  tealDoor.box(0,.52,.047,.78,.71,.018,"#648580");
+  tealDoor.box(0,.52,-.047,.78,.71,.018,"#648580");
   for(const y of [.32,1.95])tealDoor.box(.58,y,.036,.07,.14,.095,"#bfa77b");
+  for(const y of [.32,1.95])g.cyl(88.49,y,-94.77,.037,.037,.18,7,"#c4a97e");
   tealDoor.box(-.45,1.02,0,.09,.24,.21,"#dbc29a");
   block(89.07,-94.80,1.22,.085,2.32);
   BaySolsChair.fitShop(g,block);

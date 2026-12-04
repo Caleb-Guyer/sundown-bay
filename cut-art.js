@@ -112,8 +112,8 @@
     [[190,325],[185.5,325.2],[180.2,326.6]]
   ];
   function safePlant(x,z,margin){
-    const cut=site(),n=cut.nearest(x,z),camp=cut.camp;
-    if(n.d<n.route.halfWidth+margin)return false;
+    const cut=site(),camp=cut.camp;
+    if(!BayNorthCounty.roadsideClear(x,z,margin+1.55))return false;
     if(((x-camp.x)/(camp.rx+margin))**2+((z-camp.z)/(camp.rz+margin))**2<1)return false;
     for(const p of cut.pads)if(((x-p.x)/(p.rx+margin))**2+((z-p.z)/(p.rz+margin))**2<1)return false;
     return x<cut.coast(z)-margin;
@@ -785,7 +785,7 @@
       if(p.z>243&&p.z<284)continue;
       for(const sign of [-1,1]){
         const [x,y,z]=pointOn(p,sign*(route.halfWidth+.3));
-        guides.push({x,y,z,sign,yaw:Math.atan2(-p.nz,p.nx)});
+        if(BayNorthCounty.roadsideClear(x,z,.14))guides.push({x,y,z,sign,yaw:Math.atan2(-p.nz,p.nx)});
       }
     }
   }
