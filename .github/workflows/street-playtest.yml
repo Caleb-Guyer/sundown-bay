@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 9b956dd931608ea35ddfd77395299a7b6368e471
+          ref: 6bfa2e70ecd08d6a4cd66e920247c95dd049a16a
           path: release
           persist-credentials: false
       - name: Measure Street inside the venue
