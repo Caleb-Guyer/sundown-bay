@@ -1,6 +1,7 @@
 const assert=require("node:assert/strict");
 module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
-  await boot("",`const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h)=>{q.club=r;q.head=h;return draw(r,h);};`);
+  await boot("",`const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h)=>{q.club=r;q.head=h;return draw(r,h);};
+    const camera=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;q.frames=(q.frames||0)+1;return camera.apply(this,arguments);};`);
   await verify("q.h&&q.fleet");
   const stage=async expr=>js(`{const p=${expr};Object.assign(q.h,{x:p.x,z:p.z,y:q.ground(p.x,p.z),yaw:p.yaw||0});}`);
   for(const [i,id] of [[0,"aboard"],[1,"delivered"]]){
@@ -11,6 +12,10 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   }
   const start=await js("q.fleet.filter(v=>v.garageKey?.startsWith('ridge-')).map(v=>[v.x,v.z])");
   assert.equal(start.length,2);await verify("q.fleet.filter(v=>v.garageKey?.startsWith('ridge-')).every((v,i)=>Math.hypot(v.x-"+JSON.stringify(start)+"[i][0],v.z-"+JSON.stringify(start)+"[i][1])>.6)");
+  if(mode==="street"){
+    await stage("({x:82,z:-91.3,yaw:Math.PI/2})");await verify("!!q.rig");
+    const next=await js("q.rig.reset(q.h,Math.PI/2);q.frames+8");await verify("q.frames>="+next);await snap("storefronts");
+  }
   await stage("BayHotHeels.door");await verify("document.querySelector('#context').innerText.includes('Hot Heels')");await tap("KeyF");await verify("!!q.club");
   async function walk(x,z){
     await js("q.club.yaw=Math.atan2("+x+"-q.club.x,"+z+"-q.club.z)");

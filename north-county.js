@@ -4,7 +4,7 @@
   const rows=[
     [414,146,162,0],[442,131,174,0],[480,45,210,4],[526,-65,248,13],
     [580,-185,261,26],[652,-238,286,42],[720,-282,291,61],
-    [801,-300,267,73],[888,-253,219,49],[958,-131,155,22],[990,-42,76,4]
+    [801,-300,267,73],[888,-253,219,49],[958,-131,155,22],[990,-42,76,0]
   ];
   const roads=[
     ["ridge","Lantern Ridge Road",5.4,[[154,414],[154,440],[139,477],[103,514],[67,550],[21,576],[-36,600],[-76,629],[-117,662],[-161,687],[-193,699],[-203,718],[-184,733],[-138,747],[-90,767],[-53,792],[-29,829],[8,852],[52,872]]],
@@ -26,9 +26,10 @@
   try{const stored=localStorage.getItem(crateKey);if(stored==="aboard"||stored==="delivered")crate=stored;}catch{}
   function errand(p){
     const stand=p===locals[0];
+    if(stand&&crate==="aboard")return {line:"Top of Fire Lookout Road. Lee's got the early watch.",pin:station};
     if(stand&&!crate)crate="aboard";
     else if(!stand&&crate==="aboard")crate="delivered";
-    else return {line:stand?(crate==="aboard"?"Top of Fire Lookout Road. Lee's got the early watch.":"Lee brought my empty box back this morning."):
+    else return {line:stand?"Lee brought my empty box back this morning.":
       (crate==="delivered"?"The rest are for the night shift. Help yourself to one.":"Inés sells the best oranges on this hill. I haven't made it down all week.")};
     try{localStorage.setItem(crateKey,crate);}catch{}
     return stand?{line:"Lee's doing a double up at the lookout. Take him this box of windfalls?",pin:station}:
@@ -190,7 +191,16 @@
   function terrain(g,z0,z1){
     for(let i=terrainRows.indexOf(z0);terrainRows[i]<z1;i++){
       const a=survey[i],b=survey[i+1];
-      for(let u=0;u<columns;u++)g.quad(a[u],b[u],b[u+1],a[u+1],bands[(u+Math.floor(terrainRows[i]/40))%bands.length]);
+      for(let u=0;u<columns;u++){
+        const [x,y,z]=a[u],coast=u===0||u===columns-1;
+        const cover=Math.sin(x*.025+z*.018)+.65*Math.cos(z*.038-x*.009);
+        const tone=coast?"#b7ae87":y>47&&cover>.35?"#a49d7d":bands[Math.max(0,Math.min(5,Math.floor(3+cover*1.7)))];
+        g.quad(a[u],b[u],b[u+1],a[u+1],tone);
+      }
+      for(const side of [-1,1]){
+        const j=side<0?0:columns;
+        g.quad(a[j],b[j],[b[j][0]+side*.9,-.28,b[j][2]],[a[j][0]+side*.9,-.28,a[j][2]],"#aa9d77");
+      }
     }
   }
   function roadModel(g,route,first,last,surfaceOnly=false){
@@ -268,7 +278,8 @@
   function restStop(g,site){
     const isStand=site===fruit,x=site.x,z=site.z+3.1,y=height(x,z);
     const wood=isStand?"#aa7953":"#717c70",roof=isStand?"#aa6350":"#607576";
-    g.box(x,y+.24,z,6.4,.48,3.8,"#a19276");
+    const base=Math.min(...[-1,1].flatMap(i=>[-1,1].map(j=>height(x+i*3.2,z+j*1.9))))-.12;
+    const deck=y+.48;g.box(x,(base+deck)/2,z,6.4,deck-base,3.8,"#a19276");
     for(const dx of [-2.8,2.8])for(const dz of [-1.55,1.55])g.box(x+dx,y+1.6,z+dz,.15,2.8,.15,wood);
     g.box(x,y+3.04,z,6.7,.23,4.3,roof);g.box(x,y+1.42,z+1.53,5.75,2.1,.18,wood);
     g.box(x,y+1.04,z-1.33,5.8,.22,.76,"#ceb487");
@@ -278,7 +289,9 @@
         for(let i=0;i<5;i++)g.cyl(x+dx+(i-2)*.225,y+1.44,z-1.37,.11,.14,.19,6,i%2?"#d7823c":"#c89c43");
       }
       for(const dx of [-4.9,-8,-11.1])for(const dz of [4,7.5]){
-        const a=x+dx,b=z+dz,h=height(a,b);g.box(a,h+.8,b,.22,1.6,.25,wood);g.cyl(a,h+2.05,b,1.15,1.45,1.52,7,"#647c50");
+        const a=x+dx,b=z+dz,h=height(a,b),road=BayCut.nearest(a,b);
+        if(road.d<road.route.halfWidth+2.4)continue;
+        g.box(a,h+.8,b,.22,1.6,.25,wood);g.cyl(a,h+2.05,b,1.15,1.45,1.52,7,"#647c50");
       }
     }else{
       g.box(x,y+1.92,z+1.39,2.9,1.42,.12,"#d7c89a");
@@ -322,13 +335,40 @@
       const k="ridge/timber-"+i;model(k,g=>timber(g,patch,i));list.push([k,0,0,0]);
     }
   }
-  function chart(c){
+  function chart(c,frame){
     c.beginPath();rows.forEach(([z,l],i)=>i?c.lineTo(l,z):c.moveTo(l,z));for(let i=rows.length-1;i>=0;i--)c.lineTo(rows[i][2],rows[i][0]);
     c.closePath();c.fillStyle="#6c795c";c.fill();
+    if(frame){
+      const near=(x,z,r)=>Math.abs(frame.x-x)<frame.rx+r&&Math.abs(frame.z-z)<frame.rz+r;
+      for(let i=0;i<survey.length-1;i+=2){
+        const a=survey[i],b=survey[Math.min(survey.length-1,i+2)];
+        if(Math.abs(frame.z-a[0][2])>frame.rz+18)continue;
+        for(let j=0;j<columns;j+=2){
+          const p=a[j],q=a[j+2];if(!near((p[0]+q[0])*.5,p[2],40))continue;
+          const h=(p[1]+q[1])*.5;
+          c.fillStyle=h>55?"#879075":h>40?"#818970":h>25?"#798568":h>10?"#758263":"#859073";
+          c.beginPath();c.moveTo(p[0],p[2]);c.lineTo(q[0],q[2]);c.lineTo(b[j+2][0],b[j+2][2]);c.lineTo(b[j][0],b[j][2]);c.closePath();c.fill();
+        }
+      }
+      for(const [x,z] of [[52,952],[-193,745],[-165,745]])if(near(x,z,9)){
+        c.fillStyle="#536456";c.fillRect(x-1.1,z-2.8,4,3.7);c.fillStyle="#a88768";c.fillRect(x-2,z-1.85,4,3.7);
+        c.fillStyle="#d1b98c";c.fillRect(x-2,z-.10,4,.20);
+      }
+      for(const p of [fruit,station])if(near(p.x,p.z,24)){
+        c.fillStyle="#ae9e7e";c.beginPath();c.ellipse(p.x,p.z+1.5,6.1,5.9,.18,0,Math.PI*2);c.fill();
+        if(p===fruit)for(const dx of [-4.9,-8,-11.1])for(const dz of [7.1,10.6]){
+          c.fillStyle="#58764e";c.beginPath();c.arc(p.x+dx,p.z+dz,1.4,0,Math.PI*2);c.fill();
+        }
+      }
+    }
     c.fillStyle="#626f53";
     for(const [x,z,rx,rz] of groves){c.beginPath();c.ellipse(x,z,rx,rz,-.22,0,Math.PI*2);c.fill();}
     c.fillStyle="#9d947d";c.fillRect(138,633,31,16);
-    for(const p of [fruit,station]){c.fillStyle="#c29c75";c.fillRect(p.x-3.3,p.z+1,6.6,4.3);c.fillStyle="#dfc68c";c.fillRect(p.x-1,p.z-.4,2,.7);}
+    for(const [i,p] of [fruit,station].entries()){
+      c.fillStyle=i?"#697f80":"#af6c55";c.fillRect(p.x-3.3,p.z+1,6.6,4.3);
+      c.fillStyle="#d4b28b";c.fillRect(p.x-3.3,p.z+3.03,6.6,.19);c.fillRect(p.x-2.8,p.z+.70,5.6,.28);
+      if(frame&&!locals[i].down){c.fillStyle=locals[i].colors[1];c.fillRect(locals[i].x-.22,locals[i].z-.19,.44,.38);}
+    }
     c.beginPath();c.ellipse(437,70,25,16,0,0,Math.PI*2);c.fillStyle="#80856b";c.fill();c.fillStyle="#a39077";c.fillRect(402,52.4,26,7.2);
     for(const b of walls.concat(islandWalls)){c.fillStyle="#ab9e87";c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);}
   }

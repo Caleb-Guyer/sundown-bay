@@ -920,10 +920,11 @@
     }
     BayCutArt.map(ctx,px,py,s,street);
     if(opt.cz+reachZ>413||opt.cx+reachX>398&&opt.cz+reachZ>44&&opt.cz-reachZ<92){
-      ctx.save();ctx.translate(px(0),py(0));ctx.scale(s,-s);BayNorthCounty.chart(ctx);
+      ctx.save();ctx.translate(px(0),py(0));ctx.scale(s,-s);BayNorthCounty.chart(ctx,street?{x:opt.cx,z:opt.cz,rx:reachX,rz:reachZ}:null);
       for(const r of BayCut.routes)if(r.northern){
         ctx.beginPath();r.points.forEach((p,i)=>i?ctx.lineTo(p.x,p.z):ctx.moveTo(p.x,p.z));
         ctx.strokeStyle=street?"#5b6262":"#adb2a6";ctx.lineWidth=2*r.halfWidth;ctx.lineJoin="round";ctx.stroke();
+        if(street){ctx.save();ctx.setLineDash([4,5]);ctx.lineWidth=.17;ctx.strokeStyle="#d3ba80";ctx.stroke();ctx.restore();}
       }
       if(opt.cz+reachZ>632&&opt.cz-reachZ<750)BayNorthCounty.chalkMap(ctx);
       ctx.restore();

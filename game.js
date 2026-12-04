@@ -5364,7 +5364,7 @@
     if(place?.kind==="friend"){routeWithFriend(liveFriendPin());return;}
     const casePin=place?.kind==="rent-case";
     waypoint=casePin?civicLead():place?{...place}:null;manualCityPin=waypoint;
-    if(casePin||visitorPort(place)||["registered-car","job-post","house","bus-stop"].includes(place?.kind)||save.civic.soundingFile==="letter"||save.civic.chapter&&civicLead()){
+    if(casePin||visitorPort(place)||place?.id==="lookout-station"||["registered-car","job-post","house","bus-stop"].includes(place?.kind)||save.civic.soundingFile==="letter"||save.civic.chapter&&civicLead()){
       save.civic.nav=casePin?"case":waypoint?savedCityPin(waypoint):"off";
       civicSave();
     }else if(save.civic.nav){save.civic.nav=null;civicSave();}
@@ -9703,7 +9703,18 @@
     if((p.x!==x||p.z!==z)&&Number.isFinite(p.y))p.y+=footLevel(p.x,p.z)-footLevel(x,z);
   }
   function addStreetBody(list,p,feet){
-    const fall=p.down.fall,pitch=BayStreetAction.tilt(p),roll=fall?.roll||0,lift=fall?.lift||0;
+    const fall=p.down.fall,lift=fall?.lift||0;
+    let pitch=BayStreetAction.tilt(p),roll=fall?.roll||0;
+    if(fall&&lift<.22&&pitch>.4){
+      if(!fall.groundPose||!fall.settled){
+        const sx=Math.sin(p.yaw),sz=Math.cos(p.yaw);
+        const front=footLevel(p.x+sx*1.55,p.z+sz*1.55);
+        const right=footLevel(p.x+sz*.36,p.z-sx*.36),left=footLevel(p.x-sz*.36,p.z+sx*.36);
+        fall.groundPose={pitch:clamp(Math.atan2(front-footLevel(p.x,p.z),1.55),-.65,.65),roll:clamp(Math.atan2(right-left,.72),-.60,.60)};
+      }
+      const contact=Math.sin(pitch)*(1-lift/.22);
+      pitch-=contact*fall.groundPose.pitch;roll+=contact*fall.groundPose.roll;
+    }
     const specialY=feet+lift+.19*Math.sin(pitch)+Math.abs(Math.sin(roll))*.38;
     if(p===BayStreetArt.seller){
       list.push(["street-vendor-0",p.x,specialY,p.z,p.yaw,pitch,roll]);return;
@@ -19158,7 +19169,7 @@
       ev.preventDefault();if(!ev.repeat){
         const p=ridgeNeighbor(),reply=BayNorthCounty.errand(p);speak(p.name,reply.line);
         if(reply.pin&&!active)clockPin(reply.pin);
-        if(reply.done&&waypoint?.id==="lookout-station")waypoint=null;
+        if(reply.done&&waypoint?.name==="Fire lookout · weather desk")rememberCityPin(null);
       }return;
     }
     if(ev.code==="KeyF"&&BaySolsChair.service.current){ev.preventDefault();if(!ev.repeat)leaveBarber("Come back when you have a minute.");return;}
