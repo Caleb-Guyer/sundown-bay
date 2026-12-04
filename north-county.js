@@ -15,8 +15,8 @@
   const prison={id:"county-prison",kind:"institution",x:-177,z:736,name:"Palm County Prison · visitor gate",place:"county"};
   const lookout={id:"ridge-lookout",kind:"lookout",x:52,z:947,name:"Lantern Ridge · fire lookout"};
   const quarry={id:"quarry-sheds",kind:"drift-yard",x:149,z:638,name:"Old Quarry · drift paddock"};
-  const fruit={id:"ridge-fruit",x:125,z:512,kind:"place",name:"Lantern Ridge · citrus stand"};
-  const station={id:"lookout-station",x:43,z:954,kind:"place",name:"Fire lookout · weather desk"};
+  const fruit={id:"ridge-fruit",x:125,z:512,kind:"ridge-stop",name:"Lantern Ridge · citrus stand"};
+  const station={id:"lookout-station",x:43,z:954,kind:"ridge-stop",name:"Fire lookout · weather desk"};
   const delivery={...station,kind:"lookout-crate"};
   // Both gravel drives connect to the road at each end. The middle mark is the unloading space.
   const pullOffs=[
@@ -24,6 +24,17 @@
     [[23,938],[28,943],[34,948.6],[40,950.3],[46,950],[56,946.6],[63,941.1]]
   ].map(line=>line.map(([x,z])=>({x,z})));
   const pullWidth=2.4;
+  function forkSign(road,index,lines){
+    const [a,b]=road[3].slice(index-1,index+1),yaw=Math.atan2(b[0]-a[0],b[1]-a[1]);
+    const sin=Math.sin(yaw),cos=Math.cos(yaw),shoulder=road[2]+3.8;
+    return {x:b[0]-sin*21+cos*shoulder,z:b[1]-cos*21-sin*shoulder,yaw,lines};
+  }
+  const signs=[
+    forkSign(roads[0],4,[["LOOKOUT",0],["COUNTY LINE",-1],["OLD QUARRY",1]]),
+    forkSign(roads[0],8,[["PRISON",0],["COUNTY LINE",-1]]),
+    forkSign(roads[1],15,[["LOOKOUT",1],["PRISON",-1]])
+  ];
+  function postAt(s,side){return {x:s.x+side*1.82*Math.cos(s.yaw),z:s.z-side*1.82*Math.sin(s.yaw)};}
   function nearestOnDrive(line,x,z){
     let best=Infinity,along=0;
     for(let i=0;i<line.length-1;i++){
@@ -37,23 +48,46 @@
   function drivewayNear(line,x,z,margin){
     return Math.abs(x-line[3].x)<26+margin&&Math.abs(z-line[3].z)<22+margin&&nearestOnDrive(line,x,z).distance<margin;
   }
-  function lookoutDirections(driver,driving,street){
-    const d=Math.hypot(driver.x-station.x,driver.z-station.z);
-    if(!driving){
-      if(d<25)return {points:[driver,station],turn:"Walk the box over to Lee"};
-      return street(driver,station,true);
+  let approach=null;
+  function entranceFrom(driver,line){
+    const from=BayCut.area(driver)?driver:BayCut.gate,yaw=from.yaw||0;
+    if(approach?.line===line&&Math.hypot(approach.x-from.x,approach.z-from.z)<8&&Math.cos(approach.yaw-yaw)>.8)return approach.east;
+    function cost(entry){
+      const road=BayCut.route(from,entry);let total=0;
+      for(let i=1;i<road.length;i++)total+=Math.hypot(road[i].x-road[i-1].x,road[i].z-road[i-1].z);
+      const ahead=road.find(p=>Math.hypot(p.x-road[0].x,p.z-road[0].z)>3);
+      if(ahead&&from===driver&&driver.speed>2&&Math.cos(yaw-Math.atan2(ahead.x-road[0].x,ahead.z-road[0].z))<-.65)total+=16;
+      return total;
     }
-    const line=pullOffs[1],bay=line[3];
-    if(Math.hypot(driver.x-bay.x,driver.z-bay.z)<2.8)return {points:[driver,bay],turn:"Park here · Walk the oranges to Lee"};
+    const east=cost(line.at(-1))<cost(line[0]);approach={line,x:from.x,z:from.z,yaw,east};return east;
+  }
+  function turnoutDirections(driver,target,driving,street){
+    const oranges=target.kind==="lookout-crate",stand=target.id===fruit.id,site=stand?fruit:station;
+    const d=Math.hypot(driver.x-site.x,driver.z-site.z);
+    if(!driving){
+      if(d<25)return {points:[driver,site],turn:oranges?"Walk the box over to Lee":stand?"Walk up to Inés’s citrus stand":"Walk over to Lee’s weather desk"};
+      return street(driver,site,true);
+    }
+    const line=pullOffs[stand?0:1],bay=line[3],name=stand?"Citrus stand":"Weather desk";
+    if(Math.hypot(driver.x-bay.x,driver.z-bay.z)<2.8)return {points:[driver,bay],turn:oranges?"Park here · Walk the oranges to Lee":"Park here · "+name+" on foot"};
     const near=nearestOnDrive(line,driver.x,driver.z);
     if(near.distance<pullWidth+1.5){
       const path=near.along<3?line.slice(Math.floor(near.along)+1,4):line.slice(3,Math.ceil(near.along)).reverse();
-      return {points:[driver,...(path.length?path:[bay])],turn:"Pull into the gravel bay by the weather desk"};
+      return {points:[driver,...(path.length?path:[bay])],turn:"Pull into the gravel bay · "+name};
     }
-    const east=d<50&&driver.x>bay.x;
+    const east=entranceFrom(driver,line);
     const path=east?line.slice(3).reverse():line.slice(0,4);
     const leg=street(driver,path[0],true);if(!leg)return null;
-    return {points:leg.points.concat(path.slice(1)),turn:d<26?"Turn into the gravel pull-off":leg.turn};
+    let maneuver=leg.maneuver,turn=leg.turn;
+    if(leg.meters<=32&&maneuver?.kind!=="back"&&(!maneuver||maneuver.kind==="arrive")){
+      const entry=path[0],exit=Math.atan2(path[1].x-entry.x,path[1].z-entry.z);
+      const previous=leg.points.findLast(p=>Math.hypot(p.x-entry.x,p.z-entry.z)>2);
+      const heading=previous?Math.atan2(entry.x-previous.x,entry.z-previous.z):driver.yaw;
+      const kind=Math.sin(exit-heading)>=0?"right":"left",range=Math.round(leg.meters);
+      turn=(kind==="right"?"Right":"Left")+" into the "+(stand?"citrus stand":"weather desk")+" pull-off";
+      maneuver={kind,range,point:entry,exit,street:name+" pull-off",text:turn};
+    }
+    return {points:leg.points.concat(path.slice(1)),turn,maneuver};
   }
   const locals=[
     {id:"ridge-ines",name:"Inés Palma",x:fruit.x,z:fruit.z,yaw:-1.9,role:"local",style:2,colors:["#a36c51","#bc7451","#4c6462"]},
@@ -133,7 +167,7 @@
     for(let i=0;i<18;i++){
       const x=patch[0]+(next()-.5)*patch[2]*2,z=patch[1]+(next()-.5)*patch[3]*2,road=BayCut.nearest(x,z);
       const h=4+next()*5,r=1.1+h*.16;
-      if(road.d<road.route.halfWidth+r+1.2||!land(x,z,3)||Math.hypot(x-quarry.x,z-quarry.z)<15||pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+r+1)))continue;
+      if(road.d<road.route.halfWidth+r+1.2||!land(x,z,3)||Math.hypot(x-quarry.x,z-quarry.z)<15||pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+r+1))||signs.some(s=>Math.hypot(x-s.x,z-s.z)<r+3.5))continue;
       result.push({x,z,y:height(x,z),h});
     }
     return treesByGrove[index]=result;
@@ -332,6 +366,25 @@
     for(const dx of [-1.45,1.45])for(const dz of [-1.3,1.3])g.box(x+dx,y+4,z+dz,.26,8,.26,"#73644f");
     g.box(x,y+7.5,z,3.8,.34,3.5,"#d3b78e");g.box(x,y+8.45,z,3.14,1.55,2.95,"#93a8a2");g.box(x,y+9.4,z,3.97,.36,3.7,"#987561");
   }
+  function guideBoard(g,s){
+    const base=height(s.x,s.z),top=3.02,boardHeight=.65*s.lines.length+.20;
+    for(const side of [-1,1]){
+      const p=postAt(s,side),ground=height(p.x,p.z);
+      g.box(p.x,(base+top+ground)/2,p.z,.17,base+top-ground,.19,"#837559",s.yaw);
+    }
+    const sin=Math.sin(s.yaw),cos=Math.cos(s.yaw);
+    const front=(x,h)=>[s.x+x*cos-.091*sin,base+h,s.z-x*sin-.091*cos];
+    g.box(s.x,base+top-boardHeight/2,s.z,5.4,boardHeight,.15,"#375e54",s.yaw);
+    g.quad(front(-2.63,top-.07),front(2.63,top-.07),front(2.63,top-.12),front(-2.63,top-.12),"#d6c7a4");
+    for(const [i,[label,side]] of s.lines.entries()){
+      const y=top-.46-i*.65,col="#f2ddac";
+      BayCutArt.signText(g,label,.078,col,(u,v)=>front(u-.24,y+v));
+      // One painted arrow per destination, in the same frame of reference as the approaching driver.
+      const arrow=(u,v)=>front(2.13+(side?side*v:u),y+(side?u:v));
+      g.quad(arrow(-.067,-.18),arrow(.067,-.18),arrow(.067,.065),arrow(-.067,.065),col);
+      g.tri(arrow(-.18,.035),arrow(.18,.035),arrow(0,.24),col);
+    }
+  }
   const walls=[{x:-183,z:756,w:22,d:10},{x:-198,z:742,w:5,d:24},{x:-167,z:755,w:5,d:15}];
   function buildings(g){
     for(const b of walls){const y=height(b.x,b.z);g.box(b.x,y+2.2,b.z,b.w,4.4,b.d,"#b6a38a");g.box(b.x,y+4.52,b.z,b.w+.4,.28,b.d+.4,"#817f73");}
@@ -419,6 +472,7 @@
     }
     if(see(prison,165)||see(lookout,120)||see(quarry,120)){model("ridge/landmarks",buildings);list.push(["ridge/landmarks",0,0,0]);}
     if(see(quarry,120)){model("ridge/quarry-yard",quarryYard);list.push(["ridge/quarry-yard",0,0,0]);}
+    for(const [i,s] of signs.entries())if(see(s,78)){const k="ridge/fork-sign-"+i;model(k,g=>guideBoard(g,s));list.push([k,0,0,0]);}
     if(see({x:140,z:695},117)){model("ridge/club-chalk",courseChalk);list.push(["ridge/club-chalk",0,0,0]);}
     for(let i=0;i<groves.length;i++){
       const patch=groves[i];
@@ -451,6 +505,10 @@
           c.fillStyle="#58764e";c.beginPath();c.arc(p.x+dx,p.z+dz,1.4,0,Math.PI*2);c.fill();
         }
       }
+      for(const s of signs)if(near(s.x,s.z,5)){
+        c.save();c.translate(s.x,s.z);c.rotate(-s.yaw);c.fillStyle="#ab9c78";c.fillRect(-1.94,-.3,.24,.64);c.fillRect(1.70,-.3,.24,.64);
+        c.fillStyle="#3d6055";c.fillRect(-2.7,-.12,5.4,.25);c.restore();
+      }
     }
     c.fillStyle="#626f53";
     for(const [x,z,rx,rz] of groves){c.beginPath();c.ellipse(x,z,rx,rz,-.22,0,Math.PI*2);c.fill();}
@@ -468,7 +526,9 @@
     for(const b of walls.concat(islandWalls)){c.fillStyle="#ab9e87";c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);}
   }
   function obstacles(){
-    return walls.concat(islandWalls,[{x:150,z:646,w:8,d:5},{x:161,z:646,w:8,d:5},...[fruit,station].map(p=>({x:p.x,z:p.z+3.1,w:6.4,d:3.8}))]).map(b=>({...b,top:(b.z>414?height(b.x,b.z):islandFloor(b.x,b.z))+5,streetProp:true}));
+    const buildings=walls.concat(islandWalls,[{x:150,z:646,w:8,d:5},{x:161,z:646,w:8,d:5},...[fruit,station].map(p=>({x:p.x,z:p.z+3.1,w:6.4,d:3.8}))]).map(b=>({...b,top:(b.z>414?height(b.x,b.z):islandFloor(b.x,b.z))+5,streetProp:true}));
+    for(const s of signs)for(const side of [-1,1])buildings.push({...postAt(s,side),w:.19,d:.19,top:height(s.x,s.z)+3.02,streetProp:true});
+    return buildings;
   }
   function treeContact(x,z,r,y){
     for(const [i,patch] of groves.entries()){
@@ -477,5 +537,5 @@
     }
     return false;
   }
-  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,locals,errand,delivery,pullOffs,lookoutDirections,carryBox,get carrying(){return crate==="aboard";},trafficLoop,section,land,height,floor,islandLand,islandFloor,world,chart,chalkMap,obstacles,treeContact};
+  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,locals,errand,delivery,pullOffs,turnoutDirections,carryBox,get carrying(){return crate==="aboard";},trafficLoop,section,land,height,floor,islandLand,islandFloor,world,chart,chalkMap,obstacles,treeContact};
 })();

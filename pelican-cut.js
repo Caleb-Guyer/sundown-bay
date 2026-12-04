@@ -27,6 +27,8 @@
   ];
   for(const args of BayNorthCounty.roads){const r=road(...args);r.northern=true;routes.push(r);}
   const shellInterior=new Set(routes.find(r=>r.id==="shell").points.slice(1,-1));
+  const forks=new Set([...links].filter(([,edges])=>edges.length>2).map(([p])=>p.x+","+p.z));
+  const junction=p=>forks.has(p.x+","+p.z);
   const coastPoints=[[180,213],[207,214],[232,206],[257,207],[279,216],[297,215],[307,221],[320,226.8],[337,220],[347,211],[359,200]];
   function coast(z){
     for(let i=1;i<coastPoints.length;i++){const [az,ax]=coastPoints[i-1],[bz,bx]=coastPoints[i];
@@ -104,5 +106,5 @@
       return point(p.x+1.20*dz/length,p.z-1.20*dx/length);
     });
   }
-  window.BayCut={gate,camp,pads,keys,station,dock,routes,coast,nearest,area,height,grade,land,surface,route,circuit,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
+  window.BayCut={gate,camp,pads,keys,station,dock,routes,coast,nearest,area,height,grade,land,surface,route,circuit,junction,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
 })();

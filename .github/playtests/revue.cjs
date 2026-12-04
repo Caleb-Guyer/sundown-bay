@@ -1,10 +1,24 @@
 const assert=require("node:assert/strict");
 module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   const observe=`const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h)=>{q.club=r;q.head=h;return draw(r,h);};
-    const camera=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;q.frames=(q.frames||0)+1;return camera.apply(this,arguments);};`;
+    const house=BayPalmLeague.House.prototype.step;BayPalmLeague.House.prototype.step=function(dt,e){q.driver=e.driver();return house.apply(this,arguments);};
+    const camera=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;q.seat=arguments[2];q.frames=(q.frames||0)+1;return camera.apply(this,arguments);};`;
   await boot(`{const s=JSON.parse(localStorage.getItem("sundownBay.v1")||"{}");s.wallet=100;localStorage.setItem("sundownBay.v1",JSON.stringify(s));}`,observe);
   await verify("q.h&&q.fleet");
   const stage=async expr=>js(`{const p=${expr};Object.assign(q.h,{x:p.x,z:p.z,y:q.ground(p.x,p.z),yaw:p.yaw||0});}`);
+  await js(`q.ride=q.fleet.find(v=>v.garageKey==="coupe@149.00,-22.80");
+    Object.assign(q.ride,{x:96,z:521,yaw:-Math.PI/4});BayDriving.settle(q.ride);true`);
+  await stage("BayDriving.world(q.ride,-1.9,0)");await tap("KeyE");await verify("q.driver===q.ride");
+  await tap("KeyJ");await verify("!!document.querySelector('.atlas-county')");
+  await js(`{const s=document.querySelector(".atlas-county");
+    for(const id of ["ridge-fruit","lookout-station","quarry-sheds"])if(!Array.from(s.options).some(o=>o.value===id))throw Error("Missing "+id);
+    s.value="quarry-sheds";s.dispatchEvent(new Event("change"));}`);
+  await tap("KeyJ");
+  await verify("q.radar?.route?.maneuver?.kind==='right'&&document.querySelector('#roadTurn').textContent.includes('Quarry Switchbacks')");
+  await snap("quarry-fork");
+  const range=await js("q.radar.route.maneuver.range");
+  await key("keyDown","KeyW");try{await verify("q.radar.route.maneuver.range<="+(range-4));}finally{await key("keyUp","KeyW");}
+  await js("BayDriving.settle(q.ride);true");await tap("KeyE");await verify("!q.driver&&!q.seat&&q.radar?.player");
   for(const [i,id] of [[0,"aboard"],[1,"delivered"]]){
     await stage("BayNorthCounty.locals["+i+"]");
     await verify("document.querySelector('#context').innerText.includes("+JSON.stringify(i?"Give Lee the oranges":"Talk to Inés")+")");

@@ -2053,9 +2053,10 @@
     }
     a.lastDrive={x:v.x,z:v.z,speed:Math.abs(v.speed)};
     if(!heat&&!active&&waypoint&&v.speed>1&&elapsed>=speechTill&&elapsed-a.lastLine>=6){
-      const g=lastGuide,m=g?.maneuver;
-      if(m&&g.tx===waypoint.x&&g.tz===waypoint.z&&dist(v,g)<5&&m.range>=4&&m.range<=clamp(v.speed*2.6,17,44)){
-        const key=[g.tx,g.tz,m.kind,m.point.x,m.point.z].join("/");
+      const turnout=waypoint.kind==="ridge-stop"||waypoint.kind==="lookout-crate";
+      const g=turnout?roadGuide(waypoint):lastGuide,m=g?.maneuver;
+      if(m&&(turnout||(g.tx===waypoint.x&&g.tz===waypoint.z&&dist(v,g)<5))&&m.range>=4&&m.range<=clamp(v.speed*2.6,17,44)){
+        const key=[waypoint.x,waypoint.z,m.kind,m.point.x,m.point.z].join("/");
         if(key!==a.lastDirection&&(m.kind==="left"||m.kind==="right"||m.kind==="arrive")){
           const frank=unit.other==="frankie",curb=m.curb?"on your "+m.curb:"just ahead";
           const line=m.kind==="arrive"?(frank?"There. "+curb.charAt(0).toUpperCase()+curb.slice(1)+".":"That’s the spot, "+curb+"."):
@@ -5370,6 +5371,7 @@
   function savedCityPin(pin){
     const record={x:pin.x,z:pin.z,name:pin.postName||pin.name||"Map pin"};
     if(["job-post","house","bus-stop","lookout-crate"].includes(pin.kind)){record.kind=pin.kind;record.id=pin.id;}
+    else if(pin.id&&BayNorthCounty.places.some(p=>p.id===pin.id)){record.kind="county-place";record.id=pin.id;}
     if(pin.kind==="registered-car"){record.kind=pin.kind;record.key=pin.key;}
     return record;
   }
@@ -5378,7 +5380,7 @@
     if(place?.kind==="friend"){routeWithFriend(liveFriendPin());return;}
     const casePin=place?.kind==="rent-case";
     waypoint=casePin?civicLead():place?{...place}:null;manualCityPin=waypoint;
-    if(casePin||visitorPort(place)||place?.id==="lookout-station"||["registered-car","job-post","house","bus-stop"].includes(place?.kind)||save.civic.soundingFile==="letter"||save.civic.chapter&&civicLead()){
+    if(casePin||visitorPort(place)||place?.id&&BayNorthCounty.places.some(p=>p.id===place.id)||["registered-car","job-post","house","bus-stop"].includes(place?.kind)||save.civic.soundingFile==="letter"||save.civic.chapter&&civicLead()){
       save.civic.nav=casePin?"case":waypoint?savedCityPin(waypoint):"off";
       civicSave();
     }else if(save.civic.nav){save.civic.nav=null;civicSave();}
@@ -5417,6 +5419,10 @@
       else{save.civic.nav="off";civicSave();}
     }else if(nav&&typeof nav==="object"){
       waypoint=nav.kind==="job-post"?updateJobPost({...nav,postName:nav.name}):{...nav,kind:"map-pin"};manualCityPin=waypoint;
+      if(nav.kind==="county-place"||!nav.kind){
+        const site=BayNorthCounty.places.find(p=>p.x===nav.x&&p.z===nav.z&&p.name===nav.name);
+        if(site)waypoint=manualCityPin={...site};
+      }
     }else if(nav!=="off"&&(save.civic.chapter||nav==="case"))waypoint=civicLead();
   }
   function greetCivicNeighbor(){
@@ -10493,9 +10499,9 @@
   }
   function roadGuide(target){
     if(!target)return null;
-    if(target.kind==="lookout-crate"&&!active&&(car||onStreetFeet())){
-      const leg=BayNorthCounty.lookoutDirections(car||hero,!!car,streetDirections);
-      return leg&&visitorLeg(leg.points,leg.turn);
+    if((target.kind==="lookout-crate"||target.kind==="ridge-stop")&&!active&&(car||onStreetFeet())){
+      const leg=BayNorthCounty.turnoutDirections(car||hero,target,!!car,streetDirections);
+      return leg&&{...visitorLeg(leg.points,leg.turn),maneuver:leg.maneuver};
     }
     if(active?.drift&&car){
       const guide=streetDirections(car,target,true);
@@ -10604,7 +10610,7 @@
       for(const point of [start,...chase.route({...start,yaw:driver.yaw},end,turnAroundCost)]){
         const a=road.at(-2),b=road.at(-1);
         if(b&&dist(b,point)<.1)continue;
-        if(a&&((a.x===b.x&&b.x===point.x)||(a.z===b.z&&b.z===point.z))&&
+        if(a&&(!county||!BayCut.junction(b))&&((a.x===b.x&&b.x===point.x)||(a.z===b.z&&b.z===point.z))&&
           (b.x-a.x)*(point.x-b.x)+(b.z-a.z)*(point.z-b.z)>0)road.pop();
         road.push(point);
       }
@@ -10612,13 +10618,9 @@
     }
     const points=[{x:driver.x,z:driver.z},...road,target];let meters=0;
     for(let i=1;i<points.length;i++)meters+=dist(points[i-1],points[i]);
-    const maneuver=!BayCut.area(driver)?BayStreetNames.maneuver(driver,road,target):null;
+    const maneuver=BayCut.area(driver)?BayStreetNames.countyManeuver(driver,road,target):BayStreetNames.maneuver(driver,road,target);
     let turn=maneuver?.text||"";
-    if(BayCut.area(driver)&&road.length>1){
-      const at=BayCut.nearest(driver.x,driver.z),next=road.find(p=>BayCut.nearest(p.x,p.z).route.id!==at.route.id&&dist(p,driver)>6);
-      turn=next?"Follow "+at.route.name+" toward "+BayCut.nearest(next.x,next.z).route.name:"Follow "+at.route.name;
-    }
-    if(closed&&BayCut.usesShellLevee(road))turn="Salt Creek bridge opening · Follow Shell Levee";
+    if(closed&&driver.z<=330&&BayCut.usesShellLevee(road))turn=(turn?turn+" · ":"")+"Salt Creek bridge opening · via Shell Levee";
     return lastGuide={car:driver,x:driver.x,z:driver.z,yaw:driver.yaw,tx:target.x,tz:target.z,waypoint:personal,closed,points,meters,turn,maneuver};
   }
   function dropJob(keepMaster=false){
@@ -11606,7 +11608,7 @@
       if(waypoint?.kind==="neighbor"){const who=neighbors.byId(waypoint.id);if(who){waypoint.x=who.x;waypoint.z=who.z;}}
       if(waypoint?.kind==="neighbor-place"&&onStreetFeet()&&dist(hero,waypoint)<2.55&&neighbors.known(unit.lead,neighbors.byId(waypoint.id),"visited"))waypoint=null;
     if(waypoint&&!airLine.aboard&&!parachute&&!(waypoint.kind==="job-post"&&jobContactAway(waypoint.id))&&!["registered-car","friend","friend-meetup","rent-case","cheap-seats","house-copy","dive-site","neighbor","neighbor-place","street-response","shift-print","meter-car","seat-car","flower-call","unit-four","chapter-radio"].includes(waypoint.kind)&&!(waypoint.kind==="surf-tower"&&save.shore.carried)&&dist(p,waypoint)<5&&
-      waypoint.kind!=="lookout-crate"&&(!visitorPort(waypoint)||onStreetFeet()&&dist(p,waypoint)<1.95)&&(waypoint.kind!=="house"||civicDoor()?.id===waypoint.id)&&(waypoint.kind!=="bus-stop"||routeStop()?.id===waypoint.id)){
+      waypoint.kind!=="lookout-crate"&&(waypoint.kind!=="ridge-stop"||onStreetFeet()&&dist(p,waypoint)<1.95)&&(!visitorPort(waypoint)||onStreetFeet()&&dist(p,waypoint)<1.95)&&(waypoint.kind!=="house"||civicDoor()?.id===waypoint.id)&&(waypoint.kind!=="bus-stop"||routeStop()?.id===waypoint.id)){
         if(waypoint.kind!=="garage"||!car?.flatSide)note("City map","Waypoint reached.",1.7);
         if(waypoint.wakeCall===wakeBook.mark&&wakeBook.mark){wakeBook.mark=null;BayMarlinRoom.saveWake(wakeBook);}
         if(waypoint===manualCityPin&&save.civic.nav&&typeof save.civic.nav==="object"){save.civic.nav="off";civicSave();}
@@ -18262,7 +18264,7 @@
         if(BayCut.area({x,z})){const n=BayCut.nearest(x,z);if(n.d<=16)return {x:n.x,z:n.z,name:n.route.name};}
         const n=BayCityEdge.closest(point);return n.d<=22?{x:n.x,z:n.z,name:BayStreetNames.mapLabel(n)||district(n)}:null;
       },
-      route:pin=>(working||visitorPort(pin)||onApronWalk(pin)?roadGuide(pin):streetDirections(p,pin,true))?.points||[],
+      route:pin=>(working||visitorPort(pin)||pin.kind==="ridge-stop"||pin.kind==="lookout-crate"||onApronWalk(pin)?roadGuide(pin):streetDirections(p,pin,true))?.points||[],
       defaultPin:flight?clubStand(airLine):null,
       mark:place=>{
         if(flight){
