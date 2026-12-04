@@ -1,12 +1,12 @@
 name: Street playtest
 on:
   push:
-    branches: [perf/lantern-ridge-drive]
+    branches: [perf/junes-floor-budget]
 permissions:
   contents: read
 jobs:
-  ridge-drive:
-    name: One minute climbing Lantern Ridge on two CPUs and 4 GiB
+  dance-floor:
+    name: One minute dancing at Hot Heels on two CPUs and 4 GiB
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -15,19 +15,20 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 54eb7a73a8d0d018de3dd3b7d0ea29a5d43bd597
+          ref: 9b956dd931608ea35ddfd77395299a7b6368e471
           path: release
           persist-credentials: false
-      - name: Measure Street on the ridge
+      - name: Measure Street inside the venue
         working-directory: release
         run: |
-          cp ../.github/benchmarks/{chromebook-runner.py,chromebook.cjs,ridge-pilot.cjs,frame-windows.cjs} .github/benchmarks/
+          cp ../.github/benchmarks/{chromebook-runner.py,frame-windows.cjs} .github/benchmarks/
+          cp ../.github/benchmarks/dance-floor.cjs .github/benchmarks/chromebook.cjs
           lscpu | grep 'Model name'
           python3 .github/benchmarks/chromebook-runner.py street candidate
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: lantern-ridge-drive
-          path: release/ridge-drive.jpg
+          name: hot-heels-dance
+          path: release/dance-floor.jpg
           retention-days: 3
           if-no-files-found: ignore
