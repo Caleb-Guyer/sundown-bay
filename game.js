@@ -19695,13 +19695,17 @@
   function useBudgetStreet(softwareDriver=false){
     view.budgetStreet=true;view.maxScale=softwareDriver?.51:.64;view.scale=Math.min(view.scale,view.maxScale);
     view.softwareDisplay=softwareDriver;
+    if(softwareDriver){
+      BayMapRaster.useCPU();$("mini").getContext("2d",{alpha:false,willReadFrequently:true});
+    }
   }
   // A many-core desktop can still draw every WebGL triangle in software.
   const streetDriver=view.gl&&BayFrameCheck.device(view.gl,globalThis.navigator?.userAgent||"");
   const softwareStreet=!!streetDriver&&/SwiftShader|llvmpipe|softpipe/i.test(streetDriver);
+  const privateStreetDriver=!!streetDriver&&streetDriver.endsWith(" · WebGL");
   if(smallDevice||softwareStreet){view.scale=.65;view.shadowSize=512;}
   if(softwareStreet||view.canvasOnly){
-    useBudgetStreet(true);BayMapRaster.useCPU();$("mini").getContext("2d",{alpha:false,willReadFrequently:true});
+    useBudgetStreet(true);
     // With WebGL blocked, keep the full city canvas on the same backing as its map sheets.
     if(view.canvasOnly)$("overhead").getContext("2d",{alpha:false,willReadFrequently:true});
   }else if(view.maskedBudget)useBudgetStreet();
@@ -19731,10 +19735,10 @@
           $("game").style.setProperty("--street-fit",view.frameFit);
         }
       }
-      if(smallDevice&&this.target===view&&!view.budgetStreet){
+      if((smallDevice||privateStreetDriver)&&this.target===view&&!view.budgetStreet){
         this.missedStreetWindows=(late>.30&&mean>1/30||scale<=this.floor&&late>.055)?this.missedStreetWindows+1:0;
         if(this.missedStreetWindows>=2){
-          useBudgetStreet();
+          useBudgetStreet(privateStreetDriver);
           if(frameCheck.run?.id.startsWith("Street "))frameCheck.run.device+=" → Street CPU raster";
           this.reset();return;
         }

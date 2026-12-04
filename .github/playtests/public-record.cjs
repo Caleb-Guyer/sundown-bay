@@ -3,6 +3,7 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("n
 module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
   const route=mode==="street"?"print":"live",credit=mode==="street"?"crew":"signed";
   const webglGeometry=process.argv.includes("--webgl-geometry");
+  const privateDriver=process.argv.includes("--private-driver");
   async function snap(label){
     if(!process.argv.includes("--frames"))return;
     const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:90}),dir=path.join(__dirname,"curb-wire-proof");
@@ -178,8 +179,10 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     console.log("PERF",mode,JSON.stringify(perf));
     if(mode==="street"){
       const surface=await js("({software:!!recQA.view.softwareDisplay,raster:!!recQA.view.rasterDisplayed,gl:!!recQA.view.gl})");
-      assert.deepEqual(surface,{software:!webglGeometry,raster:!webglGeometry,gl:true});
-      console.log("PASS Street campaign renderer",webglGeometry?"WebGL scene submissions":"automatic software Street raster");
+      if(privateDriver){
+        assert(surface.gl);assert.equal(await js("BayFrameCheck.device(recQA.view.gl,navigator.userAgent)"),"Linux · WebGL");
+      }else assert.deepEqual(surface,{software:!webglGeometry,raster:!webglGeometry,gl:true});
+      console.log("PASS Street campaign renderer",surface.raster?"Street CPU raster":"WebGL scene submissions");
       const pose=await js("("+require("./crowd-motion.cjs").toString()+")()");
       console.log("PERF citizen joint poses",JSON.stringify(pose));
       assert(pose.compared>1000000&&pose.worst<.000002);
@@ -408,7 +411,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     }finally{await key("keyUp","KeyW");}
     await js("recQA.samples=false");
     console.log("PERF drive",mode,await js("(()=>{const a=recQA.frames.sort((a,b)=>a-b);return {median:a[Math.floor(a.length*.5)],p95:a[Math.floor(a.length*.95)],samples:a.length,metres:Math.round(Math.hypot(recQA.subject.x-recQA.start[0],recQA.subject.z-recQA.start[1]))};})()"));
-    await js(`const drawMap=window.drawBayMap;window.drawBayMap=function(context,state){if(state.streetCar)recQA.map=state;return drawMap(context,state);};`);
+    await js(`const drawMap=window.drawBayMap;window.drawBayMap=function(context,state){if('streetCar' in state)recQA.map=state;return drawMap(context,state);};`);
     if(aboard){
       await waitFor("!!recQA.map?.streetCar");await parkAt({x:149.50,z:8});
       await waitFor("document.querySelector('#context').innerText.includes('Look at Mara’s contact print')",30000);
@@ -510,6 +513,12 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     assert(timing.seconds>45&&Math.abs(timing.trafficSeconds-timing.seconds)<.00001);
     assert(timing.physics<=timing.oldPhysics&&timing.traffic<=timing.oldTraffic);
     assert(minute.device.startsWith("Linux · "+(mode==="street"?"WebGL":"Canvas 2D"))&&Number.isInteger(minute.slowestSecond));
+    if(privateDriver){
+      assert(minute.p95<=33.4&&minute.slowestRollingSecond>=30,"Private-driver Street drive missed the 30 FPS budget: "+JSON.stringify(minute));
+      assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);
+      console.log("PASS masked-driver campaign drive",minute.device,minute.metres+" m",minute.fps+" FPS");
+      return;
+    }
     if(webglGeometry){
       await checkCity("after drive");
       assert.deepEqual(errors,[]);

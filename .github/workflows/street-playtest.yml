@@ -366,7 +366,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   play:
-    name: Play Public Record in ${{ matrix.view }} view${{ matrix.profile == 'webgl' && ' (WebGL geometry)' || '' }}
+    name: Play Public Record in ${{ matrix.view }} view${{ matrix.profile == 'webgl' && ' (WebGL geometry)' || matrix.profile == 'private' && ' (private GPU name)' || matrix.profile == 'private-small' && ' (private GPU name, Chromebook profile)' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 18
     strategy:
@@ -376,11 +376,13 @@ jobs:
           - { view: street, profile: default }
           - { view: overhead, profile: default }
           - { view: street, profile: webgl }
+          - { view: street, profile: private }
+          - { view: street, profile: private-small }
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: node .github/playtests/live.cjs ${{ matrix.view }} --public-record ${{ matrix.profile == 'webgl' && '--webgl-geometry' || '--frames' }}
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --public-record ${{ matrix.profile == 'webgl' && '--webgl-geometry' || matrix.profile == 'private' && '--private-driver' || matrix.profile == 'private-small' && '--private-driver --two-core' || '--frames' }}
       - uses: actions/upload-artifact@v4
         if: always() && matrix.profile == 'default'
         with:

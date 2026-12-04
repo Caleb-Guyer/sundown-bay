@@ -37,22 +37,32 @@
       }
       r.last=now;r.x=p.x;r.z=p.z;
       if(r.ms<60000)return;
-      const seconds=new Uint32Array(60);let elapsed=0,longFrames=0;
-      for(const dt of r.samples){
+      const seconds=new Uint32Array(60),ends=new Float64Array(r.samples.length+1);let elapsed=0,longFrames=0;
+      for(let i=0;i<r.samples.length;i++){
+        const dt=r.samples[i];
         if(dt>33.4)longFrames++;
-        elapsed+=dt;const second=Math.ceil(elapsed/1000)-1;
+        elapsed+=dt;ends[i+1]=elapsed;const second=Math.ceil(elapsed/1000)-1;
         if(second<60)seconds[second]++;
+      }
+      // A hitch can straddle two clock seconds. Count completions in each full
+      // moving second, advancing the left edge when a frame falls out of it.
+      let slowestRollingSecond=Infinity,right=0;
+      for(let left=0;ends[left]+1000<=elapsed;left++){
+        const limit=ends[left]+1000;
+        while(right+1<ends.length&&ends[right+1]<=limit)right++;
+        slowestRollingSecond=Math.min(slowestRollingSecond,right-left);
       }
       const values=r.samples.sort((a,b)=>a-b),at=q=>values[Math.ceil(values.length*q)-1];
       const result={fps:Math.round(values.length*10000/r.ms)/10,averageMs:r.ms/values.length,median:at(.5),p95:at(.95),
         worstMs:values[values.length-1],longFrames,
-        slowestSecond:Math.min(...seconds),device:r.device,frames:values.length,seconds:r.ms/1000,metres:Math.round(r.metres),width,height};
+        slowestSecond:Math.min(...seconds),slowestRollingSecond,device:r.device,frames:values.length,seconds:r.ms/1000,metres:Math.round(r.metres),width,height};
       this.records[r.id]=result;this.run=null;
       try{localStorage.setItem(key,JSON.stringify(this.records));}catch{}
       return result;
     }
     describe(r){return r.fps+" FPS average · "+r.median.toFixed(1)+" ms median · "+r.p95.toFixed(1)+" ms at the 95th percentile · "+
-      (Number.isFinite(r.slowestSecond)?r.slowestSecond+" frames in the slowest second · ":"")+r.metres+" m · "+r.width+" × "+r.height+(r.device?" · "+r.device:"");}
+      (Number.isFinite(r.slowestRollingSecond)?r.slowestRollingSecond+" frames in the slowest rolling second · ":
+       Number.isFinite(r.slowestSecond)?r.slowestSecond+" frames in the slowest clock second · ":"")+r.metres+" m · "+r.width+" × "+r.height+(r.device?" · "+r.device:"");}
   }
   window.BayFrameCheck=FrameCheck;
 })();
