@@ -686,6 +686,11 @@ window.buildBayCity = function buildBayCity(g,water) {
   tealDoor.box(-.45,1.02,0,.09,.24,.21,"#dbc29a");
   block(89.07,-94.80,1.22,.085,2.32);
   BaySolsChair.fitShop(g,block);
+  const studioWall=facade(94.33,-94.7,-1,0);
+  studioWall.box(0,1.89,.035,2.36,.96,.07,"#83694f");
+  studioWall.face(0,1.89,.080,2.22,.82,"#e3c9a1");
+  sign(studioWall,"PORTRAITS",0,1.98,.087,.057,"#804e43");
+  sign(studioWall,"BY SOL",0,1.64,.088,.049,"#4f6b62");
   heels.box(5.2,2.99,.09,3.04,.76,.21,"#ecdbbd");sign(heels,"SOLS",5.2,2.99,.21,.125,"#794647");
   for(let i=0;i<8;i++)heels.box(4.32,1.55+i*.11,.28,.19,.11,.20,["#cf6860","#edd7ac","#578197","#edd7ac"][i%4]);
   for(const [x,z,nx,nz,copy] of [[132,-58,1,0,"SOLE SHOW"],[11,-58,1,0,"HOT HEELS"],[84,41,0,-1,"LIVE SHOW"],[-85,12,0,-1,"SOLE SHOW"]]){

@@ -3,7 +3,7 @@
   "use strict";
   const chair={x:86.84,z:-94.20,yaw:Math.PI/2};
   const cameraMark={x:92.26,z:-94.20};
-  const inside=p=>p.x>88.72&&p.x<94.35&&p.z> -98.22&&p.z< -91.67;
+  const inside=p=>p.x>88.72&&p.x<94.35&&p.z> -98.22&&p.z< -91.67&&p.y<3;
   const atMark=p=>inside(p)&&Math.hypot(p.x-cameraMark.x,p.z-cameraMark.z)<1.18;
   const poses=["Straight on","Over the shoulder","Wink"];
   function fitShop(g,block){
@@ -22,13 +22,18 @@
     box(92.65,1.86,-91.72,2.72,1.35,.10,"#685a4e");box(92.65,1.86,-91.79,2.57,1.19,.05,"#8aabaa");
     box(92.09,1.025,-92.10,.53,.027,.39,"#718c87");box(92.09,1.12,-91.92,.05,.22,.08,"#b3b9ad");
     for(let i=0;i<4;i++)g.cyl(93.02+i*.18,1.14,-92.04,.055,.047,.23,6,["#b87856","#728772","#cbad7a","#8d6354"][i]);
-    // The instant camera looks out from the back wall at a taped T on the floor.
-    const cx=93.84,cz=cameraMark.z;
+    // Aim across the room at a green cloth hung over the old waiting bench.
+    const cx=cameraMark.x,cz=-92.98;
     for(const [dx,dz] of [[-.28,.28],[.30,.22],[.02,-.34]])g.pole([cx+dx,.08,cz+dz],[cx,1.22,cz],.027,"#5a5851",5);
-    box(cx,1.39,cz,.31,.27,.44,"#4a4944");box(cx,1.56,cz+.105,.19,.12,.16,"#d6cbb3");
-    g.pole([cx-.25,1.4,cz],[cx-.14,1.4,cz],.086,"#303f40",8);
+    box(cx,1.39,cz,.44,.27,.31,"#4a4944");box(cx+.105,1.56,cz,.16,.12,.19,"#d6cbb3");
+    g.pole([cx,1.4,cz-.25],[cx,1.4,cz-.14],.086,"#303f40",8);
     block(cx,cz,.54,.57,1.62);
-    box(cameraMark.x,.089,cz,.045,.016,.50,"#f2ddac");box(cameraMark.x-.11,.089,cz,.24,.016,.048,"#f2ddac");
+    box(cx,.089,cameraMark.z,.50,.016,.045,"#f2ddac");box(cx,.089,cameraMark.z-.12,.046,.016,.24,"#f2ddac");
+    g.pole([90.36,2.68,-98.04],[93.98,2.68,-98.04],.037,"#987858",6);
+    for(let i=0;i<12;i++){
+      const x=90.47+i*.28,z=-98.01+(i%2)*.07,other=-98.01+((i+1)%2)*.07;
+      g.quad([x,1.13,z],[x+.28,1.14,other],[x+.28,2.61,other],[x,2.61,z],i%2?"#627e73":"#8b9f87");
+    }
     box(91.36,2.92,-94.70,1.18,.10,.39,"#ebd9af");
   }
   function shopMap(c){
@@ -37,8 +42,9 @@
     for(let i=0;i<7;i++)for(let j=i%2;j<8;j+=2)tile(88.73+i*.8,-98.21+j*.81,.79,.8,"#a1aa94");
     tile(88.16,-94.80,.58,1.20,"#bba688");tile(88.46,-94.85,1.22,.12,"#426869");
     tile(90.07,-98.16,2.50,.61,"#99594e");tile(91.20,-92.39,2.86,.70,"#d6d3b7");
-    tile(91.82,-92.29,.54,.38,"#718c87");tile(93.59,-94.42,.42,.44,"#4a4944");
-    tile(cameraMark.x,-94.45,.07,.50,"#fff1c9");tile(cameraMark.x-.22,-94.23,.24,.06,"#fff1c9");
+    tile(91.82,-92.29,.54,.38,"#718c87");tile(cameraMark.x-.22,-93.13,.44,.31,"#4a4944");
+    tile(90.48,-98.08,3.36,.11,"#627e73");
+    tile(cameraMark.x-.25,-94.23,.50,.06,"#fff1c9");tile(cameraMark.x-.03,-94.44,.06,.24,"#fff1c9");
   }
   const sol={id:"sol-barber",name:"Sol",x:86.78,z:-94.88,yaw:.09,style:3,role:"local",
     skin:"#986b51",shirt:"#d0d6ca",pants:"#465254",hair:"#464342"};

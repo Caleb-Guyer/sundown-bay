@@ -75,6 +75,8 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await verify("JSON.parse(localStorage.getItem('sundownBay.v1')).barberBook.styles.guest===2");
   await stage("({x:85.3,z:-94.2})");await approach(92.26,-94.2,.42);
   await verify("document.querySelector('#context').textContent.includes('Sol’s camera')");
+  await verify("document.querySelector('#rain').hidden&&BaySolsChair.inside(q.h)");
+  if(mode==="street")await verify("q.rig.distance<2.65");
   await snap("sols-interior");await tap("KeyF");
   await js("document.querySelector('.sol-poses button:last-child').click()");
   await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Wink')");
