@@ -1,7 +1,7 @@
 const assert=require("node:assert/strict");
 module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await require("./road-finish.cjs")(js);
-  const observe=`const paint=drawBayMap;window.drawBayMap=(c,s)=>{if(s.solsInterior)q.shopMap=[s.cx,s.cz,s.scale];return paint(c,s);};
+  const observe=`{const paint=drawBayMap;window.drawBayMap=(c,s)=>{if(s.solsInterior)q.shopMap=[s.cx,s.cz,s.scale];return paint(c,s);};
     const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h)=>{q.club=r;q.head=h;return draw(r,h);};
     const traverse=BayRooftops.Traversal.prototype.step;BayRooftops.Traversal.prototype.step=function(dt,h){
       const a=this.action,result=traverse.apply(this,arguments);q.traversal=this;
@@ -9,7 +9,7 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
       return result;
     };
     const house=BayPalmLeague.House.prototype.step;BayPalmLeague.House.prototype.step=function(dt,e){q.driver=e.driver();return house.apply(this,arguments);};
-    const camera=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;q.seat=arguments[2];q.frames=(q.frames||0)+1;return camera.apply(this,arguments);};`;
+    const camera=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;q.seat=arguments[2];q.frames=(q.frames||0)+1;return camera.apply(this,arguments);};}`;
   await boot(`{const s=JSON.parse(localStorage.getItem("sundownBay.v1")||"{}");s.wallet=100;localStorage.setItem("sundownBay.v1",JSON.stringify(s));}`,observe);
   await verify("q.h&&q.fleet");
   const stage=async expr=>js(`{const p=${expr};Object.assign(q.h,{x:p.x,z:p.z,y:q.ground(p.x,p.z),yaw:p.yaw||0});}`);
