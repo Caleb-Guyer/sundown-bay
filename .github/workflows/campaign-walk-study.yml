@@ -16,17 +16,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Compare display layers on the same runner
+      - name: Compare the frozen pause background on the same runner
         run: |
           lscpu | grep 'Model name'
           touch .github/playtests/walk-study
-          modes="original layered"
-          if [ "${{ matrix.worker }}" = 2 ]; then modes="layered original"; fi
+          modes="original frozen"
+          if [ "${{ matrix.worker }}" = 2 ]; then modes="frozen original"; fi
           for mode in $modes; do
-            git show HEAD:style.css > style.css
-            if [ "$mode" = layered ]; then
-              echo '.budget-street #sceneFrame,.budget-street #hud{will-change:transform}' >> style.css
-            fi
+            git show HEAD:game.js > game.js
+            if [ "$mode" = original ]; then sed -i '/^    if(panel==="pause"\&\&friendDrive.phase!=="connected"){$/,/^    }else pauseBackdrop=null;$/d' game.js; fi
             python3 build_bundle.py
             echo "DISPLAY RUN $mode"
             python3 .github/benchmarks/chromebook-runner.py private-campaign
