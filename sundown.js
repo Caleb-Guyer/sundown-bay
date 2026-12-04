@@ -80141,10 +80141,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(!cut||!mesh?.head)return;
     const key="sols/cut"+cut;
     model(key,g=>{
-      if(cut===1){g.box(0,.055,-.015,.285,.15,.26,"#3c3032");g.box(0,.135,-.02,.26,.035,.235,"#4d3c39");}
-      else for(let i=0;i<9;i++){const a=i*Math.PI*2/9;g.cyl(.12*Math.cos(a),.055,-.025+.1*Math.sin(a),.066,.083,.13,7,i%2?"#a75b39":"#81472e");}
+      if(cut===1){g.box(0,.045,-.007,.214,.12,.206,"#3c3032");g.box(0,.113,-.01,.203,.025,.195,"#4d3c39");}
+      else{
+        g.cyl(0,.032,0,.084,.092,.088,9,"#81472e");
+        for(let i=0;i<9;i++){const a=i*Math.PI*2/9;g.cyl(.076*Math.cos(a),.027+.019*(i%3),.073*Math.sin(a),.045,.052,.080,7,i%2?"#a75b39":"#81472e");}
+      }
     });
-    const h=mesh.head.map([0,1.80,-.005],[]),p=BayDriving.world(actor,h[0],h[2]);
+    const h=mesh.head.map([0,1.725,-.005],[]),p=BayDriving.world(actor,h[0],h[2]);
     list.push([key,p.x,actor.y+h[1],p.z,actor.yaw]);
   }
   const poles=[-2.6,0,2.6],uppers=["#e85a59","#e3bd64","#57aaba"];
@@ -80234,6 +80237,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     const side=partner&&g.phase==="watch"?sets[g.side][g.round][g.count]:!partner&&g.phase==="echo"?g.foot:0;
     const pulse=Math.sin(Math.PI*Math.max(0,Math.min(1,partner?age:age*2.55)));
     return {side:side*pulse,lift:Math.abs(side)*pulse,bob:.5-.5*Math.cos(2*Math.PI*g.age/beat)};
+  }
+  function stepPrints(g,show){
+    for(const [i,p] of marks.entries()){
+      const foot=danceFoot(g,i===1),lit=foot&&Math.abs(foot.side)>.12?Math.sign(foot.side):0;
+      for(const side of [-1,1])show(p.x+side*.41,p.z-.15,side,side===lit?(i?"brass":"mint"):"wax");
+    }
   }
   function finish(r,g){
     if(g.vic){
@@ -80479,7 +80488,15 @@ window.buildBayCity = function buildBayCity(g,water) {
       view.draw(key,a.x,(a.down?.fall?.lift||0)+.18*Math.sin(tilt),a.z,a.yaw,tilt,a.down?.fall?.roll||0);
     });
     const game=room.game;
-    if(game?.type==="duet"&&drawPartner)drawPartner(null,t);
+    if(game?.type==="duet"){
+      stepPrints(game,(x,z,s,ink)=>{
+        const key="heels/sole-"+ink;model(key,g=>{
+          const color={brass:"#ffd68d",mint:"#a0dec7",wax:"#977153"}[ink];
+          g.box(0,.002,.085,.108,.008,.078,color);g.cyl(0,.002,-.056,.083,.083,.008,8,color);
+        });view.draw(key,x,.045,z,s*-.21);
+      });
+      if(drawPartner)drawPartner(null,t);
+    }
     if(game?.type==="table"){
       model("heels/puck",g=>g.cyl(0,0,0,.11,.115,.073,10,"#8b3e43"));
       if(game.vic)model("heels/blue-puck",g=>g.cyl(0,0,0,.11,.115,.073,10,"#458dad"));
@@ -80490,8 +80507,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
   }
   function map(c,r,t,playerLook){
-    const w=c.canvas.width,h=c.canvas.height,scale=Math.min(w/25,h/15);
-    c.fillStyle="#342b34";c.fillRect(0,0,w,h);c.save();c.translate(w/2,h/2+2.15*scale);c.scale(scale,-scale);
+    const w=c.canvas.width,h=c.canvas.height,duet=r.game?.type==="duet",scale=duet?Math.min(w/5.9,h/3.8):Math.min(w/25,h/15);
+    const centerX=duet?(r.x+(r.actors?.find(a=>a.name==="June")?.x??marks[1].x))*.5:0,centerZ=duet?r.z:2.15;
+    c.fillStyle="#342b34";c.fillRect(0,0,w,h);c.save();c.translate(w/2-centerX*scale,h/2+centerZ*scale);c.scale(scale,-scale);
     c.fillStyle="#784b51";c.fillRect(-11.9,-4.5,23.8,13.4);c.fillStyle="#ae6b70";c.fillRect(-4.8,1.55,9.6,3.55);
     c.fillStyle="#5e4147";for(let z=-4.3;z<8.65;z+=.58)c.fillRect(-11.85,z,23.7,.028);
     c.fillStyle="#874954";c.fillRect(-1.26,-4.47,2.52,5.85);
@@ -80514,9 +80532,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     for(const x of [-10.9,10.9])for(const z of [-1.9,4.9]){c.fillStyle="#be9b7a";c.beginPath();c.arc(x,z,.55,0,Math.PI*2);c.fill();c.fillStyle="#e9d2ae";c.fillRect(x+.05,z-.08,.17,.17);}
     c.fillStyle="#d3a775";c.fillRect(-.73,-4.51,1.46,.13);c.fillRect(2.79,-4.12,1.02,.22);
     const cast=occupants(r,t);
-    function person(a,skin,shirt,pants){
+    if(duet)stepPrints(r.game,(x,z,side,ink)=>{
+      c.save();c.translate(x,z);c.rotate(side*.21);c.fillStyle={wax:"#977153",mint:"#a0dec7",brass:"#ffd68d"}[ink];
+      c.fillRect(-.054,.046,.108,.078);c.beginPath();c.ellipse(0,-.056,.083,.083,0,0,2*Math.PI);c.fill();c.restore();
+    });
+    function person(a,skin,shirt,pants,hair){
       c.save();c.translate(a.x,a.z);c.scale(1,-1);
-      BayMapPeople.draw(c,{yaw:a.yaw,stride:a.stride,down:a.down,skin,shirt,pants},0,0,1,false);
+      BayMapPeople.draw(c,{yaw:a.yaw,stride:a.stride,down:a.down,skin,shirt,pants,hair},0,0,1,false);
       c.restore();
     }
     function twoStep(a,look,partner){
@@ -97930,7 +97952,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(room.kind==="cinema"){Object.assign(cam,BayCineRoom.camera(room,innerWidth/innerHeight));return;}
       if(room.game?.type==="duet"){
         const x=(room.x+(room.actors?.find(a=>a.name==="June")?.x??8.93))*.5;
-        Object.assign(cam,{x,z:-1.45,y:1.55,yaw:0,pitch:-.14,focal:1.38});return;
+        const back=Math.max(0,1.22-innerWidth/innerHeight)*2;
+        Object.assign(cam,{x,z:-.55-back,y:1.22,yaw:0,pitch:-.105,focal:1.60});return;
       }
       if(room.float){const v=room.float;Object.assign(cam,{x:v.x*.72,z:v.z-4.2,y:2.72,yaw:v.lean*.045,pitch:-.19,focal:1.13});return;}
       const r=room.rise||0,lift=r*r*(3-2*r);
@@ -98858,7 +98881,10 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(map.width!==w||map.height!==h){map.width=w;map.height=h;}
         if(room.kind==="civic")BayCivicLife.map(map.getContext("2d"),room,room.fitting?.item.id||worn(),unit.lead);
         else if(room.kind==="booking")BayLockup.map(map.getContext("2d"),room);
-        else if(room.kind==="heels"){const colors=unit.lead==="guest"?personColors[0]:BayExposureArt.palette;BayHotHeels.map(map.getContext("2d"),room,t,[colors[0],theatreShirt(unit.lead),colors[2]]);}
+        else if(room.kind==="heels"){
+          const colors=unit.lead==="guest"?personColors[0]:BayExposureArt.palette,cut=save.barberBook.styles[unit.lead];
+          BayHotHeels.map(map.getContext("2d"),room,t,[colors[0],theatreShirt(unit.lead),colors[2],cut===2?"#a75b39":cut===1?"#3c3032":null]);
+        }
         else if(cinema)BayCineRoom.map(map.getContext("2d"),room,t,hours,show.canvas);
         else BayMarlinRoom.map(map.getContext("2d"),room,hours,{...save.courts,equipped:worn(),owned:save.threads.owned},t);
       }else{

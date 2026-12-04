@@ -48,7 +48,8 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
     }
     for(let count=0;count<phrase.length;count++){
       await verify("q.club.game?.phase==='echo'&&q.club.game.count==="+count+"&&q.club.game.age>.24");
-      await tap(phrase[count]);if(round===0&&count===0)await snap("two-step");
+      await tap(phrase[count]);
+      if(round===0&&count===0){await verify("q.club.game.pressed&&q.club.game.age-q.club.game.footAt>.09");await snap("two-step");}
     }
   }
   await verify("!q.club.game&&q.club.result.includes('/18')");assert(await js("Number(localStorage.getItem('sundownBay.revue.duet-"+side+"'))>=9"));

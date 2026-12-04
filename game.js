@@ -13796,7 +13796,8 @@
       if(room.kind==="cinema"){Object.assign(cam,BayCineRoom.camera(room,innerWidth/innerHeight));return;}
       if(room.game?.type==="duet"){
         const x=(room.x+(room.actors?.find(a=>a.name==="June")?.x??8.93))*.5;
-        Object.assign(cam,{x,z:-1.45,y:1.55,yaw:0,pitch:-.14,focal:1.38});return;
+        const back=Math.max(0,1.22-innerWidth/innerHeight)*2;
+        Object.assign(cam,{x,z:-.55-back,y:1.22,yaw:0,pitch:-.105,focal:1.60});return;
       }
       if(room.float){const v=room.float;Object.assign(cam,{x:v.x*.72,z:v.z-4.2,y:2.72,yaw:v.lean*.045,pitch:-.19,focal:1.13});return;}
       const r=room.rise||0,lift=r*r*(3-2*r);
@@ -14724,7 +14725,10 @@
         if(map.width!==w||map.height!==h){map.width=w;map.height=h;}
         if(room.kind==="civic")BayCivicLife.map(map.getContext("2d"),room,room.fitting?.item.id||worn(),unit.lead);
         else if(room.kind==="booking")BayLockup.map(map.getContext("2d"),room);
-        else if(room.kind==="heels"){const colors=unit.lead==="guest"?personColors[0]:BayExposureArt.palette;BayHotHeels.map(map.getContext("2d"),room,t,[colors[0],theatreShirt(unit.lead),colors[2]]);}
+        else if(room.kind==="heels"){
+          const colors=unit.lead==="guest"?personColors[0]:BayExposureArt.palette,cut=save.barberBook.styles[unit.lead];
+          BayHotHeels.map(map.getContext("2d"),room,t,[colors[0],theatreShirt(unit.lead),colors[2],cut===2?"#a75b39":cut===1?"#3c3032":null]);
+        }
         else if(cinema)BayCineRoom.map(map.getContext("2d"),room,t,hours,show.canvas);
         else BayMarlinRoom.map(map.getContext("2d"),room,hours,{...save.courts,equipped:worn(),owned:save.threads.owned},t);
       }else{
