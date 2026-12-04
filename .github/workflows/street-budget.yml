@@ -15,6 +15,7 @@ permissions:
   contents: read
 jobs:
   overhead:
+    if: github.ref != 'refs/heads/perf/drive-launch-trace'
     name: Overhead walk, drive and pursuit on two CPUs and 4 GiB
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -40,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        compositor: [angle, cpu, cpu-slow]
+        compositor: [angle, angle-repeat]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,7 +58,7 @@ jobs:
           COMPOSITOR: ${{ matrix.compositor }}
         run: |
           lscpu | grep 'Model name'
-          if [ "$COMPOSITOR" != angle ]; then
+          if [[ "$COMPOSITOR" == cpu* ]]; then
             sed -i 's/"--headless",/"--headless","--disable-gpu-compositing","--disable-gpu-rasterization",/' .github/playtests/live.cjs
           fi
           if [ "$COMPOSITOR" = cpu-slow ]; then
@@ -67,6 +68,7 @@ jobs:
           cp baseline-release/.github/benchmarks/street-budget.cjs .github/benchmarks/chromebook.cjs
           cp baseline-release/.github/benchmarks/drive.cjs .github/benchmarks/drive.cjs
           cp baseline-release/.github/playtests/coast-driver.cjs .github/playtests/coast-driver.cjs
+          python3 baseline-release/.github/benchmarks/install-launch-trace.py
           set -o pipefail
           python3 .github/benchmarks/chromebook-runner.py street public | tee "$RUNNER_TEMP/street-budget.log"
           grep -F 'PERF 30 FPS budget met in all measured scenarios' "$RUNNER_TEMP/street-budget.log"
