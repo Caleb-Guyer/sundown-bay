@@ -1117,7 +1117,7 @@
     v.corner=start+1;v.speed=pace;
   }
   const crewBay=BayMotelParking.crewBay;
-  const motelCrewWagon=addCar("estate","#517e79",crewBay.x,crewBay.z,crewBay.yaw,null,0,"marlin-crew-wagon");
+  const motelCrewWagon=addCar("estate","#517e79",crewBay.x,crewBay.z,crewBay.yaw,null,0,crewBay.key);
   motelCrewWagon.plate="CREW 4";streetFleet.add(motelCrewWagon);
   if(!personalCar)restoreParking();
   if(save.tuned){
@@ -17519,6 +17519,7 @@
     return {kind:"registered-car",key:v.garageKey,x:place.x,z:place.z,name,lost:title?.lost};
   }
   function motorInUse(v){
+    if(friendWorld?.live&&friendWorld.seats.has(friendWorld.key(v)))return true;
     return v===car||v===otherCar||transfer?.v===v||v.onLift||recovery.held(v)||v.streetClaim||v.downSeats?.[-1]||v.downSeats?.[1]||v.path||
       !BayRecovery.parked(v)||!!cabinActor(v,-1)||!!cabinActor(v,1)||works.trailer.hitched===v;
   }

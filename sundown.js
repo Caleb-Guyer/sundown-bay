@@ -35208,7 +35208,7 @@ window.buildBayCity = function buildBayCity(g,water) {
 (() => {
   "use strict";
   const bay={x:133.75,z:-36.4,yaw:0,kind:"parking",name:"Room 14 guest parking"};
-  const crewBay={x:128,z:-57.5,yaw:Math.PI};
+  const crewBay={key:"marlin-crew-wagon",x:128,z:-57.5,yaw:Math.PI};
   const key="sundownBay.guestParking.v1",halfWidth=1.68,halfLength=3.42;
   const stop={x:bay.x,z:bay.z+halfLength+.12,w:1.70,d:.21,top:.27,bottom:0,streetProp:true};
   function inside(v){
@@ -40377,7 +40377,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   function readBody(raw){
     const result=Object.create(null);
     for(const [id,record] of Object.entries(raw&&typeof raw==="object"?raw:{})){
-      if(!/^(coupe|hatch|cab|van|wrecker|cayo|marea|solena|estate|stepside|cruiser|caleta|ambulance|pumper)@-?\d{1,3}\.\d\d,-?\d{1,3}\.\d\d$/.test(id))continue;
+      if(id!==BayMotelParking.crewBay.key&&!/^(coupe|hatch|cab|van|wrecker|cayo|marea|solena|estate|stepside|cruiser|caleta|ambulance|pumper)@-?\d{1,3}\.\d\d,-?\d{1,3}\.\d\d$/.test(id))continue;
       const d=condition(record);
       if(record?.windshield===true)d.windshield=true;
       if(d.windshield||zones.some(k=>d[k]>0))result[id]=d;
@@ -48696,7 +48696,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     const count=n=>Number.isSafeInteger(n)?clamp(n,0,999999):0;
     const soil=Object.create(null),tips={},visits={};
     for(const [id,v] of Object.entries(raw?.soil||{})){
-      if(/^(coupe|cab|hatch|wrecker|ambulance|van|cruiser|cayo|marea|solena|estate|stepside)@-?\d+\.\d{2},-?\d+\.\d{2}$/.test(id)&&Array.isArray(v)&&v.length===4&&v.every(n=>Number.isFinite(n)&&n>=0&&n<=1))soil[id]=v.slice();
+      if(id!==BayMotelParking.crewBay.key&&!/^(coupe|cab|hatch|wrecker|ambulance|van|cruiser|cayo|marea|solena|estate|stepside)@-?\d+\.\d{2},-?\d+\.\d{2}$/.test(id))continue;
+      if(Array.isArray(v)&&v.length===4&&v.every(n=>Number.isFinite(n)&&n>=0&&n<=1))soil[id]=v.slice();
     }
     for(const g of cast){tips[g.id]=clamp(count(raw?.tips?.[g.id]),0,30);visits[g.id]=count(raw?.visits?.[g.id]);}
     return {soil,tips,visits,orders:count(raw?.orders),rinses:count(raw?.rinses)};
@@ -80724,7 +80725,8 @@ window.buildBayCity = function buildBayCity(g,water) {
   function read(raw){
     const titles=Object.create(null),claims=Object.create(null);
     for(const [key,r] of Object.entries(raw?.titles||{})){
-      if(!/^[a-z]+@-?[\d.]+,-?[\d.]+$/.test(key)||typeof r?.plate!=="string"||typeof r.name!=="string")continue;
+      if(key!==BayMotelParking.crewBay.key&&!/^[a-z]+@-?[\d.]+,-?[\d.]+$/.test(key))continue;
+      if(typeof r?.plate!=="string"||typeof r.name!=="string")continue;
       const title=titles[key]={plate:r.plate.slice(0,8),name:r.name.slice(0,50)};
       const unit=patrolClass(key,r);if(unit)title.unit=unit;
       if(Number.isSafeInteger(r.rev)&&r.rev>0)title.rev=r.rev;
@@ -84352,7 +84354,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const nav=raw?.nav;
     data.nav=nav==="case"||nav==="off"?nav:
       Number.isFinite(nav?.x)&&Number.isFinite(nav?.z)&&typeof nav?.name==="string"&&nav.name.trim()?{x:nav.x,z:nav.z,name:nav.name.slice(0,160)}:null;
-    if(data.nav&&nav.kind==="registered-car"&&typeof nav.key==="string"&&/^[a-z]+@-?\d{1,3}\.\d\d,-?\d{1,3}\.\d\d$/.test(nav.key)){
+    if(data.nav&&nav.kind==="registered-car"&&typeof nav.key==="string"&&(nav.key===BayMotelParking.crewBay.key||/^[a-z]+@-?\d{1,3}\.\d\d,-?\d{1,3}\.\d\d$/.test(nav.key))){
       data.nav.kind="registered-car";data.nav.key=nav.key;
     }
     if(data.nav&&nav.kind==="job-post"&&typeof nav.id==="string"&&/^[a-z][a-z-]{0,35}$/.test(nav.id)){
@@ -86573,7 +86575,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     v.corner=start+1;v.speed=pace;
   }
   const crewBay=BayMotelParking.crewBay;
-  const motelCrewWagon=addCar("estate","#517e79",crewBay.x,crewBay.z,crewBay.yaw,null,0,"marlin-crew-wagon");
+  const motelCrewWagon=addCar("estate","#517e79",crewBay.x,crewBay.z,crewBay.yaw,null,0,crewBay.key);
   motelCrewWagon.plate="CREW 4";streetFleet.add(motelCrewWagon);
   if(!personalCar)restoreParking();
   if(save.tuned){
@@ -102975,6 +102977,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     return {kind:"registered-car",key:v.garageKey,x:place.x,z:place.z,name,lost:title?.lost};
   }
   function motorInUse(v){
+    if(friendWorld?.live&&friendWorld.seats.has(friendWorld.key(v)))return true;
     return v===car||v===otherCar||transfer?.v===v||v.onLift||recovery.held(v)||v.streetClaim||v.downSeats?.[-1]||v.downSeats?.[1]||v.path||
       !BayRecovery.parked(v)||!!cabinActor(v,-1)||!!cabinActor(v,1)||works.trailer.hitched===v;
   }

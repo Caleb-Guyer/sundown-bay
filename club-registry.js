@@ -110,7 +110,8 @@
   function read(raw){
     const titles=Object.create(null),claims=Object.create(null);
     for(const [key,r] of Object.entries(raw?.titles||{})){
-      if(!/^[a-z]+@-?[\d.]+,-?[\d.]+$/.test(key)||typeof r?.plate!=="string"||typeof r.name!=="string")continue;
+      if(key!==BayMotelParking.crewBay.key&&!/^[a-z]+@-?[\d.]+,-?[\d.]+$/.test(key))continue;
+      if(typeof r?.plate!=="string"||typeof r.name!=="string")continue;
       const title=titles[key]={plate:r.plate.slice(0,8),name:r.name.slice(0,50)};
       const unit=patrolClass(key,r);if(unit)title.unit=unit;
       if(Number.isSafeInteger(r.rev)&&r.rev>0)title.rev=r.rev;
