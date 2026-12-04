@@ -79,9 +79,12 @@ module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
   await js("q.at(q.h,151.95,50.9,0);q.rig.reset(q.h,0);true");await photo("palm-clock-case");
   // The road trip is driven in the local input harness. At the starting light
   // use the same car that actually earned this browser's two corner scores.
-  await js(`const start=BayOnGreen.route("ocean").grid;q.at(q.drift,start.x,start.z,0);BayDriving.settle(q.drift);
-    const door=q.stand(q.drift,-1);q.at(q.h,door.x,door.z,0);q.rig.reset(q.h,0);true`);
-  await tap("KeyE");await waitFor("q.car===q.drift",15000);
+  await js(`const door=q.stand(q.drift,-1);q.at(q.h,door.x,door.z,q.drift.yaw);q.rig.reset(q.h,q.drift.yaw);true`);
+  await waitFor('Math.hypot(q.h.x-q.drift.x,q.h.z-q.drift.z)<3&&document.querySelector("#mode").textContent==="On foot"');
+  await tap("KeyE");
+  try{await waitFor('q.car===q.drift&&document.querySelector("#mode").textContent.includes("Caleta")',16000);}
+  catch(error){throw Error(error.message+" "+JSON.stringify(await js('({driver:[q.h.x,q.h.z],car:[q.drift.x,q.drift.z,q.drift.speed,q.drift.wrecked],mode:document.querySelector("#mode").textContent,prompt:document.querySelector("#context").innerText})')));}
+  await js(`const start=BayOnGreen.route("ocean").grid;q.at(q.drift,start.x,start.z,0);BayDriving.settle(q.drift);q.rig.reset(q.drift,0);true`);
   await waitFor('document.querySelector("#speech").innerText.includes("slip 1")',15000);
   await tap("KeyH");await waitFor('document.querySelector("#speech").innerText.includes("crosswalk")');
   await photo("palm-grid");await tap("KeyE");await waitFor('!q.car&&document.querySelector("#mode").textContent.toLowerCase().includes("foot")',15000);
