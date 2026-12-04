@@ -5997,6 +5997,7 @@
     if(room.kind==="booking"){if(action==="release")leaveRoom();return;}
     if(room.kind==="heels"){
       if(action==="exit")leaveRoom();
+      else if(action==="photo-wall")openPanel("heels-portrait");
       else if(action==="records"){const head=recordRack.floor();head.index=(head.index+1)%BayHotHeels.records.length;head.offset=0;head.cue=(head.cue||0)+1;}
       else if(action==="floor"||action==="table"||action==="vic"||action==="june"){keys.clear();BayHotHeels.begin(room,action,recordRack.floor().index);}
       return;
@@ -9840,6 +9841,25 @@
     return BayNorthCounty.carrying&&onStreetFeet()&&!room&&!active&&!heat&&!transfer&&!streetRisk.down&&!streetAction.slot&&!luggage.hand(save.luggage)&&!save.airmail.bag&&!skateCarried()&&!fruitInHand();
   }
   function atBarber(){return onStreetFeet()&&!heat&&!streetAction.slot&&!unit.transition&&BaySolsChair.service.available(hero);}
+  function atSolCamera(){return onStreetFeet()&&!heat&&!streetAction.slot&&!unit.transition&&BaySolsChair.atMark(hero);}
+  function solPicture(body,atShop){
+    const book=save.barberBook,lead=unit.lead;
+    const p=atShop?{lead,cut:book.styles[lead],look:worn(),pose:0}:book.print;
+    if(!p){signedNote(body,"That middle pin is yours. Sol keeps an instant camera inside his shop. Stand on the tape and give him a face.","June");return;}
+    const picture=document.createElement("canvas");picture.className="sol-print";body.append(picture);
+    const paint=()=>{picture.setAttribute("aria-label",BaySecondUnit.names[p.lead]+" with "+BayHotHeels.cuts[p.cut]+", "+BaySolsChair.poses[p.pose]);BaySolsChair.printCard(picture,p);};
+    paint();if(!atShop)return;
+    const choices=document.createElement("div");choices.className="sol-poses";body.append(choices);
+    const buttons=BaySolsChair.poses.map((name,i)=>{
+      const button=document.createElement("button");button.type="button";button.textContent=name;button.setAttribute("aria-pressed",String(i===0));
+      button.onclick=()=>{p.pose=i;for(const [j,b] of buttons.entries())b.setAttribute("aria-pressed",String(i===j));paint();};
+      choices.append(button);return button;
+    });
+    body.append(makeButton("Take the picture","June keeps the latest print on the wall at Hot Heels.","Shutter",()=>exchangeSale(()=>{
+      if(panel!=="sol-camera"||!atSolCamera()||p.lead!==unit.lead)return;
+      save.barberBook.print={...p};save.barberBook.rev++;persist();closePanel();note("Sol’s camera","One fresh print for the wall at Hot Heels.",3);
+    })));
+  }
   function leaveBarber(line){
     BaySolsChair.service.end(motion);lastHud=lastMap=-10;
     if(line)note("Sol’s Barber Shop",line,2.8);
@@ -9867,7 +9887,7 @@
       if(save.wallet<20){leaveBarber("A cut is twenty.");return;}
       save.wallet-=20;book.styles[visit.lead]=visit.cut;book.rev++;persist();
       try{localStorage.setItem(BaySolsChair.legacyKey,JSON.stringify(book.styles));}catch{}
-      leaveBarber(BayHotHeels.cuts[visit.cut]+" · $20");speak("Sol","Have a look in the window before you go.");
+      leaveBarber(BayHotHeels.cuts[visit.cut]+" · $20");speak("Sol","Camera’s inside. Stand on the tape so I get the cut in the frame.");
     });
     return true;
   }
@@ -14778,7 +14798,7 @@
           }
         }
         else if(room.kind==="booking"){view.begin(cam,0);BayLockup.draw(view,model);}
-        else if(room.kind==="heels"){view.begin(cam,0,null,null,null,null,true);BayHotHeels.draw(view,model,t,room,drawLoungeBody,drawTwoStep);}
+        else if(room.kind==="heels"){view.begin(cam,0,null,null,null,null,true);BayHotHeels.draw(view,model,t,room,drawLoungeBody,drawTwoStep,save.barberBook.print);}
         else if(cinema){
           if(!cineArtReady){BayCineRoom.install(model);cineArtReady=true;}
           view.begin(cam,0);BayCineRoom.world(view,room,t,hours,show.canvas,show.revision);
@@ -16516,6 +16536,8 @@
       const p=ridgeNeighbor();contextHint("F",BayNorthCounty.carrying&&p===BayNorthCounty.locals[1]?"Give Lee the oranges":"Talk to "+p.name);
     }
     else if(BaySolsChair.service.current)contextHint("F","Sol’s Barber Shop · Leave the chair");
+    else if(atSolCamera())contextHint("F","Take a portrait at Sol’s camera");
+    else if(onStreetFeet()&&BaySolsChair.inside(hero))contextHint("","Sol’s Barber Shop · Stand on the tape for a portrait");
     else if(onStreetFeet()&&!heat&&BaySolsChair.service.near(hero)){
       if(BaySolsChair.service.available(hero))contextHint("F","Sol · Take the barber’s chair");
       else contextHint("","Sol’s Barber Shop · Chair closed");
@@ -18326,6 +18348,7 @@
     if(next!=="curb-wire")wireView=null;
     if((next==="threads"||next==="threads-prints")&&!atThreads())return;
     if(next==="sols-chair"&&(!atBarber()||BaySolsChair.service.current))return;
+    if(next==="sol-camera"&&!atSolCamera()||next==="heels-portrait"&&(room?.kind!=="heels"||roomAction()!=="photo-wall"))return;
     if(next==="radio-desk"&&!atRadioDesk()||next==="radio-sleeves"&&!save.airwaves.met)return;
     if(afternoon.photo)clearFoto();
     club.lowerPlayer();if(palm.match)palm.match.draw=null;
@@ -18642,6 +18665,9 @@
       BayCivicStory.panel(b,s,{save,day:hours.day,counterOnly,button:makeButton,branch:civicBranch,commit:civicSave,close:closePanel,advance:advanceCivicRoute,track:trackCivicLead,sale:exchangeSale,
         jacket:()=>openPanel("pelican-jacket"),refresh:()=>openPanel("civic-store",true),
         speak,note,worn,wear:wearKit,lead:()=>unit.lead,cash,open:openCivicRoom,screen:()=>panel,film:enterFilm});
+    }else if(next==="sol-camera"||next==="heels-portrait"){
+      const shop=next==="sol-camera";title=shop?"Sol’s instant camera":"The portrait wall";kicker=shop?"Sol’s Barber Shop":"Hot Heels · By the door";
+      solPicture(b,shop);
     }else if(next==="sols-chair"){
       title="Sol’s Barber Shop";kicker="Biscayne Street · Chair two";
       BayHotHeels.cuts.forEach((name,i)=>b.append(makeButton(name,["Scissors and a warm towel.","Squared sides, flat crown.","Short coils with a copper rinse."][i],
@@ -19319,6 +19345,7 @@
       }return;
     }
     if(ev.code==="KeyF"&&BaySolsChair.service.current){ev.preventDefault();if(!ev.repeat)leaveBarber("Come back when you have a minute.");return;}
+    if(ev.code==="KeyF"&&atSolCamera()){ev.preventDefault();if(!ev.repeat)openPanel("sol-camera");return;}
     if(ev.code==="KeyF"&&atBarber()){ev.preventDefault();if(!ev.repeat){speak("Sol",save.barberBook.styles[unit.lead]?"Same as last time, or something different?":"Chair’s yours. What are we doing?");openPanel("sols-chair");}return;}
     if(ev.code==="KeyF"&&!room&&!streetAction.slot&&onStreetFeet()&&!heat&&dist(hero,BayHotHeels.door)<2.3){
       ev.preventDefault();if(!ev.repeat)enterRevue();return;

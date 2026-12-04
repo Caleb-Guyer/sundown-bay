@@ -197,6 +197,7 @@
 
   function oceanFrontages(c) {
     BayHotHeels.facadeMap(c);
+    BaySolsChair.shopMap(c);
     // Motel breezeway traces the east facade. Loungers sit outside its pool coping.
     rect(c,129.2,-50.8,2.29,37.6,"#94b8a6");rect(c,131.21,-50.8,.28,37.6,"#e8d9b6");
     for(let z=-47;z<=-15;z+=6.16) {rect(c,129.48,z,1.68,.12,"#7ba79e");rect(c,131.14,z,.25,.30,"#c5ceb3");}

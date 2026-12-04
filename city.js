@@ -636,12 +636,29 @@ window.buildBayCity = function buildBayCity(g,water) {
   building(91,-118,17,14,5.5,S,"house","#b6c6ad","#bb847c");
   // Carry the street wall all the way to the entrances. The generic shop was
   // three metres behind these doors and drew another entrance behind the glass.
-  block(94.97,-89,13.02,19,5.55);
-  g.box(96.02,2.77,-89,10.92,5.54,19,"#c8aa9d");
-  for(const side of [-1,1])g.box(89.51,2.77,-89+side*5.15,2.10,5.54,8.70,"#c8aa9d");
+  // Two tenants share the roof. Keep the revue vestibule and carve Sol's shop
+  // out of the south end, using the same wall edges for feet and the camera.
+  function shopWall(x0,x1,z0,z1,color){
+    const x=(x0+x1)/2,z=(z0+z1)/2;
+    block(x,z,x1-x0,z1-z0,5.54);
+    g.box(x,2.77,z,x1-x0,5.54,z1-z0,color);
+  }
+  shopWall(90.56,101.48,-91.45,-79.5,"#c8aa9d");
+  shopWall(88.46,90.56,-91.45,-89.8,"#c8aa9d");
+  shopWall(88.46,90.56,-88.2,-79.5,"#c8aa9d");
+  block(89.61,-89,2.30,1.6,2.48);
   g.box(89.51,4.01,-89,2.10,3.06,1.60,"#c8aa9d");
+  shopWall(94.35,101.48,-98.50,-91.45,"#9bb0a0");
+  shopWall(88.46,94.35,-98.50,-98.22,"#a7b5a4");
+  shopWall(88.46,94.35,-91.67,-91.45,"#9aac9c");
+  shopWall(88.46,88.72,-98.22,-94.83,"#c8aa9d");
+  shopWall(88.46,88.72,-93.57,-91.67,"#c8aa9d");
+  g.box(88.59,3.99,-94.2,.26,3.10,1.26,"#c8aa9d");
+  cameraBlock(88.59,-94.2,.26,1.26,2.44,5.54);
+  cameraBlock(91.54,-94.95,5.63,6.55,3.0,5.54);
+  g.box(91.54,3.10,-94.95,5.63,.20,6.55,"#d8cfaa");
   g.box(94.97,5.56,-89,13.38,.34,19.35,"#d3c7ab");
-  opaqueBuildings.push({x:96.02,y:2.77,z:-89,hw:5.40,hh:2.72,hd:9.45,r:11.4});
+  opaqueBuildings.push({x:96.02,y:2.77,z:-85.47,hw:5.40,hh:2.72,hd:5.89,r:8.6});
   const heels=facade(88.45,-89,-1,0);
   for(const [u,w] of [[0,1.6],[5.2,1.26]]){
     for(const side of [-1,1])heels.box(u+side*(w/2+.06),1.28,.07,.12,2.56,.21,"#684c45");
@@ -660,8 +677,15 @@ window.buildBayCity = function buildBayCity(g,water) {
   for(const u of [-.52,0,.52])heels.box(u,1.27,-1.99,.10,2.24,.07,"#7f4955");
   heels.box(0,3.43,.08,7.3,1.42,.24,"#5a3449");
   sign(heels,"HOT HEELS",0,3.44,.22,.163,"#ffc391");
-  heels.box(5.2,1.16,0,1.26,2.32,.16,"#426869");heels.face(5.2,1.54,.09,.88,1.01,"#709796");
-  heels.box(5.65,.98,.15,.085,.27,.10,"#dbc29a");
+  // Teal door propped inside against its jamb. Its thickness, glass, hinges
+  // and handle can be seen from either side of the open threshold.
+  const tealDoor=facade(89.07,-94.80,0,1);
+  tealDoor.box(0,1.16,0,1.22,2.32,.085,"#426869");
+  tealDoor.box(0,1.57,0,.93,1.00,.098,"#86a7a1");
+  for(const y of [.32,1.95])tealDoor.box(.58,y,.036,.07,.14,.095,"#bfa77b");
+  tealDoor.box(-.45,1.02,0,.09,.24,.21,"#dbc29a");
+  block(89.07,-94.80,1.22,.085,2.32);
+  BaySolsChair.fitShop(g,block);
   heels.box(5.2,2.99,.09,3.04,.76,.21,"#ecdbbd");sign(heels,"SOLS",5.2,2.99,.21,.125,"#794647");
   for(let i=0;i<8;i++)heels.box(4.32,1.55+i*.11,.28,.19,.11,.20,["#cf6860","#edd7ac","#578197","#edd7ac"][i%4]);
   for(const [x,z,nx,nz,copy] of [[132,-58,1,0,"SOLE SHOW"],[11,-58,1,0,"HOT HEELS"],[84,41,0,-1,"LIVE SHOW"],[-85,12,0,-1,"SOLE SHOW"]]){

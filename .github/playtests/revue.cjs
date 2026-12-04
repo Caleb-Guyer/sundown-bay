@@ -73,6 +73,15 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await stage("BayHotHeels.barber");await tap("KeyF");await verify("document.querySelector('#panelBody').innerText.includes('Copper curls')");
   await js("[...document.querySelectorAll('#panelBody button')].find(b=>b.innerText.includes('Copper curls')).click()");
   await verify("JSON.parse(localStorage.getItem('sundownBay.v1')).barberBook.styles.guest===2");
+  await stage("({x:85.3,z:-94.2})");await approach(92.26,-94.2,.42);
+  await verify("document.querySelector('#context').textContent.includes('Sol’s camera')");
+  await snap("sols-interior");await tap("KeyF");
+  await js("document.querySelector('.sol-poses button:last-child').click()");
+  await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Wink')");
+  await snap("sols-portrait");
+  await js("[...document.querySelectorAll('#panelBody button')].find(b=>b.innerText.includes('Take the picture')).click()");
+  await verify("JSON.parse(localStorage.getItem('sundownBay.v1')).barberBook.print.pose===2");
+  await approach(86.65,-94.2,.32);
   await stage("({x:84.4,z:BayHotHeels.door.z})");await approach(86.95,-89,.24);
   await verify("BayHotHeels.swing>1.35");await snap("open-club-door");await js("q.rig.reset(q.h,Math.PI/2);true");
   await key("keyDown","KeyW");try{await verify("BayHotHeels.swing>.35");await verify("!!q.club");}finally{await key("keyUp","KeyW");}
@@ -80,6 +89,9 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
     await js("q.club.yaw=Math.atan2("+x+"-q.club.x,"+z+"-q.club.z)");
     await key("keyDown","KeyW");try{await verify("Math.hypot(q.club.x-("+x+"),q.club.z-("+z+"))<.47",12000);}finally{await key("keyUp","KeyW");}
   }
+  await walk(-2.45,-3.81);await tap("KeyF");
+  await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Copper curls, Wink')");
+  await tap("Escape");await verify("document.querySelector('#panel').hidden");
   await walk(3.1,-3.2);const before=await js("q.head.index");await tap("KeyF");await verify("q.head.index!=="+before);
   await walk(8,-3.45);await walk(8,1.2);await tap("KeyF");await verify("q.club.game?.type==='floor'");
   for(let i=0;i<8;i++){

@@ -8700,12 +8700,29 @@ window.buildBayCity = function buildBayCity(g,water) {
   building(91,-118,17,14,5.5,S,"house","#b6c6ad","#bb847c");
   // Carry the street wall all the way to the entrances. The generic shop was
   // three metres behind these doors and drew another entrance behind the glass.
-  block(94.97,-89,13.02,19,5.55);
-  g.box(96.02,2.77,-89,10.92,5.54,19,"#c8aa9d");
-  for(const side of [-1,1])g.box(89.51,2.77,-89+side*5.15,2.10,5.54,8.70,"#c8aa9d");
+  // Two tenants share the roof. Keep the revue vestibule and carve Sol's shop
+  // out of the south end, using the same wall edges for feet and the camera.
+  function shopWall(x0,x1,z0,z1,color){
+    const x=(x0+x1)/2,z=(z0+z1)/2;
+    block(x,z,x1-x0,z1-z0,5.54);
+    g.box(x,2.77,z,x1-x0,5.54,z1-z0,color);
+  }
+  shopWall(90.56,101.48,-91.45,-79.5,"#c8aa9d");
+  shopWall(88.46,90.56,-91.45,-89.8,"#c8aa9d");
+  shopWall(88.46,90.56,-88.2,-79.5,"#c8aa9d");
+  block(89.61,-89,2.30,1.6,2.48);
   g.box(89.51,4.01,-89,2.10,3.06,1.60,"#c8aa9d");
+  shopWall(94.35,101.48,-98.50,-91.45,"#9bb0a0");
+  shopWall(88.46,94.35,-98.50,-98.22,"#a7b5a4");
+  shopWall(88.46,94.35,-91.67,-91.45,"#9aac9c");
+  shopWall(88.46,88.72,-98.22,-94.83,"#c8aa9d");
+  shopWall(88.46,88.72,-93.57,-91.67,"#c8aa9d");
+  g.box(88.59,3.99,-94.2,.26,3.10,1.26,"#c8aa9d");
+  cameraBlock(88.59,-94.2,.26,1.26,2.44,5.54);
+  cameraBlock(91.54,-94.95,5.63,6.55,3.0,5.54);
+  g.box(91.54,3.10,-94.95,5.63,.20,6.55,"#d8cfaa");
   g.box(94.97,5.56,-89,13.38,.34,19.35,"#d3c7ab");
-  opaqueBuildings.push({x:96.02,y:2.77,z:-89,hw:5.40,hh:2.72,hd:9.45,r:11.4});
+  opaqueBuildings.push({x:96.02,y:2.77,z:-85.47,hw:5.40,hh:2.72,hd:5.89,r:8.6});
   const heels=facade(88.45,-89,-1,0);
   for(const [u,w] of [[0,1.6],[5.2,1.26]]){
     for(const side of [-1,1])heels.box(u+side*(w/2+.06),1.28,.07,.12,2.56,.21,"#684c45");
@@ -8724,8 +8741,15 @@ window.buildBayCity = function buildBayCity(g,water) {
   for(const u of [-.52,0,.52])heels.box(u,1.27,-1.99,.10,2.24,.07,"#7f4955");
   heels.box(0,3.43,.08,7.3,1.42,.24,"#5a3449");
   sign(heels,"HOT HEELS",0,3.44,.22,.163,"#ffc391");
-  heels.box(5.2,1.16,0,1.26,2.32,.16,"#426869");heels.face(5.2,1.54,.09,.88,1.01,"#709796");
-  heels.box(5.65,.98,.15,.085,.27,.10,"#dbc29a");
+  // Teal door propped inside against its jamb. Its thickness, glass, hinges
+  // and handle can be seen from either side of the open threshold.
+  const tealDoor=facade(89.07,-94.80,0,1);
+  tealDoor.box(0,1.16,0,1.22,2.32,.085,"#426869");
+  tealDoor.box(0,1.57,0,.93,1.00,.098,"#86a7a1");
+  for(const y of [.32,1.95])tealDoor.box(.58,y,.036,.07,.14,.095,"#bfa77b");
+  tealDoor.box(-.45,1.02,0,.09,.24,.21,"#dbc29a");
+  block(89.07,-94.80,1.22,.085,2.32);
+  BaySolsChair.fitShop(g,block);
   heels.box(5.2,2.99,.09,3.04,.76,.21,"#ecdbbd");sign(heels,"SOLS",5.2,2.99,.21,.125,"#794647");
   for(let i=0;i<8;i++)heels.box(4.32,1.55+i*.11,.28,.19,.11,.20,["#cf6860","#edd7ac","#578197","#edd7ac"][i%4]);
   for(const [x,z,nx,nz,copy] of [[132,-58,1,0,"SOLE SHOW"],[11,-58,1,0,"HOT HEELS"],[84,41,0,-1,"LIVE SHOW"],[-85,12,0,-1,"SOLE SHOW"]]){
@@ -17977,6 +18001,7 @@ window.buildBayCity = function buildBayCity(g,water) {
 
   function oceanFrontages(c) {
     BayHotHeels.facadeMap(c);
+    BaySolsChair.shopMap(c);
     // Motel breezeway traces the east facade. Loungers sit outside its pool coping.
     rect(c,129.2,-50.8,2.29,37.6,"#94b8a6");rect(c,131.21,-50.8,.28,37.6,"#e8d9b6");
     for(let z=-47;z<=-15;z+=6.16) {rect(c,129.48,z,1.68,.12,"#7ba79e");rect(c,131.14,z,.25,.30,"#c5ceb3");}
@@ -68208,7 +68233,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     path(c,"M53 67 L66 27 Q64 20 65 4 Q66 0 68 1 L70 16 Q72 18 73 14 L77 -7 L78 -7 L76 16 L80 15 L85 10 Q83 23 75 28 L68 33 L59 73 Z","#c78e6c");
     path(c,"M68 22 Q72 20 76 22 M72 16 L77 18","#895b49",1.3);c.restore();
   }
-  const outfits=new Set(["sol","mercado","tideline","pitlane","marquee","netter","canary","garnet","lantern","bolero"]);
+  const outfits=new Set(["sol","mercado","tideline","pitlane","marquee","netter","canary","garnet","lantern","bolero","clinicgown","roadcrew","firstfloor"]);
   const coat="M-16 0 Q-40 5 -50 14 Q-61 26 -67 63 L-68 102 L68 102 Q64 58 58 33 Q54 13 36 7 L15 0 Q0 17 -16 0Z";
   function uniform(c,look,skin){
     if(look==="sol"||look==="mercado"){
@@ -68221,7 +68246,19 @@ window.buildBayCity = function buildBayCity(g,water) {
       path(c,"M-12 41 L-7 37 L-7 55 M9 55 L9 36 L0 49 L13 49",trim,3.5);
       return;
     }
-    if(look==="lantern"){
+    if(look==="roadcrew"||look==="firstfloor"||look==="clinicgown"){
+      const gown=look==="clinicgown",crew=look==="roadcrew";
+      path(c,coat,gown?"#b7d7cb":crew?"#df8348":"#d0a64b");
+      path(c,"M-18 1 Q-7 12 1 14 Q9 8 16 1",gown?"#82aaa3":"#294f54",4);
+      if(gown){
+        for(let y=26;y<90;y+=17)for(let x=-32;x<36;x+=17)oval(c,x+(y%2)*4,y,1.3,1.7,"#82aaa3");
+      }else if(crew){
+        path(c,"M-25 5 L-21 50 M24 5 L21 49 M-52 49 Q0 60 54 46","#e8e2bb",5.5);
+      }else{
+        path(c,"M0 16 L0 94 M-37 39 L-14 39 -14 54 -36 54Z","#294f54",2);
+        path(c,"M15 28 L32 28 31 37 16 38Z","#72a9b4");
+      }
+    }else if(look==="lantern"){
       path(c,coat,"#dfa948");
       path(c,"M-17 0 Q-24 -4 -32 7 L-23 22 -12 19 -1 24 13 19 24 22 31 7 Q26 -2 16 0 Q2 16 -17 0Z","#314853");
       path(c,"M-29 8 Q-20 8 -10 16 L-2 22 M28 8 Q17 9 8 17 L3 22","#f5db92",2.4);
@@ -68302,11 +68339,11 @@ window.buildBayCity = function buildBayCity(g,water) {
       path(c,"M31 33 L48 30 47 36 39 40 31 38Z","#a87842");oval(c,39,36,1.1,1.1,"#d7bd81");
     }
   }
-  function sitter(c,frank,pose,side,look){
+  function sitter(c,frank,pose,side,look,cut){
     const hair=frank?"#39333a":"#443a37",hairLight=frank?"#5f4a4b":"#624a40";
     const skin=frank?"#ba8467":"#b58062",light=frank?"#d7a17d":"#ca9572",shade=frank?"#9a6554":"#94634e";
     c.lineJoin="round";c.lineCap="round";
-    if(frank){
+    if(frank&&!cut){
       oval(c,24,-34,17,18,hair,-.3);
       path(c,"M19 -39 Q40 -57 42 -39 Q41 -52 31 -50 Q48 -47 40 -28 Q44 -42 36 -42",hairLight,1.8);
     }
@@ -68349,6 +68386,15 @@ window.buildBayCity = function buildBayCity(g,water) {
       path(c,"M-25 -43 Q-31 -57 -26 -70 L-28 -69 Q-28 -78 -19 -81 Q-20 -87 -13 -87 Q-9 -92 -1 -89 Q7 -92 14 -87 Q24 -89 24 -81 Q32 -77 26 -67 Q28 -58 22 -50 L21 -63 Q17 -66 14 -70 Q4 -65 -2 -67 Q-10 -62 -16 -65 Q-21 -61 -22 -49Z",hair);
       path(c,"M-21 -73 Q-20 -80 -14 -80 M-14 -77 Q-12 -85 -6 -83 M-4 -78 Q2 -85 8 -82 M8 -76 Q13 -82 19 -79",hairLight,2.5);
     }
+    if(cut===1){
+      path(c,"M-26 -57 L-29 -87 Q-29 -96 -23 -98 L19 -100 Q26 -100 28 -93 L26 -63 L20 -54 L18 -74 Q-2 -70 -19 -71 L-22 -54 Z","#372e31");
+      path(c,"M-25 -91 Q-12 -96 20 -96 M-24 -86 Q-15 -89 0 -90","#58443e",2.1);
+    }else if(cut===2){
+      path(c,"M-26 -53 Q-35 -81 -19 -92 Q0 -105 20 -92 Q32 -85 26 -58 L21 -53 L16 -69 Q0 -64 -17 -66 Z","#774730");
+      for(const [u,v,r] of [[-23,-69,6],[-23,-78,7],[-16,-87,8],[-4,-91,8],[9,-91,8],[19,-86,7],[23,-77,7],[19,-70,6],[9,-74,7],[-3,-73,7],[-13,-72,6],[-7,-82,7],[6,-82,7]]){
+        oval(c,u,v,r,r*.86,"#985435");oval(c,u-1.7,v-2,r*.52,r*.38,"#b9774c");
+      }
+    }
     if(frank){
       path(c,"M-17 -55 Q-13 -60 -6 -56 M5 -56 Q11 -61 17 -58",hair,1.9);
       path(c,"M-19 -39 Q-15 -34 -9 -34 M16 -44 Q20 -43 20 -39",light,1.2);
@@ -68380,7 +68426,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   // The same exposure is used by the booth finder and the developed strip.
   const fw=286,fh=174,exposures=new Map();
-  function paintPortrait(c,siteId,pose,lead,guestLook,frankLook,solo){
+  function paintPortrait(c,siteId,pose,lead,guestLook,frankLook,solo,cut){
     const p=shops[siteId]||shops.luna;c.save();
     c.fillStyle=p.fabric;c.fillRect(0,0,fw,fh);
     // Folds are sewn as shallow arcs at the valance and gather into vertical flutes.
@@ -68395,7 +68441,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       const spread=pose===1?37:pose===2?53:59,cx=solo?fw/2:fw/2+side*spread;
       const cy=(frank?112:105)+(pose===1?3:0);
       c.save();c.translate(cx,cy);c.rotate(pose===1?-side*(solo?.085:.20):pose===2?side*.045:frank?-.036:.032);
-      const size=(frank?.97:1.02)*(solo?1.07:1);c.scale(size,size);sitter(c,frank,pose,side,frank?frankLook:guestLook);c.restore();
+      const size=(frank?.97:1.02)*(solo?1.07:1);c.scale(size,size);sitter(c,frank,pose,side,frank?frankLook:guestLook,cut);c.restore();
     }
     const falloff=c.createRadialGradient(fw*.47,fh*.36,32,fw*.5,fh*.51,fw*.62);
     falloff.addColorStop(0,"rgba(250,195,138,.035)");falloff.addColorStop(.58,"rgba(132,97,73,.025)");falloff.addColorStop(1,"rgba(56,44,48,.39)");
@@ -68407,24 +68453,24 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     c.restore();
   }
-  function portrait(c,x,y,w,h,siteId,pose=0,lead="guest",looks=null,solo=false){
+  function portrait(c,x,y,w,h,siteId,pose=0,lead="guest",looks=null,solo=false,cut=0){
     if(!(w>0&&h>0))return;
     const guestLook=outfits.has(looks?.guest)&&(!solo||lead==="guest")?looks.guest:"street";
     const frankLook=outfits.has(looks?.frankie)&&(!solo||lead==="frankie")?looks.frankie:"street";
-    const key=[siteId,pose,lead,guestLook,frankLook,solo?"solo":"pair"].join("/"),s=Math.max(w/fw,h/fh);
+    const key=[siteId,pose,lead,guestLook,frankLook,solo?"solo":"pair",cut].join("/"),s=Math.max(w/fw,h/fh);
     let tile=exposures.get(key);
     if(tile){
       exposures.delete(key);exposures.set(key,tile);
     }else if(typeof document!=="undefined"){
       tile=document.createElement("canvas");tile.width=fw*2;tile.height=fh*2;
       const ctx=tile.getContext?.("2d");if(ctx){
-        ctx.scale(2,2);paintPortrait(ctx,siteId,pose,lead,guestLook,frankLook,solo);
+        ctx.scale(2,2);paintPortrait(ctx,siteId,pose,lead,guestLook,frankLook,solo,cut);
         if(exposures.size>=18)exposures.delete(exposures.keys().next().value);
         exposures.set(key,tile);
       }else tile=null;
     }
     c.save();c.beginPath();c.rect(x,y,w,h);c.clip();c.translate(x+(w-fw*s)/2,y+(h-fh*s)/2);c.scale(s,s);
-    if(tile)c.drawImage(tile,0,0,fw,fh);else paintPortrait(c,siteId,pose,lead,guestLook,frankLook,solo);
+    if(tile)c.drawImage(tile,0,0,fw,fh);else paintPortrait(c,siteId,pose,lead,guestLook,frankLook,solo,cut);
     c.restore();
   }
   function strip(canvas,r){
@@ -80535,8 +80581,6 @@ window.buildBayCity = function buildBayCity(g,water) {
     c.fillStyle="#934e5c";c.fillRect(x-.67,z-.72,2.18,1.44);
     c.fillStyle="#ddba88";for(const side of [-1,1])c.fillRect(x-.68,z+side*.62-.05,2.16,.10);
     c.fillStyle="#5a3449";c.fillRect(x-.21,z+.90,.33,2.70);c.fillRect(x-.21,z-3.63,.33,2.73);
-    c.fillStyle="#426869";c.fillRect(x-.24,barber.z-.70,.37,1.4);
-    c.fillStyle="#c3a07b";c.fillRect(x-.48,barber.z-.78,.24,1.56);
     c.fillStyle="#9d7261";c.fillRect(x-.55,barber.z+.65,.52,.42);
     c.fillStyle="#e3caa0";c.beginPath();c.arc(x-.57,barber.z+.86,.24,0,2*Math.PI);c.fill();
   }
@@ -80574,6 +80618,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   function action(r){
     if(r.game)return r.game.type;
     for(const p of r.actors||[])if(p.name&&!p.down&&Math.hypot(r.x-p.x,r.z-p.z)<1.24)return p.name==="Vic"?"vic":"june";
+    if(Math.hypot(r.x+2.45,r.z+3.81)<1.12)return "photo-wall";
     for(const [id,p] of [["exit",{x:0,z:-4.05}],["records",jukebox],["table",tableSpot],["floor",floorSpot]])
       if(Math.hypot(r.x-p.x,r.z-p.z)<(id==="floor"?2.65:1.38))return id;
     return null;
@@ -80724,6 +80769,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     g.phase=g.vic&&!p.vic?"vic":"aim";g.age=0;
   }
   function prompt(r,head){
+    if(!r.game&&action(r)==="photo-wall")return ["F","Look at Sol’s portrait wall"];
     const g=r.game;
     if(!g){
       const a=action(r);
@@ -80793,6 +80839,11 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
       for(const z of [.1,4.55])g.box(-8,.48,z,1.4,.91,.34,"#735d50");
       g.box(3.3,.9,-4.15,1.12,1.8,.64,"#95554e");g.box(3.3,1.43,-3.8,.91,.56,.08,"#ecc488");
+      g.box(-2.45,1.69,-4.37,1.54,1.04,.10,"#a88961");
+      for(const [x,y,tint] of [[-2.91,1.78,"#81968a"],[-1.99,1.77,"#887c8a"]]){
+        g.box(x,y,-4.30,.37,.45,.02,"#e9d5b1");g.box(x,y+.025,-4.28,.31,.30,.018,tint);
+        g.box(x,y+.22,-4.26,.12,.07,.03,"#bf9a6e");
+      }
       for(let i=0;i<5;i++)g.box(3.3,.46+i*.13,-3.8,.82,.045,.06,"#bf9975");
       g.box(0,.17,3.33,9.65,.34,3.5,"#92585e");
       g.box(0,.25,1.56,9.65,.05,.05,"#ffb679");
@@ -80925,8 +80976,23 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(resting&&view.cpu?.has(name+"/body"))restedCast.set(d,rows);
     }
   }
-  function draw(view,model,t,room={},drawFallen,drawPartner){
-    install(model);view.draw("heels/shop");leaf(model);view.draw("heels/swing-door",-.80,0,innerSill,-swing);occupants(room,t).forEach((a,i)=>{
+  function draw(view,model,t,room={},drawFallen,drawPartner,print){
+    install(model);view.draw("heels/shop");
+    if(print){
+      const {lead,cut,look,pose}=print,shirt=BayCourtPlayers.kitColors[look]||(lead==="frankie"?"#4a586e":"#368f86");
+      const name="heels/print/"+[lead,cut,shirt,pose].join("/");
+      model(name,g=>{
+        const paper=(x,y,z,w,h,color)=>g.quad([x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z],color);
+        const shift=pose===1?.024:0;
+        paper(0,0,0,.37,.43,"#efdfbd");paper(0,.022,.001,.33,.32,"#638074");
+        paper(0,-.073,.002,.23,.13,shirt);paper(shift,.028,.003,.097,.12,lead==="frankie"?"#ba8467":"#b58062");
+        paper(shift,.086,.004,.11,cut===1?.060:.046,cut===2?"#a65f3b":"#453837");
+        if(pose===2)paper(.10,.016,.005,.033,.071,"#ba8467");
+        paper(0,.21,.006,.10,.05,"#bd9a6e");
+      });
+      view.draw(name,-2.44,1.60,-4.28);
+    }
+    leaf(model);view.draw("heels/swing-door",-.80,0,innerSill,-swing);occupants(room,t).forEach((a,i)=>{
       if(i<3){dancer(view,i,t,a);return;}
       if(a.down&&drawFallen){drawFallen(a);return;}
       if(a.name==="June"&&room.game?.type==="duet"&&drawPartner){drawPartner(a,t);return;}
@@ -80963,6 +81029,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     c.fillStyle="#d1aa79";for(const x of [-1.23,1.18])c.fillRect(x,-4.47,.05,5.85);
     c.fillStyle="#b3a58b";c.fillRect(-.8,innerSill-.33,1.6,.33);
     doorMap(c,-.8,innerSill,1,swing);
+    c.fillStyle="#c6aa83";c.fillRect(-3.22,-4.42,1.54,.17);
     c.fillRect(-4.8,1.54,9.6,.09);for(let i=0;i<18;i++){c.fillStyle=i%2?"#8b4758":"#773d50";c.fillRect(-4.82+i*.54,4.69,.54,.44);}
     c.fillStyle="#c09872";c.fillRect(5.5,-1.4,5,5.6);c.fillRect(-9.02,-.65,2.04,5.8);
     c.fillStyle="#987659";for(let i=0;i<9;i++)c.fillRect(5.55+i*.55,-1.4,.034,5.6);
@@ -81129,6 +81196,44 @@ window.buildBayCity = function buildBayCity(g,water) {
 (() => {
   "use strict";
   const chair={x:86.84,z:-94.20,yaw:Math.PI/2};
+  const cameraMark={x:92.26,z:-94.20};
+  const inside=p=>p.x>88.72&&p.x<94.35&&p.z> -98.22&&p.z< -91.67;
+  const atMark=p=>inside(p)&&Math.hypot(p.x-cameraMark.x,p.z-cameraMark.z)<1.18;
+  const poses=["Straight on","Over the shoulder","Wink"];
+  function fitShop(g,block){
+    const box=(x,y,z,w,h,d,color)=>g.box(x,y,z,w,h,d,color);
+    // Warm linoleum, a waiting bench, and the counter Sol built around his sink.
+    box(91.53,.038,-94.94,5.62,.07,6.55,"#c6b991");
+    for(let i=0;i<7;i++)for(let j=i%2;j<8;j+=2){
+      const x=88.73+i*.8,z=-98.21+j*.81;
+      g.quad([x,.077,z],[x+.79,.077,z],[x+.79,.077,z+.80],[x,.077,z+.80],"#a1aa94");
+    }
+    box(91.32,.49,-97.87,2.5,.16,.62,"#a45f50");box(91.32,.83,-98.12,2.5,.61,.11,"#99594e");
+    for(const x of [90.25,92.39])box(x,.23,-97.87,.11,.44,.46,"#605b50");
+    block(91.32,-97.87,2.5,.63,1.13);
+    box(92.62,.48,-92.04,2.79,.93,.69,"#517773");box(92.62,.97,-92.04,2.89,.10,.75,"#d6d3b7");
+    block(92.62,-92.04,2.89,.75,1.02);
+    box(92.65,1.86,-91.72,2.72,1.35,.10,"#685a4e");box(92.65,1.86,-91.79,2.57,1.19,.05,"#8aabaa");
+    box(92.09,1.025,-92.10,.53,.027,.39,"#718c87");box(92.09,1.12,-91.92,.05,.22,.08,"#b3b9ad");
+    for(let i=0;i<4;i++)g.cyl(93.02+i*.18,1.14,-92.04,.055,.047,.23,6,["#b87856","#728772","#cbad7a","#8d6354"][i]);
+    // The instant camera looks out from the back wall at a taped T on the floor.
+    const cx=93.84,cz=cameraMark.z;
+    for(const [dx,dz] of [[-.28,.28],[.30,.22],[.02,-.34]])g.pole([cx+dx,.08,cz+dz],[cx,1.22,cz],.027,"#5a5851",5);
+    box(cx,1.39,cz,.31,.27,.44,"#4a4944");box(cx,1.56,cz+.105,.19,.12,.16,"#d6cbb3");
+    g.pole([cx-.25,1.4,cz],[cx-.14,1.4,cz],.086,"#303f40",8);
+    block(cx,cz,.54,.57,1.62);
+    box(cameraMark.x,.089,cz,.045,.016,.50,"#f2ddac");box(cameraMark.x-.11,.089,cz,.24,.016,.048,"#f2ddac");
+    box(91.36,2.92,-94.70,1.18,.10,.39,"#ebd9af");
+  }
+  function shopMap(c){
+    const tile=(x,z,w,d,color)=>{c.fillStyle=color;c.fillRect(x,z,w,d);};
+    tile(88.72,-98.22,5.63,6.55,"#c6b991");
+    for(let i=0;i<7;i++)for(let j=i%2;j<8;j+=2)tile(88.73+i*.8,-98.21+j*.81,.79,.8,"#a1aa94");
+    tile(88.16,-94.80,.58,1.20,"#bba688");tile(88.46,-94.85,1.22,.12,"#426869");
+    tile(90.07,-98.16,2.50,.61,"#99594e");tile(91.20,-92.39,2.86,.70,"#d6d3b7");
+    tile(91.82,-92.29,.54,.38,"#718c87");tile(93.59,-94.42,.42,.44,"#4a4944");
+    tile(cameraMark.x,-94.45,.07,.50,"#fff1c9");tile(cameraMark.x-.22,-94.23,.24,.06,"#fff1c9");
+  }
   const sol={id:"sol-barber",name:"Sol",x:86.78,z:-94.88,yaw:.09,style:3,role:"local",
     skin:"#986b51",shirt:"#d0d6ca",pants:"#465254",hair:"#464342"};
   sol.colors=[sol.skin,sol.shirt,sol.pants];
@@ -81137,12 +81242,14 @@ window.buildBayCity = function buildBayCity(g,water) {
     let styles=record?.styles;
     if(!styles)try{styles=JSON.parse(localStorage.getItem(legacyKey));}catch{}
     const cut=lead=>[1,2].includes(styles?.[lead])?styles[lead]:0;
-    return {rev:Number.isSafeInteger(record?.rev)&&record.rev>=0?record.rev:0,styles:{guest:cut("guest"),frankie:cut("frankie")}};
+    const p=record?.print,print=p&&["guest","frankie"].includes(p.lead)&&Number.isInteger(p.cut)&&p.cut>=0&&p.cut<3&&Number.isInteger(p.pose)&&p.pose>=0&&p.pose<3
+      ?{lead:p.lead,cut:p.cut,pose:p.pose,look:typeof p.look==="string"?p.look.slice(0,64):"street"}:null;
+    return {rev:Number.isSafeInteger(record?.rev)&&record.rev>=0?record.rev:0,styles:{guest:cut("guest"),frankie:cut("frankie")},print};
   }
   const clamp=n=>Math.max(0,Math.min(1,n)),ease=n=>{const f=clamp(n);return f*f*(3-2*f);};
   const service={
     current:null,
-    near(p){return Math.hypot(p.x-chair.x,p.z-chair.z)<2.45;},
+    near(p){return p.x<88.46&&Math.hypot(p.x-chair.x,p.z-chair.z)<2.45;},
     available(p){return this.near(p)&&!sol.down&&Math.hypot(sol.x-chair.x,sol.z-chair.z)<1.4;},
     begin(p,cut,lead){
       if(this.current||!this.available(p))return false;
@@ -81206,7 +81313,15 @@ window.buildBayCity = function buildBayCity(g,water) {
     c.fillStyle="#b8c1b9";for(const side of [-1,1])c.fillRect(side*s*.29-.04*s,-s*.19,.08*s,.4*s);
     c.fillStyle="#603c38";c.fillRect(-s*.27,s*.18,s*.54,s*.12);c.restore();
   }
-  window.BaySolsChair={chair,sol,service,world,mapChair,read,legacyKey};
+  function printCard(canvas,p){
+    canvas.width=440;canvas.height=345;
+    const c=canvas.getContext?.("2d");if(!c)return;
+    c.fillStyle="#efdfbd";c.fillRect(0,0,440,345);
+    BayFotoBoothArt.portrait(c,16,15,408,251,"marlin",p.pose,p.lead,{[p.lead]:p.look},true,p.cut);
+    c.fillStyle="#364840";c.font="italic 27px Georgia,serif";c.fillText(BaySecondUnit.names[p.lead]+" · "+BayHotHeels.cuts[p.cut],18,304);
+    c.fillStyle="#965542";c.font="bold 13px monospace";c.fillText("SOL'S BARBER SHOP   /   NEON MILE",19,329);
+  }
+  window.BaySolsChair={chair,sol,service,world,mapChair,read,legacyKey,cameraMark,atMark,inside,fitShop,shopMap,poses,printCard};
 })();
 
 ;
@@ -90606,6 +90721,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(room.kind==="booking"){if(action==="release")leaveRoom();return;}
     if(room.kind==="heels"){
       if(action==="exit")leaveRoom();
+      else if(action==="photo-wall")openPanel("heels-portrait");
       else if(action==="records"){const head=recordRack.floor();head.index=(head.index+1)%BayHotHeels.records.length;head.offset=0;head.cue=(head.cue||0)+1;}
       else if(action==="floor"||action==="table"||action==="vic"||action==="june"){keys.clear();BayHotHeels.begin(room,action,recordRack.floor().index);}
       return;
@@ -94449,6 +94565,25 @@ window.buildBayCity = function buildBayCity(g,water) {
     return BayNorthCounty.carrying&&onStreetFeet()&&!room&&!active&&!heat&&!transfer&&!streetRisk.down&&!streetAction.slot&&!luggage.hand(save.luggage)&&!save.airmail.bag&&!skateCarried()&&!fruitInHand();
   }
   function atBarber(){return onStreetFeet()&&!heat&&!streetAction.slot&&!unit.transition&&BaySolsChair.service.available(hero);}
+  function atSolCamera(){return onStreetFeet()&&!heat&&!streetAction.slot&&!unit.transition&&BaySolsChair.atMark(hero);}
+  function solPicture(body,atShop){
+    const book=save.barberBook,lead=unit.lead;
+    const p=atShop?{lead,cut:book.styles[lead],look:worn(),pose:0}:book.print;
+    if(!p){signedNote(body,"That middle pin is yours. Sol keeps an instant camera inside his shop. Stand on the tape and give him a face.","June");return;}
+    const picture=document.createElement("canvas");picture.className="sol-print";body.append(picture);
+    const paint=()=>{picture.setAttribute("aria-label",BaySecondUnit.names[p.lead]+" with "+BayHotHeels.cuts[p.cut]+", "+BaySolsChair.poses[p.pose]);BaySolsChair.printCard(picture,p);};
+    paint();if(!atShop)return;
+    const choices=document.createElement("div");choices.className="sol-poses";body.append(choices);
+    const buttons=BaySolsChair.poses.map((name,i)=>{
+      const button=document.createElement("button");button.type="button";button.textContent=name;button.setAttribute("aria-pressed",String(i===0));
+      button.onclick=()=>{p.pose=i;for(const [j,b] of buttons.entries())b.setAttribute("aria-pressed",String(i===j));paint();};
+      choices.append(button);return button;
+    });
+    body.append(makeButton("Take the picture","June keeps the latest print on the wall at Hot Heels.","Shutter",()=>exchangeSale(()=>{
+      if(panel!=="sol-camera"||!atSolCamera()||p.lead!==unit.lead)return;
+      save.barberBook.print={...p};save.barberBook.rev++;persist();closePanel();note("Sol’s camera","One fresh print for the wall at Hot Heels.",3);
+    })));
+  }
   function leaveBarber(line){
     BaySolsChair.service.end(motion);lastHud=lastMap=-10;
     if(line)note("Sol’s Barber Shop",line,2.8);
@@ -94476,7 +94611,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(save.wallet<20){leaveBarber("A cut is twenty.");return;}
       save.wallet-=20;book.styles[visit.lead]=visit.cut;book.rev++;persist();
       try{localStorage.setItem(BaySolsChair.legacyKey,JSON.stringify(book.styles));}catch{}
-      leaveBarber(BayHotHeels.cuts[visit.cut]+" · $20");speak("Sol","Have a look in the window before you go.");
+      leaveBarber(BayHotHeels.cuts[visit.cut]+" · $20");speak("Sol","Camera’s inside. Stand on the tape so I get the cut in the frame.");
     });
     return true;
   }
@@ -99387,7 +99522,7 @@ window.buildBayCity = function buildBayCity(g,water) {
           }
         }
         else if(room.kind==="booking"){view.begin(cam,0);BayLockup.draw(view,model);}
-        else if(room.kind==="heels"){view.begin(cam,0,null,null,null,null,true);BayHotHeels.draw(view,model,t,room,drawLoungeBody,drawTwoStep);}
+        else if(room.kind==="heels"){view.begin(cam,0,null,null,null,null,true);BayHotHeels.draw(view,model,t,room,drawLoungeBody,drawTwoStep,save.barberBook.print);}
         else if(cinema){
           if(!cineArtReady){BayCineRoom.install(model);cineArtReady=true;}
           view.begin(cam,0);BayCineRoom.world(view,room,t,hours,show.canvas,show.revision);
@@ -101125,6 +101260,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       const p=ridgeNeighbor();contextHint("F",BayNorthCounty.carrying&&p===BayNorthCounty.locals[1]?"Give Lee the oranges":"Talk to "+p.name);
     }
     else if(BaySolsChair.service.current)contextHint("F","Sol’s Barber Shop · Leave the chair");
+    else if(atSolCamera())contextHint("F","Take a portrait at Sol’s camera");
+    else if(onStreetFeet()&&BaySolsChair.inside(hero))contextHint("","Sol’s Barber Shop · Stand on the tape for a portrait");
     else if(onStreetFeet()&&!heat&&BaySolsChair.service.near(hero)){
       if(BaySolsChair.service.available(hero))contextHint("F","Sol · Take the barber’s chair");
       else contextHint("","Sol’s Barber Shop · Chair closed");
@@ -102935,6 +103072,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(next!=="curb-wire")wireView=null;
     if((next==="threads"||next==="threads-prints")&&!atThreads())return;
     if(next==="sols-chair"&&(!atBarber()||BaySolsChair.service.current))return;
+    if(next==="sol-camera"&&!atSolCamera()||next==="heels-portrait"&&(room?.kind!=="heels"||roomAction()!=="photo-wall"))return;
     if(next==="radio-desk"&&!atRadioDesk()||next==="radio-sleeves"&&!save.airwaves.met)return;
     if(afternoon.photo)clearFoto();
     club.lowerPlayer();if(palm.match)palm.match.draw=null;
@@ -103251,6 +103389,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       BayCivicStory.panel(b,s,{save,day:hours.day,counterOnly,button:makeButton,branch:civicBranch,commit:civicSave,close:closePanel,advance:advanceCivicRoute,track:trackCivicLead,sale:exchangeSale,
         jacket:()=>openPanel("pelican-jacket"),refresh:()=>openPanel("civic-store",true),
         speak,note,worn,wear:wearKit,lead:()=>unit.lead,cash,open:openCivicRoom,screen:()=>panel,film:enterFilm});
+    }else if(next==="sol-camera"||next==="heels-portrait"){
+      const shop=next==="sol-camera";title=shop?"Sol’s instant camera":"The portrait wall";kicker=shop?"Sol’s Barber Shop":"Hot Heels · By the door";
+      solPicture(b,shop);
     }else if(next==="sols-chair"){
       title="Sol’s Barber Shop";kicker="Biscayne Street · Chair two";
       BayHotHeels.cuts.forEach((name,i)=>b.append(makeButton(name,["Scissors and a warm towel.","Squared sides, flat crown.","Short coils with a copper rinse."][i],
@@ -103928,6 +104069,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       }return;
     }
     if(ev.code==="KeyF"&&BaySolsChair.service.current){ev.preventDefault();if(!ev.repeat)leaveBarber("Come back when you have a minute.");return;}
+    if(ev.code==="KeyF"&&atSolCamera()){ev.preventDefault();if(!ev.repeat)openPanel("sol-camera");return;}
     if(ev.code==="KeyF"&&atBarber()){ev.preventDefault();if(!ev.repeat){speak("Sol",save.barberBook.styles[unit.lead]?"Same as last time, or something different?":"Chair’s yours. What are we doing?");openPanel("sols-chair");}return;}
     if(ev.code==="KeyF"&&!room&&!streetAction.slot&&onStreetFeet()&&!heat&&dist(hero,BayHotHeels.door)<2.3){
       ev.preventDefault();if(!ev.repeat)enterRevue();return;

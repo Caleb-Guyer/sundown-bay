@@ -35,8 +35,6 @@
     c.fillStyle="#934e5c";c.fillRect(x-.67,z-.72,2.18,1.44);
     c.fillStyle="#ddba88";for(const side of [-1,1])c.fillRect(x-.68,z+side*.62-.05,2.16,.10);
     c.fillStyle="#5a3449";c.fillRect(x-.21,z+.90,.33,2.70);c.fillRect(x-.21,z-3.63,.33,2.73);
-    c.fillStyle="#426869";c.fillRect(x-.24,barber.z-.70,.37,1.4);
-    c.fillStyle="#c3a07b";c.fillRect(x-.48,barber.z-.78,.24,1.56);
     c.fillStyle="#9d7261";c.fillRect(x-.55,barber.z+.65,.52,.42);
     c.fillStyle="#e3caa0";c.beginPath();c.arc(x-.57,barber.z+.86,.24,0,2*Math.PI);c.fill();
   }
@@ -74,6 +72,7 @@
   function action(r){
     if(r.game)return r.game.type;
     for(const p of r.actors||[])if(p.name&&!p.down&&Math.hypot(r.x-p.x,r.z-p.z)<1.24)return p.name==="Vic"?"vic":"june";
+    if(Math.hypot(r.x+2.45,r.z+3.81)<1.12)return "photo-wall";
     for(const [id,p] of [["exit",{x:0,z:-4.05}],["records",jukebox],["table",tableSpot],["floor",floorSpot]])
       if(Math.hypot(r.x-p.x,r.z-p.z)<(id==="floor"?2.65:1.38))return id;
     return null;
@@ -224,6 +223,7 @@
     g.phase=g.vic&&!p.vic?"vic":"aim";g.age=0;
   }
   function prompt(r,head){
+    if(!r.game&&action(r)==="photo-wall")return ["F","Look at Sol’s portrait wall"];
     const g=r.game;
     if(!g){
       const a=action(r);
@@ -293,6 +293,11 @@
       }
       for(const z of [.1,4.55])g.box(-8,.48,z,1.4,.91,.34,"#735d50");
       g.box(3.3,.9,-4.15,1.12,1.8,.64,"#95554e");g.box(3.3,1.43,-3.8,.91,.56,.08,"#ecc488");
+      g.box(-2.45,1.69,-4.37,1.54,1.04,.10,"#a88961");
+      for(const [x,y,tint] of [[-2.91,1.78,"#81968a"],[-1.99,1.77,"#887c8a"]]){
+        g.box(x,y,-4.30,.37,.45,.02,"#e9d5b1");g.box(x,y+.025,-4.28,.31,.30,.018,tint);
+        g.box(x,y+.22,-4.26,.12,.07,.03,"#bf9a6e");
+      }
       for(let i=0;i<5;i++)g.box(3.3,.46+i*.13,-3.8,.82,.045,.06,"#bf9975");
       g.box(0,.17,3.33,9.65,.34,3.5,"#92585e");
       g.box(0,.25,1.56,9.65,.05,.05,"#ffb679");
@@ -425,8 +430,23 @@
       if(resting&&view.cpu?.has(name+"/body"))restedCast.set(d,rows);
     }
   }
-  function draw(view,model,t,room={},drawFallen,drawPartner){
-    install(model);view.draw("heels/shop");leaf(model);view.draw("heels/swing-door",-.80,0,innerSill,-swing);occupants(room,t).forEach((a,i)=>{
+  function draw(view,model,t,room={},drawFallen,drawPartner,print){
+    install(model);view.draw("heels/shop");
+    if(print){
+      const {lead,cut,look,pose}=print,shirt=BayCourtPlayers.kitColors[look]||(lead==="frankie"?"#4a586e":"#368f86");
+      const name="heels/print/"+[lead,cut,shirt,pose].join("/");
+      model(name,g=>{
+        const paper=(x,y,z,w,h,color)=>g.quad([x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z],color);
+        const shift=pose===1?.024:0;
+        paper(0,0,0,.37,.43,"#efdfbd");paper(0,.022,.001,.33,.32,"#638074");
+        paper(0,-.073,.002,.23,.13,shirt);paper(shift,.028,.003,.097,.12,lead==="frankie"?"#ba8467":"#b58062");
+        paper(shift,.086,.004,.11,cut===1?.060:.046,cut===2?"#a65f3b":"#453837");
+        if(pose===2)paper(.10,.016,.005,.033,.071,"#ba8467");
+        paper(0,.21,.006,.10,.05,"#bd9a6e");
+      });
+      view.draw(name,-2.44,1.60,-4.28);
+    }
+    leaf(model);view.draw("heels/swing-door",-.80,0,innerSill,-swing);occupants(room,t).forEach((a,i)=>{
       if(i<3){dancer(view,i,t,a);return;}
       if(a.down&&drawFallen){drawFallen(a);return;}
       if(a.name==="June"&&room.game?.type==="duet"&&drawPartner){drawPartner(a,t);return;}
@@ -463,6 +483,7 @@
     c.fillStyle="#d1aa79";for(const x of [-1.23,1.18])c.fillRect(x,-4.47,.05,5.85);
     c.fillStyle="#b3a58b";c.fillRect(-.8,innerSill-.33,1.6,.33);
     doorMap(c,-.8,innerSill,1,swing);
+    c.fillStyle="#c6aa83";c.fillRect(-3.22,-4.42,1.54,.17);
     c.fillRect(-4.8,1.54,9.6,.09);for(let i=0;i<18;i++){c.fillStyle=i%2?"#8b4758":"#773d50";c.fillRect(-4.82+i*.54,4.69,.54,.44);}
     c.fillStyle="#c09872";c.fillRect(5.5,-1.4,5,5.6);c.fillRect(-9.02,-.65,2.04,5.8);
     c.fillStyle="#987659";for(let i=0;i<9;i++)c.fillRect(5.55+i*.55,-1.4,.034,5.6);

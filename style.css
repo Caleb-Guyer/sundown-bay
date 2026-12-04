@@ -768,3 +768,5 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
 .ridge-knobs button {padding:.46rem .75rem;border:1px solid #466050;border-radius:3px;color:#efe9cf;background:#3d5849;font:700 .9rem system-ui}
 .ridge-reading {margin:.45rem 0 0;min-height:1.4em;text-align:center;font:italic .98rem/1.35 Georgia,serif}
 .ridge-last {margin:.35rem 0 0;border-top:1px solid #ac9f78;padding-top:.4rem;color:#454f43;text-align:center;font: .87rem/1.25 Georgia,serif}
+.sol-print{display:block;width:min(100%,360px,58vh);height:auto;margin:.4rem auto .9rem;box-shadow:1px 3px 6px #192f363d}
+.sol-poses{display:flex;gap:.4rem;margin:.4rem 0 .8rem}.sol-poses button{flex:1;padding:.45rem .15rem;color:#243c38;background:#e7d3ad;border:1px solid #88836c;cursor:pointer}.sol-poses button[aria-pressed=true]{background:#365851;color:#fff0cf}

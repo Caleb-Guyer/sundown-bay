@@ -2,6 +2,44 @@
 (() => {
   "use strict";
   const chair={x:86.84,z:-94.20,yaw:Math.PI/2};
+  const cameraMark={x:92.26,z:-94.20};
+  const inside=p=>p.x>88.72&&p.x<94.35&&p.z> -98.22&&p.z< -91.67;
+  const atMark=p=>inside(p)&&Math.hypot(p.x-cameraMark.x,p.z-cameraMark.z)<1.18;
+  const poses=["Straight on","Over the shoulder","Wink"];
+  function fitShop(g,block){
+    const box=(x,y,z,w,h,d,color)=>g.box(x,y,z,w,h,d,color);
+    // Warm linoleum, a waiting bench, and the counter Sol built around his sink.
+    box(91.53,.038,-94.94,5.62,.07,6.55,"#c6b991");
+    for(let i=0;i<7;i++)for(let j=i%2;j<8;j+=2){
+      const x=88.73+i*.8,z=-98.21+j*.81;
+      g.quad([x,.077,z],[x+.79,.077,z],[x+.79,.077,z+.80],[x,.077,z+.80],"#a1aa94");
+    }
+    box(91.32,.49,-97.87,2.5,.16,.62,"#a45f50");box(91.32,.83,-98.12,2.5,.61,.11,"#99594e");
+    for(const x of [90.25,92.39])box(x,.23,-97.87,.11,.44,.46,"#605b50");
+    block(91.32,-97.87,2.5,.63,1.13);
+    box(92.62,.48,-92.04,2.79,.93,.69,"#517773");box(92.62,.97,-92.04,2.89,.10,.75,"#d6d3b7");
+    block(92.62,-92.04,2.89,.75,1.02);
+    box(92.65,1.86,-91.72,2.72,1.35,.10,"#685a4e");box(92.65,1.86,-91.79,2.57,1.19,.05,"#8aabaa");
+    box(92.09,1.025,-92.10,.53,.027,.39,"#718c87");box(92.09,1.12,-91.92,.05,.22,.08,"#b3b9ad");
+    for(let i=0;i<4;i++)g.cyl(93.02+i*.18,1.14,-92.04,.055,.047,.23,6,["#b87856","#728772","#cbad7a","#8d6354"][i]);
+    // The instant camera looks out from the back wall at a taped T on the floor.
+    const cx=93.84,cz=cameraMark.z;
+    for(const [dx,dz] of [[-.28,.28],[.30,.22],[.02,-.34]])g.pole([cx+dx,.08,cz+dz],[cx,1.22,cz],.027,"#5a5851",5);
+    box(cx,1.39,cz,.31,.27,.44,"#4a4944");box(cx,1.56,cz+.105,.19,.12,.16,"#d6cbb3");
+    g.pole([cx-.25,1.4,cz],[cx-.14,1.4,cz],.086,"#303f40",8);
+    block(cx,cz,.54,.57,1.62);
+    box(cameraMark.x,.089,cz,.045,.016,.50,"#f2ddac");box(cameraMark.x-.11,.089,cz,.24,.016,.048,"#f2ddac");
+    box(91.36,2.92,-94.70,1.18,.10,.39,"#ebd9af");
+  }
+  function shopMap(c){
+    const tile=(x,z,w,d,color)=>{c.fillStyle=color;c.fillRect(x,z,w,d);};
+    tile(88.72,-98.22,5.63,6.55,"#c6b991");
+    for(let i=0;i<7;i++)for(let j=i%2;j<8;j+=2)tile(88.73+i*.8,-98.21+j*.81,.79,.8,"#a1aa94");
+    tile(88.16,-94.80,.58,1.20,"#bba688");tile(88.46,-94.85,1.22,.12,"#426869");
+    tile(90.07,-98.16,2.50,.61,"#99594e");tile(91.20,-92.39,2.86,.70,"#d6d3b7");
+    tile(91.82,-92.29,.54,.38,"#718c87");tile(93.59,-94.42,.42,.44,"#4a4944");
+    tile(cameraMark.x,-94.45,.07,.50,"#fff1c9");tile(cameraMark.x-.22,-94.23,.24,.06,"#fff1c9");
+  }
   const sol={id:"sol-barber",name:"Sol",x:86.78,z:-94.88,yaw:.09,style:3,role:"local",
     skin:"#986b51",shirt:"#d0d6ca",pants:"#465254",hair:"#464342"};
   sol.colors=[sol.skin,sol.shirt,sol.pants];
@@ -10,12 +48,14 @@
     let styles=record?.styles;
     if(!styles)try{styles=JSON.parse(localStorage.getItem(legacyKey));}catch{}
     const cut=lead=>[1,2].includes(styles?.[lead])?styles[lead]:0;
-    return {rev:Number.isSafeInteger(record?.rev)&&record.rev>=0?record.rev:0,styles:{guest:cut("guest"),frankie:cut("frankie")}};
+    const p=record?.print,print=p&&["guest","frankie"].includes(p.lead)&&Number.isInteger(p.cut)&&p.cut>=0&&p.cut<3&&Number.isInteger(p.pose)&&p.pose>=0&&p.pose<3
+      ?{lead:p.lead,cut:p.cut,pose:p.pose,look:typeof p.look==="string"?p.look.slice(0,64):"street"}:null;
+    return {rev:Number.isSafeInteger(record?.rev)&&record.rev>=0?record.rev:0,styles:{guest:cut("guest"),frankie:cut("frankie")},print};
   }
   const clamp=n=>Math.max(0,Math.min(1,n)),ease=n=>{const f=clamp(n);return f*f*(3-2*f);};
   const service={
     current:null,
-    near(p){return Math.hypot(p.x-chair.x,p.z-chair.z)<2.45;},
+    near(p){return p.x<88.46&&Math.hypot(p.x-chair.x,p.z-chair.z)<2.45;},
     available(p){return this.near(p)&&!sol.down&&Math.hypot(sol.x-chair.x,sol.z-chair.z)<1.4;},
     begin(p,cut,lead){
       if(this.current||!this.available(p))return false;
@@ -79,5 +119,13 @@
     c.fillStyle="#b8c1b9";for(const side of [-1,1])c.fillRect(side*s*.29-.04*s,-s*.19,.08*s,.4*s);
     c.fillStyle="#603c38";c.fillRect(-s*.27,s*.18,s*.54,s*.12);c.restore();
   }
-  window.BaySolsChair={chair,sol,service,world,mapChair,read,legacyKey};
+  function printCard(canvas,p){
+    canvas.width=440;canvas.height=345;
+    const c=canvas.getContext?.("2d");if(!c)return;
+    c.fillStyle="#efdfbd";c.fillRect(0,0,440,345);
+    BayFotoBoothArt.portrait(c,16,15,408,251,"marlin",p.pose,p.lead,{[p.lead]:p.look},true,p.cut);
+    c.fillStyle="#364840";c.font="italic 27px Georgia,serif";c.fillText(BaySecondUnit.names[p.lead]+" · "+BayHotHeels.cuts[p.cut],18,304);
+    c.fillStyle="#965542";c.font="bold 13px monospace";c.fillText("SOL'S BARBER SHOP   /   NEON MILE",19,329);
+  }
+  window.BaySolsChair={chair,sol,service,world,mapChair,read,legacyKey,cameraMark,atMark,inside,fitShop,shopMap,poses,printCard};
 })();

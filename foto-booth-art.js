@@ -152,7 +152,7 @@
     path(c,"M53 67 L66 27 Q64 20 65 4 Q66 0 68 1 L70 16 Q72 18 73 14 L77 -7 L78 -7 L76 16 L80 15 L85 10 Q83 23 75 28 L68 33 L59 73 Z","#c78e6c");
     path(c,"M68 22 Q72 20 76 22 M72 16 L77 18","#895b49",1.3);c.restore();
   }
-  const outfits=new Set(["sol","mercado","tideline","pitlane","marquee","netter","canary","garnet","lantern","bolero"]);
+  const outfits=new Set(["sol","mercado","tideline","pitlane","marquee","netter","canary","garnet","lantern","bolero","clinicgown","roadcrew","firstfloor"]);
   const coat="M-16 0 Q-40 5 -50 14 Q-61 26 -67 63 L-68 102 L68 102 Q64 58 58 33 Q54 13 36 7 L15 0 Q0 17 -16 0Z";
   function uniform(c,look,skin){
     if(look==="sol"||look==="mercado"){
@@ -165,7 +165,19 @@
       path(c,"M-12 41 L-7 37 L-7 55 M9 55 L9 36 L0 49 L13 49",trim,3.5);
       return;
     }
-    if(look==="lantern"){
+    if(look==="roadcrew"||look==="firstfloor"||look==="clinicgown"){
+      const gown=look==="clinicgown",crew=look==="roadcrew";
+      path(c,coat,gown?"#b7d7cb":crew?"#df8348":"#d0a64b");
+      path(c,"M-18 1 Q-7 12 1 14 Q9 8 16 1",gown?"#82aaa3":"#294f54",4);
+      if(gown){
+        for(let y=26;y<90;y+=17)for(let x=-32;x<36;x+=17)oval(c,x+(y%2)*4,y,1.3,1.7,"#82aaa3");
+      }else if(crew){
+        path(c,"M-25 5 L-21 50 M24 5 L21 49 M-52 49 Q0 60 54 46","#e8e2bb",5.5);
+      }else{
+        path(c,"M0 16 L0 94 M-37 39 L-14 39 -14 54 -36 54Z","#294f54",2);
+        path(c,"M15 28 L32 28 31 37 16 38Z","#72a9b4");
+      }
+    }else if(look==="lantern"){
       path(c,coat,"#dfa948");
       path(c,"M-17 0 Q-24 -4 -32 7 L-23 22 -12 19 -1 24 13 19 24 22 31 7 Q26 -2 16 0 Q2 16 -17 0Z","#314853");
       path(c,"M-29 8 Q-20 8 -10 16 L-2 22 M28 8 Q17 9 8 17 L3 22","#f5db92",2.4);
@@ -246,11 +258,11 @@
       path(c,"M31 33 L48 30 47 36 39 40 31 38Z","#a87842");oval(c,39,36,1.1,1.1,"#d7bd81");
     }
   }
-  function sitter(c,frank,pose,side,look){
+  function sitter(c,frank,pose,side,look,cut){
     const hair=frank?"#39333a":"#443a37",hairLight=frank?"#5f4a4b":"#624a40";
     const skin=frank?"#ba8467":"#b58062",light=frank?"#d7a17d":"#ca9572",shade=frank?"#9a6554":"#94634e";
     c.lineJoin="round";c.lineCap="round";
-    if(frank){
+    if(frank&&!cut){
       oval(c,24,-34,17,18,hair,-.3);
       path(c,"M19 -39 Q40 -57 42 -39 Q41 -52 31 -50 Q48 -47 40 -28 Q44 -42 36 -42",hairLight,1.8);
     }
@@ -293,6 +305,15 @@
       path(c,"M-25 -43 Q-31 -57 -26 -70 L-28 -69 Q-28 -78 -19 -81 Q-20 -87 -13 -87 Q-9 -92 -1 -89 Q7 -92 14 -87 Q24 -89 24 -81 Q32 -77 26 -67 Q28 -58 22 -50 L21 -63 Q17 -66 14 -70 Q4 -65 -2 -67 Q-10 -62 -16 -65 Q-21 -61 -22 -49Z",hair);
       path(c,"M-21 -73 Q-20 -80 -14 -80 M-14 -77 Q-12 -85 -6 -83 M-4 -78 Q2 -85 8 -82 M8 -76 Q13 -82 19 -79",hairLight,2.5);
     }
+    if(cut===1){
+      path(c,"M-26 -57 L-29 -87 Q-29 -96 -23 -98 L19 -100 Q26 -100 28 -93 L26 -63 L20 -54 L18 -74 Q-2 -70 -19 -71 L-22 -54 Z","#372e31");
+      path(c,"M-25 -91 Q-12 -96 20 -96 M-24 -86 Q-15 -89 0 -90","#58443e",2.1);
+    }else if(cut===2){
+      path(c,"M-26 -53 Q-35 -81 -19 -92 Q0 -105 20 -92 Q32 -85 26 -58 L21 -53 L16 -69 Q0 -64 -17 -66 Z","#774730");
+      for(const [u,v,r] of [[-23,-69,6],[-23,-78,7],[-16,-87,8],[-4,-91,8],[9,-91,8],[19,-86,7],[23,-77,7],[19,-70,6],[9,-74,7],[-3,-73,7],[-13,-72,6],[-7,-82,7],[6,-82,7]]){
+        oval(c,u,v,r,r*.86,"#985435");oval(c,u-1.7,v-2,r*.52,r*.38,"#b9774c");
+      }
+    }
     if(frank){
       path(c,"M-17 -55 Q-13 -60 -6 -56 M5 -56 Q11 -61 17 -58",hair,1.9);
       path(c,"M-19 -39 Q-15 -34 -9 -34 M16 -44 Q20 -43 20 -39",light,1.2);
@@ -324,7 +345,7 @@
   }
   // The same exposure is used by the booth finder and the developed strip.
   const fw=286,fh=174,exposures=new Map();
-  function paintPortrait(c,siteId,pose,lead,guestLook,frankLook,solo){
+  function paintPortrait(c,siteId,pose,lead,guestLook,frankLook,solo,cut){
     const p=shops[siteId]||shops.luna;c.save();
     c.fillStyle=p.fabric;c.fillRect(0,0,fw,fh);
     // Folds are sewn as shallow arcs at the valance and gather into vertical flutes.
@@ -339,7 +360,7 @@
       const spread=pose===1?37:pose===2?53:59,cx=solo?fw/2:fw/2+side*spread;
       const cy=(frank?112:105)+(pose===1?3:0);
       c.save();c.translate(cx,cy);c.rotate(pose===1?-side*(solo?.085:.20):pose===2?side*.045:frank?-.036:.032);
-      const size=(frank?.97:1.02)*(solo?1.07:1);c.scale(size,size);sitter(c,frank,pose,side,frank?frankLook:guestLook);c.restore();
+      const size=(frank?.97:1.02)*(solo?1.07:1);c.scale(size,size);sitter(c,frank,pose,side,frank?frankLook:guestLook,cut);c.restore();
     }
     const falloff=c.createRadialGradient(fw*.47,fh*.36,32,fw*.5,fh*.51,fw*.62);
     falloff.addColorStop(0,"rgba(250,195,138,.035)");falloff.addColorStop(.58,"rgba(132,97,73,.025)");falloff.addColorStop(1,"rgba(56,44,48,.39)");
@@ -351,24 +372,24 @@
     }
     c.restore();
   }
-  function portrait(c,x,y,w,h,siteId,pose=0,lead="guest",looks=null,solo=false){
+  function portrait(c,x,y,w,h,siteId,pose=0,lead="guest",looks=null,solo=false,cut=0){
     if(!(w>0&&h>0))return;
     const guestLook=outfits.has(looks?.guest)&&(!solo||lead==="guest")?looks.guest:"street";
     const frankLook=outfits.has(looks?.frankie)&&(!solo||lead==="frankie")?looks.frankie:"street";
-    const key=[siteId,pose,lead,guestLook,frankLook,solo?"solo":"pair"].join("/"),s=Math.max(w/fw,h/fh);
+    const key=[siteId,pose,lead,guestLook,frankLook,solo?"solo":"pair",cut].join("/"),s=Math.max(w/fw,h/fh);
     let tile=exposures.get(key);
     if(tile){
       exposures.delete(key);exposures.set(key,tile);
     }else if(typeof document!=="undefined"){
       tile=document.createElement("canvas");tile.width=fw*2;tile.height=fh*2;
       const ctx=tile.getContext?.("2d");if(ctx){
-        ctx.scale(2,2);paintPortrait(ctx,siteId,pose,lead,guestLook,frankLook,solo);
+        ctx.scale(2,2);paintPortrait(ctx,siteId,pose,lead,guestLook,frankLook,solo,cut);
         if(exposures.size>=18)exposures.delete(exposures.keys().next().value);
         exposures.set(key,tile);
       }else tile=null;
     }
     c.save();c.beginPath();c.rect(x,y,w,h);c.clip();c.translate(x+(w-fw*s)/2,y+(h-fh*s)/2);c.scale(s,s);
-    if(tile)c.drawImage(tile,0,0,fw,fh);else paintPortrait(c,siteId,pose,lead,guestLook,frankLook,solo);
+    if(tile)c.drawImage(tile,0,0,fw,fh);else paintPortrait(c,siteId,pose,lead,guestLook,frankLook,solo,cut);
     c.restore();
   }
   function strip(canvas,r){
