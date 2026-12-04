@@ -346,11 +346,20 @@
         if(right<=left)continue;
         let z=za+(sy-ay)*dzdy+(left+.5-ax)*dzdx;
         if(texture){
+          if(texture.testDepth){
+            if(texture.visible)return;
+            for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
+              if(z>=depth[i]){texture.visible=true;return;}
+            }
+            continue;
+          }
           let u=ua+(sy-ay)*uy+(left+.5-ax)*ux,v=va+(sy-ay)*vy+(left+.5-ax)*vx;
+          let colors=texture.colors;
           for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx,u+=ux,v+=vx){
             if(z<depth[i])continue;
+            if(!colors)colors=this.readPrint(texture);
             const tu=clamp(Math.floor(u*texture.w/z),0,texture.w-1),tv=clamp(Math.floor(v*texture.h/z),0,texture.h-1);
-            pixels[i]=texture.colors[tv*texture.w+tu]|0xff000000;depth[i]=z;
+            pixels[i]=colors[tv*texture.w+tu]|0xff000000;depth[i]=z;
           }
           continue;
         }
@@ -374,18 +383,31 @@
         }
       }
     }
+    printVisible(name,x,y,z,yaw){
+      // Use the same clipped triangles and pixel centers as the actual print.
+      // The cinema needs the answer before it paints the next film frame.
+      const previous=this.texture,probe=this.screenProbe??={testDepth:true,visible:false};
+      probe.visible=false;this.texture=probe;
+      try{this.draw(name,x,y,z,yaw);return probe.visible;}finally{this.texture=previous;}
+    }
     print(name,canvas,revision,x,y,z,yaw,tilt){
       const model=this.view.models.get(name)||this.view.loadModel?.(name);
       if(!model||!this.view.inFrame(model.bounds,x,y,z,yaw,tilt,0))return;
       let slot=this.prints.get(canvas);
       if(!slot||slot.revision!==revision){
         const w=Math.min(192,canvas.width),h=Math.max(1,Math.round(canvas.height*w/canvas.width));if(!w)return;
-        const backing=this.printCanvas??=document.createElement("canvas");backing.width=w;backing.height=h;
-        const ctx=backing.getContext("2d",{willReadFrequently:true});ctx.drawImage(canvas,0,0,w,h);
-        slot={w,h,revision,colors:new Uint32Array(ctx.getImageData(0,0,w,h).data.buffer)};this.prints.set(canvas,slot);
+        slot={w,h,revision,canvas,colors:null};this.prints.set(canvas,slot);
       }
       this.texture=slot;
       try{this.draw(name,x,y,z,yaw,tilt);}finally{this.texture=null;}
+    }
+    readPrint(slot){
+      // A moving screen can be in the camera frustum but completely behind a
+      // solid wall. Read its artwork only when a pixel wins the depth test.
+      const {w,h,canvas}=slot,backing=this.printCanvas??=document.createElement("canvas");
+      backing.width=w;backing.height=h;
+      const ctx=backing.getContext("2d",{willReadFrequently:true});ctx.drawImage(canvas,0,0,w,h);
+      return slot.colors=new Uint32Array(ctx.getImageData(0,0,w,h).data.buffer);
     }
     present(){
       if(this.presenter)this.presenter.present(this.image);

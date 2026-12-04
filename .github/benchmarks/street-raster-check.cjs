@@ -47,6 +47,22 @@ assert.equal(mirror.width,112);assert.equal(mirror.height,66);assert.equal(middl
 const dye=0xff167cd9,texture={w:1,h:1,colors:Uint32Array.of(dye)};
 begin();renderer.texture=texture;renderer.draw("crossing");renderer.texture=null;
 assert.equal(middle(),dye,"a printed surface uses perspective sampling through the near clip");
+// The drive-in plays behind Sol's solid rear wall. A new film frame becomes
+// drawable through an opening without a readback while it is fully hidden.
+const film={width:1,height:1},backingColor=new Uint32Array([dye]);let reads=0;
+renderer.printCanvas={getContext:()=>({drawImage(){},getImageData(){reads++;return {data:backingColor};}})};
+const projectFilm=revision=>renderer.print("far",film,revision,0,0,0,0,0);
+begin();renderer.draw("near");projectFilm(1);projectFilm(2);
+assert.equal(reads,0);assert.equal(middle(),front);
+const wallPixels=renderer.pixels.slice(),wallDepth=renderer.depth.slice();
+assert.equal(renderer.printVisible("far",0,0,0,0),false);
+assert.deepEqual(renderer.pixels,wallPixels);assert.deepEqual(renderer.depth,wallDepth);
+renderer.depth[(renderer.height>>1)*renderer.width+(renderer.width>>1)]=0;
+assert(renderer.printVisible("far",0,0,0,0));assert.equal(middle(),front);
+projectFilm(2);assert.equal(reads,1);assert.equal(middle(),dye);
+begin();projectFilm(2);assert.equal(reads,1);assert.equal(middle(),dye);
+begin();renderer.draw("near");backingColor[0]=0xff568a14;projectFilm(3);
+assert.equal(reads,1);begin();projectFilm(3);assert.equal(reads,2);assert.equal(middle(),backingColor[0]);
 require(path.join(source,"coast-art.js"));
 begin();renderer.draw("near");const dry=renderer.pixels.slice(),depth=renderer.depth.slice();
 BayCoastArt.streetRain(renderer,{rain:0},1,0);assert.deepEqual(renderer.pixels,dry);
