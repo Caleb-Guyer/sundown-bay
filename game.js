@@ -15467,6 +15467,7 @@
       if(play&&!ada.down&&see(ada,65))visible.push([personSkin(4,"local",0,theatre.run?1:0),ada.x,footLevel(ada.x,ada.z),ada.z,ada.yaw]);
     }
     view.drawOpaque(visible);
+    if(eye.z>440)BayNorthCounty.printSigns(view,model,see,eye);
     if(play)for(const wall of inkWalls){
       const copy=inkBook.posted[wall.inkId];if(!copy||!see(wall,38))continue;
       model("inks/face",BayOutsideCopy.face);view.drawPrint("inks/face",BayTwoInks.sheet(copy),1,wall.x,footLevel(wall.x,wall.z),wall.z,wall.yaw);

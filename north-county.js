@@ -26,15 +26,18 @@
   const pullWidth=2.4;
   function forkSign(road,index,lines){
     const [a,b]=road[3].slice(index-1,index+1),yaw=Math.atan2(b[0]-a[0],b[1]-a[1]);
-    const sin=Math.sin(yaw),cos=Math.cos(yaw),shoulder=road[2]+3.8;
-    return {x:b[0]-sin*21+cos*shoulder,z:b[1]-cos*21-sin*shoulder,yaw,lines};
+    const sin=Math.sin(yaw),cos=Math.cos(yaw),shoulder=road[2]+4.35;
+    return {x:b[0]-sin*21+cos*shoulder,z:b[1]-cos*21-sin*shoulder,yaw,lines,height:lines.length*.95+.18};
   }
   const signs=[
     forkSign(roads[0],4,[["LOOKOUT",0],["COUNTY LINE",-1],["OLD QUARRY",1]]),
     forkSign(roads[0],8,[["PRISON",0],["COUNTY LINE",-1]]),
     forkSign(roads[1],15,[["LOOKOUT",1],["PRISON",-1]])
   ];
-  function postAt(s,side){return {x:s.x+side*1.82*Math.cos(s.yaw),z:s.z-side*1.82*Math.sin(s.yaw)};}
+  const boardTop=3.95,boardWidth=6.8;
+  function postAt(s,side){
+    return {x:s.x+side*2.22*Math.cos(s.yaw)+.18*Math.sin(s.yaw),z:s.z-side*2.22*Math.sin(s.yaw)+.18*Math.cos(s.yaw)};
+  }
   function nearestOnDrive(line,x,z){
     let best=Infinity,along=0;
     for(let i=0;i<line.length-1;i++){
@@ -367,22 +370,37 @@
     g.box(x,y+7.5,z,3.8,.34,3.5,"#d3b78e");g.box(x,y+8.45,z,3.14,1.55,2.95,"#93a8a2");g.box(x,y+9.4,z,3.97,.36,3.7,"#987561");
   }
   function guideBoard(g,s){
-    const base=height(s.x,s.z),top=3.02,boardHeight=.65*s.lines.length+.20;
+    const base=height(s.x,s.z);
     for(const side of [-1,1]){
       const p=postAt(s,side),ground=height(p.x,p.z);
-      g.box(p.x,(base+top+ground)/2,p.z,.17,base+top-ground,.19,"#837559",s.yaw);
+      g.box(p.x,(base+boardTop+ground)/2,p.z,.17,base+boardTop-ground,.19,"#837559",s.yaw);
     }
-    const sin=Math.sin(s.yaw),cos=Math.cos(s.yaw);
-    const front=(x,h)=>[s.x+x*cos-.091*sin,base+h,s.z-x*sin-.091*cos];
-    g.box(s.x,base+top-boardHeight/2,s.z,5.4,boardHeight,.15,"#375e54",s.yaw);
-    g.quad(front(-2.63,top-.07),front(2.63,top-.07),front(2.63,top-.12),front(-2.63,top-.12),"#d6c7a4");
+    g.box(s.x,base+boardTop-s.height/2,s.z,boardWidth,s.height,.15,"#375e54",s.yaw);
+  }
+  function signFace(g,s){
+    for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]])
+      g.vertices.push((u-.5)*boardWidth,boardTop-v*s.height,-.084,u,v,0);
+  }
+  function signPlate(s){
+    if(s.plate)return s.plate;
+    const plate=document.createElement("canvas");plate.width=384;plate.height=10+54*s.lines.length;
+    const c=plate.getContext?.("2d");if(!c)return null;
+    c.fillStyle="#20483e";c.fillRect(0,0,plate.width,plate.height);
+    c.strokeStyle="#eee5c3";c.lineWidth=4;c.strokeRect(4,4,plate.width-8,plate.height-8);
+    c.fillStyle="#fff5d3";c.font="bold 42px sans-serif";c.textBaseline="middle";
     for(const [i,[label,side]] of s.lines.entries()){
-      const y=top-.46-i*.65,col="#f2ddac";
-      BayCutArt.signText(g,label,.078,col,(u,v)=>front(u-.24,y+v));
-      // One painted arrow per destination, in the same frame of reference as the approaching driver.
-      const arrow=(u,v)=>front(2.13+(side?side*v:u),y+(side?u:v));
-      g.quad(arrow(-.067,-.18),arrow(.067,-.18),arrow(.067,.065),arrow(-.067,.065),col);
-      g.tri(arrow(-.18,.035),arrow(.18,.035),arrow(0,.24),col);
+      const y=32+54*i;c.save();c.translate(34,y);c.rotate(side*Math.PI/2);
+      c.beginPath();c.moveTo(0,-19);c.lineTo(16,-1);c.lineTo(6,-1);c.lineTo(6,17);c.lineTo(-6,17);c.lineTo(-6,-1);c.lineTo(-16,-1);c.closePath();c.fill();c.restore();
+      c.fillText(label,64,y+2,plate.width-77);
+    }
+    return s.plate=plate;
+  }
+  function printSigns(view,model,see,eye){
+    for(const s of signs){
+      if(!see(s,78)||(eye.x-s.x)*Math.sin(s.yaw)+(eye.z-s.z)*Math.cos(s.yaw)>=0)continue;
+      const plate=signPlate(s);if(!plate)continue;
+      const key="ridge/sign-face-"+s.lines.length;model(key,g=>signFace(g,s));
+      view.drawPrint(key,plate,1,s.x,height(s.x,s.z),s.z,s.yaw);
     }
   }
   const walls=[{x:-183,z:756,w:22,d:10},{x:-198,z:742,w:5,d:24},{x:-167,z:755,w:5,d:15}];
@@ -506,8 +524,8 @@
         }
       }
       for(const s of signs)if(near(s.x,s.z,5)){
-        c.save();c.translate(s.x,s.z);c.rotate(-s.yaw);c.fillStyle="#ab9c78";c.fillRect(-1.94,-.3,.24,.64);c.fillRect(1.70,-.3,.24,.64);
-        c.fillStyle="#3d6055";c.fillRect(-2.7,-.12,5.4,.25);c.restore();
+        c.save();c.translate(s.x,s.z);c.rotate(-s.yaw);c.fillStyle="#ab9c78";c.fillRect(-2.34,-.14,.24,.64);c.fillRect(2.10,-.14,.24,.64);
+        c.fillStyle="#3d6055";c.fillRect(-boardWidth/2,-.12,boardWidth,.25);c.restore();
       }
     }
     c.fillStyle="#626f53";
@@ -527,7 +545,7 @@
   }
   function obstacles(){
     const buildings=walls.concat(islandWalls,[{x:150,z:646,w:8,d:5},{x:161,z:646,w:8,d:5},...[fruit,station].map(p=>({x:p.x,z:p.z+3.1,w:6.4,d:3.8}))]).map(b=>({...b,top:(b.z>414?height(b.x,b.z):islandFloor(b.x,b.z))+5,streetProp:true}));
-    for(const s of signs)for(const side of [-1,1])buildings.push({...postAt(s,side),w:.19,d:.19,top:height(s.x,s.z)+3.02,streetProp:true});
+    for(const s of signs)for(const side of [-1,1])buildings.push({...postAt(s,side),w:.19,d:.19,top:height(s.x,s.z)+boardTop,streetProp:true});
     return buildings;
   }
   function treeContact(x,z,r,y){
@@ -537,5 +555,5 @@
     }
     return false;
   }
-  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,locals,errand,delivery,pullOffs,turnoutDirections,carryBox,get carrying(){return crate==="aboard";},trafficLoop,section,land,height,floor,islandLand,islandFloor,world,chart,chalkMap,obstacles,treeContact};
+  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,locals,errand,delivery,pullOffs,turnoutDirections,carryBox,get carrying(){return crate==="aboard";},trafficLoop,section,land,height,floor,islandLand,islandFloor,world,printSigns,chart,chalkMap,obstacles,treeContact};
 })();

@@ -19,6 +19,10 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   const range=await js("q.radar.route.maneuver.range");
   await key("keyDown","KeyW");try{await verify("q.radar.route.maneuver.range<="+(range-4));}finally{await key("keyUp","KeyW");}
   await js("BayDriving.settle(q.ride);true");await tap("KeyE");await verify("!q.driver&&!q.seat&&q.radar?.player");
+  if(mode==="street"){
+    await stage("({x:94.4,z:536.4,yaw:-Math.PI/4})");
+    const next=await js("q.rig.reset(q.h,-Math.PI/4);q.frames+18");await verify("q.frames>="+next);await snap("quarry-sign");
+  }
   for(const [i,id] of [[0,"aboard"],[1,"delivered"]]){
     await stage("BayNorthCounty.locals["+i+"]");
     await verify("document.querySelector('#context').innerText.includes("+JSON.stringify(i?"Give Lee the oranges":"Talk to Inés")+")");
