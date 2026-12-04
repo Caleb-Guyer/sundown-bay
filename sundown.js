@@ -80521,7 +80521,7 @@ window.buildBayCity = function buildBayCity(g,water) {
           const forward={...m,from:sender},wire=JSON.stringify(forward);
           for(const [who,ch] of this.links)if(who!==sender&&this.sharedPeers.has(who))this.transmit(ch,forward,wire);
         }
-        if(!!wasVisible!==(m.kind!=="away")||prev?.meetups!==meetups)this.change();
+        if(!!wasVisible!==(m.kind!=="away")||!!prev?.club!==!!pose.club||prev?.meetups!==meetups)this.change();
       }else if(m.t==="meet-ask"&&this.role==="host"&&validMeetup(m)){
         this.publishMeetup(m,"guest",sender);
       }else if(m.t==="meet-cancel"&&this.role==="host"&&this.meetup&&m.serial===this.meetupSerial){
@@ -103830,7 +103830,9 @@ window.buildBayCity = function buildBayCity(g,water) {
         closePanel();note("CREW 4","Wagon marked. Press E beside a door to get in.",3);
       });
       if(f.names.size){const roster=el("ul","");roster.setAttribute("aria-label","Drivers in this room");
-        for(const [id,name] of f.names)roster.append(el("li",name+(id==="host"?" · Host":"")+(id===f.localId?" · You":"")));b.append(roster);}
+        const atClub=new Set(f.clubGuests().map(p=>p.id));
+        if(room?.kind==="heels")atClub.add(f.localId);
+        for(const [id,name] of f.names)roster.append(el("li",name+(id==="host"?" · Host":"")+(id===f.localId?" · You":"")+(atClub.has(id)?" · Hot Heels":"")));b.append(roster);}
       const code=el("strong",f.lobbyId);code.className="lobby-code";b.append(code);
       const link=new URL(location.href);link.hash="drive="+f.lobbyId;
       const box=field("Invite link",link.href,true);
@@ -103857,9 +103859,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       const box=field("Reply from your friend","");action("Connect",()=>f.accept(box.value));
     }
     if(f.phase==="connected"){
-      const other=f.drawable();
-      if(f.names.size<=2)b.append(el("p",other?"Your friend is in "+district(other)+". Look for the blue dot on your map.":"Waiting for your friend to return to the street."));
-      if(room)b.append(el("p","Step outside to appear on your friend’s map."));
+      const other=f.drawable(),inside=f.clubGuests().length>0;
+      if(f.names.size<=2&&!inside)b.append(el("p",other?"Your friend is in "+district(other)+". Look for the blue dot on your map.":"Waiting for your friend to return to the street."));
+      if(inside&&!room)action("Route to Hot Heels",()=>{rememberCityPin(BayHotHeels.door);closePanel();});
+      if(room&&room.kind!=="heels")b.append(el("p","Step outside to appear on your friend’s map."));
       if(!f.lobbyId)action(room?"Return to room":"Return to city",closePanel);
       if(f.meetup){
         b.append(el("p","Meetup · "+f.meetup.name));

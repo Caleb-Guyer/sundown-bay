@@ -361,7 +361,7 @@
           const forward={...m,from:sender},wire=JSON.stringify(forward);
           for(const [who,ch] of this.links)if(who!==sender&&this.sharedPeers.has(who))this.transmit(ch,forward,wire);
         }
-        if(!!wasVisible!==(m.kind!=="away")||prev?.meetups!==meetups)this.change();
+        if(!!wasVisible!==(m.kind!=="away")||!!prev?.club!==!!pose.club||prev?.meetups!==meetups)this.change();
       }else if(m.t==="meet-ask"&&this.role==="host"&&validMeetup(m)){
         this.publishMeetup(m,"guest",sender);
       }else if(m.t==="meet-cancel"&&this.role==="host"&&this.meetup&&m.serial===this.meetupSerial){

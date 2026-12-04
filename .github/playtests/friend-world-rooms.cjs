@@ -141,6 +141,12 @@ async function fourSeats(host,guests,{wait,click,menu}){
   console.log("PASS four room-code players marked the Marlin wagon, took four distinct seats with E, shared the driver's Lantern Ridge GPS, drove together and let one rear passenger out.");
   for(const p of people){
     if(await p.read("Boolean(s.local.seat)")){await p.tap("KeyE");await wait(p,'s.local?.kind==="foot"');}
+    if(p===guests[0]){
+      await wait(p,"s.clubGuests().some(f=>f.id==='host')");await menu(p);
+      await wait(p,"document.querySelector('ul[aria-label=\"Drivers in this room\"]')?.textContent.includes('Host · Hot Heels')");
+      await click(p,"Route to Hot Heels");
+      await wait(p,"document.querySelector('#objectiveText').textContent.includes('Hot Heels')");
+    }
     await p.read(`{const open=BayHotHeels.open;
       BayHotHeels.open=function(){return window.crewClub=open.apply(this,arguments);};
       for(const [method,index] of [["map",4],["draw",7]]){
@@ -169,7 +175,7 @@ async function fourSeats(host,guests,{wait,click,menu}){
     await wait(player,"crewClub.game?.phase==='aim'&&crewClub.game.balls==="+i+"&&Math.abs(1-crewClub.game.age%2)<.14");
     await player.tap("KeyF");
     await wait(watcher,"clubScene.ball&&"+liveRoll+"?.balls==="+i+"&&document.querySelector('#context').textContent.includes('Ball "+(i+1)+"/5')");
-    if(i===0)await watcher.capture("hot-heels-friends-at-the-rail.jpg");
+    if(i===0)await watcher.capture("meetup-hot-heels-at-the-rail.jpg");
   }
   await wait(player,"!crewClub.game&&crewClub.rollBest>0");
   const high=await player.read("crewClub.rollBest");
