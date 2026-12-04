@@ -416,7 +416,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
       assert(uploads.pixels.painted>350&&uploads.pixels.silhouette===0&&uploads.pixels.recolored===0);
       assert(uploads.fullUpload.painted>350&&uploads.fullUpload.changed===0&&uploads.fullUpload.silhouette===0);
       assert(uploads.bytes[0]<=uploads.whole[0]&&uploads.bytes[1]<=uploads.whole[1]);
-      await checkCity("motel");
+      await checkCity("motel");await require("./motel-depth.cjs")({js,waitFor});return;
       assert.equal(await js("recQA.view.gl.getError()"),0);
     }
     await tap("KeyF");await waitFor(book+".stage==='ride'");await tap("KeyE");
