@@ -16,6 +16,7 @@ permissions:
 
 jobs:
   revue:
+    needs: distribution
     name: Visit Lantern Ridge and play both Hot Heels rooms in ${{ matrix.view }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -34,6 +35,7 @@ jobs:
           name: revue-${{ matrix.view }}
           path: .github/playtests/curb-wire-proof
   airfield-return:
+    needs: distribution
     name: Fly home to Canal Municipal in ${{ matrix.view }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -58,6 +60,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   ocean-loop:
+    needs: distribution
     name: Drive the Ocean Loop and visit its crew in ${{ matrix.view }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -82,6 +85,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   canvas-street:
+    needs: distribution
     name: Play the opening and drive in Street with WebGL blocked
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -103,6 +107,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         run: node .github/playtests/live.cjs --wait-for-pages
   motor-book:
+    needs: distribution
     name: Portside truck, soundcheck and homes in ${{ matrix.view }}
     runs-on: ubuntu-latest
     timeout-minutes: 11
@@ -136,6 +141,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   civic-care:
+    needs: distribution
     name: County custody, island crossing and Turnstile Outfitters in ${{ matrix.view }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -165,6 +171,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   lockdown:
+    needs: distribution
     name: Use the weapon wheel and face county armor in ${{ matrix.view }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -185,6 +192,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   canal-airport:
+    needs: distribution
     name: Fly a runway circuit at Canal Municipal
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -203,6 +211,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   windshield:
+    needs: distribution
     name: Check occupied cars and police return fire in Street
     runs-on: ubuntu-latest
     timeout-minutes: 7
@@ -222,6 +231,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   friend-drive:
+    needs: distribution
     name: Join a friend and meet in the city
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -240,6 +250,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   ink:
+    needs: distribution
     name: Print the ferry crossing in ${{ matrix.view }} view
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -263,6 +274,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   pickup-shot:
+    needs: distribution
     name: Cut a stunt reel in ${{ matrix.view }} view
     runs-on: ubuntu-latest
     timeout-minutes: 6
@@ -338,6 +350,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   encounters:
+    needs: distribution
     name: Play Last Collection and street action in ${{ matrix.view }} view
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -366,6 +379,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
   play:
+    needs: distribution
     name: Play Public Record in ${{ matrix.view }} view${{ matrix.profile == 'webgl' && ' (WebGL geometry)' || matrix.profile == 'private' && ' (private GPU name)' || matrix.profile == 'private-small' && ' (private GPU name, Chromebook profile)' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 18
