@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: b9d75aeabd2daea08d8c0792dd614a1aae022c78
+          ref: 7b62d172c40b829a4c1dd860ad34194457d0c0aa
           path: release
           persist-credentials: false
       - name: Measure Street on the ridge
