@@ -23,6 +23,9 @@ module.exports=async function ridgeDrive({js,send,tap,waitFor,mode,asset}){
     const start=BayCut.keys[1];Object.assign(q.ride,{x:start.x+2.5,z:start.z+8,yaw:0});BayDriving.settle(q.ride);
     Object.assign(q.h,q.stand(q.ride,-1));q.h.y=q.floor(q.h.x,q.h.z);q.rig.reset(q.h,0);true`);
   await tap("KeyE");await waitFor("q.car===q.ride",12000);
+  await tap("KeyJ");await waitFor("!!document.querySelector('.atlas-county')");
+  await js(`{const s=document.querySelector(".atlas-county");s.value="quarry-sheds";s.dispatchEvent(new Event("change"));}`);
+  await tap("KeyJ");await waitFor("document.querySelector('#roadTurn').textContent.includes('Quarry Switchbacks')");
   await tap("Escape");
   await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click()");
   await waitFor("document.getElementById('panel').hidden");
@@ -42,6 +45,7 @@ module.exports=async function ridgeDrive({js,send,tap,waitFor,mode,asset}){
       q.maxY=Math.max(q.maxY,ground);q.minY=Math.min(q.minY,ground);q.maxZ=Math.max(q.maxZ,v.z);q.minX=Math.min(q.minX,v.x);
       q.travel+=Math.hypot(v.x-prev.x,v.z-prev.z);prev={x:v.x,z:v.z};q.paints++;
       if(keys.includes("KeyA")||keys.includes("KeyD"))q.turns++;
+      if(v.z>548&&v.x<49&&/Turn around|County Line|Lantern Ridge Road|Quarry Switchbacks/.test(document.querySelector("#roadTurn").textContent))q.rerouted=true;
       if(v.z<414||BayCut.nearest(v.x,v.z).d>8)q.off++;
       press(keys.includes("park")?[]:keys);requestAnimationFrame(followRoad);
     }requestAnimationFrame(followRoad);true`);
@@ -54,6 +58,6 @@ module.exports=async function ridgeDrive({js,send,tap,waitFor,mode,asset}){
   const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:83});
   fs.writeFileSync("ridge-drive.jpg",Buffer.from(data,"base64"));
   assert(performance.seconds>=60&&performance.metres>250&&route.crest-route.low>24&&route.steeringFrames>10&&route.offRoad<route.frames*.035);
-  assert(!route.overhead&&route.activeStreetRaster);
+  assert(!route.overhead&&route.activeStreetRaster&&await js("q.rerouted===true"));
   console.log("PERF ridge budget",performance.p95<=33.4&&route.rolling.rollingLow>=30?"met":"missed");
 };
