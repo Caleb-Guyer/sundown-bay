@@ -338,15 +338,14 @@
         add(0,pale,splashDots);add(0,muck,sandDots);add(0,tone(paint,water,.5),rivulets);
       }
     }
-    const result={soil,rinse,cells,color,kind:v.kind,parts,damage:dents,width:b+.12,length:l+.12,sheet:prior?.sheet,printed:0};
+    const result={soil,rinse,cells,color,kind:v.kind,parts,damage:dents,width:b+.12,length:l+.12,sheet:prior?.sheet,crisp:prior?.crisp,printed:0};
     sprites.set(key,result);return result;
   }
-  function closedPrint(ctx,rec,scale){
+  function movingPrint(ctx,rec,scale){
     // The print follows the panels as the car turns. Keep its texels near the
     // displayed size so the little salt lines stay antialiased while driving.
     const density=scale<=4?6:scale<=8?12:24;
     if(rec.printed!==density){
-      if(!rec.seen){rec.seen=true;return false;}
       const width=2*Math.ceil(rec.width*density+1),height=2*Math.ceil(rec.length*density+1);
       const canvas=rec.sheet??=BayMapRaster.surface(width,height);
       const ink=canvas?.getContext("2d");if(!ink)return false;
@@ -358,6 +357,31 @@
     }
     const width=rec.sheet.width/density,height=rec.sheet.height/density;
     ctx.drawImage(rec.sheet,-width/2,-height/2,width,height);return true;
+  }
+  function samePose(a,b){
+    return a&&Math.abs(a.a-b.a)<.003&&Math.abs(a.b-b.b)<.003&&Math.abs(a.c-b.c)<.003&&
+      Math.abs(a.d-b.d)<.003&&Math.abs(a.e-b.e)<.032&&Math.abs(a.f-b.f)<.032;
+  }
+  function closedPrint(ctx,rec,scale){
+    const pose=ctx.getTransform(),x=Math.floor(pose.e),y=Math.floor(pose.f);
+    pose.e-=x;pose.f-=y;
+    // A stopped car can keep every subpixel of the original panel artwork.
+    // During continuous motion the cheaper print travels with the vehicle.
+    const steady=samePose(rec.lastPose,pose),starting=!rec.lastPose||rec.steady;
+    rec.lastPose=pose;rec.steady=steady;
+    if(!steady)return !starting&&movingPrint(ctx,rec,scale);
+    if(!samePose(rec.crispPose,pose)){
+      const hw=Math.ceil(Math.abs(pose.a)*rec.width+Math.abs(pose.c)*rec.length)+2;
+      const hh=Math.ceil(Math.abs(pose.b)*rec.width+Math.abs(pose.d)*rec.length)+2;
+      const canvas=rec.crisp??=BayMapRaster.surface(2*hw,2*hh);
+      const ink=canvas?.getContext("2d");if(!ink)return false;
+      if(canvas.width!==2*hw)canvas.width=2*hw;if(canvas.height!==2*hh)canvas.height=2*hh;
+      ink.setTransform(1,0,0,1,0,0);ink.clearRect(0,0,canvas.width,canvas.height);
+      ink.setTransform(pose.a,pose.b,pose.c,pose.d,pose.e+hw,pose.f+hh);
+      for(const part of rec.parts)for(const [shape,color] of part){ink.fillStyle=color;ink.fill(shape);}
+      rec.crispPose=pose;
+    }
+    ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(rec.crisp,x-rec.crisp.width/2,y-rec.crisp.height/2);return true;
   }
   function map(ctx,v,x,y,scale,t,lowDetail=false){
     if(scale<2.2||!v.soil&&!v.rinse||typeof Path2D==="undefined")return;
