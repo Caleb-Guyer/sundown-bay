@@ -456,10 +456,52 @@
     }
     return outside;
   }
+  // The terrain bends at each survey edge. A narrow shoulder may straddle a crest
+  // even when all three of its corners clear the hill.
+  function fitShoulder(triangle){
+    const loX=Math.min(...triangle.map(p=>p[0])),hiX=Math.max(...triangle.map(p=>p[0]));
+    const loZ=Math.min(...triangle.map(p=>p[2])),hiZ=Math.max(...triangle.map(p=>p[2]));
+    const pieces=[];let needsFit=false;
+    for(let row=0;row+1<survey.length;row++){
+      if(terrainRows[row+1]<loZ)continue;
+      if(terrainRows[row]>hiZ)break;
+      const a=survey[row],b=survey[row+1];
+      for(let col=0;col<columns;col++){
+        if(Math.max(a[col+1][0],b[col+1][0])<loX)continue;
+        if(Math.min(a[col][0],b[col][0])>hiX)break;
+        for(const face of [[a[col],b[col],b[col+1]],[a[col],b[col+1],a[col+1]]]){
+          let poly=triangle;
+          for(let k=0;k<3&&poly.length>=3;k++){
+            const start=face[k],end=face[(k+1)%3],dx=end[0]-start[0],dz=end[2]-start[2];
+            const distance=p=>(p[0]-start[0])*dz-(p[2]-start[2])*dx;
+            const clipped=[];let prev=poly.at(-1),last=distance(prev);
+            for(const p of poly){
+              const d=distance(p);
+              if(d*last<0){const t=last/(last-d);clipped.push(prev.map((v,j)=>v+t*(p[j]-v)));}
+              if(d>=0)clipped.push(p);
+              prev=p;last=d;
+            }
+            poly=clipped;
+          }
+          if(poly.length<3)continue;
+          const fitted=poly.map(p=>{
+            const y=height(p[0],p[2])+.009;
+            if(p[1]>=y)return p;
+            needsFit=true;return [p[0],y,p[2]];
+          });
+          for(let i=2;i<fitted.length;i++)pieces.push([fitted[0],fitted[i-1],fitted[i]]);
+        }
+      }
+    }
+    return needsFit?pieces:[triangle];
+  }
+  const shoulderMeshes=new WeakMap();
   function roadModel(g,route,first,last,surfaceOnly=false){
     const points=route.points,rails=route.id==="quarry"||route.id==="summit",w=route.halfWidth;
     for(let i=first;i<last;i++){
       const a=points[i],b=points[i+1],n=roadNormal(route,i),m=roadNormal(route,i+1),masks=masksAt(route,i);
+      const segment=route.segments[i],shoulders=shoulderMeshes.get(segment)||[];
+      shoulderMeshes.set(segment,shoulders);let shoulderIndex=0;
       const steps=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/6);
       if(!surfaceOnly&&rails&&i+2<points.length){
         const yaw=Math.atan2(b.x-a.x,b.z-a.z),next=points[i+2];
@@ -485,10 +527,18 @@
         return [x,height(x,z)+y+.08*Math.min(1,y/.26)*(1-join)-Math.min(y,.232)*join,z];
       }
       function panel(a,b,c,d,color,shoulder){
-        if(!masks.length){g.quad(a,b,c,d,color);return;}
+        if(!masks.length&&!shoulder){g.quad(a,b,c,d,color);return;}
+        if(shoulder&&shoulders[shoulderIndex]){
+          for(const p of shoulders[shoulderIndex++])g.tri(...p,color);
+          return;
+        }
         let pieces=[[a,b,c],[a,c,d]];
         for(const mask of masks)if(shoulder||mask.through)pieces=pieces.flatMap(p=>subtractLane(p,mask.corners));
-        for(const p of pieces)for(let j=2;j<p.length;j++)g.tri(p[0],p[j-1],p[j],color);
+        if(shoulder){
+          const faces=[];
+          for(const p of pieces)for(let j=2;j<p.length;j++)faces.push(...fitShoulder([p[0],p[j-1],p[j]]));
+          shoulders[shoulderIndex++]=faces;for(const p of faces)g.tri(...p,color);
+        }else for(const p of pieces)for(let j=2;j<p.length;j++)g.tri(p[0],p[j-1],p[j],color);
       }
       for(let j=0;j<steps;j++){
         const t=j/steps,s=(j+1)/steps;
