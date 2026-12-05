@@ -5938,6 +5938,7 @@
       if(save.civic.houses.includes(s.place))refreshHomeSupper();
       if(s.visiting){note(BayCivicLife.plans[s.place].name,s.place==="county"?"Visiting hours. There’s a wall-ball court along the first passage.":"Visiting hours. The keeper left the dominoes on the gallery table.",5);}
       else if(room.float){note("The Red Mullet",BayHighWater.hint(room.float)[1],3);}
+      else if(s.call?.stage){note(BayCivicLife.stageName(room),BayCivicLife.goal(room).label,3);}
       else if(s.place==="county"&&s.step>0){note("Flood Watch",BayFloodWatch.prompt(room)||BayCivicLife.goal(room).label,3);}
       else if(s.stairs){note("Second-floor ward","Visitors are welcome. Press F beside a patient to talk.",4);}
       else if(s.place==="store"){note("Turnstile Outfitters","Pick something from the rail. F at the mirror to see the fit. Nilo has the till.",4);}
@@ -6091,8 +6092,11 @@
   }
   function useCivicRoom(){
     const r=room,plan=BayCivicLife.plans[r.place],goal=BayCivicLife.brief(r);
+    const custodyRoom=r.place==="county"||r.place==="island";
+    if(custodyRoom&&!goal.near)return;
     if(goal.p.castCall){
       const event=BayCountyVisits.act(r);if(!event)return;
+      r.followStory=false;
       const show=BayCountyVisits.shows[r.call.bill];
       if(event.done){
         const id=r.place+"-"+r.call.bill;
@@ -6102,9 +6106,9 @@
       }else{save.civic.room=BayCivicLife.record(r);civicSave();}
       note(show.name,event.line,4.5);return;
     }
-    if(BayCountyVisits.activity(r)&&!r.float){
+    if(goal.p.yardGame){
       const line=BayCountyVisits.turn(r,streetTime,save.civic.yard);
-      note(r.place==="county"?"Yard wall":"The keeper’s dominoes",line,4);civicSave();return;
+      note(r.place==="county"?"Yard wall":"The keeper’s dominoes",line,4);save.civic.room=BayCivicLife.record(r);civicSave();return;
     }
     if(r.visiting){if(BayCountyVisits.atExit(r))leaveRoom();return;}
     if(Number.isInteger(goal.p.callBay)){
@@ -6122,11 +6126,12 @@
       note("Salt Creek Ice Landing","Out of county custody. The Red Mullet washed up beside the steps.",5);return;
     }
     if(goal.p===BayHighWater.board){
-      r.float=BayHighWater.launch();keys.clear();save.civic.room=BayCivicLife.record(r);civicSave();
+      r.followStory=true;r.float=BayHighWater.launch();keys.clear();save.civic.room=BayCivicLife.record(r);civicSave();
       note("The Red Mullet","The sign broke loose. A and D lean it across the current.",4);return;
     }
     if(r.place==="county"&&r.step>=3){
       const result=BayFloodWatch.use(r);if(!result)return;
+      r.followStory=true;
       if(result.stop){
         save.civic.floodStop=result.stop;save.civic.floodVisit=false;
         leaveRoom();note("Flood Watch · Both aboard",BayFloodWatch.curbs[result.stop].name+" · Luz María and Otis are by the curb.",5);
@@ -6135,6 +6140,7 @@
       return;
     }
     if(!goal.near)return;
+    if(custodyRoom)r.followStory=true;
     if(r.place==="store"){
       if(goal.p.id==="door"){leaveRoom();return;}
       if(r.weapon?.slot)return;
@@ -14598,6 +14604,10 @@
     }
     if(room){
       if(room.kind==="cinema"){Object.assign(cam,BayCineRoom.camera(room,innerWidth/innerHeight));return;}
+      if(room.ball||room.tiles){
+        const activityView=BayCountyVisits.activityCamera(room);
+        if(activityView){Object.assign(cam,activityView);return;}
+      }
       if(room.kind==="heels"&&room.game?.type==="rings"){
         Object.assign(cam,{x:18,y:2.34,z:11.82,yaw:0,pitch:-.32,focal:1.55});return;
       }
@@ -17296,7 +17306,9 @@
       contextHint(...BayHighWater.hint(room.float));
     }else if(room?.kind==="civic"){
       const s=BayCivicLife.brief(room),chapter=BayCivicLife.stageName(room);
-      const duty=room.call?.stage?s.p.label:room.place==="store"&&room.fitting?room.fitting.item.name+(room.inspect?" · Fitting room":" · Take the tag to Nilo at the counter"):room.place==="county"?BayFloodWatch.prompt(room):room.supper?.hint||"";
+      const custody=room.place==="county"||room.place==="island",tracked=custody&&BayCivicLife.goal(room);
+      const duty=custody?(room.visiting?"":(!tracked.castCall&&room.place==="county"&&BayFloodWatch.prompt(room))||tracked.label):
+        room.place==="store"&&room.fitting?room.fitting.item.name+(room.inspect?" · Fitting room":" · Take the tag to Nilo at the counter"):room.supper?.hint||"";
       $("mode").textContent=chapter;$("speed").textContent="";
       $("objective").hidden=!duty||!$("speech").hidden;
       if(duty){$("objectiveTag").textContent=room.supper?"A Place at the Table":chapter;$("objectiveText").textContent=duty;$("roadTurn").textContent="";}
@@ -19711,7 +19723,10 @@
       title="Visitor reception";kicker="Palm County / Booking desk";
       signedNote(b,"County visits are up on Lantern Ridge. For the island, you want the visitors’ landing. Hand me a map and I’ll mark the right door.","Inez Moya · Desk officer");
       for(const site of [BayNorthCounty.prison,BayNorthCounty.island]){
-        b.append(makeButton(site.name,site===BayNorthCounty.prison?"Lantern Ridge Road":"Across the bay","Mark entrance",()=>clockPin(site)));
+        const {wallBest,dominoes}=save.civic.yard;
+        const line=site===BayNorthCounty.prison?"Lantern Ridge · Wall-ball court"+(wallBest?" · Best rally of "+wallBest:""):
+          "Visitors’ landing · Gallery dominoes"+(dominoes?" · "+dominoes+(dominoes===1?" win":" wins"):"");
+        b.append(makeButton(site.name,line,"Mark entrance",()=>clockPin(site)));
       }
       if(save.meterCopy&&!save.meterCopy.found&&!save.meterCopy.spent)b.append(makeButton("Mina’s cab slip","Marlin cab stand","Mark stand",()=>{closePanel();pointToMeterRank();}));
     }else if(next==="patrol-copy"&&save.releaseCopy){

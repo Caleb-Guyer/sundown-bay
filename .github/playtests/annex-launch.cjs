@@ -1,11 +1,45 @@
 const assert=require("node:assert/strict");
 
-module.exports=async({js,tap,verify,boot,walkAt,quiet,snap,data,civic,mode})=>{
+module.exports=async({js,tap,verify,boot,walkAt,useCustodyStop,quiet,snap,data,civic,mode})=>{
   // A pre-launch save made at the foot of the annex's last corridor.
   await boot(`{const s=${data};s.civic={bookings:3,room:{place:"island",x:65,z:32,yaw:0,step:3}};
     localStorage.setItem("sundownBay.v1",JSON.stringify(s));}`);
   await verify("q.r?.place==='island'&&q.r.step===3&&q.roomDraws>0");
   await walkAt("BayCivicLife.goal(q.r)");await tap("KeyF");
+  await verify("q.trip?.at>1&&q.boat?.annex&&q.radar.aboard&&"+civic+".room===null");
+  // Start a second visit in the cell, with the regular third-booking cast call active.
+  await boot(`{const s=${data};s.civic={bookings:3,room:{place:"island",x:5,z:5,yaw:0,step:0,call:{stage:0,bill:0}}};
+    localStorage.setItem("sundownBay.v1",JSON.stringify(s));}`);
+  await verify("q.r?.place==='island'&&q.r.call?.stage===0&&q.roomDraws>0");
+  await walkAt("BayCountyVisits.cue(q.r)");await tap("KeyF");await verify("q.r.call.stage===1&&q.r.step===0");
+  await walkAt("({x:12,z:5})");
+  await verify("document.querySelector('#context:not([hidden])')?.textContent.includes('Sit in on dominoes')");
+  await tap("KeyF");await verify("q.r.tiles?.hand.length===3");
+  await snap("annex-dominoes");
+  for(let remaining=3;remaining>0;remaining--){
+    const {hand,slot,open}=await js("q.r.tiles");
+    const match=hand.findIndex(tile=>tile.includes(open));assert(match>=0,"The open pip needs a matching tile");
+    const turns=(match-slot+hand.length)%hand.length;
+    for(let n=0;n<turns;n++)await tap("KeyD");
+    await tap("KeyF");
+    await verify(remaining===1?"!q.r.tiles&&"+civic+".yard.dominoes===1":"q.r.tiles?.hand.length==="+(remaining-1));
+    if(remaining===3){
+      await tap("KeyA");await verify("q.r.tiles.slot===1&&q.r.tiles.laid.length===2");
+      const board="(({hand,open,slot,laid})=>({hand,open,slot,laid}))(q.r.tiles)";
+      const beforeReload=await js(board);
+      await boot();await verify("q.r?.place==='island'&&q.r.tiles?.hand.length===2&&q.r.call.stage===1");
+      assert.deepEqual(await js(board),beforeReload,"The open pip, both tiles, selected tile and laid chain survive reloading");
+      await verify("document.querySelector('#context:not([hidden])')?.textContent.includes('F lay '+q.r.tiles.hand[q.r.tiles.slot].join(' | '))");
+    }
+  }
+  for(let step=0;step<4;step++){
+    await useCustodyStop();
+    if(step<3)await verify("q.r.step==="+(step+1)+"&&q.r.call.stage===1");
+    if(step===0){
+      await boot();await verify("q.r?.place==='island'&&q.r.step===1&&q.r.call.stage===1&&"+civic+".yard.dominoes===1");
+      await verify("BayCivicLife.goal(q.r).label===BayCivicLife.plans.island.stops[1][2]");
+    }
+  }
   await verify("q.trip?.at>1&&q.boat?.annex&&q.radar.aboard&&"+civic+".room===null");
   const initial=await js("({x:q.boat.x,z:q.boat.z})");
   await tap("KeyE");assert.equal(await js(civic+".landings"),0);
@@ -33,7 +67,7 @@ module.exports=async({js,tap,verify,boot,walkAt,quiet,snap,data,civic,mode})=>{
   const replay="Array.from("+open+".querySelectorAll('button')).find(b=>b.textContent.includes('Ride the crossing again'))";
   await verify(replay);await js(replay+".click()");await verify("q.boat?.annex&&q.trip.at>0&&!q.trip.rang");
   assert.equal(await js(civic+".landings"),1);
-  console.log("PASS",mode,"old annex save, walk to the boat, passenger voyage through the bay, saved bell choice and position, mooring, ledger and replay.");
+  console.log("PASS",mode,"legacy last-corridor boarding, inmate morning count, domino win after reloading mid-hand, Dalia's ledger after reload, passenger crossing, saved bell choice, mooring, landing book and replay.");
   await verify("BayAnnexLaunch.phase(q.trip)==='land'",70000);
   await tap("KeyE");await verify(civic+".landings===2&&"+civic+".launch===null&&q.h&&!q.radar.aboard");
   await require("./island-soundings.cjs")({js,boot,verify,tap,quiet,snap,mode,open,civic,data});

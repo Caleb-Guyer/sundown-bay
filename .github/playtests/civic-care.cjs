@@ -81,6 +81,12 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
   }
   const walkAt=async expr=>walk(await js("(({x,z})=>({x,z}))("+expr+")"));
   const useAt=async expr=>{await walkAt(expr);await tap("KeyF");};
+  async function useCustodyStop(){
+    const [x,z,label]=await js("BayCivicLife.plans[q.r.place].stops[q.r.step]");
+    await walk({x:x*5,z:z*5});
+    await verify("document.querySelector('#context:not([hidden])')?.textContent.includes("+JSON.stringify(label)+")");
+    await tap("KeyF");
+  }
   async function triage(){
     const hint=text=>"document.querySelector('#context:not([hidden])')?.textContent.includes("+JSON.stringify(text)+")";
     // Begin at Ora's receiving desk. From there, walk round the glass under keyboard control.
@@ -186,8 +192,20 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     await verify(civic+".bookings===2&&q.r?.place==='county'&&q.roomDraws>0",65000);
     assert(await js("q.officerReached"));assert.equal(await js(civic+".discharges"),priorAdmissions);
     assert.equal(await js(data+".wallet"),335);
+    await useAt("BayCountyVisits.cue(q.r)");await verify("q.r.call.stage===1&&q.r.step===0");
+    await walk({x:14.2,z:5});
+    await verify("document.querySelector('#context:not([hidden])')?.textContent.includes('Serve a wall ball')");
+    await tap("KeyF");
+    await verify("q.r.ball&&q.r.yardTime-q.r.ball.at>=1.0&&q.r.yardTime-q.r.ball.at<1.62",6000);
+    await tap("KeyF");await verify("q.r.ball?.hits===1&&"+civic+".yard.wallBest>=1&&q.r.call.stage===1");
+    await snap("county-wall-ball");
     for(let step=0;step<3;step++){
-      await useAt("BayCivicLife.goal(q.r)");await verify("q.r.step==="+(step+1));
+      await useCustodyStop();await verify("q.r.step==="+(step+1)+"&&q.r.call.stage===1");
+      if(step===0){
+        await boot();
+        await verify("q.r?.place==='county'&&q.r.step===1&&q.r.call.stage===1&&"+civic+".yard.wallBest>=1");
+        await verify("BayCivicLife.goal(q.r).label===BayCivicLife.plans.county.stops[1][2]");
+      }
     }
     const first=mode==="street"?0:1,second=1-first;
     for(const i of [first,second]){
@@ -211,12 +229,12 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     if(mode==="overhead"){await verify("document.querySelector('#speech').hidden&&!document.querySelector('#objective').hidden");await snap("coach");}
     const stop=mode==="street"?"clinic":"marlin";
     await useAt("BayFloodWatch.signs."+stop);
-    await verify(civic+".room===null&&"+civic+".floodStop==="+JSON.stringify(stop));
-    await boot();await verify("!!q.h");
-    await js(`{const p=BayFloodWatch.curbs.${stop};Object.assign(q.h,{x:p.x,z:p.z,y:q.ground(p.x,p.z)});}`);
+    const atCurb="q.h&&Math.hypot(q.h.x-BayFloodWatch.curbs."+stop+".x,q.h.z-BayFloodWatch.curbs."+stop+".z)<1.0";
+    await verify(civic+".room===null&&"+civic+".floodStop==="+JSON.stringify(stop)+"&&"+atCurb);
+    await boot();await verify(atCurb+"&&document.querySelector('#context:not([hidden])')?.textContent.includes('Flood Watch')");
     await tap("KeyF");await verify(civic+".floodVisit");await snap("curb");
     assert.equal(await js(civic+".bookings"),2);
-    await quiet();console.log("PASS",mode,"second booking, both passengers and their own luggage, mid-boarding reload, relief coach to",stop,"and the reunion after returning.");
+    await quiet();console.log("PASS",mode,"second booking, morning count, wall-ball return, Ada's route after reload, both passengers and their luggage, relief coach to",stop,"and the reunion after returning.");
   }
   async function highWater(){
     await boot(`{const s=${data};s.civic={bookings:2,room:{place:"county",step:2,x:25,z:25,yaw:0}};
@@ -256,7 +274,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
   }
   try{
     if(process.argv.includes("--revue"))await require("./revue.cjs")({js,key,tap,verify,boot,quiet,snap,mode});
-    else if(annex)await require("./annex-launch.cjs")({js,send,tap,verify,boot,walkAt,quiet,snap,data,civic,mode});
+    else if(annex)await require("./annex-launch.cjs")({js,send,tap,verify,boot,walkAt,useCustodyStop,quiet,snap,data,civic,mode});
     else if(freightCounter)await require("./freight-counter.cjs")({js,tap,verify,boot,quiet,snap,data,mode});
     else if(deadAir)await require("./dead-air.cjs")({js,key,tap,verify,boot,quiet,snap,data,mode});
     else if(shop)await require("./turnstile-shop.cjs")({js,key,tap,verify,boot,quiet,snap,data,civic,mode});

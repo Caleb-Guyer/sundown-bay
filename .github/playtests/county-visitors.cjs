@@ -48,6 +48,10 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   const controls={js,waitFor:verify,tap};
   await booking.observe(controls);await booking.walk(controls,[[-1.4,4.4]]);await tap("KeyF");
   await verify("document.querySelector('#panel:not([hidden])')?.dataset.screen==='booking-desk'");
+  const listings=await js(`[BayNorthCounty.prison,BayNorthCounty.island].map(site=>
+    Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes(site.name))?.innerText||"")`);
+  assert.match(listings[0],/Wall-ball court/i);
+  assert.match(listings[1],/Gallery dominoes/i);
   await snap("visitors-window");
   await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.textContent.includes(BayNorthCounty.prison.name)).click()");
   await verify("document.querySelector('#panel').hidden");
