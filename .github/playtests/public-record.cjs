@@ -90,11 +90,15 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await send("Page.reload");await ready();await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:before.identifier});
     await js("document.querySelector('#play').click()");
   }
+  async function openChapterArchive(){
+    await tap("Escape");
+    await js("Array.from(document.querySelectorAll('#pause-view summary')).find(s=>s.textContent==='Chapter replays').click()");
+  }
   async function checkReturningPin(point,name){
     await loadFootAt(point);
     const objective="document.getElementById('objectiveText').textContent.includes("+JSON.stringify(name)+")";
     await waitFor(objective);
-    await tap("Escape");
+    await openChapterArchive();
     const locate="[...document.querySelectorAll('#panelBody button')].find(b=>b.innerText.includes('Locate story'))";
     await waitFor(locate);
     assert((await js(locate+".innerText")).includes(name));
@@ -688,8 +692,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     const seed=await send("Page.addScriptToEvaluateOnNewDocument",{source:"localStorage.setItem('sundownBay.secondUnit.v1',"+JSON.stringify(save[0])+");localStorage.setItem('sundownBay.v1',"+JSON.stringify(save[1])+");"});
     await send("Page.reload");await ready();await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:seed.identifier});
     await js("document.querySelector('#play').click()");await waitFor("document.querySelector('#context').innerText.includes('timetable')");
-    await tap("Escape");
-    await js("Array.from(document.querySelectorAll('#pause-view summary')).find(s=>s.textContent==='Chapter replays').click()");
+    await openChapterArchive();
     await waitFor("Array.from(document.querySelectorAll('#panelBody button')).some(b=>b.innerText.includes('Watch scene'))");
     await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('Watch scene')).click()");
     await waitFor("!document.querySelector('#chapterFilm').hidden");await snap("edition");await tap("Enter");await tap("KeyF");
