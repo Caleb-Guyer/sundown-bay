@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 4cccaa63cb133ff962f7b38fc7d194177e111be3
+          ref: 13757ca411b76e66ad6d44e196e51a9d122018b0
           path: baseline-release
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -40,6 +40,7 @@ jobs:
           cp baseline-release/.github/benchmarks/street-budget.cjs .github/benchmarks/chromebook.cjs
           cp county-test/.github/benchmarks/ridge-drive.cjs .github/benchmarks/drive.cjs
           cp county-test/.github/benchmarks/ridge-input.cjs .github/benchmarks/
+          cp baseline-release/.github/playtests/coast-driver.cjs .github/playtests/
           python3 .github/benchmarks/chromebook-runner.py street public | tee "$RUNNER_TEMP/ridge.log"
           grep -F 'PERF 30 FPS budget met in all measured scenarios' "$RUNNER_TEMP/ridge.log"
       - uses: actions/upload-artifact@v4

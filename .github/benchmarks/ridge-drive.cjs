@@ -10,7 +10,7 @@ function stageDrive(map,v){
   return true;
 }
 module.exports=async({js,tap,waitFor,mode})=>{
-  await js(`const driveKeys=(${require("./ridge-input.cjs").toString()});window.pair={};
+  await js(`const ridgeKeys=(${require("./ridge-input.cjs").toString()}),driveKeys=(${require("../playtests/coast-driver.cjs").toString()});window.pair={};
     const draw=drawBayMap;window.drawBayMap=function(c,s){if(s.mode==='radar')pair.map=s;return draw(c,s);};
     const step=BayRescue.Service.prototype.step;BayRescue.Service.prototype.step=function(dt,e){pair.hero=e.hero;return step.apply(this,arguments);};true`);
   await waitFor("Boolean(pair.hero&&pair.map)");
@@ -25,7 +25,7 @@ module.exports=async({js,tap,waitFor,mode})=>{
   await waitFor("!document.getElementById('panel').hidden");
   // Install the keyboard driver while paused. The first playable frame still
   // counts, including scene changes, input handling and presentation.
-  await js(`const held=new Set();pair.blocks=new Set();pair.history=[];
+  await js(`const memory={cruise:true},held=new Set();pair.blocks=new Set();pair.history=[];
     let driveStart=null,nextSnapshot=0;
     function releaseDriveKeys(){
       for(const code of held)dispatchEvent(new KeyboardEvent('keyup',{code}));
@@ -51,8 +51,9 @@ module.exports=async({js,tap,waitFor,mode})=>{
         if(pair.history.length>8)pair.history.shift();
       }
       pair.blocks.add(Math.floor(v.x/36)+','+Math.floor(v.z/36));
-      pair.crest=Math.max(pair.crest,BayCut.height(v.x,v.z));
-      const want=new Set(driveKeys(v,pair.line,pair.goal,false,map.cars,false,{straight:11,curve:7.5,bend:2.7}));
+      if(memory.cruise)pair.crest=Math.max(pair.crest,BayCut.height(v.x,v.z));
+      const want=new Set(memory.cruise?ridgeKeys(v,pair.line,pair.goal,false,map.cars,false,{straight:11,curve:7.5,bend:2.7}):
+        driveKeys({...map,coastCup:{phase:'race',clock:t/1000}},memory));
       for(const k of held)if(!want.has(k)){dispatchEvent(new KeyboardEvent('keyup',{code:k}));held.delete(k);}
       for(const k of want)if(!held.has(k)){dispatchEvent(new KeyboardEvent('keydown',{code:k}));held.add(k);}
       pair.driverFrame=requestAnimationFrame(driver);
