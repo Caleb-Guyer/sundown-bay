@@ -1337,7 +1337,7 @@
         if(car.countyArmor)BayPursuit.armorMap(ctx,car,x,y,s);
         else{BayMapTraffic.draw(ctx,car,x,y,s,streetTime,opt.lowDetail);windshieldMap(ctx,car,x,y,s,opt);}
         BayCanalTraffic.mapCargo(ctx,car,x,y,s);
-        if(car.cupNumber)BayCoastCupArt.mapCar(ctx,car,x,y,s);
+        if(car.cupNumber||car.parkDriver)BayCoastCupArt.mapCar(ctx,car,x,y,s,car.cupNumber||car.parkDriver.number);
         if(car.beatCar)BayOceanBeatArt.carMap(ctx,car,x,y,s,streetTime,car.beatLights);
         if(car.greenId)BayOnGreenArt.carMap(ctx,px,py,s,car,car.greenGesture||0);
         if(car===opt.luggage?.lid)BayLuggageBootArt.map(ctx,px,py,s,car,opt.luggage.amount,opt.luggage.items);

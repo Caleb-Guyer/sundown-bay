@@ -192,6 +192,8 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
 #context.servicing::after {content:"";position:absolute;left:0;right:0;bottom:-2px;height:3px;background:#a9ebbc;transform:scaleX(var(--repair-fill,0));transform-origin:left}
 #context kbd {margin-right:7px;color:var(--mint)}
 #objective {left:23px;bottom:calc(clamp(103px,16.3vmin,151px) + 37px);max-width:min(350px,45vw);padding:7px 12px;border-left:3px solid var(--amber);background:linear-gradient(90deg,#152d30f4 72%,#152d3070)}
+#motorPosition {float:left;min-width:3.6em;margin:0 .65em 0 0;padding:.22em .48em .22em 0;border-right:1px solid #dbc18a80;color:#ffda85;font:italic 800 clamp(1.3rem,2.5vmin,1.75rem)/1.3 "Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+#objective:has(#motorPosition:not([hidden])) {min-width:min(270px,59vw);max-width:min(380px,75vw)}
 #objectiveTag {display:block;font-size:.68rem;color:#ffc883;margin-bottom:3px}
 #objectiveText {font-size:.91rem;font-weight:640}
 #wageEnvelopes:not([hidden]) {display:block;width:min(218px,100%);height:auto;margin:5px 0 2px;border-radius:2px}

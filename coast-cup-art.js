@@ -23,11 +23,19 @@
     g.box(0,1.79,0,1.20,.08,.17,red);
   }
   const bars={4:[[0,.50,1,.15],[.66,0,.17,1],[0,.50,.16,.5]],7:[[0,.85,1,.15],[.70,0,.17,.88]]};
-  function livery(g,v){
+  function livery(g,v,number=v.cupNumber){
     const s=bayCarLayout(v.kind),roof=s.glass[5]+.015;
     const flat=(x,z,w,h,y,color)=>g.quad([x,y,z],[x+w,y,z],[x+w,y,z+h],[x,y,z+h],color);
     flat(-.40,-.45,.80,.83,roof,cream);
-    for(const [x,z,w,h] of bars[v.cupNumber])flat(-.225+x*.45,-.35+z*.58,w*.45,h*.58,roof+.004,ink);
+    if(bars[number]){
+      for(const [x,z,w,h] of bars[number])flat(-.225+x*.45,-.35+z*.58,w*.45,h*.58,roof+.004,ink);
+    }else{
+      const digits={1:["010","110","010","010","111"],2:["111","001","111","100","111"],3:["111","001","111","001","111"],
+        4:["101","101","111","001","001"],6:["111","100","111","101","111"]};
+      for(const [i,char] of Array.from(String(number)).entries()){
+        for(const r of BayMesh.glyphRects(digits[char]))flat(-.35+(4*i+r.x)*.1,.25-(r.y+r.h)*.12,r.w*.1,r.h*.12,roof+.008,ink);
+      }
+    }
     const sections=s.sections;
     for(let j=1;j<sections.length;j++){
       const a=sections[j-1],b=sections[j];if(a[0]<s.glass[1])continue;
@@ -92,10 +100,10 @@
       list.push([k,v.x,ground(v.x,v.z)+.009,v.z,v.yaw,v.pitch||0,v.lean||0]);
     }
   }
-  function mapCar(c,v,x,y,s){
+  function mapCar(c,v,x,y,s,number=v.cupNumber){
     c.save();c.translate(x,y);c.rotate(v.yaw);
     c.fillStyle=cream;c.fillRect(-.45*s,-.49*s,.9*s,.98*s);c.fillStyle=ink;c.textAlign="center";c.textBaseline="middle";
-    c.font="bold "+Math.max(2,.88*s)+"px sans-serif";c.fillText(String(v.cupNumber),0,0);c.restore();
+    c.font="bold "+Math.max(2,.88*s)+"px sans-serif";c.fillText(String(number),0,0);c.restore();
   }
   function map(c,opt,px,py,s,visible){
     const cup=opt.coastCup,{stripe,desk,grid}=BayCoastCup;
@@ -122,5 +130,5 @@
       c.restore();
     }
   }
-  window.BayCoastCupArt={world,map,mapCar,marshal,handFlag};
+  window.BayCoastCupArt={world,map,mapCar,livery,marshal,handFlag};
 })();

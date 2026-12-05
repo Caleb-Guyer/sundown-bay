@@ -4,7 +4,7 @@ At six sharp, Dalia Cruz has a ferry to dispatch and a passenger running late. Y
 
 [Play Sundown Bay](https://caleb-guyer.github.io/sundown-bay/)
 
-Press **M** for the map, **J** for jobs or **Esc** to pause. The **Motor club** tab shows course maps, purses and your results. At Palma Motor Park the paved circuit is north of the entrance. Take the south fork for the Red Clay Cup and Orchard Scramble.
+Press **M** for the map, **J** for jobs or **Esc** to pause. The **Motor club** tab shows course maps, purses and your results. At Palma Motor Park the paved circuit is north of the entrance. Take the south fork for the Red Clay Cup and Orchard Scramble. Mark a race, stop at the grid and press **H**. Three local drivers join you on either circuit. Your place appears beside the lap counter, with the closest rival’s gap underneath. First across the finish wins the purse.
 
 **A place of your own.** Pelican Flats costs $460 and Hibiscus Bungalow costs $780. Press **F** at the front door to buy. Inside, the key hooks let each protagonist choose a home address or call for a registered car. At Beto’s cart on Ocean Drive, **G** buys three oranges for $6. Peel one on foot with **Shift + G**, or take them home and press **G** at the kitchen counter to fill the bowl.
 
