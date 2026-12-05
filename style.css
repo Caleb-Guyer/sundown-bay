@@ -1,3 +1,9 @@
+#arrivalCard{position:absolute;inset:0;z-index:12;pointer-events:none;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 10vw;color:#f9f2df;background:linear-gradient(90deg,rgba(12,24,27,.93),rgba(12,24,27,.35));animation:arrival-fade 2.65s both}
+#arrivalCard[hidden]{display:none}#arrivalDesk{font:700 .8rem monospace;letter-spacing:.16em;text-transform:uppercase;color:#e3b178}
+#arrivalPlace{font:italic bold clamp(3rem,9vw,7rem)/1.1 Georgia,serif;margin:.13em 0}
+#arrivalLine{font:500 clamp(.85rem,1.6vw,1.15rem) system-ui,sans-serif}
+@keyframes arrival-fade{0%,46%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){#arrivalCard{animation:none;background:rgba(12,24,27,.77)}}
 #motoDash { position:absolute; inset:0; height:100%; width:100%; pointer-events:none; }
 #motoFinder { position:absolute; z-index:3; pointer-events:none; top:50%; left:50%; transform:translate(-50%,-50%); width:min(100vw,133.333vh); aspect-ratio:4/3; box-sizing:border-box; border:1px solid #f1e2bfbb; box-shadow:0 0 0 100vmax #162021bd; }
 #motoFinder:not([hidden]) ~ #hud > :not(#context):not(#speech):not(#toast) { visibility:hidden; }

@@ -16,6 +16,12 @@
     });list.push([id,door.x,0,door.z]);
   }
   function clear(x,z,r){return Math.abs(x)<2.7-r&&z> -3.1+r&&z<1.8-r;}
+  function record(r){
+    const p={place:"booking"};
+    if(r.visiting)p.visiting=true;
+    if(clear(r.x,r.z,.23)&&Number.isFinite(r.yaw))Object.assign(p,{x:r.x,z:r.z,yaw:r.yaw});
+    return p;
+  }
   function draw(view,model){
     model("county/cell",g=>{
       g.box(0,-.12,0,6,.24,7,"#807d73");g.box(0,3.17,0,6,.24,7,"#8b9388");
@@ -25,6 +31,10 @@
       for(const y of [.12,1.3,2.82])g.box(0,y,1.98,5.8,.065,.09,"#51635b");
       g.box(-1.9,.43,-.63,.68,.14,2.75,"#776256");g.box(1.65,1.0,2.65,1.85,.17,.68,"#a38569");
       g.box(.65,1.23,1.94,.21,.25,.10,"#c09f6e");g.box(0,3.01,0,1.48,.09,.34,"#eeeacc");
+      g.box(-1.92,.55,-1.4,.61,.11,.47,"#b8c3ad");
+      g.box(2.48,.69,-2.25,.63,.24,.44,"#b8beb4");g.box(2.64,.46,-2.25,.14,.38,.13,"#89968a");
+      g.box(1.48,1.62,3.26,.84,.68,.06,"#516561");g.box(1.48,1.62,3.21,.71,.54,.04,"#dfd4b4");
+      for(const y of [1.46,1.58,1.73])g.box(1.48,y,3.18,.46,.027,.025,"#756b52");
     });
     view.draw("county/cell");
   }
@@ -34,5 +44,5 @@
     c.fillStyle="#a7ad9f";c.fillRect(-2.85,-3.16,5.7,5.15);c.fillStyle="#425550";c.fillRect(-2.85,1.87,5.7,.13);
     c.fillStyle="#e8c89d";c.beginPath();c.arc(r.x,r.z,.19,0,Math.PI*2);c.fill();c.restore();
   }
-  window.BayLockup={door,clear,draw,map,exterior};
+  window.BayLockup={door,clear,record,draw,map,exterior};
 })();

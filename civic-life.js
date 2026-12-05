@@ -98,7 +98,7 @@
       }
       if(r.place==="county"||r.place==="island")r.visiting=pending.visiting===true;
       data.room=record(r);
-    }else if(pending?.place==="booking")data.room={place:"booking",...(pending.visiting?{visiting:true}:{})};
+    }else if(pending?.place==="booking")data.room=BayLockup.record(pending);
     if(data.room){data.launch=null;data.soundings=null;}
     return data;
   }
@@ -305,7 +305,19 @@
     if(home){BayHomeRooms.map(c,r.place);BayHomeRooms.supperMap(c,r);BayCartFruit.counterMap(c,r);}
     const path=home?[]:route(r);if(path.length>1){c.strokeStyle="#e3cc92";c.lineWidth=.06;c.beginPath();path.forEach((p,i)=>i?c.lineTo(p.x/tile+.5,p.z/tile+.5):c.moveTo(p.x/tile+.5,p.z/tile+.5));c.stroke();}
     const dot=(p,size,color)=>{c.fillStyle=color;c.beginPath();c.arc(p.x/tile+.5,p.z/tile+.5,size,0,Math.PI*2);c.fill();};
-    if(r.place==="ward")BayWardEffects.map(c);
+    if(r.place==="ward"){
+      BayWardEffects.map(c);
+      for(const bed of BayCountyVisits.beds){
+        c.fillStyle="#d9dfc9";c.fillRect(bed.x/tile+.27,bed.z/tile+.18,.12,.10);
+        c.fillStyle="#376764";c.fillRect(bed.x/tile+.29,bed.z/tile+.20,.08,.05);
+      }
+    }
+    if(r.place==="county"||r.place==="island"){
+      for(const z of [3.3,5.2]){
+        c.fillStyle="#91a393";c.fillRect(3.12/tile+.40,z/tile+.36,.20,.28);
+        c.fillStyle="#d3ccb8";c.fillRect(3.12/tile+.41,z/tile+.37,.18,.07);
+      }
+    }
     if(r.place==="county"){
       BayFloodWatch.roomMap(c,r);const b=BayHighWater.board;
       c.save();c.translate(b.x/tile+.5,b.z/tile+.5);c.rotate(-.72);c.fillStyle="#ad583c";c.fillRect(-.12,-.31,.24,.63);c.restore();

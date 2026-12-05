@@ -1974,6 +1974,7 @@
     if(soundings){save.civic.soundings=soundings.snapshot();civicSave();return;}
     if(annexBoat&&save.civic.launch){civicSave();return;}
     if(room?.kind==="civic"){save.civic.room=BayCivicLife.record(room);save.civic.rev++;persist();return;}
+    if(room?.kind==="booking"){save.civic.room=BayLockup.record(room);civicSave();return;}
     if(!room&&!car&&!active&&!heat&&campaign.book.intro&&(roofs.level==="lookout"||roofs.action?.ladder===BayRidgeWatch.ladder||roofs.action?.to==="lookout")){
       if(!unit.met)unit.solo=true;
       const onDeck=roofs.level==="lookout",p=onDeck?hero:BayRidgeWatch.ladder;
@@ -5751,11 +5752,21 @@
     const b=save.civic;b.bookings++;b.room=b.bookings===1?{place:"booking"}:BayCivicLife.record(BayCivicLife.spawn(b.bookings===2?"county":"island"));
     pendingCivicBooking=true;civicSave();
   }
+  const arrivalNames={booking:["Jail","County booking desk"],county:["Prison","Palm County"],island:["Alcatraz","Island Annex"],ward:["Hospital","Palm County Clinic"]};
+  function showArrival(s){
+    const entry=arrivalNames[s.place],card=$("arrivalCard");card.hidden=!entry;
+    if(!entry)return;
+    $("arrivalPlace").textContent=entry[0];$("arrivalDesk").textContent=entry[1];
+    $("arrivalLine").textContent=s.place==="ward"?(s.stairs?"Upstairs patient rooms":s.visit?"Visitors’ entrance":"Recovery ward"):
+      s.visiting?"Visitors’ entrance":"Intake · Booking "+save.civic.bookings;
+    room.arrivalTime=2.65;
+    for(const animation of card.getAnimations?.()||[])animation.currentTime=0;
+  }
   function restoreCivicRoom(){
     const s=save.civic.room;if(!s)return;
     if(annexBoat)clearAnnexLaunch();
     pendingCivicBooking=false;car=skiff=deckStep=transfer=null;
-    if(s.place==="booking"){room={kind:"booking",visiting:!!s.visiting,x:.65,z:-1.8,yaw:0,pitch:-.08,stride:0,bob:0};Object.assign(hero,BayLockup.door);note("County booking",s.visiting?"Visitors can sign out at the window.":"Walk to the bars and sign for your belongings.",4);}
+    if(s.place==="booking"){room={kind:"booking",x:.65,z:-1.8,yaw:0,pitch:-.08,stride:0,bob:0,...BayLockup.record(s)};Object.assign(hero,BayLockup.door);note("County booking",s.visiting?"Visitors can sign out at the window.":"Walk to the bars and sign for your belongings.",4);}
     else{
       room=Object.assign(BayCivicLife.spawn(s.place),s);
       if(s.float)room.float=BayHighWater.read(s.float);
@@ -5788,7 +5799,7 @@
         s.place==="county"?"Ada · Water’s coming under the doors. Meet me by the bench.":s.place==="island"?"Dalia · They crossed our stop off the ferry schedule. I saved the old book.":
         room.supper?.phase==="invite"?"Someone slipped a supper invitation under the door.":room.supper?.phase==="morning"?"Somebody left something by the door.":"Car keys hang by the front door. The bed and clothes rail are by the windows.",5);
     }
-    keys.clear();resetPointer();cameraSnap();lastHud=lastMap=-10;
+    showArrival(s);keys.clear();resetPointer();cameraSnap();lastHud=lastMap=-10;
   }
   function openCivicRoom(place){save.civic.room=BayCivicLife.record(BayCivicLife.spawn(place));civicSave();restoreCivicRoom();}
   function startAnnexLaunch(trip){
@@ -6025,6 +6036,7 @@
   }
   function leaveRoom(walking=false){
     if(!room)return;
+    $("arrivalCard").hidden=true;
     if(room.kind==="civic"){
       BayHomeSupper.leave(room,streetTime);
       const place=room.place,rodeFlood=!!room.float,visiting=room.visiting,viaStairs=room.stairs;room=null;save.civic.room=null;
@@ -6049,6 +6061,9 @@
     resetFeet();cameraSnap();resetPointer();keys.clear();lastHud=lastMap=-10;hud();
   }
   function walkRoom(dt){
+    if(room.arrivalTime>0){
+      room.arrivalTime=Math.max(0,room.arrivalTime-dt);if(!room.arrivalTime)$("arrivalCard").hidden=true;
+    }
     if(room.place==="county"||room.place==="island"){
       room.yardTime=streetTime;if(!BayCountyVisits.activity(room)){room.ball=null;room.tiles=null;}
     }
