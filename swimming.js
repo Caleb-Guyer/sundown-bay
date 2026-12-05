@@ -11,12 +11,19 @@
       clue:"Just east of Pelican Cut Landing. Search the crooked oyster racks."}
   ];
   const coast=z=>z>180?BayCut.coast(z):213+1.65*Math.sin(z/26*.82)+.8*Math.cos(z/26*1.91);
+  // The sandbar tapers back into the beach at each end of Breaker Flats.
+  function shelfWidth(z){return z> -153&&z< -71?16*Math.sin(Math.PI*(z+153)/82)**2:0;}
+  function shelf(x,z){
+    const w=shelfWidth(z);if(!w)return null;
+    const d=x-coast(z);return d>=-1&&d<w?-.10-.025*Math.max(0,d)-.07*(d/w)**2:null;
+  }
   function floor(x,z){
     const shore=x-coast(z),d=Math.max(0,shore+1.3);
     const texture=Math.min(1,d/13)*(.19*Math.sin(z*.094+x*.075)+.12*Math.cos(z*.133-x*.14));
     const sea=-.035-Math.max(0,Math.min(d,20)*.205+10.6*(1-Math.exp(-Math.max(0,d-20)/45))+texture);
     if(z>208&&BayDrawbridge.channel(x,z))return Math.min(sea,-1.15-1.55*(1-Math.abs(BayDrawbridge.local(x,z).s)/6.6));
-    return Math.max(sea,BayGullKey.bed(x,z)??-Infinity);
+    const bar=shelf(x,z);
+    return Math.max(sea,bar??-Infinity,BayGullKey.bed(x,z)??-Infinity);
   }
   const beach=z=>z>=-181.5&&z<=181.5||z>=311&&z<=332;
   function water(x,z){
@@ -104,5 +111,5 @@
     const helps={};for(const id of ["ink","des","lark"])helps[id]=Number.isSafeInteger(raw?.helps?.[id])?clamp(raw.helps[id],0,99999):0;
     return {returned,carried,helps,next:Number.isInteger(raw?.next)?clamp(raw.next,0,2):0};
   }
-  window.BaySwimming={coast,floor,sites,ladders,water,wetSand,beach,wave,surfaceY,insideHull,nearestOpening,Swim,read};
+  window.BaySwimming={coast,floor,shelf,shelfWidth,sites,ladders,water,wetSand,beach,wave,surfaceY,insideHull,nearestOpening,Swim,read};
 })();

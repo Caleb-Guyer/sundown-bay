@@ -366,7 +366,7 @@
   const airRecoverySeconds=10;
   const airFleet=[mailLine,...rentals];
   for(const l of rentals)l.reader=mailLine.reader;
-  locations.push(BayMarlinField.terminal,BayMarlinField.runwayPin);
+  locations.push(BayMarlinField.terminal,BayMarlinField.runwayPin,BayMarlinField.station);
   const airStops=BayGullKey.sites,airPins=airStops.map(s=>({...s.desk,id:s.id,name:s.name,kind:"air-dock"}));
   const airCrew=airStops.map((s,i)=>({...s.clerk,site:s,name:i?"Liv Bell":"Milo Soto",role:i?"post":"runner",motion:new BayPlayerMotion()}));
   const airRoofs=solids.concat(city.cameraObstacles||[],BayGullKey.cameraBlocks).filter(o=>o.top>2);
@@ -1149,6 +1149,7 @@
     return {x:hero.x+(v.x-hero.x)*f,z:hero.z+(v.z-hero.z)*f,yaw:hero.yaw};
   }
   function district(p){
+    if(BayMarlinField.stationLand(p.x,p.z))return "Tern Point Air Station";
     if(BaySolsChair.inside(p))return "Sol’s Barber Shop";
     if(p.z>427&&BayNorthCounty.land(p.x,p.z,-8))return p.x>90&&p.z>599&&p.z<726?"Old Quarry":"Lantern Ridge";
     if(p.x>397&&BayNorthCounty.islandLand(p.x,p.z,-5))return "Alcatraz";
@@ -1178,6 +1179,7 @@
     }
     if(x>171&&x<183&&z>109&&z<115){const y=BayCoastWheelArt.floor(x,z);if(y!=null)return y;}
     const pier=x>=181&&bay.landing(x,z);if(pier)return bay.landingHeight(pier,x);
+    if(x>202&&z> -153&&z< -71&&BaySwimming.shelf(x,z)!=null)return BaySwimming.floor(x,z);
     if(x>205&&BaySwimming.wetSand(x,z)&&x>BaySwimming.coast(z)-1.2)return Math.max(-.82,BaySwimming.floor(x,z));
     if(z>181)return BayCut.area({x,z})?BayCut.height(x,z):.10;
     if(x>166.45)return .007;
@@ -2948,6 +2950,14 @@
     lastHud=lastMap=-10;
   }
   const airEnv={hero,time:0,dt:1/60,water:BayAirPost.water,runway:BayMarlinField.runway,obstacle:airCollision,event:airEvent,
+    road:(x,z,yaw,rolling)=>{
+      if(Math.abs(x)>175||Math.abs(z)>174)return false;
+      const dx=Math.abs(x-72*Math.round(x/72)),dz=Math.abs(z-72*Math.round(z/72));
+      const along=dx<4.5&&(rolling||Math.abs(Math.cos(yaw))>.83)||dz<4.5&&(rolling||Math.abs(Math.sin(yaw))>.83);
+      if(!along)return false;
+      const occupied=v=>Math.abs(v.x-x)<3.8&&Math.abs(v.z-z)<3.8;
+      return !cars.some(occupied)&&!patrol.some(occupied);
+    },
     parkedContact:p=>airLine.manual&&p===airLine.plane?BayMarlinField.parkedContact(p,airFleet):null,
     parkedImpact(p,other,hard){
       if(!hard){note(airLine.callsign||"Fern 3","Taxi contact · Hold S to back clear.",2.4);return;}
@@ -12419,6 +12429,10 @@
     const sand=v.x>166.45&&!slipPaving&&!pad&&!v.jumpFlight?sandBeach.surface(v,streetTime,footLevel(v.x,v.z),hours.wet):null;
     v.sandSoft=sand?.soft||0;
     const track=BayMotorPark.near(v)&&BayMotorPark.surface(v.x,v.z);
+    const bar=v.x>202&&v.z> -153&&v.z< -71?BaySwimming.shelf(v.x,v.z):null;
+    if(bar!=null&&!bay.landing(v.x,v.z)){
+      const drag=Math.exp(-dt*(-bar)*1.65);v.vx*=drag;v.vz*=drag;v.speed*=drag;
+    }
     const surface=track?(track.ink==="#ad7956"?.70:track.ink==="#57595a"?1:.81)*(1-.13*hours.wet):sand?sand.grip:slipPaving?.93*(1-.18*hours.wet):pad?.96*(1-.13*hours.wet):v.z>181&&BayCut.area(v)?BayCut.surface(v.x,v.z)*(1-.13*hours.wet):v.x>166.45?.8:(nearStreet(v.x,v.z)?1:.84)*(1-.13*hours.wet);
     if(v===iceVan&&campana.phase==="open"||afternoon.inDoor&&afternoon.vehicle===v)parking=true;
     if(active?.cup&&cup.phase==="count")parking=true;
@@ -12454,7 +12468,7 @@
     BayStarlite.wheelStop(v,oldZ);
     if(bay.driveShore(v.x,v.z)){
       const wet=BaySwimming.water(v.x,v.z),deck=bay.landing(v.x,v.z);
-      if(!deck&&wet&&(v.x>BaySwimming.coast(v.z)+2.8||BayDrawbridge.channel(v.x,v.z))){floodCar(v);return;}
+      if(!deck&&wet&&BaySwimming.shelf(v.x,v.z)==null&&(v.x>BaySwimming.coast(v.z)+2.8||BayDrawbridge.channel(v.x,v.z))){floodCar(v);return;}
       if(!deck&&!wet&&valid(v.x,v.z,1.2))v.lastDryStreet={x:v.x,z:v.z,yaw:v.yaw};
     }else if(!v.lastDryStreet)v.lastDryStreet={x:oldX,z:oldZ,yaw:oldYaw};
     if(impact>5&&bumpLock<=0){
@@ -15444,6 +15458,16 @@
       BayCutArt.world(cutTerrainView,see,hours,t);BayCutWildlife.world(visible,see,hours,t);drawCrossing(visible,see,t);
     }
     if(eye.z>270||eye.x>240||airLine.aboard||parachute)BayNorthCounty.world(visible,model,see,hours,t,packingVan);
+    if(see({x:222,z:-112},49)){
+      model("breaker-flats/tide-poles",g=>{for(const z of [-144,-132,-120,-108,-96,-84]){
+        const x=BaySwimming.coast(z)+BaySwimming.shelfWidth(z)-.45;
+        g.cyl(x,.34,z,.078,.09,1.84,7,"#8d7760");g.cyl(x,.91,z,.083,.083,.30,7,"#ece0c6");g.cyl(x,1.14,z,.085,.085,.17,7,"#c57a48");
+      }});visible.push(["breaker-flats/tide-poles",0,0,0]);
+      if(car&&BaySwimming.shelf(car.x,car.z)!=null&&Math.abs(car.speed)>1){
+        model("breaker-flats/foam",g=>{for(const side of [-1,1])g.pole([side*.8,0,.4],[side*1.65,.014,-1.5],.055,"#d0dfcd",5);});
+        visible.push(["breaker-flats/foam",car.x,.035,car.z,car.yaw]);
+      }
+    }
     if(motorRun&&see(motorRun.target,150)){
       const q=motorRun.target,b=motorRun.event.points[motorRun.gate-1],a=Math.atan2(q.x-b.x,q.z-b.z);
       model("motor-park/gate",g=>{g.cyl(0,.65,0,.12,.25,1.3,6,"#de8748");g.cyl(0,1,0,.15,.17,.14,6,"#fff0be");g.box(0,2.04,0,.13,1.42,.13,"#dec99b");g.box(.46,2.49,0,.86,.45,.045,"#ed9e4d");});
@@ -18621,7 +18645,7 @@
     if(save.civic.floodStop)add(BayFloodWatch.curbs[save.civic.floodStop],"place");
     if(story.soundings&&!soundings)add(soundingPin,"story");
     if(save.civic.effects[unit.lead])add(BayWardEffects.windowPin,"place");
-    for(const site of [garage,BayCab.cinema,clinic,BayCountyVisits.stairs,BayMarlinField.runwayPin,...BayNorthCounty.places,mainlandPier,...airPins,...shorePins,...BayTransit.stops,carPin()])add(site,"place");
+    for(const site of [garage,BayCab.cinema,clinic,BayCountyVisits.stairs,BayMarlinField.runwayPin,BayMarlinField.station,{x:212,z:-112,name:"Breaker Flats · tidal crossing",kind:"tidal-crossing"},...BayNorthCounty.places,mainlandPier,...airPins,...shorePins,...BayTransit.stops,carPin()])add(site,"place");
     const runwayPilot=flight&&airLine.plane.wheels&&!airLine.plane.rotor;
     if(runwayPilot)for(const end of BayMarlinField.runwayEnds)add(end,"place");
     for(const v of cars){

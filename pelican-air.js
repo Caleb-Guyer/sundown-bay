@@ -77,7 +77,7 @@
     const nx=p.x+(p.vx+Math.cos(p.yaw)*barrelSide)*dt,nz=p.z+(p.vz-Math.sin(p.yaw)*barrelSide)*dt;
     if(ground){
       p.waterTime+=dt;p.airTime=0;
-      const paved=p.wheels&&env.runway(nx,nz),grass=p.wheels&&!paved&&env.field?.(nx,nz);
+      const paved=p.wheels&&(env.runway(nx,nz)||env.road?.(nx,nz,p.yaw,true)),grass=p.wheels&&!paved&&env.field?.(nx,nz);
       const taxiable=p.wheels?(paved||grass)&&!env.obstacle(nx,nz,.18,p.yaw):env.water(nx,nz,p.yaw);
       if(!taxiable&&Math.abs(p.speed)>.05){
         const hard=p.speed>10;p.crashed=hard;p.speed=p.vx=p.vz=0;p.throttle=0;if(hard)return "grounded";
@@ -96,8 +96,11 @@
       let vertical=p.elevator*(p.elevator>=0?(p.jet?16:8.8)*upper*(1-stall):p.jet?13:8.1)-stall*5.0-Math.abs(p.trimBank)*.36;
       if(p.wheels&&p.throttle<.38)vertical-=1.9*(1-p.throttle/.38);
       // Ease the stick toward neutral near a marked runway to flare the wheels.
-      if(p.wheels&&p.y<2.4&&p.vy<0&&p.speed>(p.jet?16:10)&&env.runway(p.x,p.z)&&lift>=0)
-        vertical=Math.max(vertical,-.75);
+      const paved=p.wheels&&p.y<4.8&&(env.runway(p.x,p.z)||env.road?.(p.x,p.z,p.yaw,false));
+      if(paved&&p.vy<=0&&p.speed>(p.jet?15:9)&&lift<=.2&&!p.rollTime){
+        const sink=Math.min(3.1,.75+p.y*.47);
+        vertical=clamp(vertical,-sink,-.55);p.trimBank=ease(p.trimBank,0,2.4*(!turn),dt);
+      }
       if(p.rollTime)vertical+=Math.cos(arc)*2.2-(1-Math.cos(arc))*1.5;
       if(p.y>ceiling)vertical=Math.min(vertical,ceiling-2-p.y);
       p.vy=ease(p.vy,vertical,1.92,dt);p.y=Math.max(0,p.y+p.vy*dt);
@@ -106,8 +109,8 @@
       if((p.y<57||p.z>=414)&&env.obstacle(p.x,p.z,p.wheels?Math.max(.14,p.y):p.y,p.yaw))return "grounded";
       if(p.y<=touchdown&&p.vy<=0){
         const sink=Math.max(0,-oldVy),bank=Math.abs(angle(0,p.bank));
-        const grass=p.wheels&&!env.runway(p.x,p.z)&&env.field?.(p.x,p.z);
-        if(!(p.wheels?env.runway(p.x,p.z)||grass:env.water(p.x,p.z,p.yaw))||sink>(grass?4.6:6.7)||bank>.95)return "grounded";
+        const grass=p.wheels&&!paved&&env.field?.(p.x,p.z);
+        if(!(p.wheels?paved||grass:env.water(p.x,p.z,p.yaw))||sink>(grass?4.6:7.2)||bank>.95)return "grounded";
         const grade=Math.round(clamp(102-(grass?20:0)-Math.max(0,sink-.8)*7-bank*38-Math.max(0,p.speed-(p.jet?26:16))*1.15,15,100));
         p.lastGrade=grade;p.rough=grade<55?1:0;p.skip=.85;p.y=p.wheels?.14:.045;p.vy=0;p.airborne=false;p.onWater=!p.wheels;
         p.speed*=grade<55?.70:.91;p.waterTime=0;return "touch";

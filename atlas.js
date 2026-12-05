@@ -907,7 +907,13 @@
       ctx.save();ctx.translate(w/2-opt.cx*s,h/2+opt.cz*s);ctx.scale(s,-s);
       if(street)paintLand(ctx,true);else paintStatic(ctx,solids,false);ctx.restore();
     }
-    if(opt.cz-reachZ< -169&&opt.cz+reachZ> -248&&opt.cx-reachX<182&&opt.cx+reachX>12){
+    if(opt.cz-reachZ< -71&&opt.cz+reachZ> -153&&opt.cx-reachX<232&&opt.cx+reachX>209){
+      ctx.beginPath();
+      for(let z=-153;z<=-71;z+=2)ctx.lineTo(px(BaySwimming.coast(z)+BaySwimming.shelfWidth(z)),py(z));
+      for(let z=-71;z>=-153;z-=2)ctx.lineTo(px(BaySwimming.coast(z)),py(z));
+      ctx.closePath();ctx.fillStyle="#77b8ac";ctx.fill();
+    }
+    if(opt.cz-reachZ< -169&&opt.cz+reachZ> -301&&opt.cx-reachX<182&&opt.cx+reachX> -146){
       BayMarlinField.chart((x,z,width,depth,color)=>rect(ctx,px(x),py(z+depth),width*s,depth*s,color));
     }
     if(Math.abs(opt.cx-210)<13+reachX&&Math.abs(opt.cz-2)<17+reachZ)

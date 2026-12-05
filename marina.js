@@ -59,6 +59,7 @@
   }
   let gateOpen=()=>false;
   function navigable(x,z){
+    if(z> -153&&z< -71&&BaySwimming.shelf(x,z)!=null)return false;
     if(x>395&&BayNorthCounty.islandLand(x,z,-.7))return false;
     if(BayGullKey.waterBlocked(x,z,.72))return false;
     const north=z>180,edge=north?BayCut.coast(z):coast(z);

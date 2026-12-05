@@ -4,7 +4,7 @@ module.exports=async({tap,js,send,snap,waitFor})=>{
   await tap("KeyJ");await waitFor("document.querySelector('.pause-shell')?.dataset.tab==='map'");
   await js(`window.journalCityFrames=0;window.originalRainLayer=BayCoastArt.rain;
     BayCoastArt.rain=function(...args){journalCityFrames++;return originalRainLayer.apply(this,args);};`);
-  assert.deepEqual(await js("Array.from(document.querySelectorAll('[role=tab]'),n=>n.textContent)"),["Map & jobs","Story","Achievements","Settings"]);
+  assert.deepEqual(await js("Array.from(document.querySelectorAll('[role=tab]'),n=>n.textContent)"),["Map & jobs","Story","Motor club","Achievements","Settings"]);
   async function fit(label){
     await snap(label);
     const box=await js("(()=>{const p=document.querySelector('#panel').getBoundingClientRect(),c=document.querySelector('.pause-canvas').getBoundingClientRect();return [p.width,p.height,c.width,c.height,innerWidth,innerHeight]})()");

@@ -53,16 +53,26 @@
   const landGates=[{x:70,z:-216,name:"Lark 12",trim:"#be6148",sport:false},{x:101,z:-216,name:"Kestrel 4",trim:"#486aa1",sport:true}];
   const serviceGates=[{x:134,z:-217,name:"Sierra 8",trim:"#617987",jet:true},
     {x:46,z:-213,name:"Baywatch 2",trim:"#d36148",rotor:true},
-    {x:38,z:-241,name:"Sierra 3",trim:"#b6654c",jet:true}];
+    {x:38,z:-241,name:"Sierra 3",trim:"#b6654c",jet:true},
+    {x:-90,z:-265,name:"Gannet 7",trim:"#667446",jet:true}];
   function remoteGate(p){
     if(p.kind==="lark"||p.kind==="kestrel")return landGates[p.kind==="kestrel"?1:0];
     if(p.kind==="baywatch")return serviceGates[1];
-    if(p.kind==="sierra")return serviceGates[p.paint===BayFriendDrive.nearestPaint(serviceGates[2].trim)?2:0];
+    if(p.kind==="sierra")return serviceGates.find(g=>g.jet&&BayFriendDrive.nearestPaint(g.trim)===p.paint)||serviceGates[0];
   }
   const buildings=[{x:85,z:-209,w:16,d:6,top:6.2},{x:115,z:-209,w:12,d:6,top:4.4}];
   const inside=(x,z,l,r,b,t,p=0)=>x>=l+p&&x<=r-p&&z>=b+p&&z<=t-p;
-  const land=(x,z,p=0)=>inside(x,z,12,182,-248,-204,p)||inside(x,z,136,152,-219,-169,p);
-  const runway=(x,z)=>inside(x,z,20,174,-237,-221)||inside(x,z,59,153,-223,-212)||inside(x,z,39,59,-223,-206)||inside(x,z,28,58,-246,-236);
+  const station={x:133,z:-260,id:"tern-station",name:"Tern Point Naval Air Station",kind:"air-station"};
+  const stationLand=(x,z,p=0)=>inside(x,z,-145,156,-300,-254,p)||inside(x,z,132,150,-266,-238,p);
+  const stationPaved=(x,z)=>inside(x,z,-136,144,-286,-269)||inside(x,z,-112,-53,-271,-255)||inside(x,z,134,149,-279,-235)||inside(x,z,-98,142,-266,-258);
+  const land=(x,z,p=0)=>inside(x,z,12,182,-248,-204,p)||inside(x,z,136,152,-219,-169,p)||stationLand(x,z,p);
+  const runway=(x,z)=>inside(x,z,20,174,-237,-221)||inside(x,z,59,153,-223,-212)||inside(x,z,39,59,-223,-206)||inside(x,z,28,58,-246,-236)||stationPaved(x,z);
+  const sheds=[{x:-89,z:-255.5,w:25,d:11},{x:-57,z:-255.5,w:21,d:11}];
+  for(const b of sheds){
+    buildings.push({x:b.x,z:b.z+b.d/2,w:b.w,d:.32,top:6.4});
+    for(const side of [-1,1])buildings.push({x:b.x+side*b.w/2,z:b.z,w:.32,d:b.d,top:6.4});
+  }
+  buildings.push({x:111,z:-258,w:4.4,d:4.4,top:11.5});
   // Local centers and half-extents of the fuselage, wings, tail and undercarriage.
   // Separate pieces leave space under a high wing and ahead of a parked aircraft's nose.
   const trainerBody=[[0,1.65,.55,.64,.74,1.91],[0,1.65,-2.21,.32,.46,1.32],
@@ -144,6 +154,8 @@
     return floor;
   }
   function chart(box){
+    box(-145,-300,301,46,"#7e886e");box(132,-266,18,28,"#8a927e");
+    box(-136,-286,280,17,"#535d5d");box(-112,-271,59,16,"#98968b");box(-98,-266,240,8,"#99968a");box(134,-279,15,44,"#898e86");
     box(12,-248,170,44,"#54614e");box(138,-213,12,42,"#767878");
     box(59,-223,94,11,"#89908a");box(20,-237,154,16,"#62686a");
     box(39,-223,20,17,"#89908a");box(43,-218,6,10,"#c4c6af");
@@ -267,6 +279,7 @@
         this.home={...this.home,...runwayPin,id:"marlin",wheels:true,trim:gate.trim,sport:gate.sport,jet:!!gate.jet,rotor:!!gate.rotor,
           berth:{x:gate.x,z:gate.z,yaw:Math.PI/2},exit:{x:gate.x+(gate.sport||gate.jet?1.5:0),z:gate.z+2.15,y:.13,yaw:Math.PI/2}};
       }
+      if(gate.name==="Gannet 7")this.home.name="Tern Point Naval Air Station · Gannet 7";
       Object.assign(this.plane,this.home.berth,{wheels:!!this.home.wheels,trim:this.home.trim,sport:this.home.sport,jet:!!gate.jet,rotor:!!gate.rotor,
         kind:this.home.wheels?"landplane":"floatplane",y:this.home.wheels?.14:0,onWater:!this.home.wheels});
       this.plane.streetHull={reach:5,track:1.28,halfLength:3.55,lift:1.35,height:1.45};
@@ -277,6 +290,26 @@
     berthNear(){return !this.plane.airborne&&Math.abs(this.plane.speed)<3.15&&Math.hypot(this.plane.x-this.home.berth.x,this.plane.z-this.home.berth.z)<5.2?this.home:null;}
   }
   function apron(list,model,see,t,lines,active){
+    if(see({x:4,z:-273},157)){
+      model("tern-station/field",g=>{
+        const slab=(x,z,w,d,y,ink)=>g.box(x+w/2,y,z+d/2,w,.05,d,ink);
+        slab(-145,-300,301,46,.046,"#849274");slab(132,-266,18,28,.067,"#849274");
+        slab(-136,-286,280,17,.099,"#555f60");slab(-112,-271,59,16,.128,"#969389");
+        slab(-98,-266,240,8,.10,"#8c9086");slab(134,-279,15,44,.137,"#92958c");
+        for(let x=-127;x<136;x+=13)slab(x,-277.7,6,.30,.14,"#e6dcc1");
+        for(const x of [-131,128])for(let i=0;i<6;i++)slab(x,-283+i*2.1,4.2,.74,.143,"#e3dfcb");
+        for(const b of sheds){
+          g.box(b.x,3.05,b.z+b.d/2,b.w,6,b.d*.03,"#66776b");
+          for(const side of [-1,1])g.box(b.x+side*b.w/2,3.05,b.z,.32,6,b.d,"#798777");
+          g.box(b.x,6.24,b.z,b.w+.6,.41,b.d+.6,"#627569");
+          g.box(b.x,5.59,b.z-b.d/2,b.w,.85,.29,"#435b55");
+          BayCutArt.signText(g,b===sheds[0]?"TERN POINT":"AIR STATION",.10,"#eee0b9",(u,v)=>[b.x-u,5.59+v,b.z-b.d/2-.15]);
+        }
+        g.box(111,4,-258,4.4,8,4.4,"#b9b398");g.box(111,9.1,-258,6.3,2.3,5.8,"#526f76");g.box(111,10.45,-258,6.9,.36,6.4,"#788078");
+        for(const x of [132,150]){g.box(x,1.56,-255,.23,3.1,.23,"#d8c5a4");g.box(x,3.2,-255,.48,.24,.45,"#e1a76a");}
+        for(let x=-136;x<144;x+=10)for(const z of [-287,-268])g.cyl(x,.23,z,.085,.12,.20,6,"#bbe5d0");
+      });list.push(["tern-station/field",0,0,0]);
+    }
     runwayArt(list,model,see,t);
     if(see(terminal,165)){
       model("marlin-field/gangway",g=>{
@@ -355,5 +388,5 @@
     });
     view.draw("marlin-field/horizon");
   }
-  window.BayMarlinField={gates,landGates,serviceGates,remoteGate,terminal,runwayPin,runwayEnds,approachEnd,flightGuide,land,runway,parkedContact,footGap,canopyFloor,buildings,chart,clubDockChart,landPlane,planeMap,ClubPlane,apron,canopy,horizon};
+  window.BayMarlinField={gates,landGates,serviceGates,remoteGate,terminal,station,stationLand,runwayPin,runwayEnds,approachEnd,flightGuide,land,runway,parkedContact,footGap,canopyFloor,buildings,chart,clubDockChart,landPlane,planeMap,ClubPlane,apron,canopy,horizon};
 })();
