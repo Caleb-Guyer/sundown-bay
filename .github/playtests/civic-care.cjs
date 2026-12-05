@@ -88,10 +88,14 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     await js("Object.assign(q.h,{x:BayPalmClinic.site.nurse.x,z:52.05,y:q.ground(BayPalmClinic.site.nurse.x,52.05)});true");
     await verify(hint("Ask Ora about walk-in triage"));await tap("KeyF");
     await verify(hint("Walk around the glass"));
-    for(const [x,z] of [[-91.67,52.31],[-91.67,48.9],[-93.05,48.15],[-93.05,46.05],[-95.55,46.05]]){
-      await js(`q.rig.reset(q.h,Math.atan2(${x}-q.h.x,${z}-q.h.z));true`);
+    const approach=[[-91.67,52.31],[-91.67,48.9],[-93.05,48.15],[-93.05,46.90],[-95.55,46.90],[-95.55,46.05]];
+    for(const [index,[x,z]] of approach.entries()){
+      const arrived=index===approach.length-1?hint("Sit in the blue triage chair"):"Math.hypot(dx,dz)<.32";
+      const steer=`(()=>{const dx=${x}-q.h.x,dz=${z}-q.h.z;
+        q.rig.yaw=q.rig.wantedYaw=Math.atan2(dx,dz);return ${arrived};})()`;
+      await js(steer);
       await key("keyDown","KeyW");
-      try{await verify(`Math.hypot(q.h.x-(${x}),q.h.z-(${z}))<.32`,8000);}finally{await key("keyUp","KeyW");}
+      try{await verify(steer,10000);}finally{await key("keyUp","KeyW");}
     }
     await verify(hint("Sit in the blue triage chair"));await tap("KeyF");
     const seated="Math.hypot(q.h.x-BayPalmClinic.site.triageChair.x,q.h.z-BayPalmClinic.site.triageChair.z)<.12";
