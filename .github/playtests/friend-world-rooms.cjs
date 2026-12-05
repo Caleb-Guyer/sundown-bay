@@ -26,8 +26,8 @@ async function check({host,mover,spectator,wait,click,menu}){
       await wait(p,'document.querySelector(".atlas-county")');
       return p.read('(()=>{const list=document.querySelector(".atlas-county");list.value='+JSON.stringify(id)+';list.dispatchEvent(new Event("change"));return list.selectedOptions[0].textContent;})()');
     }
-    await spectator.tap("KeyJ");const own=await selectDestination(spectator,"ridge-lookout");
-    await mover.tap("KeyJ");const stop=await selectDestination(mover,"quarry-sheds");
+    await spectator.tap("KeyM");const own=await selectDestination(spectator,"ridge-lookout");
+    await mover.tap("KeyM");const stop=await selectDestination(mover,"quarry-sheds");
     const mapStatus='document.querySelector(".atlas-location [role=status]")?.textContent';
     await wait(spectator,mapStatus+"==="+JSON.stringify("Driver’s GPS · "+stop));
     const ask=`document.querySelector('button[aria-label="Suggest stop to driver"]')`;
@@ -39,7 +39,7 @@ async function check({host,mover,spectator,wait,click,menu}){
     await mover.read(accept+".click()");await wait(spectator,mapStatus+"==="+JSON.stringify("Driver’s GPS · "+own));
     await mover.read(`document.querySelector('button[aria-label="Clear waypoint"]').click()`);
     await wait(spectator,mapStatus+"==="+JSON.stringify("Waypoint · "+own));
-    await selectDestination(mover,"quarry-sheds");await mover.tap("KeyJ");await spectator.tap("KeyJ");
+    await selectDestination(mover,"quarry-sheds");await mover.tap("KeyM");await spectator.tap("KeyM");
     await wait(spectator,'document.querySelector("#objectiveTag").textContent==="Driver’s GPS"&&document.querySelector("#objectiveText").textContent.includes('+JSON.stringify(stop)+')');
     assert(await spectator.read('document.querySelector("#firstControls").hidden&&document.querySelector("#context").textContent.includes("suggest a stop")'));
     const clear=async(first,second)=>spectator.read(`(()=>{
@@ -59,7 +59,7 @@ async function check({host,mover,spectator,wait,click,menu}){
     try{
       for(const p of [spectator,host])await wait(p,distance(v,start)+">1.5&&Math.abs("+v+".speed)<3.6");
       await spectator.tap("KeyE");await wait(spectator,'s.local?.kind==="foot"&&!sharedFleet.seat()');
-      await spectator.tap("KeyJ");await wait(spectator,mapStatus+"==="+JSON.stringify("Waypoint · "+own));await spectator.tap("KeyJ");
+      await spectator.tap("KeyM");await wait(spectator,mapStatus+"==="+JSON.stringify("Waypoint · "+own));await spectator.tap("KeyM");
       console.log("PASS a passenger suggested a private stop, the driver accepted in the J map, and the rider saw the new route, its removal and their original pin at the curb.");
     }finally{await mover.key("keyUp","Space");}
     // Bring a second parked car to the curb. Once both players have boarded
@@ -123,11 +123,11 @@ async function fourSeats(host,guests,{wait,click,menu}){
   }
   const ids=await Promise.all(people.map(p=>p.read("s.localId")));
   for(const p of people)await wait(p,JSON.stringify(seats)+".every((seat,i)=>sharedFleet.occupant("+wagon+",seat)==="+JSON.stringify(ids)+"[i])");
-  await host.tap("KeyJ");
+  await host.tap("KeyM");
   await wait(host,'document.querySelector(".atlas-county")');
   const stop=await host.read(`(()=>{const list=document.querySelector(".atlas-county");list.value="ridge-lookout";
     list.dispatchEvent(new Event("change"));return list.selectedOptions[0].textContent;})()`);
-  await host.tap("KeyJ");
+  await host.tap("KeyM");
   for(const p of guests)await wait(p,'document.querySelector("#objectiveTag").textContent==="Driver’s GPS"&&document.querySelector("#objectiveText").textContent.includes('+JSON.stringify(stop)+')');
   await guests[2].capture("meetup-four-seat-wagon.jpg");
   const start=await host.read("({x:"+wagon+".x,z:"+wagon+".z})");
@@ -162,7 +162,7 @@ async function fourSeats(host,guests,{wait,click,menu}){
     await p.tap("KeyF");await wait(p,"s.local?.club");
   }
   const player=guests[1],watcher=guests[0],playerId=ids[2];
-  await watcher.tap("Escape");await click(watcher,"Camera view");await watcher.tap("Escape");
+  await watcher.tap("Escape");await watcher.read('document.querySelector("#pause-tab-settings").click()');await click(watcher,"Camera view");await watcher.tap("Escape");
   await wait(watcher,"window.clubScene?.view==='draw'&&clubScene.ids.length===3");
   await wait(host,"window.clubScene?.view==='map'&&clubScene.ids.length===3");
   for(const [i,p] of people.entries()){

@@ -16,7 +16,7 @@ module.exports=async function coachDetour({js,send,waitFor,key,tap,mode}){
     };
   })()`;
   await js(observe);await waitFor("coachQA.line&&coachQA.radar");
-  await tap("KeyJ");await waitFor("!!coachQA.map&&!!document.querySelector('.pause-canvas')");
+  await tap("KeyM");await waitFor("!!coachQA.map&&!!document.querySelector('.pause-canvas')");
   const stops=await js('coachQA.map.marks.filter(m=>m.pin.kind==="bus-stop").map(m=>m.pin.id)');
   assert.deepEqual(stops,["marlin","mercado","port","luna"]);
   // Mark the real map symbol using the remote browser. No desktop input is involved.
@@ -42,7 +42,7 @@ module.exports=async function coachDetour({js,send,waitFor,key,tap,mode}){
   await key("keyDown","KeyW");
   try{await waitFor("b.x<34&&q.radar.route.meters<"+(planned-3),15000);}
   finally{await key("keyUp","KeyW");}
-  await tap("KeyJ");await waitFor('document.querySelector(".pause-canvas")&&q.mapRoute?.at(-1)?.x===q.line.target.berth.x');
+  await tap("KeyM");await waitFor('document.querySelector(".pause-canvas")&&q.mapRoute?.at(-1)?.x===q.line.target.berth.x');
   assert(await js('q.mapRoute.length>3&&Math.max(...q.mapRoute.slice(1).map((p,i)=>Math.hypot(p.x-q.mapRoute[i].x,p.z-q.mapRoute[i].z)))<9'));
   const dir=path.join(__dirname,"curb-wire-proof");
   fs.mkdirSync(dir,{recursive:true});
@@ -50,7 +50,7 @@ module.exports=async function coachDetour({js,send,waitFor,key,tap,mode}){
   fs.writeFileSync(path.join(dir,mode+"-coach-detour.jpg"),Buffer.from(shot.data,"base64"));
   await js('document.getElementById("pause-tab-settings").click()');
   await waitFor('document.querySelector("#panelBody .controls")?.textContent.includes("Open or close doors at the stop")');
-  await tap("KeyJ");await waitFor('document.querySelector("#panel").hidden');
+  await tap("Escape");await waitFor('document.querySelector("#panel").hidden');
   await js('Object.assign(b,q.line.target.berth);BayDriving.settle(b);q.line.scan=0;true');
   await waitFor('document.querySelector("#busDetail").textContent==="F opens the doors."');
   await tap("KeyF");await waitFor('q.line.current===1&&q.line.phase==="dwell"&&q.radar.target?.id==="port"');

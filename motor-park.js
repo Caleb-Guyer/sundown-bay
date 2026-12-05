@@ -13,8 +13,9 @@
     return [...line,line[0]];
   }
   const asphalt=rounded([[45,677],[62,702],[50,740],[15,749],[-8,728],[-34,748],[-68,732],[-70,699],[-46,679]]);
-  const clay=rounded([[16,695],[32,711],[21,728],[0,715],[-19,726],[-43,717],[-46,699],[-15,694]]);
+  const clay=rounded([[28,646],[15,658],[-9,653],[-24,643],[-47,651],[-58,634],[-40,618],[-12,623],[9,617],[24,627]]);
   const access=[[100,654],[83,660],[67,669],[56,678],[47,682]].map(point);
+  const dirtAccess=[[67,669],[58,664],[46,657],[35,651],[28,646]].map(point);
   const paddock={x:59,z:678,name:"Palma Motor Park · paddock",kind:"motor-paddock",id:"palma-paddock"};
   function course(id,name,type,line,laps,purse,pace){
     const points=line.map(p=>({...p})),start=points[0];
@@ -49,7 +50,8 @@
   function band(line,width,ink){return {line,width,ink,segments:line.slice(1).map((b,i)=>{
     const a=line[i],d=gap(a,b);return {a,b,d,dx:(b.x-a.x)/d,dz:(b.z-a.z)/d};
   })};}
-  const bands=[band(access,3.7,"#ac9479"),band(asphalt,4.4,"#57595a"),band(clay,3.7,"#ad7956")];
+  const bands=[band(access,3.7,"#ac9479"),band(asphalt,4.4,"#57595a"),band(clay,3.7,"#ad7956"),band(dirtAccess,2.9,"#ac9479")];
+  for(const [i,b] of bands.entries())b.lift=[.09,.14,.14,.065][i];
   const cells=new Map(),cellKey=(x,z)=>Math.floor(z/16)*64+Math.floor(x/16);
   for(const b of bands)for(const s of b.segments){
     const margin=b.width+6;
@@ -58,22 +60,26 @@
         const key=j*64+i;if(!cells.has(key))cells.set(key,[]);cells.get(key).push({b,s});
       }
   }
-  const near=p=>p.x>=-80&&p.x<=105&&p.z>=649&&p.z<=758;
+  const near=p=>p.x>=-80&&p.x<=105&&p.z>=607&&p.z<=758;
   function surface(x,z,extra=0){
     if(!near({x,z}))return null;
-    if(x>=53-extra&&x<=69+extra&&z>=672-extra&&z<=685+extra)return bands[0];
-    const candidates=cells.get(cellKey(x,z));if(!candidates)return null;
-    for(const {b,s} of candidates){
+    const pad=x>=53-extra&&x<=69+extra&&z>=672-extra&&z<=685+extra;
+    let best=pad?{lift:.045,ink:"#ad9a7f"}:null;
+    for(const {b,s} of cells.get(cellKey(x,z))||[]){
       const rx=x-s.a.x,rz=z-s.a.z,t=Math.min(s.d,Math.max(0,rx*s.dx+rz*s.dz));
-      if((rx-t*s.dx)**2+(rz-t*s.dz)**2<=(b.width+extra)**2)return b;
+      if((!best||b.lift>best.lift)&&(rx-t*s.dx)**2+(rz-t*s.dz)**2<=(b.width+extra)**2)best=b;
     }
-    return null;
+    return best;
   }
   function world(g,h){
-    function mark(x,z){return [x,h(x,z)+.10,z];}
+    function paving(a,b,c,d,ink){
+      const lift=a[1]-h(a[0],a[2]);
+      for(const face of [[a,b,c],[a,c,d]])for(const tri of BayNorthCounty.fitShoulder(face,lift,true))g.tri(...tri,ink);
+    }
+    function mark(x,z,lift=.14){return [x,h(x,z)+lift,z];}
     for(const b of bands){
       const edges=b.line.map((p,i)=>{
-        const closed=b!==bands[0],last=b.segments.length-1;
+        const closed=b===bands[1]||b===bands[2],last=b.segments.length-1;
         const a=b.segments[i===0?(closed?last:0):i-1],n=b.segments[i>last?(closed?0:last):i];
         const dot=1+a.dx*n.dx+a.dz*n.dz;
         const nx=(a.dz+n.dz)/dot,nz=-(a.dx+n.dx)/dot;
@@ -82,34 +88,34 @@
       for(let i=1;i<edges.length;i++){
         const cuts=Math.ceil(b.segments[i-1].d/2.8);
         for(let j=0;j<cuts;j++)for(let lane=0;lane<2;lane++){
-          const at=(k,t)=>{const p=lerp(edges[i-1][k],edges[i][k],t/cuts);return mark(p.x,p.z);};
-          g.quad(at(lane,j),at(lane,j+1),at(lane+1,j+1),at(lane+1,j),b.ink);
+          const at=(k,t)=>{const p=lerp(edges[i-1][k],edges[i][k],t/cuts);return mark(p.x,p.z,b.lift);};
+          paving(at(lane,j),at(lane,j+1),at(lane+1,j+1),at(lane+1,j),b.ink);
         }
       }
-      if(b===bands[0])continue;
+      if(b===bands[0]||b===bands[3])continue;
       if(b===bands[1])for(let i=0;i<b.segments.length;i++){
         if(i%7>=6)continue;
         const s=b.segments[i],edge=(t,d)=>mark(s.a.x+t*s.dx+d*s.dz,s.a.z+t*s.dz-d*s.dx);
         const next=b.segments[(i+1)%b.segments.length],side=Math.sign(s.dz*next.dx-s.dx*next.dz)||1;
         const paint=(t,d)=>{const p=edge(t,side*d);p[1]+=.06;return p;};
-        g.quad(paint(0,3.82),paint(s.d,3.82),paint(s.d,4.42),paint(0,4.42),i%2?"#e8d8bd":"#a44f41");
+        paving(paint(0,3.82),paint(s.d,3.82),paint(s.d,4.42),paint(0,4.42),i%2?"#e8d8bd":"#a44f41");
       }
       for(const [i,s] of b.segments.entries())if(i%7===3){
         const x=s.a.x+s.dz*b.width,z=s.a.z-s.dx*b.width;
         g.box(x,h(x,z)+.34,z,.25,.66,.25,b===bands[1]?"#eaca94":"#e38e4d");
       }
     }
-    for(let x=53;x<69;x+=2)for(let z=672;z<685;z+=1)g.quad(mark(x,z),mark(x,z+1),mark(x+2,z+1),mark(x+2,z),"#ad9a7f");
+    for(let x=53;x<69;x+=2)for(let z=672;z<685;z+=1)paving(mark(x,z,.045),mark(x,z+1,.045),mark(x+2,z+1,.045),mark(x+2,z,.045),"#ad9a7f");
     for(const e of [events[0],events[2]]){
       const s=e.start,n=e.points[1],d=gap(s,n),nx=(n.z-s.z)/d,nz=(s.x-n.x)/d;
       for(let i=-4;i<4;i++)for(let j=0;j<2;j++){
         const tile=(k,t)=>{const p=mark(s.x+nx*k-nz*t,s.z+nz*k+nx*t);p[1]+=.045;return p;};
-        g.quad(tile(i,j*.53),tile(i,j*.53+.53),tile(i+1,j*.53+.53),tile(i+1,j*.53),(i+j)%2?"#eee5ca":"#303637");
+        paving(tile(i,j*.53),tile(i,j*.53+.53),tile(i+1,j*.53+.53),tile(i+1,j*.53),(i+j)%2?"#eee5ca":"#303637");
       }
     }
     const y=h(64,681);for(const x of [61,67])for(const z of [679,683])g.box(x,(h(x,z)+y+3)/2,z,.14,y+3-h(x,z),.14,"#746352");
     g.box(64,y+3.05,681,6.8,.25,5.2,"#b76544");g.box(64,y+2.66,678.48,6.62,.55,.12,"#384d4c");
-    BayCutArt.signText(g,"PALMA",.07,"#f5d8a1",(u,v)=>[64-u,y+2.66+v,678.407]);
+    BayCutArt.signText(g,"PALMA",.07,"#f5d8a1",(u,v)=>[64+u,y+2.66+v,678.407]);
     g.box(64,y+.44,682,3.3,.14,.75,"#957451");for(const x of [62.6,65.4])g.box(x,y+.22,682,.14,.44,.57,"#655541");
     const grid=events[0].start,n=events[0].points[1],yaw=Math.atan2(n.x-grid.x,n.z-grid.z);
     const sx=Math.cos(yaw),sz=-Math.sin(yaw),roof=Math.max(h(grid.x+5*sx,grid.z+5*sz),h(grid.x-5*sx,grid.z-5*sz))+4.4;
@@ -118,10 +124,11 @@
       g.box(x,(y+roof)/2,z,.18,roof-y,.18,"#d9c8a6",yaw);
     }
     g.box(grid.x,roof,grid.z,10.3,.64,.28,"#42524c",yaw);
-    BayCutArt.signText(g,"PALMA MOTOR CLUB",.058,"#ffe4b7",(u,v)=>[grid.x+u*sx-.16*Math.sin(yaw),roof+v,grid.z+u*sz-.16*Math.cos(yaw)]);
+    for(const face of [-1,1])BayCutArt.signText(g,"PALMA MOTOR CLUB",.058,"#ffe4b7",(u,v)=>
+      [grid.x-face*u*sx+face*.18*Math.sin(yaw),roof+v,grid.z-face*u*sz+face*.18*Math.cos(yaw)]);
   }
   function chart(c,frame){
-    if(frame&&(Math.abs(frame.x-10)>frame.rx+96||Math.abs(frame.z-700)>frame.rz+56))return;
+    if(frame&&(Math.abs(frame.x-10)>frame.rx+96||Math.abs(frame.z-682)>frame.rz+80))return;
     c.save();c.lineJoin="round";for(const b of bands){c.beginPath();b.line.forEach((p,i)=>i?c.lineTo(p.x,p.z):c.moveTo(p.x,p.z));c.lineWidth=b.width*2;c.strokeStyle=b.ink;c.stroke();}
     c.fillStyle="#ba845d";c.fillRect(61,679,6,4);c.restore();
   }
@@ -149,5 +156,5 @@
       if(r&&Number.isFinite(r.best)&&r.best>0&&r.best<7200)book[e.id]={best:r.best,win:r.win===true};}
     return book;
   }
-  window.BayMotorPark={events,invitations,byId,paddock,access,near,surface,world,chart,Run,records,standing};
+  window.BayMotorPark={events,invitations,byId,paddock,access,dirtAccess,near,surface,world,chart,Run,records,standing};
 })();

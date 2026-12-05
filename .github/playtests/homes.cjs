@@ -114,7 +114,7 @@ module.exports=async function homes({js,key,tap,verify,boot:bootPage,quiet,snap,
   async function keyHooks(){await useAt({x:15,z:15});await verify(panel("motor-keys"));}
   async function dismiss(){if(!await js(empty))await tap("Escape");await verify(empty);}
   async function markProperty(id,caption){
-    await tap("KeyJ");
+    await tap("KeyM");
     const select="document.querySelector('select[aria-label=\"Route to a property\"]')";
     await verify(select);
     const label=await js(`[...${select}.options].find(option=>option.value===${JSON.stringify(id)})?.textContent`);

@@ -11,7 +11,7 @@
   const huts=[
     {x:194,z:339,w:9.9,d:6.1,h:3.05,rise:1.13,wall:"#76a49a",roof:"#b6b8a4",trim:"#e0d4ac",sign:"SOL FM"},
     {x:209,z:311.6,w:8.3,d:5.4,h:2.65,rise:.95,wall:"#a96d52",roof:"#829592",trim:"#dec8a0",sign:"BAIT"},
-    {x:176.6,z:329.6,w:6.1,d:4.7,h:2.55,rise:.82,wall:"#c7bb99",roof:"#9b7463",trim:"#817d62",sign:"ICE"}
+    {x:183.0,z:333.5,w:6.1,d:4.7,h:2.55,rise:.82,wall:"#c7bb99",roof:"#9b7463",trim:"#817d62",sign:"ICE"}
   ];
   const tower={x:201.4,z:338.8,h:16.7};
   const gate={x:154.5,z:199.5};
@@ -261,7 +261,34 @@
   function pointOn(p,n,h=0){
     const [x,z]=side(p,n);return [x,roadY(x,z)+h,z];
   }
-  function roadMesh(g,highway=false){
+  // The shoulders, paint and cross-street pavement stop at the through lane.
+  function junctionPainter(mesh,route,a,b){
+    const mx=(a.x+b.x)/2,mz=(a.z+b.z)/2;
+    const masks=[];
+    for(const p of route.points){
+      if(Math.abs(mx-p.x)>17||Math.abs(mz-p.z)>17||!site().junction(p)&&p!==route.points[0]&&p!==route.points.at(-1))continue;
+      for(const other of site().routes){
+        if(other.id===route.id||!other.points.includes(p)||route.id.endsWith("-span")&&other.id.endsWith("-span"))continue;
+        const i=other.points.indexOf(p),w=other.halfWidth;
+        for(const q of [other.points[i-1],other.points[i+1]])if(q){
+          const len=Math.hypot(q.x-p.x,q.z-p.z),dx=(q.x-p.x)/len,dz=(q.z-p.z)/len;
+          const edge=(t,k)=>[p.x+dx*t+dz*w*k,p.z+dz*t-dx*w*k];
+          masks.push({poly:[edge(0,-1),edge(len,-1),edge(len,1),edge(0,1)],
+            through:other.northern||route.id==="shell"||other.id==="causeway"&&route.id.endsWith("-span")});
+        }
+      }
+    }
+    if(!masks.length)return mesh;
+    const clipped=Object.create(mesh);
+    clipped.quad=(a,b,c,d,color)=>{
+      let pieces=[[a,b,c],[a,c,d]];
+      for(const m of masks)if(color!==asphalt&&color!==shell||m.through)pieces=pieces.flatMap(poly=>BayNorthCounty.subtractLane(poly,m.poly));
+      for(const poly of pieces)for(let i=2;i<poly.length;i++)mesh.tri(poly[0],poly[i-1],poly[i],color);
+    };
+    return clipped;
+  }
+  function roadMesh(mesh,highway=false){
+    const g=mesh;
     const routes=landscape().routes,r=random(4001);
     for(const route of routes){
       if(route.id.endsWith("-span")!==highway)continue;
@@ -271,9 +298,10 @@
         if(route.id==="approach"&&z<181)continue;
         if(route.id==="causeway"&&z>258&&z<272)continue;
         const bridge=route.id==="causeway"&&z>=247&&z<=282;
+        const g=junctionPainter(mesh,route,a,b);
         const feather=bridge?.44:unpaved?1.25:1.55;
         const verge=bridge?"#797e72":unpaved?"#a59771":"#a59b7e";
-        strip(g,a,b,-w-feather,-w,verge,.002);strip(g,a,b,w,w+feather,verge,.002);
+        for(const side of [-1,1])strip(g,a,b,Math.min(side*w,side*(w+feather)),Math.max(side*w,side*(w+feather)),verge,.002);
         if(!bridge){
           const apron=unpaved?.9:clamp((roadY(a.x,a.z)-waterY(a.z))*1.30+.48,.55,3.25);
           for(const l of [-1,1]){
@@ -357,12 +385,13 @@
           const a=atStation(arr,s);
           if(route.id==="causeway"&&a.z>239&&a.z<293)continue;
           const l=Math.round(s)%3===0?-1:1,[x,y,z]=pointOn(a,l*(w+1.12));
+          if(!BayNorthCounty.roadsideClear(x,z,.28))continue;
           g.box(x,y+.39,z,.18,.88,.18,pine);g.box(x,y+.73,z,.19,.18,.19,pale);
         }
       }
     }
     if(highway){
-      for(const [x,z,label] of [[89,353,"SHELL"],[178,356,"CAMP"],[149,419,"NORTH CUT"]]){
+      for(const [x,z,label] of [[98,345,"SHELL"],[192,357,"CAMP"],[143.5,421,"NORTH CUT"]]){
         const y=floor(x,z);
         g.box(x,y+1.35,z,.16,2.7,.16,pine);
         g.box(x,y+2.7,z,4,.92,.13,"#365b54");
@@ -450,7 +479,9 @@
       for(let i=0;i<count;i++){
         const rx=4+r()*7,h=2.0+r()*5.2;
         const tx=x+i*stepX+(r()-.5)*7,tz=z+i*stepZ+(r()-.5)*8;
-        crown(g,tx,.10,tz,rx,2+r()*3,h,r()*.25,["#6b806b","#7a8d74","#899981"],i*11+173);
+        const rz=2+r()*3,angle=r()*.25;
+        if(BayNorthCounty.land(tx,tz,-rx)||!BayNorthCounty.roadsideClear(tx,tz,rx+2))continue;
+        crown(g,tx,.10,tz,rx,rz,h,angle,["#6b806b","#7a8d74","#899981"],i*11+173);
         if(i%4===0){
           const v=h+2+r()*3;
           g.tri([tx-.72,h*.54,tz],[tx+.34,v,tz],[tx+1.2,h*.54,tz],"#74856b");
@@ -686,11 +717,11 @@
     g.box(sx+.51,gy+.66,sz,.09,.11,.36,"#596e64");
     // Coiled hose, spalled wheel stops and a wooden cable spool leave the centre
     // of the yard free for the radio van to turn around.
-    const spoolX=185.1,spoolZ=336.4;
+    const spoolX=188.9,spoolZ=337.6;
     for(const up of [.11,.78])g.cyl(spoolX,gy+up,spoolZ,.64,.64,.12,10,"#ac9170");
     g.cyl(spoolX,gy+.44,spoolZ,.38,.38,.62,9,"#777869");
     for(let i=0;i<5;i++)g.cyl(spoolX,gy+.25+i*.084,spoolZ,.40,.40,.038,9,"#676e60");
-    for(const [x,z,w,a] of [[181.6,323.6,1.7,-.10],[204.7,314.7,1.58,.10]]){
+    for(const [x,z,w,a] of [[187.2,330.9,1.7,-.10],[204.7,314.7,1.58,.10]]){
       g.box(x,gy+.09,z,w,.20,.35,"#9e9c85",a);g.box(x-.43,gy+.20,z,.18,.023,.32,"#cdb880",a);
     }
     const rim=random(331);
@@ -959,7 +990,7 @@
   const blocks=huts.map(h=>box(h.x,h.z,h.w,h.d,.24+h.h+h.rise));
   blocks.push(box(162,419,1.5,1.5,6.5));
   blocks.push(box(tower.x,tower.z,1.64,1.55,4.45),box(214.0,312.1,1.28,2.05,1.35),
-    box(180.20,329.6,1.07,1.52,1.48),box(185.1,336.4,1.14,1.14,1.17),box(110.4,270.11,3.05,.44,.89),
+    box(huts[2].x+huts[2].w*.5+.55,huts[2].z,1.07,1.52,1.48),box(188.9,337.6,1.14,1.14,1.17),box(110.4,270.11,3.05,.44,.89),
     box(210.8,316.3,.20,.22,2.10),box(215.4,316.43,.20,.22,2.10));
   for(const l of [-1,1])blocks.push(box(gate.x+l*2.25*.976,gate.z+l*2.25*.218,.34,.37,3.53));
   const camera=[box(tower.x,tower.z,.55,.55,tower.h+.8,4.4),

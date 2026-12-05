@@ -32,10 +32,10 @@ module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
   try{await waitFor('Math.hypot(q.room.x-25,q.room.z-10)<1.5&&BayCivicLife.brief(q.room).p.stairs',9000);}
   finally{await key("keyUp","KeyW");}
   await tap("KeyF");await waitFor('q.h.y>3.5&&document.querySelector("#mode").textContent.toLowerCase().includes("foot")');
-  await tap("KeyJ");const selector='document.querySelector(\'select[aria-label="Route to a county destination"]\')';
+  await tap("KeyM");const selector='document.querySelector(\'select[aria-label="Route to a county destination"]\')';
   await waitFor(selector);
   await js(`const choices=${selector};choices.value="quarry-sheds";choices.dispatchEvent(new Event("change"));true`);
-  await waitFor('document.querySelector(".atlas-location").textContent.includes("Old Quarry")');await photo("ridge-map");await tap("KeyJ");
+  await waitFor('document.querySelector(".atlas-location").textContent.includes("Old Quarry")');await photo("ridge-map");await tap("KeyM");
   // The long drive from Lantern Key is covered by the in-memory road pilot. Start at this parking card in the browser.
   await js(`q.drift=q.cars.find(v=>v.clubBuild?.id==="switch");const spot=q.stand(q.drift,-1);
     q.at(q.h,spot.x,spot.z,q.drift.yaw);q.rig.reset(q.h,q.drift.yaw);true`);
@@ -101,16 +101,16 @@ module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
   await js("q.at(q.drift,q.leftCar.x,q.leftCar.z,q.leftCar.yaw);BayDriving.settle(q.drift);q.rig.reset(q.drift,q.leftCar.yaw);true");
   await waitFor('document.querySelector("#toast").innerText.includes("Run called off")');
   await tap("KeyE");await waitFor('!q.car&&document.querySelector("#mode").textContent.toLowerCase().includes("foot")',15000);
-  await tap("KeyJ");await waitFor(selector);
+  await tap("KeyM");await waitFor(selector);
   await js(`const countyMenu=${selector};countyMenu.value="alcatraz";countyMenu.dispatchEvent(new Event("change"));true`);
   await waitFor('document.querySelector(".atlas-location").textContent.includes("Alcatraz")');
-  await tap("KeyJ");
+  await tap("KeyM");
   await js("q.at(q.h,241.7,-124.73,0);q.rig.reset(q.h,0);true");
   await waitFor('document.querySelector("#roadTurn").textContent.includes("Needle")');
   await tap("KeyE");await waitFor('document.querySelector("#mode").textContent.includes("Needle")');
   await waitFor('document.querySelector("#roadTurn").textContent.includes("channel")');
   await key("keyDown","KeyW");try{await waitFor('Number(document.querySelector("#speed .gear")?.nextSibling?.textContent)>8',10000);}finally{await key("keyUp","KeyW");}
-  await photo("island-channel");await tap("KeyJ");await waitFor(selector);await photo("bay-chart");
+  await photo("island-channel");await tap("KeyM");await waitFor(selector);await photo("bay-chart");
   assert.equal(await js("audioStarts+cursorRequests"),0);
   console.log("PASS",mode,"walked the hospital staircase, greeted an upstairs patient, drove the Switchback at Old Quarry and followed the Alcatraz chart at the helm of the Needle.");
 };

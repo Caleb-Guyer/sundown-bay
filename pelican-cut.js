@@ -69,6 +69,12 @@
     const n=nearest(x,z),raised=n.route.id==="causeway"&&z>250&&z<278;
     return n.d<n.route.halfWidth+(raised?.13:2.1)-r;
   }
+  // Match the tidal basin painted below the levees and around the two keys.
+  function tidalBasin(x,z){
+    if(z<205||z>474)return false;
+    const west=z<214?137+(100-137)*(z-199)/15:z<232?100+(-114-100)*(z-214)/18:-114;
+    return x>=west&&x<=coast(z);
+  }
   function grade(x,z){return z>181&&z<312||z>=414?(height(x,z+.6)-height(x,z-.6))/1.2:0;}
   function surface(x,z){
     const n=nearest(x,z);
@@ -106,5 +112,5 @@
       return point(p.x+1.20*dz/length,p.z-1.20*dx/length);
     });
   }
-  window.BayCut={gate,camp,pads,keys,station,dock,routes,coast,nearest,area,height,grade,land,surface,route,circuit,junction,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
+  window.BayCut={gate,camp,pads,keys,station,dock,routes,coast,tidalBasin,nearest,area,height,grade,land,surface,route,circuit,junction,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
 })();

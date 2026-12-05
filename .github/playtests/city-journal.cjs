@@ -1,10 +1,10 @@
 const assert=require("node:assert/strict");
 module.exports=async({tap,js,send,snap,waitFor})=>{
   const tab=async name=>{await js("document.querySelector('#pause-tab-"+name+"').click()");await waitFor("document.querySelector('.pause-shell').dataset.tab==='"+name+"'");};
-  await tap("KeyJ");await waitFor("document.querySelector('.pause-shell')?.dataset.tab==='map'");
+  await tap("KeyM");await waitFor("document.querySelector('.pause-shell')?.dataset.tab==='map'");
   await js(`window.journalCityFrames=0;window.originalRainLayer=BayCoastArt.rain;
     BayCoastArt.rain=function(...args){journalCityFrames++;return originalRainLayer.apply(this,args);};`);
-  assert.deepEqual(await js("Array.from(document.querySelectorAll('[role=tab]'),n=>n.textContent)"),["Map & jobs","Story","Motor club","Achievements","Settings"]);
+  assert.deepEqual(await js("Array.from(document.querySelectorAll('[role=tab]'),n=>n.textContent)"),["Pause","Map","Jobs","Story","Motor club","Multiplayer","Achievements","Settings"]);
   async function fit(label){
     await snap(label);
     const box=await js("(()=>{const p=document.querySelector('#panel').getBoundingClientRect(),c=document.querySelector('.pause-canvas').getBoundingClientRect();return [p.width,p.height,c.width,c.height,innerWidth,innerHeight]})()");
@@ -33,7 +33,7 @@ module.exports=async({tap,js,send,snap,waitFor})=>{
   catch(err){throw Error(err.message+" "+JSON.stringify(await js("({events:mapDragEvents.slice(-12),status:document.querySelector('.atlas-location').innerText})")));}
   assert(await js("document.querySelector('.atlas-location span').textContent.includes('Canal Road freight')"));
   await js("document.querySelector('.atlas-location button').click();document.querySelector('#pause-tab-map').focus()");
-  await tap("ArrowRight");await waitFor("document.querySelector('.pause-shell').dataset.tab==='story'");
+  await tap("ArrowRight");await waitFor("document.querySelector('.pause-shell').dataset.tab==='jobs'");
   await tab("story");assert.equal(await js("document.querySelectorAll('.pause-chapters li').length"),7);
   assert(await js("document.querySelector('.pause-chapters li:last-child').textContent.includes('Sixty-Day Notice')"));
   assert(await js("document.querySelector('.chapter-current')?.textContent.includes('Last Exposure')"));await snap("journal-story");
@@ -41,7 +41,7 @@ module.exports=async({tap,js,send,snap,waitFor})=>{
   const start=await js(assist+".textContent");await js(assist+".click()");assert.notEqual(await js(assist+".textContent"),start);await js(assist+".click()");assert.equal(await js(assist+".textContent"),start);await snap("journal-settings");
   assert.deepEqual(await js("qa.traffic.filter(v=>v.path).map(v=>[v.x,v.z])"),before);
   await tab("achievements");assert(await js("document.querySelectorAll('.award-line').length>=6"));
-  const jobs=async()=>{await tab("map");await js("document.querySelector('#map-jobs').click()");};
+  const jobs=()=>tab("jobs");
   await jobs();assert.equal(await js("document.querySelectorAll('.pause-lead').length"),2);
   assert(await js("document.querySelector('.pause-lead').textContent.includes('Canal Road freight')"));await snap("journal-jobs");
   await js("document.querySelector('[data-journal=directory]').click()");

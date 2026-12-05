@@ -59,9 +59,9 @@
     const stats=el("div","pause-stats");stats.append(el("span","",data.area+" · "+data.time),el("strong","",data.balance));
     bar.append(tabs,stats);shell.append(bar,view);body.append(shell);
     let releaseMap=null;
-    const ids=["map","story","motors","achievements","settings"],buttons=[];
+    const ids=["pause","map","jobs","story","motors","multiplayer","achievements","settings"],buttons=[];
     function select(id,focus=false){
-      const showJobs=id==="jobs";if(showJobs)id="map";
+      actions.selected?.(id);
       releaseMap?.();releaseMap=null;
       shell.setAttribute("data-tab",id);view.setAttribute("aria-labelledby","pause-tab-"+id);
       buttons.forEach((b,i)=>{const selected=ids[i]===id;b.setAttribute("aria-selected",String(selected));b.tabIndex=selected?0:-1;});
@@ -69,12 +69,10 @@
       if(id==="map"){
         releaseMap=BayPauseMap.show(view,data,actions);
       }
-      if(id==="map"&&!data.flight){
-        const tray=el("aside","atlas-jobs"),toggle=button(data.activity?"Current job":"Jobs nearby","atlas-jobs-toggle",()=>{
-          cards.hidden=!cards.hidden;toggle.setAttribute("aria-expanded",String(!cards.hidden));
-        }),cards=el("div","atlas-job-cards");
-        toggle.id="map-jobs";cards.hidden=!showJobs;toggle.setAttribute("aria-expanded",String(showJobs));jobsPage(cards);
-        tray.append(toggle,cards);view.append(tray);
+      if(id==="jobs"){view.append(heading("","Jobs"));jobsPage(view);}
+      if(id==="pause"){view.append(heading("","Pause"));actions.pause(view);}
+      if(id==="multiplayer"){
+        view.append(heading("","Multiplayer"));const lobby=el("div","lobby-tab");view.append(lobby);actions.multiplayer(lobby);
       }
       if(id==="story")storyPage();
       if(id==="motors")actions.motors(view);
@@ -83,7 +81,7 @@
       if(focus)buttons[ids.indexOf(id)].focus({preventScroll:true});
     }
     for(const [i,id] of ids.entries()){
-      const b=button(id==="map"?"Map & jobs":id==="motors"?"Motor club":id[0].toUpperCase()+id.slice(1),"pause-tab",()=>select(id,true));
+      const b=button(id==="map"?"Map":id==="motors"?"Motor club":id[0].toUpperCase()+id.slice(1),"pause-tab",()=>select(id,true));
       b.id="pause-tab-"+id;b.setAttribute("role","tab");b.setAttribute("aria-controls",view.id);
       b.addEventListener("keydown",e=>{
         let to=i;
@@ -144,7 +142,7 @@
       browse.setAttribute("data-journal","directory");target.append(browse);
     }
     function directoryPage(){
-      releaseMap?.();releaseMap=null;shell.setAttribute("data-tab","directory");
+      actions.selected?.("directory");releaseMap?.();releaseMap=null;shell.setAttribute("data-tab","directory");
       view.replaceChildren();view.scrollTop=0;
       const back=button("← Back to jobs","pause-subaction",()=>select("jobs",true));
       const list=el("div","pause-directory");view.append(back,list);actions.directory(list);

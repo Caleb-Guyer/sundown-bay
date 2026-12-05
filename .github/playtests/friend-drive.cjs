@@ -27,8 +27,8 @@ module.exports=async function({js,send,tap,site}){
   const button=label=>'[...document.querySelectorAll("#panelBody button")].find(b=>b.textContent.includes('+JSON.stringify(label)+'))';
   const click=async(read,label)=>{await until(read,button(label)+"!=null");await read(button(label)+".click()");};
   const settings=async(read,open)=>{
-    await open();await until(read,'!!document.querySelector("#pause-tab-settings")');
-    await read('document.querySelector("#pause-tab-settings").click()');await click(read,"Play with a friend");
+    await open();await until(read,'!!document.querySelector("#pause-tab-multiplayer")');
+    await read('document.querySelector("#pause-tab-multiplayer").click()');
   };
   const observe=`(()=>{
     const proto=BayFriendDrive.Session.prototype,base=proto.tick;
@@ -76,7 +76,7 @@ module.exports=async function({js,send,tap,site}){
     await send("Input.dispatchKeyEvent",{type:"keyDown",...enter,text:"\r",unmodifiedText:"\r"},target);
     await send("Input.dispatchKeyEvent",{type:"keyUp",...enter},target);
   };
-  const guestMenu=()=>guestTap("KeyJ","j",74);
+  const guestMenu=()=>guestTap("KeyM","m",77);
   const book="JSON.parse(localStorage.getItem('sundownBay.publicRecord.v1')||'{}')";
   try{
     await send("Runtime.enable",{},sessionId);await send("Page.enable",{},sessionId);

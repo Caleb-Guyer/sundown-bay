@@ -94,7 +94,7 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
   const seePickup=async()=>{
     try{await waitFor("q.returnDraws>=3&&q.target?.name?.includes("+JSON.stringify(plate)+")");}
     catch(e){throw Error(e.message+" "+JSON.stringify(await js("({radar:q.target,draws:q.returnDraws,car:[q.truck.x,q.truck.z],key:q.key,hero:[q.hero.x,q.hero.z],screen:document.querySelector('#panel').dataset.screen})")));}
-    await tap("KeyJ");await waitFor("document.querySelector('.atlas-location [role=status]')?.innerText.includes("+JSON.stringify(plate)+")");
+    await tap("KeyM");await waitFor("document.querySelector('.atlas-location [role=status]')?.innerText.includes("+JSON.stringify(plate)+")");
     await tap("Escape");await waitFor("document.querySelector('#panel').hidden");
   };
   await seePickup();
@@ -120,7 +120,7 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
   await click("Riva Faro Rallye");
   const faro='q.cars.find(v=>v.clubBuild?.id==="faro")';
   await waitFor('document.querySelector("#panel").hidden&&q.target?.name==="Riva Faro Rallye"&&Math.hypot(q.target.x-'+faro+'.x,q.target.z-'+faro+'.z)<.2');
-  await tap("KeyJ");await waitFor('document.querySelector(".atlas-location [role=status]")?.textContent==="Waypoint · Riva Faro Rallye"');
+  await tap("KeyM");await waitFor('document.querySelector(".atlas-location [role=status]")?.textContent==="Waypoint · Riva Faro Rallye"');
   await tap("Escape");await waitFor('document.querySelector("#panel").hidden&&q.car===q.truck');
   // Nearby drivers stop reacting to the Mesa as soon as its door opens. Wait for the
   // walker simulation to see the player on foot, after the entire exit animation.

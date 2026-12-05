@@ -34,9 +34,7 @@ module.exports = async function checkDeadAir({js, key, tap, verify, boot, quiet,
   await verify("q.h && "+atPier);
   assert.deepEqual(await js(ledger), [260, 3]);
   await tap("KeyJ");
-  await verify("!!document.querySelector('#map-jobs')");
-  await js("if(document.querySelector('.atlas-job-cards').hidden)document.querySelector('#map-jobs').click()");
-  await verify("!document.querySelector('.atlas-job-cards').hidden && document.querySelector('.pause-current h3')?.textContent==='Dead Air' && /pier/i.test(document.querySelector('.pause-current p')?.textContent||'')");
+  await verify("document.querySelector('.pause-current h3')?.textContent==='Dead Air' && /pier/i.test(document.querySelector('.pause-current p')?.textContent||'')");
   await snap("dead-air-on-delivery");
   await tap("Escape");
   await verify("document.querySelector('#panel').hidden");

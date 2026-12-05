@@ -460,7 +460,7 @@
   }
   // The terrain bends at each survey edge. A narrow shoulder may straddle a crest
   // even when all three of its corners clear the hill.
-  function fitShoulder(triangle){
+  function fitShoulder(triangle,lift=.009,drape=false){
     const loX=Math.min(...triangle.map(p=>p[0])),hiX=Math.max(...triangle.map(p=>p[0]));
     const loZ=Math.min(...triangle.map(p=>p[2])),hiZ=Math.max(...triangle.map(p=>p[2]));
     const pieces=[];let needsFit=false;
@@ -487,8 +487,8 @@
           }
           if(poly.length<3)continue;
           const fitted=poly.map(p=>{
-            const y=height(p[0],p[2])+.009;
-            if(p[1]>=y)return p;
+            const y=height(p[0],p[2])+lift;
+            if(drape?Math.abs(p[1]-y)<.0005:p[1]>=y)return p;
             needsFit=true;return [p[0],y,p[2]];
           });
           for(let i=2;i<fitted.length;i++)pieces.push([fitted[0],fitted[i-1],fitted[i]]);
@@ -628,7 +628,8 @@
   function floor(x,z){
     const cx=Math.floor(x/20),cz=Math.floor(z/20),key=cz*64+cx;
     if(!surveyedCells.has(key)){surveyCell(cx,cz);surveyedCells.add(key);}
-    let y=height(x,z)+(BayMotorPark.near({x,z})&&BayMotorPark.surface(x,z)? .10:0);
+    const track=BayMotorPark.surface(x,z);
+    let y=height(x,z)+(track?.lift||0);
     const faces=surfaceCells.get(key);if(!faces)return y;
     for(const f of faces){const dx=x-f.x,dz=z-f.z,u=f.ux*dx+f.uz*dz,v=f.vx*dx+f.vz*dz;
       if(u>=-.00001&&v>=-.00001&&u+v<=1.00001)y=Math.max(y,f.y+u*f.uy+v*f.vy);}
@@ -783,7 +784,7 @@
     watchtower(g,449,islandFloor(449,66),66);
   }
   function world(list,model,see,clock,t=0,van=null){
-    if(see({x:5,z:705},100)){model("motor-park/course",g=>BayMotorPark.world(g,height));list.push(["motor-park/course",0,0,0]);}
+    if(see({x:5,z:682},118)){model("motor-park/course",g=>BayMotorPark.world(g,height));list.push(["motor-park/course",0,0,0]);}
     if(see(island,145)){model("ridge/annex",islandModel);list.push(["ridge/annex",0,0,0]);}
     if(!see({x:0,z:710},490))return;
     if(see(packing,108)){
@@ -943,5 +944,5 @@
     }
     return false;
   }
-  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,locals,errand,delivery,packing,packingApron,scaleTicket,pullOffs,turnoutDirections,turnoutStop,carryBox,get carrying(){return crate==="aboard";},get hasTicket(){return weighed;},trafficLoop,section,land,height,floor,sightFraction,islandLand,islandFloor,world,printSigns,chart,chalkMap,lanePaint,obstacles,treeContact,roadsideClear};
+  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,locals,errand,delivery,packing,packingApron,scaleTicket,pullOffs,turnoutDirections,turnoutStop,carryBox,get carrying(){return crate==="aboard";},get hasTicket(){return weighed;},trafficLoop,section,land,height,floor,sightFraction,islandLand,islandFloor,fitShoulder,subtractLane,world,printSigns,chart,chalkMap,lanePaint,obstacles,treeContact,roadsideClear};
 })();

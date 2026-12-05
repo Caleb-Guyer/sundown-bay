@@ -3,7 +3,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 
 module.exports=async function({js,guest,sessionId,send,tap,guestMenu,until,click}){
-  const host={read:js,menu:()=>tap("KeyJ")},visitor={read:guest,menu:guestMenu,id:sessionId};
+  const host={read:js,menu:()=>tap("KeyM")},visitor={read:guest,menu:guestMenu,id:sessionId};
   const players=[host,visitor];
   const status='document.querySelector(".atlas-location [role=status]")?.textContent';
   const map='.pause-canvas';
@@ -35,7 +35,7 @@ module.exports=async function({js,guest,sessionId,send,tap,guestMenu,until,click
   async function checkControls(read){
     const controls=await read(`(()=>{
       const rect=s=>document.querySelector(s).getBoundingClientRect();
-      const compass=rect(".atlas-north"),jobs=rect("#map-jobs"),key=rect(".atlas-legend");
+      const compass=rect(".atlas-north"),jobs=rect(".atlas-tools"),key=rect(".atlas-legend");
       const separate=(a,b)=>a.right+3<=b.left||a.left>=b.right+3||a.bottom+3<=b.top||a.top>=b.bottom+3;
       return [compass.width>0&&jobs.width>0&&key.width>0,separate(compass,jobs),separate(jobs,key),separate(compass,key)];
     })()`);

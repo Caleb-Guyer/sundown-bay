@@ -27,11 +27,11 @@ module.exports=async function canvasStreet({js,send,tap,waitFor,mode}){
   await tap('KeyH');await waitFor(book+'.morning?.luis==="ashore"');
   await waitFor('document.getElementById("chapterFilm").hidden&&'+book+'.intro',75000);
   await waitFor(street);
-  await tap('Escape');await waitFor(camera+'&&!'+camera+'.disabled');await js(camera+'.click()');
+  await tap('Escape');await js("document.querySelector('#pause-tab-settings').click()");await waitFor(camera+'&&!'+camera+'.disabled');await js(camera+'.click()');
   await tap('Escape');await waitFor(overhead);
   await send('Page.reload');await waitFor('document.readyState==="complete"&&typeof BayPublicRecord==="object"');
   await js('document.getElementById("play").click()');await waitFor(overhead);
-  await tap('Escape');await waitFor(camera);await js(camera+'.click()');await tap('Escape');await waitFor(street);
+  await tap('Escape');await js("document.querySelector('#pause-tab-settings').click()");await waitFor(camera);await js(camera+'.click()');await tap('Escape');await waitFor(street);
   const drive=await require('../benchmarks/drive.cjs')({js,tap,waitFor,mode});
   assert.equal(await js(book+'.morning.luis'),"ashore");
   console.log('PASS fresh Canvas Street opening with a visible ferry, saved choice, camera changes, reload and a full drive with WebGL disabled',JSON.stringify({pixels,drive}));

@@ -68,7 +68,7 @@ module.exports=async({js,send,waitFor,tap,mode,errors})=>{
     if(source==="story"){
       await click("#pause-tab-story");await click('[data-journal="notice-route"]');
     }else{
-      await click("#map-jobs");
+      await click("#pause-tab-jobs");
       if(source==="directory"){
         await click('[data-journal="directory"]');
         await js("document.querySelector('.directory-search input').focus()");await send("Input.insertText",{text:"Sixty-Day Notice"});
@@ -78,7 +78,7 @@ module.exports=async({js,send,waitFor,tap,mode,errors})=>{
     await waitFor("document.querySelector('#panel').hidden");await caseRoute(id);
   }
   async function detour(){
-    await tap("KeyJ");await click("#map-jobs");await click(".pause-lead:not([data-journal=notice-lead])");
+    await tap("KeyJ");await click("#pause-tab-jobs");await click(".pause-lead:not([data-journal=notice-lead])");
     await waitFor("document.querySelector('#panel').hidden&&civicQA.target&&civicQA.target.kind!=='rent-case'");
     const selection=await js("({name:civicQA.target.name,x:civicQA.target.x,z:civicQA.target.z})");
     await begin();await waitFor("!!civicQA.h&&civicQA.target?.name==="+JSON.stringify(selection.name));

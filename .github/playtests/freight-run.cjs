@@ -54,10 +54,10 @@ module.exports=async({js,send,tap,waitFor,snap})=>{
   await waitFor("qa.driver===qa.spare");
   await waitFor("qa.guidesTo(0)&&qa.purple()>24");
   await snap("canal-player-loading-gps");
-  await js("document.querySelector('#jobKey').click()");await waitFor("document.querySelector('.atlas-location span')?.textContent.includes('Sol Freight')");
+  await js("document.querySelector('#miniButton').click()");await waitFor("document.querySelector('.atlas-location span')?.textContent.includes('Sol Freight')");
   await waitFor("document.querySelector('.atlas-key.waypoint').textContent==='Job GPS'&&qa.purple(document.querySelector('.pause-canvas'))>24");
   assert(await js("document.querySelector('.atlas-location button').hidden"));
-  await js("document.querySelector('#map-jobs').click()");await waitFor("document.querySelector('.pause-current h3')?.textContent==='Canal Road freight'");
+  await js("document.querySelector('#pause-tab-jobs').click()");await waitFor("document.querySelector('.pause-current h3')?.textContent==='Canal Road freight'");
   assert.equal(await js("document.querySelectorAll('.pause-lead').length"),0);
   await snap("journal-active");await tap("KeyJ");await waitFor("document.querySelector('#panel').hidden");
   await js(`qa.timer=setInterval(()=>qa.write(qa.driver&&!qa.paid&&document.querySelector('#panel').hidden?qa.keys(qa.driver,qa.run,qa.traffic):[]),35)`);
@@ -69,8 +69,8 @@ module.exports=async({js,send,tap,waitFor,snap})=>{
       await snap("canal-player-"+label);
       if(i===0){
         await waitFor("qa.run.stop===1&&qa.spare.canalTicket.loaded&&qa.guidesTo(1)&&qa.purple()>24");
-        await tap("KeyJ");await waitFor("document.querySelector('.atlas-location span')?.textContent==='Bay Ice receiving'");
-        await waitFor("qa.purple(document.querySelector('.pause-canvas'))>24");await snap("canal-player-ice-gps");await tap("KeyJ");
+        await tap("KeyM");await waitFor("document.querySelector('.atlas-location span')?.textContent==='Bay Ice receiving'");
+        await waitFor("qa.purple(document.querySelector('.pause-canvas'))>24");await snap("canal-player-ice-gps");await tap("KeyM");
         await waitFor("qa.spare.z>-93&&qa.spare.z<-62",20000);await snap("canal-player-loaded");
       }
     }

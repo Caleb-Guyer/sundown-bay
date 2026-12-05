@@ -30,15 +30,15 @@ module.exports=async function clubChart({js,send,waitFor,tap,errors,mode}){
     for(const type of ["mousePressed","mouseReleased"])await send("Input.dispatchMouseEvent",{type,button:"left",clickCount:1,...point});
   }
   await waitFor("!!q.hero&&!!q.radar");
-  await tap("KeyJ");await waitFor('q.map&&!!document.querySelector(".pause-canvas")');
+  await tap("KeyM");await waitFor('q.map&&!!document.querySelector(".pause-canvas")');
   await mark("bus-stop","port");
   const nav='JSON.parse(localStorage.getItem("sundownBay.v1")).civic.nav';
   await waitFor(nav+'?.id==="port"');
-  await tap("KeyJ");await waitFor('document.querySelector("#panel").hidden');
+  await tap("KeyM");await waitFor('document.querySelector("#panel").hidden');
   // Begin at the trainer. The entire flight from this stand uses the pilot controls.
   await js('const gate=BayMarlinField.landGates[0];Object.assign(q.hero,{x:gate.x,z:gate.z+2.15,y:.14,yaw:Math.PI/2});true');
   await tap("KeyE");await waitFor("q.line?.manual");
-  await tap("KeyJ");await waitFor('q.map.flight&&!!document.querySelector(".pause-canvas")');
+  await tap("KeyM");await waitFor('q.map.flight&&!!document.querySelector(".pause-canvas")');
   assert.equal(await js('!!document.querySelector("#map-jobs")'),false);
   await mark("runway-end","27");await waitFor('q.line.flightMark?.id==="27"');
   const runway=`document.querySelector('select[aria-label="Choose a runway approach"]')`;
@@ -51,7 +51,7 @@ module.exports=async function clubChart({js,send,waitFor,tap,errors,mode}){
   const dir=path.join(__dirname,"curb-wire-proof");fs.mkdirSync(dir,{recursive:true});
   const shot=await send("Page.captureScreenshot",{format:"jpeg",quality:88});
   fs.writeFileSync(path.join(dir,mode+"-club-chart.jpg"),Buffer.from(shot.data,"base64"));
-  await tap("KeyJ");await waitFor('document.querySelector("#panel").hidden&&q.radar.target?.id==="09"&&q.radar.route?.points.length>=2');
+  await tap("KeyM");await waitFor('document.querySelector("#panel").hidden&&q.radar.target?.id==="09"&&q.radar.route?.points.length>=2');
   await tap("KeyF");await js("q.fly=true;true");
   await waitFor('q.phase==="done"||q.line.phase==="rescue"',100000);
   assert.equal(await js("q.phase"),"done");assert(await js("q.grade>=50&&q.peak>=2.8"));

@@ -24,8 +24,8 @@ module.exports=async({js,send,key,tap,waitFor,snap,mode})=>{
   await tap("KeyH");await waitFor("bq.run?.rack.berth===1&&BayCanalTraffic.lift(bq.truck)?.moving",30000);
   await snap("bottles-hook");
   await waitFor("bq.run.phase==='drive'&&bq.radar.route?.points.at(-1)?.name===BayBlueBottles.curb.name",20000);
-  await tap("KeyJ");await waitFor("document.querySelector('.atlas-location span')?.textContent.includes('Ocean Drive curb')");
-  await tap("KeyJ");
+  await tap("KeyM");await waitFor("document.querySelector('.atlas-location span')?.textContent.includes('Ocean Drive curb')");
+  await tap("KeyM");
   await key("keyDown","KeyW");try{await waitFor("bq.truck.z>-33",12000);}finally{await key("keyUp","KeyW");}
   assert.equal(await js("bq.run.rack.bottles"),6);await snap("bottles-road");
   // Stage the final curb after exercising the moving load. The Node road check drives the full city route.

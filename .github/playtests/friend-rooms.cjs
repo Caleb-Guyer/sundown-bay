@@ -30,8 +30,8 @@ module.exports=async function friendRooms({js,send,tap,site}){
     await p.read("document.querySelector("+selector+").value="+JSON.stringify(value));
   }
   async function menu(p){
-    await p.tap("KeyJ");await wait(p,'document.querySelector("#pause-tab-settings")');
-    await p.read('document.querySelector("#pause-tab-settings").click()');await click(p,"Play with a friend");
+    await p.tap("KeyJ");await wait(p,'document.querySelector("#pause-tab-multiplayer")');
+    await p.read('document.querySelector("#pause-tab-multiplayer").click()');
   }
   async function makeGuest(n){
     const {browserContextId}=await send("Target.createBrowserContext",{},"");contexts.push(browserContextId);
@@ -198,7 +198,7 @@ module.exports.cross=async function cross({js,tap,send}){
   async function name(label,value,button){
     await js('document.querySelector('+JSON.stringify('textarea[aria-label="'+label+'"]')+').value='+JSON.stringify(value));await click(button);
   }
-  async function open(){await tap("KeyJ");await wait('document.querySelector("#pause-tab-settings")');await js('document.querySelector("#pause-tab-settings").click()');await click("Play with a friend");}
+  async function open(){await tap("KeyJ");await wait('document.querySelector("#pause-tab-multiplayer")');await js('document.querySelector("#pause-tab-multiplayer").click()');}
   async function move(){
     await click("Return to city");
     const w={code:"KeyW",key:"w",windowsVirtualKeyCode:87};

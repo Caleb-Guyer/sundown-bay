@@ -18,6 +18,9 @@
     const d=x-coast(z);return d>=-1&&d<w?-.10-.025*Math.max(0,d)-.07*(d/w)**2:null;
   }
   function floor(x,z){
+    if(BayCut.tidalBasin(x,z)&&!BayCut.land(x,z)&&!BayDrawbridge.channel(x,z)){
+      return BayCut.land(x,z,-2.5)?-.55:BayCut.land(x,z,-5)?-1.4:-3.6;
+    }
     const shore=x-coast(z),d=Math.max(0,shore+1.3);
     const texture=Math.min(1,d/13)*(.19*Math.sin(z*.094+x*.075)+.12*Math.cos(z*.133-x*.14));
     const sea=-.035-Math.max(0,Math.min(d,20)*.205+10.6*(1-Math.exp(-Math.max(0,d-20)/45))+texture);
@@ -28,6 +31,7 @@
   const beach=z=>z>=-181.5&&z<=181.5||z>=311&&z<=332;
   function water(x,z){
     if(x>395&&BayNorthCounty.islandLand(x,z))return false;
+    if(BayCut.tidalBasin(x,z)&&!BayCut.land(x,z))return true;
     if(z< -187||z>361)return false;
     if(z>208&&BayDrawbridge.channel(x,z))return true;
     const width=432-95*clamp((z-186)/24,0,1);

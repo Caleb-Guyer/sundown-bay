@@ -32,12 +32,15 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await verify("document.querySelector('.career-license')&&document.querySelector('#panelBody').innerText.includes('Sundown Gold Cup')");
   await snap("city-standing");await tap("Escape");await verify("document.querySelector('#panel').hidden");
   const stage=async expr=>js(`{const p=${expr};Object.assign(q.h,{x:p.x,z:p.z,y:q.ground(p.x,p.z),yaw:p.yaw||0});}`);
+  await stage("({x:154,z:419,yaw:0})");await js("q.rig.reset(q.h,0);true");
+  await verify("Math.abs(q.h.z-419)<1.5");await snap("north-cut-approach");
   await js(`{const event=BayMotorPark.byId("club"),p=event.start,n=event.points[1];
     q.parkCar=q.fleet.find(v=>v.garageKey==="coupe@149.00,-22.80");
     Object.assign(q.parkCar,{x:p.x,z:p.z,yaw:Math.atan2(n.x-p.x,n.z-p.z)});BayDriving.settle(q.parkCar);}`);
   await stage("BayDriving.world(q.parkCar,-1.9,0)");
   await tap("KeyJ");await js("document.querySelector('#pause-tab-motors').click()");
   await verify("document.querySelector('#pause-view').innerText.includes('Quarry Sideways')&&document.querySelector('#pause-view').innerText.includes('Car collection')");
+  await verify("document.querySelectorAll('.club-race-card canvas').length===8");await snap("motor-cards");
   await js("[...document.querySelectorAll('#pause-view button')].find(b=>b.innerText.includes('Palma Club Circuit')).click()");
   if(mode==="street"){await tap("KeyZ");await verify("JSON.parse(localStorage.getItem('sundownBay.camera')).foot===true");await tap("KeyZ");}
   await tap("KeyE");await verify("q.driver===q.parkCar&&!q.seatTransfer");
@@ -52,11 +55,11 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await js(`q.ride=q.fleet.find(v=>v.garageKey==="coupe@149.00,-22.80");
     Object.assign(q.ride,{x:96,z:521,yaw:-Math.PI/4});BayDriving.settle(q.ride);true`);
   await stage("BayDriving.world(q.ride,-1.9,0)");await tap("KeyE");await verify("q.driver===q.ride");
-  await tap("KeyJ");await verify("!!document.querySelector('.atlas-county')");
+  await tap("KeyM");await verify("!!document.querySelector('.atlas-county')");
   await js(`{const s=document.querySelector(".atlas-county");
     for(const id of ["ridge-fruit","lookout-station","quarry-sheds"])if(!Array.from(s.options).some(o=>o.value===id))throw Error("Missing "+id);
     s.value="quarry-sheds";s.dispatchEvent(new Event("change"));}`);
-  await tap("KeyJ");
+  await tap("KeyM");
   await verify("q.radar?.route?.maneuver?.kind==='right'&&document.querySelector('#roadTurn').textContent.includes('Quarry Switchbacks')");
   await snap("quarry-fork");
   const range=await js("q.radar.route.maneuver.range");
@@ -74,9 +77,9 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
     await tap("KeyF");await verify("localStorage.getItem('sundownBay.lookout-crate.v1')==="+JSON.stringify(id));
     await snap(i?"ridge-watch":"ridge-stand");
     if(!i){
-      await tap("KeyJ");await verify("!!document.querySelector('.atlas-county')");
+      await tap("KeyM");await verify("!!document.querySelector('.atlas-county')");
       await js(`{const s=document.querySelector(".atlas-county");s.value="palma-packing";s.dispatchEvent(new Event("change"));}`);
-      await tap("KeyJ");await stage("({x:-111,z:594.1})");
+      await tap("KeyM");await stage("({x:-111,z:594.1})");
       const settled=await js("q.rig.reset(q.h,0);q.frames+18");await verify("q.frames>="+settled);
       await snap("palma-yard");await approach(-111,599.35);
       await verify("document.querySelector('#context').textContent.includes('Weigh Lee')");
