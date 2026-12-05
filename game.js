@@ -4560,9 +4560,22 @@
   }
   function useTriage(){
     if(!walkInTriage||walkInTriage.phase!=="called"||!onStreetFeet()||dist(hero,clinic.triage)>1.15)return false;
-    walkInTriage.phase="reading";walkInTriage.time=0;
+    walkInTriage.phase="reading";walkInTriage.time=0;walkInTriage.entryYaw=cameraRig.wantedYaw;
+    walkInTriage.entryElevation=cameraRig.wantedElevation;
     Object.assign(hero,{x:clinic.triageChair.x,z:clinic.triageChair.z,yaw:clinic.triageChair.yaw});resetFeet();keys.clear();
     lastHud=-10;return true;
+  }
+  function triageCamera(out,firstPerson=false){
+    if(!inTriageChair())return false;
+    const chair=clinic.triageChair;
+    // The third-person view sits just inside the glass, facing the patient and cart.
+    const eye=firstPerson?{x:chair.x,y:chair.y+.80,z:chair.z+.10}:{x:-95.45,y:1.70,z:47.66};
+    const aim=firstPerson?{x:triageRound.at(-1).x,y:1.67,z:triageRound.at(-1).z}:{x:-95.62,y:1.05,z:45.12};
+    const pan=clamp(angle(walkInTriage.entryYaw,cameraRig.wantedYaw),firstPerson?-2.1:-.22,firstPerson?2.1:.22);
+    const tilt=clamp(walkInTriage.entryElevation-cameraRig.wantedElevation,firstPerson?-.64:-.12,firstPerson?.64:.12);
+    Object.assign(out,eye,{yaw:Math.atan2(aim.x-eye.x,aim.z-eye.z)+pan,
+      pitch:Math.atan2(aim.y-eye.y,dist(eye,aim))+tilt,focal:firstPerson?1.08:1.17});
+    cameraRig.hideActor=firstPerson;return true;
   }
   function stepRescue(dt){
     stepWalkInTriage(dt);
@@ -14403,6 +14416,7 @@
     if(works.rearView&&car&&works.trailer.hitched===car){span=25;ahead=-3;beside=0;}
     if(club.show){span=club.show.wide?15:23;ahead=beside=0;}
     if(!car&&BayPalmDiner.contains(hero.x,hero.z)){span=palm.playerSeat?20:26;ahead=1.2;}
+    if(!car&&BayPalmClinic.receiving(hero)){span=inTriageChair()?8:16;ahead=inTriageChair()?.4:1.2;}
     if(coffee.stage==="walk"||coffee.stage==="table"){span=coffee.stage==="walk"?29:16;ahead=1.5;}
     if(onStreetFeet()&&luggage.hand(save.luggage)){span=29;ahead=2.5;}
     if(active?.story?.field){span=19;ahead=1.7;beside=0;}
@@ -14631,6 +14645,7 @@
     if(keyOrbit)cameraRig.orbit(keyOrbit*dt*525,0,elapsed);
     if(pointer.edgeX)cameraRig.orbit(pointer.edgeX*dt*445,0,elapsed);
     const subject=cameraSubject();
+    if(!isTop()&&triageCamera(cam,footCamera))return;
     if(footCamera&&firstPersonFeet()&&subject===hero&&!isTop()){
       const f=-Math.expm1(-24*dt);
       cameraRig.yaw+=angle(cameraRig.yaw,cameraRig.wantedYaw)*f;
@@ -14664,7 +14679,6 @@
     if(palm.playerSeat?.amount>.72&&cameraRig.hideActor&&!isTop()){
       Object.assign(cam,{x:hero.x,y:palm.playerSeat.seat.seatY+.83,z:hero.z,yaw:cameraRig.yaw,pitch:-.08-cameraRig.elevation*.20,focal:1.35});
     }
-    if(inTriageChair()&&cameraRig.hideActor&&!isTop())cam.y=clinic.triageChair.y+.81;
     if(keyView.mix>.002&&!isTop()){
       const f=keyView.mix,eye={x:keyView.x-.36,z:keyView.z-2.69};
       const y=footLevel(eye.x,eye.z)+1.45;
@@ -15509,8 +15523,9 @@
     const top=isTop(),map=$("overhead");let scene=$("world");setHidden(scene,top);setHidden(map,!top);
     const haze=$("tireHaze");setHidden(haze,true);
     if(!insideSeat()||room)setHidden($("driverGlass"),true);
-    const inShop=play&&!room&&BaySolsChair.inside(pos());
-    const streetWeather=play&&!room&&!inShop&&!palm.match&&!BayPalmDiner.contains(pos().x,pos().z)&&!swim?.underwater&&(top||!insideSeat()&&!busCameras()&&!airCockpit())?hours:null;
+    const observer=pos(),inShop=play&&!room&&BaySolsChair.inside(observer);
+    const streetWeather=play&&!room&&!inShop&&!palm.match&&!BayPalmDiner.contains(observer.x,observer.z)&&!BayPalmClinic.receiving(observer)&&
+      !swim?.underwater&&(top||!insideSeat()&&!busCameras()&&!airCockpit())?hours:null;
     const rainYaw=curbEye?.yaw??cam.yaw;
     BayCoastArt.rain($("rain"),!top&&view.budgetStreet?null:streetWeather,t,top,rainYaw);
     if(palm.match){
