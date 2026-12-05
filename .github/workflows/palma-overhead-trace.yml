@@ -7,22 +7,33 @@ permissions:
 jobs:
   profile:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5d200e28af4e388f5cd45e7b1f1595d89f6689e2
+          path: baseline-release
+          persist-credentials: false
       - name: Check exact release, Chrome and runner
         run: |
           test "$(sha256sum sundown.js | cut -c1-16)" = 0ed8fe2f09474cd4
+          test "$(sha256sum baseline-release/sundown.js | cut -c1-16)" = f588f1a12560ec10
           google-chrome --version
           lscpu
-      - name: Measure game phases at the city intersection
-        run: SUNDOWN_HOTSPOT=phases node .github/playtests/live.cjs overhead --compare-drive
-      - name: Sample CPU stacks during the same seconds
-        run: SUNDOWN_HOTSPOT=cpu node .github/playtests/live.cjs overhead --compare-drive
-      - name: Sample allocations in a fresh isolated browser
-        run: SUNDOWN_HOTSPOT=heap node .github/playtests/live.cjs overhead --compare-drive
+      - name: Earlier, current, current, earlier on the same machine
+        env:
+          SUNDOWN_HOTSPOT: phases
+        run: |
+          for pass in A1 B1 B2 A2; do
+            options=()
+            if [[ "$pass" == A* ]]; then options+=(--baseline); fi
+            node .github/playtests/live.cjs overhead --compare-drive "${options[@]}"
+            mv "$RUNNER_TEMP/intersection-phases.json" "$RUNNER_TEMP/intersection-$pass.json"
+          done
+          node .github/benchmarks/matched-intersection.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

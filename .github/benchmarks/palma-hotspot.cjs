@@ -11,7 +11,7 @@ function installPhases(){
     if(fn.name!=="tick")return raf(fn);
     return raf(stamp=>{
       const sec=pair.history?.at(-1)?.[0];
-      if(!(sec>=15&&sec<25||sec>=30&&sec<42))return fn(stamp);
+      if(!(sec>=15&&sec<25||sec>=27&&sec<47))return fn(stamp);
       const v=pair.map.streetCar;
       row={sec,stamp,start:performance.now(),x:v.x,z:v.z,world:0,radar:0,canvas:0,calls:0};
       try{return fn(stamp);}finally{row.end=performance.now();rows.push(row);row=null;}
@@ -94,7 +94,7 @@ module.exports=async function profileDrive(api,route){
   await wait(30);const start=await js("pair.history.at(-1)");
   if(kind==="cpu")await send("Profiler.start");
   if(kind==="heap")await send("HeapProfiler.startSampling",{samplingInterval:32768,includeObjectsCollectedByMajorGC:true,includeObjectsCollectedByMinorGC:true});
-  await wait(42);let result;
+  await wait(kind==="phases"?47:42);let result;
   if(kind==="cpu"){result=(await send("Profiler.stop")).profile;await send("Profiler.disable");}
   if(kind==="heap"){result=(await send("HeapProfiler.stopSampling")).profile;await send("HeapProfiler.disable");}
   if(kind==="phases")result=await js("phaseRows");
