@@ -1,5 +1,5 @@
 const fs=require("node:fs");
-const target=".github/benchmarks/street-route.cjs",src=fs.readFileSync(target,"utf8");
+const target=process.argv[2]||".github/benchmarks/street-route.cjs",src=fs.readFileSync(target,"utf8");
 function replaceOnce(s,before,after){
   if(s.split(before).length!==2)throw Error("Missing unique profiling point: "+before);
   return s.replace(before,after);
@@ -12,8 +12,8 @@ run=replaceOnce(run,'  const chase=await js("walkTest.chase");',`  const {profil
   const timing=await js("({start:walkTest.chaseStart,weak:walkTest.windows.pursuit.worstStartMs})");
   const nodes=new Map(profile.nodes.map(n=>[n.id,n])),parents=new Map();
   for(const n of profile.nodes)for(const child of n.children||[])parents.set(child,n.id);
-  const start=timing.start-clockOrigin+timing.weak,windows=[["all",0,Infinity],["weak",start,start+1000]];
-  for(const [name,from,to] of windows){
+  const weakStart=timing.start-clockOrigin+timing.weak;
+  for(const [name,from,to] of [["all",0,Infinity],["weak",weakStart,weakStart+1000]]){
     const leaves=new Map(),branches=new Map();let at=0;
     for(let i=0;i<profile.samples.length;i++){
       const ms=profile.timeDeltas[i]/1000;at+=ms;
@@ -30,4 +30,5 @@ run=replaceOnce(run,'  const chase=await js("walkTest.chase");',`  const {profil
     console.log("PERF pursuit profile",name,JSON.stringify({leaf:top(leaves),inclusive:top(branches)}));
   }
   const chase=await js("walkTest.chase");`);
-fs.writeFileSync(target,run);
+new (require("node:vm").Script)(run);
+if(!process.argv.includes("--check"))fs.writeFileSync(target,run);
