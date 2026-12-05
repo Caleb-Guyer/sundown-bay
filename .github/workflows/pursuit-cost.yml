@@ -1,17 +1,17 @@
-name: Street pursuit cost
+name: Lantern Ridge frame check
 on:
   push:
     branches: [perf/street-pursuit-cost]
 permissions:
   contents: read
 jobs:
-  chase:
+  ridge:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        worker: [1, 2, 3]
+        display: [angle, cpu-slow]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,28 +19,33 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
+          ref: 4cccaa63cb133ff962f7b38fc7d194177e111be3
           path: baseline-release
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: d1105dfe64f0980464cfc06fcd6242d226c78b1b
-          path: candidate
+          path: county-test
           persist-credentials: false
-      - name: Compare the first paused backdrop on the same two CPUs
+      - name: Drive from Lantern Key to Quarry Switchbacks
+        env:
+          DISPLAY_MODE: ${{ matrix.display }}
         run: |
+          set -o pipefail
           lscpu | grep 'Model name'
+          if [ "$DISPLAY_MODE" = cpu-slow ]; then
+            sed -i 's/"--headless",/"--headless","--disable-gpu-compositing","--disable-gpu-rasterization",/' .github/playtests/live.cjs
+            touch .github/benchmarks/throttle-renderer
+          fi
           mv .github/benchmarks/chromebook.cjs .github/benchmarks/street-route.cjs
           cp baseline-release/.github/benchmarks/street-budget.cjs .github/benchmarks/chromebook.cjs
-          cp baseline-release/.github/benchmarks/drive.cjs .github/benchmarks/
-          cp baseline-release/.github/playtests/coast-driver.cjs .github/playtests/
-          cp candidate/style.css candidate/index.html candidate/sundown.js baseline-release/
-          profiles="normal backdrop"
-          if [ "${{ matrix.worker }}" = 2 ]; then profiles="backdrop normal"; fi
-          for profile in $profiles; do
-            cp candidate/sundown.js baseline-release/sundown.js
-            if [ "$profile" = backdrop ]; then
-              node -e 'const fs=require("node:fs"),p="baseline-release/sundown.js",s=fs.readFileSync(p,"utf8"),a="if(panel&&now-lastMenuPaint<",b="if(panel&&(panel!==\"pause\"||pauseBackdrop)&&now-lastMenuPaint<";if(s.split(a).length!==2)throw Error("Pause draw moved");fs.writeFileSync(p,s.replace(a,b));'
-            fi
-            echo "PERF profile $profile"
-            python3 .github/benchmarks/chromebook-runner.py street public
-          done
+          cp county-test/.github/benchmarks/ridge-drive.cjs .github/benchmarks/drive.cjs
+          cp county-test/.github/benchmarks/ridge-input.cjs .github/benchmarks/
+          python3 .github/benchmarks/chromebook-runner.py street public | tee "$RUNNER_TEMP/ridge.log"
+          grep -F 'PERF 30 FPS budget met in all measured scenarios' "$RUNNER_TEMP/ridge.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: county-${{ matrix.display }}
+          path: |
+            street-drive.jpg
+            ${{ runner.temp }}/ridge.log
