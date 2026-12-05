@@ -95684,14 +95684,24 @@ window.buildBayCity = function buildBayCity(g,water) {
       const home=p.streetPost,dx=home.x-p.x,dz=home.z-p.z,length=Math.hypot(dx,dz);
       p.postWalking=false;
       if(p.down||length<.025){if(!p.down)p.yaw=home.yaw;yieldingContacts.delete(p);continue;}
-      if(dist(pos(),p)<3.2)continue;
       const f=Math.min(1,dt*1.1/length);
-      const x=p.x+dx*f,z=p.z+dz*f;
+      let x=p.x+dx*f,z=p.z+dz*f,arrived=f===1;
+      if(dist(pos(),p)<3.2){
+        if(p!==BaySolsChair.sol||!onStreetFeet()||!BaySolsChair.service.near(hero)||BaySolsChair.service.current)continue;
+        const rx=p.x-hero.x,rz=p.z-hero.z,gap=Math.hypot(rx,rz);
+        if(Math.hypot(x-hero.x,z-hero.z)<.68&&rx*dx+rz*dz<0){
+          // Walk around the waiting customer. If they're on his exact mark,
+          // Sol can already take them from beside the chair.
+          if(dist(home,hero)<.68&&BaySolsChair.service.available(hero))continue;
+          const step=length*f/gap,side=dx*rz-dz*rx>=0?1:-1;
+          x=p.x+side*rz*step;z=p.z-side*rx*step;arrived=false;
+        }
+      }
       if(!valid(x,z,.25)||cars.some(v=>Math.abs(v.x-x)<3&&Math.abs(v.z-z)<3&&BayDriving.clearance(v,{x,z})<.24))continue;
       if(Number.isFinite(p.y))p.y+=footLevel(x,z)-footLevel(p.x,p.z);
-      p.x=x;p.z=z;p.postStride=(p.postStride||0)+length*f*6.4;p.postWalking=f<1;
-      p.yaw=f===1?home.yaw:Math.atan2(dx,dz);
-      if(f===1)yieldingContacts.delete(p);
+      p.yaw=arrived?home.yaw:Math.atan2(x-p.x,z-p.z);
+      p.x=x;p.z=z;p.postStride=(p.postStride||0)+length*f*6.4;p.postWalking=!arrived;
+      if(arrived)yieldingContacts.delete(p);
     }
     if(beat.phase==="relief"&&(beat.reliefIn-=dt)<=0&&!beat.actor.down){
       Object.assign(beat.actor,BayOceanBeat.posts[beat.post].stand);beat.actor.y=footLevel(beat.actor.x,beat.actor.z);
@@ -102237,7 +102247,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     else if(onStreetFeet()&&BaySolsChair.inside(hero))contextHint("","Sol’s Barber Shop · Stand on the tape for a portrait");
     else if(onStreetFeet()&&!heat&&BaySolsChair.service.near(hero)){
       if(BaySolsChair.service.available(hero))contextHint("F","Sol · Take the barber’s chair");
-      else contextHint("","Sol’s Barber Shop · Chair closed");
+      else contextHint("",!BaySolsChair.sol.down&&yieldingContacts.has(BaySolsChair.sol)?"Sol is walking back to his chair":"Sol’s Barber Shop · Chair closed");
     }
     else if(!room&&onStreetFeet()&&!heat&&dist(hero,BayHotHeels.door)<2.3)contextHint("F","Hot Heels · Come in for the late show");
     else if(room?.kind==="cinema"){

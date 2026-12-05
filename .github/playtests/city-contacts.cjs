@@ -36,6 +36,7 @@ module.exports = async function checkContacts({js,key,tap,verify,boot,quiet,snap
   if(mode==="street"){await verify("!!q.rig");await js("q.rig.reset(q.h,2.15);true");}
   const buy = "Array.from("+panel+".querySelectorAll('button')).find(b=>b.textContent.includes('Copper curls'))";
   async function startCut(){
+    await verify("document.querySelector('#context').innerText.includes('Take the barber’s chair')");
     await tap("KeyF");await verify(panel);await verify(buy);await js(buy+".click()");await verify(haircut);
   }
   await startCut();
