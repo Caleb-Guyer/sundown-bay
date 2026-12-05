@@ -18,13 +18,20 @@
   const across=(a,b,u)=>[mix(a[0],b[0],u),mix(a[1],b[1],u),mix(a[2],b[2],u)];
   const rotate=(v,yaw)=>{const c=Math.cos(yaw),s=Math.sin(yaw);return [c*v[0]+s*v[2],v[1],c*v[2]-s*v[0]];};
   const toLocal=(frame,p)=>rotate(minus(vec(p),vec(frame)),-(frame.yaw||0));
-  const toWorld=(frame,p)=>obj(plus(vec(frame),rotate(p,frame.yaw||0)));
+  const toWorld=(frame,p)=>{
+    const c=Math.cos(frame.yaw||0),s=Math.sin(frame.yaw||0);
+    return {x:frame.x+(c*p[0]+s*p[2]),y:(frame.y??0)+p[1],z:frame.z+(c*p[2]-s*p[0])};
+  };
   function basis(v,yaw,pitch=0,roll=0){
     const cp=Math.cos(pitch),sp=Math.sin(pitch),cr=Math.cos(roll),sr=Math.sin(roll);
     const y=v[1]*cp-v[2]*sp,z=v[1]*sp+v[2]*cp;
     return rotate([v[0]*cr-y*sr,v[0]*sr+y*cr,z],yaw);
   }
-  function at(f,x,y,z){return obj(plus(vec(f),basis([x,y,z],f.yaw||0,f.tilt||0,f.lean||0)));}
+  function at(f,x,y,z){
+    const c=Math.cos(f.yaw||0),s=Math.sin(f.yaw||0),cp=Math.cos(f.tilt||0),sp=Math.sin(f.tilt||0),cr=Math.cos(f.lean||0),sr=Math.sin(f.lean||0);
+    const up=y*cp-z*sp,forward=y*sp+z*cp,side=x*cr-up*sr;
+    return {x:f.x+(c*side+s*forward),y:(f.y??0)+(x*sr+up*cr),z:f.z+(c*forward-s*side)};
+  }
   function member(f,bone,center){
     const m=bone.m,x=rotate([m[0],m[4],m[8]],f.yaw||0);
     const place=toWorld(f,bone.map(center,[]));
@@ -351,16 +358,12 @@
     let m=idles.get(a);if(!m){m=new BayPlayerMotion();idles.set(a,m);}return m;
   }
   let outline,standingOutline;
-  function bareRig(){
-    const m=new BayPlayerMesh(colors.local,"local");m.skin=()=>{};
-    m.rest=m.vertices=new Float32Array();m.bindings.length=0;return m;
-  }
-  function sketch(){return outline??=bareRig();}
+  function sketch(){return outline??=BayPlayerMesh.skeleton();}
   function boneMatrices(m){
     return m.coastMatrices??=[m.pelvis.m,m.chest.m,m.head.m,...m.sides.flatMap(l=>[l.thigh.m,l.shin.m,l.shoe.m,l.arm.m,l.forearm.m])];
   }
   function blendFromFoot(mesh,a,p){
-    const parked=standingOutline??=bareRig(),from={...p.frame,role:p.role,motion:motion(a),talking:p.talk};
+    const parked=standingOutline??=BayPlayerMesh.skeleton(),from={...p.frame,role:p.role,motion:motion(a),talking:p.talk};
     pose(parked,from,null,"pilot",p.ground,p.t,{shutter:p.shutter});
     const m=boneMatrices(mesh),rest=boneMatrices(parked),weight=smooth(0,.18,p.u);
     for(let j=0;j<m.length;j++)for(let k=0;k<12;k++)m[j][k]=mix(rest[j][k],m[j][k],weight);
@@ -412,19 +415,22 @@
     if(!a||opt?.mode==="radar"||opt?.mode==="atlas")return;
     const rig=sketch(),ground=opts.ground??(b?b.y:a.y),g=height(b,ground);
     pose(rig,a,b,seat,ground,t,opts);const p=rig.coastRider,root=p.frame;
-    const project=q=>BayMotorcyclesArt.mapPoint(opt,px,py,s,q,g);
+    const rise=opt?.mode==="street"?.35*s:0,riseX=rise*Math.sin(opt?.rotation||0),riseY=rise*Math.cos(opt?.rotation||0);
+    const X=q=>px(q.x)+riseX*(q.y-g),Y=q=>py(q.z)-riseY*(q.y-g);
     const node=(bone,x,y,z)=>toWorld(root,bone.map([x,y,z],[]));
     function line(a,b,width,color){
-      const v=project(a),w=project(b);ctx.strokeStyle=color;ctx.lineWidth=Math.max(.47,s*width);
-      ctx.beginPath();ctx.moveTo(...v);ctx.lineTo(...w);ctx.stroke();
+      ctx.strokeStyle=color;ctx.lineWidth=Math.max(.47,s*width);
+      ctx.beginPath();ctx.moveTo(X(a),Y(a));ctx.lineTo(X(b),Y(b));ctx.stroke();
     }
     function polygon(points,color){
-      ctx.fillStyle=color;ctx.beginPath();for(let i=0;i<points.length;i++){const q=project(points[i]);if(i)ctx.lineTo(...q);else ctx.moveTo(...q);}
+      ctx.fillStyle=color;ctx.beginPath();for(let i=0;i<points.length;i++){const q=points[i];if(i)ctx.lineTo(X(q),Y(q));else ctx.moveTo(X(q),Y(q));}
       ctx.closePath();ctx.fill();
     }
     function circle(frame,x,y,z,rx,rz,color){
-      const pts=[];for(let j=0;j<14;j++){const a=tau*j/14;pts.push(at(frame,x+rx*Math.cos(a),y,z+rz*Math.sin(a)));}
-      polygon(pts,color);
+      ctx.fillStyle=color;ctx.beginPath();
+      for(let j=0;j<14;j++){const angle=tau*j/14,q=at(frame,x+rx*Math.cos(angle),y,z+rz*Math.sin(angle));
+        if(j)ctx.lineTo(X(q),Y(q));else ctx.moveTo(X(q),Y(q));}
+      ctx.closePath();ctx.fill();
     }
     const role=p.role,[skin,ordinary,pants]=colors[role],kit=opts.kit||a.kit;
     const jersey=role==="player"&&window.BayCourtPlayers?.kits?.[kit],shirt=jersey?.body||ordinary;

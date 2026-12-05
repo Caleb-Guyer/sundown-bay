@@ -424,12 +424,11 @@
   function pose(r,a,t=0,band){
     if(!r||!a?.motion)return false;actors.set(a,r);return state(r,a,t,band)?.changed||false;
   }
-  function skeleton(a,t,b){
-    const native=actors.get(a),m=a.motion;if(!m)return null;
+  function skeleton(a,t,b,outline=false){
+    const native=!outline&&actors.get(a),m=a.motion;if(!m)return null;
     if(native&&posed.get(native)?.motion===m){state(native,a,t,b);return native;}
     let r=fallback.get(m);
-    if(!r){r=new BayPlayerMesh(colors[a.id]||[playerWear.skin,playerWear.shirt,playerWear.pants],"local");
-      r.bindings.length=0;r.rest=r.vertices=new Float32Array(0);fallback.set(m,r);}
+    if(!r){r=BayPlayerMesh.skeleton();fallback.set(m,r);}
     state(r,a,t,b);return r;
   }
   function props(list,a,t=0,b){
@@ -476,7 +475,7 @@
   }
   function mapActor(c,a,x,y,s,t=0,b){
     if(!a?.motion||!Number.isFinite(s)||s<=0)return;
-    const ride=a.motion.ride,vehicle=[a.ride,a.car,a.vehicle].find(v=>v?.kind);
+    const ride=a.motion.ride,vehicle=a.ride?.kind?a.ride:a.car?.kind?a.car:a.vehicle?.kind?a.vehicle:null;
     c.save();c.translate(x,y);c.scale(s,s);
     if(ride?.seat>=.95&&vehicle){mapCabin(c,a,vehicle);c.restore();return;}
     if(ride&&vehicle){
@@ -485,16 +484,16 @@
       c.beginPath();c.rect(-24,-24,48,48);c.moveTo(-X,-F);c.lineTo(X,-F);c.lineTo(X,R);c.lineTo(-X,R);c.closePath();
       c.clip("evenodd");c.setTransform(matrix);
     }
-    const r=skeleton(a,t,b);if(!r){c.restore();return;}
+    const r=skeleton(a,t,b,true);if(!r){c.restore();return;}
     const p=swatch(a),yaw=a.yaw||0,cs=Math.cos(yaw),sn=Math.sin(yaw);
     const atStage=Math.abs(a.x-187)<13&&Math.abs(a.z-83)<13;
     const base=a.motion.lift+(atStage?(a.y||0):0),sx=.22,sz=.27;
-    const P=q=>[q[0]*cs+q[2]*sn+(q[1]+base)*sx,q[0]*sn-q[2]*cs-(q[1]+base)*sz];
+    const X=q=>q[0]*cs+q[2]*sn+(q[1]+base)*sx,Y=q=>q[0]*sn-q[2]*cs-(q[1]+base)*sz;
     const D=q=>q[1]-sx*(q[0]*cs+q[2]*sn)-sz*(-q[0]*sn+q[2]*cs);
-    const blobs=(q,rx,ry,color,rotation=0)=>{const [u,v]=P(q);c.fillStyle=color;c.beginPath();c.ellipse(u,v,rx,ry,rotation,0,tau);c.fill();};
+    const blobs=(q,rx,ry,color,rotation=0)=>{c.fillStyle=color;c.beginPath();c.ellipse(X(q),Y(q),rx,ry,rotation,0,tau);c.fill();};
     function path(points,col,w=0){
-      c.beginPath();const start=P(points[0]);c.moveTo(start[0],start[1]);
-      for(let j=1;j<points.length;j++){const q=P(points[j]);c.lineTo(q[0],q[1]);}
+      c.beginPath();const start=points[0];c.moveTo(X(start),Y(start));
+      for(let j=1;j<points.length;j++){const q=points[j];c.lineTo(X(q),Y(q));}
       if(w){c.lineWidth=w;c.strokeStyle=col;c.stroke();}else{c.closePath();c.fillStyle=col;c.fill();}
     }
     c.lineCap="round";c.lineJoin="round";
@@ -521,9 +520,9 @@
     const nearSide=sn*sx+cs*sz<0?1:-1,sideZ=nearSide*.120;
     layer(D(ch(0,1.195,.002)),()=>{
       path([ch(-.19,1.40,-.069),ch(.19,1.40,-.069),ch(.207,1.407,.027),ch(.168,1.378,.106),ch(.143,.965,.103),ch(-.137,.965,.103),ch(-.176,1.380,.108),ch(-.207,1.409,.028)],p.shirt);
-      const pts=[ch(-.169,1.428,sideZ),ch(.169,1.428,sideZ),ch(-.169,.967,sideZ)].map(P);
-      if(s>9){const stamp=shirtPrint(a.id,a.kit)[nearSide],[origin,u,v]=pts;
-        c.save();c.transform((u[0]-origin[0])/stampWidth,(u[1]-origin[1])/stampWidth,(v[0]-origin[0])/stampHeight,(v[1]-origin[1])/stampHeight,origin[0],origin[1]);c.drawImage(stamp,0,0);c.restore();}
+      if(s>9){const stamp=shirtPrint(a.id,a.kit)[nearSide],origin=ch(-.169,1.428,sideZ),u=ch(.169,1.428,sideZ),v=ch(-.169,.967,sideZ);
+        const left=X(origin),top=Y(origin);
+        c.save();c.transform((X(u)-left)/stampWidth,(Y(u)-top)/stampWidth,(X(v)-left)/stampHeight,(Y(v)-top)/stampHeight,left,top);c.drawImage(stamp,0,0);c.restore();}
     });
     layer(D(head(0,1.683,0)),()=>{
       blobs(head(0,1.658,.018),.113,.108,p.skin,yaw);

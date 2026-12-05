@@ -25,16 +25,34 @@ module.exports=async function palmaPits({js,key,tap,verify,stage,snap,mode}){
         return draw.apply(this,arguments);
       };}`);
   }else{
-    await js(`{const paint=window.drawBayMap,shirt=parseInt(q.pitDriver.shirt.slice(1),16);
+    // Compare the displayed driver with two renders of this exact frame. At low
+    // resolution a whole jacket can be antialiased with the pavement.
+    await js(`{const paint=window.drawBayMap,probe=document.createElement("canvas");
+      const control=probe.getContext("2d",{willReadFrequently:true});
       window.drawBayMap=function(ctx,state){
         const result=paint(ctx,state);
         if(state.mode==="street"){
           const a=state.rotation||0,dx=(q.pitDriver.x-state.cx)*state.scale,dy=(state.cz-q.pitDriver.z)*state.scale;
           const x=ctx.canvas.width/2+dx*Math.cos(a)+dy*Math.sin(a),y=ctx.canvas.height/2-dx*Math.sin(a)+dy*Math.cos(a);
-          if(x>9&&y>9&&x<ctx.canvas.width-9&&y<ctx.canvas.height-9){
-            const pixels=ctx.getImageData(Math.floor(x)-8,Math.floor(y)-8,17,17).data;
-            for(let i=0;i<pixels.length;i+=4)if((pixels[i]<<16|pixels[i+1]<<8|pixels[i+2])===shirt){
-              q.rivalPainted=true;window.drawBayMap=paint;break;
+          const people=BayPalmaPaddock.people,index=people.indexOf(q.pitDriver);
+          if(index>=0&&x>9&&y>9&&x<ctx.canvas.width-9&&y<ctx.canvas.height-9){
+            if(probe.width!==ctx.canvas.width)probe.width=ctx.canvas.width;
+            if(probe.height!==ctx.canvas.height)probe.height=ctx.canvas.height;
+            const sample=c=>c.getImageData(Math.floor(x)-8,Math.floor(y)-8,17,17).data;
+            const displayed=sample(ctx);
+            people.splice(index,1);
+            try{paint(control,state);}finally{people.splice(index,0,q.pitDriver);}
+            const absent=sample(control);
+            paint(control,state);
+            const present=sample(control);
+            let changed=0;
+            const difference=(left,right,i)=>Math.max(Math.abs(left[i]-right[i]),
+              Math.abs(left[i+1]-right[i+1]),Math.abs(left[i+2]-right[i+2]));
+            for(let i=0;i<present.length;i+=4){
+              if(difference(present,displayed,i)<=2&&difference(present,absent,i)>=12)changed++;
+            }
+            if(changed>=3){
+              q.rivalPainted=true;window.drawBayMap=paint;
             }
           }
         }

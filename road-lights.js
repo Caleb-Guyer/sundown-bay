@@ -1,7 +1,7 @@
 (() => {
   const size=192, metres=.75, span=size*metres, rays=32;
   const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
-  const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+  const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
   const flashing=(v,t)=>BayBoulevardLanes.flash(v,t);
   const red=[142,23,20],blue=[24,68,152],amber=[155,79,18];
   function signalSide(v,t){
@@ -47,12 +47,18 @@
       this.black=new Uint32Array(Uint8Array.of(0,0,0,255).buffer)[0];
       this.rows=[new Float64Array(size),new Float64Array(size)];
       this.size=size;this.span=span;this.version=0;this.last=-Infinity;this.enabled=false;
+      this.clip=null;this.firstCol=this.firstRow=0;this.endCol=this.endRow=size;
       this.canvasVersion=-1;this.stops=new Float32Array(rays+1);this.glare=new WeakMap();
     }
-    update(t,focus,own,cars,patrol,light,wet,bus,renderField=true){
-      if(t>=this.last&&t-this.last<(Math.abs(own?.speed||0)>8?.045:.075)&&own===this.driver&&!!own?.mainBeam===this.high&&this.renderField===renderField)return;
+    update(t,focus,own,cars,patrol,light,wet,bus,renderField=true,bounds=null){
+      const clip=this.clip;
+      const covered=bounds&&clip?Math.abs(bounds.x-clip.x)+bounds.rx<=clip.rx&&
+        Math.abs(bounds.z-clip.z)+bounds.rz<=clip.rz:!bounds&&!clip;
+      if(covered&&t>=this.last&&t-this.last<(Math.abs(own?.speed||0)>8?.045:.075)&&own===this.driver&&!!own?.mainBeam===this.high&&this.renderField===renderField)return;
       const dt=clamp(t-this.last,0,.16);
       this.last=t;this.driver=own;this.high=!!own?.mainBeam;this.renderField=renderField;
+      // Keep a few metres around this frame for small moves between light updates.
+      this.clip=bounds?{x:bounds.x,z:bounds.z,rx:bounds.rx+4,rz:bounds.rz+4}:null;
       const checkGlare=this.high&&light>.16;
       if(!renderField&&!checkGlare){this.enabled=false;return;}
       const nearby=[];
@@ -67,6 +73,11 @@
       nearby.sort((a,b)=>a.d-b.d);
       this.left=Math.round(focus.x/metres)*metres-span*.5;
       this.north=Math.round(focus.z/metres)*metres+span*.5;
+      const area=this.clip;
+      this.firstCol=area?clamp(Math.floor((area.x-area.rx-this.left)/metres),0,size):0;
+      this.endCol=area?clamp(Math.ceil((area.x+area.rx-this.left)/metres),0,size):size;
+      this.firstRow=area?clamp(Math.floor((this.north-area.z-area.rz)/metres),0,size):0;
+      this.endRow=area?clamp(Math.ceil((this.north-area.z+area.rz)/metres),0,size):size;
       const blocks=this.buildings.filter(b=>Math.abs(b.x-focus.x)<92+b.w&&Math.abs(b.z-focus.z)<92+b.d);
       const sources=[];
       let lampCount=0;
@@ -136,10 +147,10 @@
     }
     paint(x,z,s,c,length,slope,rgb,gain,blocks){
       const half=length*slope+.45,tipX=x+s*length,tipZ=z+c*length;
-      const minX=clamp(Math.floor((Math.min(x-.5,tipX-half*Math.abs(c))-this.left)/metres),0,size);
-      const maxX=clamp(Math.ceil((Math.max(x+.5,tipX+half*Math.abs(c))-this.left)/metres),0,size);
-      const minY=clamp(Math.floor((this.north-Math.max(z+.5,tipZ+half*Math.abs(s)))/metres),0,size);
-      const maxY=clamp(Math.ceil((this.north-Math.min(z-.5,tipZ-half*Math.abs(s)))/metres),0,size);
+      const minX=Math.max(this.firstCol,Math.floor((Math.min(x-.5,tipX-half*Math.abs(c))-this.left)/metres));
+      const maxX=Math.min(this.endCol,Math.ceil((Math.max(x+.5,tipX+half*Math.abs(c))-this.left)/metres));
+      const minY=Math.max(this.firstRow,Math.floor((this.north-Math.max(z+.5,tipZ+half*Math.abs(s)))/metres));
+      const maxY=Math.min(this.endRow,Math.ceil((this.north-Math.min(z-.5,tipZ-half*Math.abs(s)))/metres));
       // Start the visibility fan a little behind the lens so it has width at the bumper.
       const offset=.45/slope,ox=x-s*offset,oz=z-c*offset,full=length+offset,stops=this.stops;
       if(minX>=maxX||minY>=maxY)return;
@@ -187,17 +198,18 @@
       }
     }
     drawMap(ctx,px,py,scale){
-      if(!this.enabled)return;
+      const x=this.firstCol,y=this.firstRow,w=this.endCol-x,h=this.endRow-y;
+      if(!this.enabled||w<=0||h<=0)return;
       if(!this.canvas){
         this.canvas=document.createElement("canvas");this.canvas.width=this.canvas.height=size;
         this.context=this.canvas.getContext("2d",{alpha:false});
         this.image=new ImageData(this.pixels,size,size);
       }
       if(this.canvasVersion!==this.version){
-        this.context.putImageData(this.image,0,0);this.canvasVersion=this.version;
+        this.context.putImageData(this.image,0,0,x,y,w,h);this.canvasVersion=this.version;
       }
       ctx.save();ctx.globalCompositeOperation="lighter";ctx.globalAlpha=.58;
-      ctx.drawImage(this.canvas,px(this.left),py(this.north),span*scale,span*scale);ctx.restore();
+      ctx.drawImage(this.canvas,x,y,w,h,px(this.left+x*metres),py(this.north-y*metres),w*metres*scale,h*metres*scale);ctx.restore();
     }
   }
   window.BayRoadLights={Field,signalSide};

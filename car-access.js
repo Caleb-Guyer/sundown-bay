@@ -9,24 +9,28 @@
     const a=-side*angle,c=Math.cos(a),n=Math.sin(a),hx=side*s.hingeX;
     return {x:hx+(x-hx)*c+(z-s.hingeZ)*n,z:s.hingeZ-(x-hx)*n+(z-s.hingeZ)*c};
   }
-  function canOpen(v,s,side,clear){
+  const doorSweeps=new WeakMap();
+  function canOpen(s,side,clearLocal){
     const curb=outside(s,side);
-    for(const p of [curb,{x:curb.x+side*.68,z:curb.z+.18}]){
-      const w=world(v,p.x,p.z);if(!clear(w.x,w.z,.30))return false;
+    if(!clearLocal(curb.x,curb.z,.30)||!clearLocal(curb.x+side*.68,curb.z+.18,.30))return false;
+    let sweeps=doorSweeps.get(s);
+    if(!sweeps){sweeps={};doorSweeps.set(s,sweeps);}
+    if(!sweeps[side]){
+      const points=[];
+      for(let i=0;i<=6;i++)for(const f of [.15,.55,1])
+        points.push(swinging(s,side,i/6*1.13,side*s.hingeX,mix(s.hingeZ,s.back,f)));
+      sweeps[side]=points;
     }
-    for(let i=0;i<=6;i++)for(const f of [.15,.55,1]){
-      const tip=swinging(s,side,i/6*1.13,side*s.hingeX,mix(s.hingeZ,s.back,f));
-      const w=world(v,tip.x,tip.z);if(!clear(w.x,w.z,.13))return false;
-    }
+    for(const p of sweeps[side])if(!clearLocal(p.x,p.z,.13))return false;
     return true;
   }
-  function pathLength(v,s,points,clear){
+  function pathLength(s,points,clearLocal){
     let length=0,depth=-Infinity;
     for(let j=1;j<points.length;j++){
       const a=points[j-1],b=points[j],d=Math.hypot(b.x-a.x,b.z-a.z),steps=Math.max(1,Math.ceil(d/.22));
       for(let i=0;i<=steps;i++){
-        const x=mix(a.x,b.x,i/steps),z=mix(a.z,b.z,i/steps),w=world(v,x,z);
-        if(!clear(w.x,w.z,.28))return Infinity;
+        const x=mix(a.x,b.x,i/steps),z=mix(a.z,b.z,i/steps);
+        if(!clearLocal(x,z,.28))return Infinity;
         const hull=Math.max(Math.abs(x)-s.track,Math.abs(z)-s.halfLength);
         if(hull<.20&&((j===1&&i===0)?false:hull<Math.min(.20,depth)-.001))return Infinity;
         depth=hull;
@@ -38,21 +42,30 @@
   function plan(v,hero,exiting,clear,requiredSide=0,rear=false){
     const body=bayCarLayout(v.kind),s=rear?body.rearDoor:body,start=local(v,hero.x,hero.z);
     if(!s)return null;
+    const cos=Math.cos(v.yaw),sin=Math.sin(v.yaw);
+    const clearLocal=(x,z,r)=>clear(v.x+cos*x+sin*z,v.z-sin*x+cos*z,r);
     let best=null,cost=Infinity;
     for(const side of [-1,1]){
       if(requiredSide&&side!==requiredSide)continue;
-      if(!canOpen(v,s,side,clear))continue;
+      if(!canOpen(s,side,clearLocal))continue;
       const curb=outside(s,side);
       if(exiting)return {side,points:[]};
       const flank=s.track+.42,len=s.halfLength+.43,entrySide=start.x<0?-1:1;
-      const paths=[[start,curb]];
+      const penalty=side===1?.70:0;
+      const direct=pathLength(s,[start,curb],clearLocal)+penalty;
+      if(Number.isFinite(direct)){
+        // No path around a bumper can shorten a clear straight walk to this door.
+        if(direct<cost){cost=direct;best={side,points:[world(v,curb.x,curb.z)]};}
+        continue;
+      }
+      const paths=[];
       for(const end of [-len,len]){
         const far={x:entrySide*flank,z:end},near={x:side*flank,z:end};
         paths.push([start,near,curb]);
         if(entrySide!==side)paths.push([start,far,near,curb]);
       }
       for(const path of paths){
-        const d=pathLength(v,s,path,clear)+(side===1?.70:0);
+        const d=pathLength(s,path,clearLocal)+penalty;
         if(d<cost){cost=d;best={side,points:path.slice(1).map(q=>world(v,q.x,q.z))};}
       }
     }

@@ -1,9 +1,13 @@
 (() => {
   const teal="#418883",cream="#f1d9a9",red="#c6533b",blue="#647c8c",ink="#384e51",wood="#aa7952";
-  const marks=[],coast=z=>BaySwimming.coast(z);
+  const marks=[],markBands=[],coast=z=>BaySwimming.coast(z);
   for(let i=0;i<490;i++){
     const z=((i*977)%3607)*.1-180,x=167.6+((i*353)%413)*.1;
-    marks.push({x,z,l:.18+(i*19%71)*.018,angle:.84+(i%13)*.034,light:i%4===0});
+    const p={x,z,l:.18+(i*19%71)*.018,angle:.84+(i%13)*.034,light:i%4===0};
+    marks.push(p);
+    const band=Math.floor((z+180)/36);
+    if(!markBands[band])markBands[band]={z:-162+36*band,grains:[[],[]]};
+    markBands[band].grains[Number(p.light)].push(p);
   }
   function beachMesh(g){
     // Broad bands of packed, salt-darkened sand run parallel to the shoreline.
@@ -109,13 +113,32 @@
   function mapGround(c,px,py,s,b,visible){
     if(!visible(px(188),py(0),185*s))return;
     c.save();c.lineCap="round";
-    for(const p of marks){if(!visible(px(p.x),py(p.z),2*s))continue;c.lineWidth=.065*s;c.strokeStyle=p.light?"#edcfa8":"#d2b78f";
-      c.beginPath();c.moveTo(px(p.x-p.l*.58),py(p.z-p.l*.68));c.lineTo(px(p.x+p.l*.58),py(p.z+p.l*.68));c.stroke();}
+    // Each sand grain is a disjoint stroke. Two world-space paths per visible
+    // strip preserve the hairline width at every zoom and camera rotation.
+    c.save();c.translate(px(0),py(0));c.scale(s,-s);c.lineWidth=.065;
+    for(const band of markBands){
+      if(!visible(px(188),py(band.z),30*s))continue;
+      for(let k=0;k<2;k++){
+        const grains=band.grains[k];if(!grains.length)continue;
+        c.strokeStyle=k?"#edcfa8":"#d2b78f";
+        if(typeof Path2D==="function"){
+          band.paths||=[];
+          if(!band.paths[k]){const path=new Path2D();sandStrokes(path,grains);band.paths[k]=path;}
+          c.stroke(band.paths[k]);
+        }else{c.beginPath();sandStrokes(c,grains);c.stroke();}
+      }
+    }
+    c.restore();
     for(const r of b.ruts){if(!visible(px(r.a.x),py(r.a.z),3*s))continue;
       c.lineWidth=r.width*2*s;c.strokeStyle=r.soft>.55?"#a18b70":"#b29b7e";c.beginPath();c.moveTo(px(r.a.x),py(r.a.z));c.lineTo(px(r.b.x),py(r.b.z));c.stroke();}
     c.fillStyle="#b59b7d";for(const p of b.feet){if(!visible(px(p.x),py(p.z),s))continue;
       c.beginPath();c.ellipse(px(p.x),py(p.z),.064*s,.14*s,p.yaw,0,2*Math.PI);c.fill();}
     c.restore();
+  }
+  function sandStrokes(path,grains){
+    for(const p of grains){
+      path.moveTo(p.x-p.l*.58,p.z-p.l*.68);path.lineTo(p.x+p.l*.58,p.z+p.l*.68);
+    }
   }
   function map(c,px,py,s,b,hero,visible){
     const v=b.v;

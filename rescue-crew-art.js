@@ -294,7 +294,10 @@
   const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),lerp=(a,b,u)=>a.map((v,i)=>mix(v,b[i],u));
   const xyz=p=>[p.x,p.y||0,p.z],turn=(p,y)=>[p[0]*Math.cos(y)+p[2]*Math.sin(y),p[1],p[2]*Math.cos(y)-p[0]*Math.sin(y)];
   const actorLocal=(a,p)=>turn(sub(xyz(p),xyz(a)),-(a.yaw||0));
-  const actorWorld=(a,p)=>{const v=add(xyz(a),turn(p,a.yaw||0));return{x:v[0],y:v[1],z:v[2]};};
+  const actorWorld=(a,p)=>{
+    const cs=Math.cos(a.yaw||0),sn=Math.sin(a.yaw||0);
+    return {x:a.x+(p[0]*cs+p[2]*sn),y:(a.y||0)+p[1],z:a.z+(p[2]*cs-p[0]*sn)};
+  };
   const palms=[[-.238,.977,.052],[.238,.977,.052]],sides=[-1,1],idleMotions=new WeakMap();
   function chain(a,to,u,v,bias,k,b){
     const dx=to[0]-a[0],dy=to[1]-a[1],dz=to[2]-a[2],len=Math.max(.00001,Math.hypot(dx,dy,dz));
@@ -579,17 +582,17 @@
   const street=opt=>opt?.mode!=="atlas"&&opt?.mode!=="radar";
   function ink(ctx,opt,px,py,s,ground){
     const dx=.35*Math.sin(opt?.rotation||0),dz=.35*Math.cos(opt?.rotation||0);
-    function screen(p){return [px(p.x)+(p.y-ground)*s*dx,py(p.z)-(p.y-ground)*s*dz];}
+    const x=p=>px(p.x)+(p.y-ground)*s*dx,y=p=>py(p.z)-(p.y-ground)*s*dz;
     function polygon(points,col){
       ctx.fillStyle=col;ctx.beginPath();
-      points.forEach((p,i)=>{const [x,y]=screen(p);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.closePath();ctx.fill();
+      for(let i=0;i<points.length;i++){const p=points[i];if(i)ctx.lineTo(x(p),y(p));else ctx.moveTo(x(p),y(p));}ctx.closePath();ctx.fill();
     }
     function line(a,b,w,col){
-      const [x,y]=screen(a),[u,v]=screen(b);ctx.strokeStyle=col;ctx.lineWidth=Math.max(.46,s*w);
-      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
+      ctx.strokeStyle=col;ctx.lineWidth=Math.max(.46,s*w);
+      ctx.beginPath();ctx.moveTo(x(a),y(a));ctx.lineTo(x(b),y(b));ctx.stroke();
     }
     function disk(p,rx,rz,col){
-      const [x,y]=screen(p);ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(x,y,Math.max(.4,s*rx),Math.max(.4,s*rz),0,0,tau);ctx.fill();
+      ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(x(p),y(p),Math.max(.4,s*rx),Math.max(.4,s*rz),0,0,tau);ctx.fill();
     }
     return {line,polygon,disk};
   }
@@ -615,10 +618,7 @@
   }
   let outlineRig;
   function mapRig(){
-    if(!outlineRig){
-      outlineRig=new BayPlayerMesh(colors.medic,"local");outlineRig.skin=()=>{};
-      outlineRig.rest=outlineRig.vertices=new Float32Array();outlineRig.bindings=[];
-    }
+    outlineRig??=BayPlayerMesh.skeleton();
     outlineRig.lastRevision=-1;return outlineRig;
   }
   function personMap(ctx,opt,px,py,s,a,t=0,role="medic",action=a?.action||"idle",c,progress=a?.progress??0){

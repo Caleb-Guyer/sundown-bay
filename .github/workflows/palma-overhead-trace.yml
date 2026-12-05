@@ -14,7 +14,7 @@ jobs:
           persist-credentials: false
       - name: Check exact release, Chrome and runner
         run: |
-          test "$(sha256sum sundown.js | cut -c1-16)" = f588f1a12560ec10
+          test "$(sha256sum sundown.js | cut -c1-16)" = 0ed8fe2f09474cd4
           google-chrome --version
           lscpu
       - name: Measure game phases at the city intersection

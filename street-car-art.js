@@ -204,8 +204,30 @@
       add(register(model,"registry/"+p.kind+"/signal"+side,g=>{lamp(g,p,true,side,true);lamp(g,p,false,side,true);}),.97);
     }
   }
+  function outline(path,coords){
+    path.moveTo(...coords[0]);for(let i=1;i<coords.length;i++)path.lineTo(...coords[i]);path.closePath();
+  }
   function paintShape(c,coords,color){
-    c.beginPath();c.moveTo(...coords[0]);for(let i=1;i<coords.length;i++)c.lineTo(...coords[i]);c.closePath();c.fillStyle=color;c.fill();
+    c.beginPath();outline(c,coords);c.fillStyle=color;c.fill();
+  }
+  function paintDecal(c,pieces){
+    for(const piece of pieces){
+      const [points,color]=piece;
+      if(typeof Path2D!=="function"){paintShape(c,points,color);continue;}
+      if(!piece.path){piece.path=new Path2D();outline(piece.path,points);}
+      c.fillStyle=color;c.fill(piece.path);
+    }
+  }
+  function lensCorners(x,y,side,dir){
+    return [[x,y-dir*.104],[x+side*.12,y-dir*.174],[x+side*.087,y+dir*.080],[x-side*.038,y+dir*.080]];
+  }
+  function stockLenses(c,p,b,l){
+    if(!p.lensOutline){
+      const path=new Path2D();
+      for(const side of [-1,1])for(const dir of [-1,1])outline(path,lensCorners(side*(b-.145),dir*(l-.125),side,dir));
+      p.lensOutline=path;
+    }
+    c.fillStyle="#aa673b";c.fill(p.lensOutline);
   }
   function mapGuest(c,v,b){
     let shapes=mapCargo.get(v.guestId);
@@ -220,7 +242,7 @@
       }
       mapCargo.set(v.guestId,shapes);
     }
-    for(const [pts,ink] of shapes)paintShape(c,pts,ink);
+    paintDecal(c,shapes);
   }
   function map(c,v,x,y,scale,t,main=false){
     if(scale>=2.2&&(v.clubBuild||v.upgrades?.subwoofer)){
@@ -257,12 +279,14 @@
         BayOpenWindows.sticker(v.fmSticker,(pts,col)=>art.push([pts.map(([u,h])=>[u,-mix(rear,roofRear,h)]),col]));
         mapCargo.set(key,art);
       }
-      for(const [pts,col] of mapCargo.get(key))paintShape(c,pts,col);
+      paintDecal(c,mapCargo.get(key));
     }
-    let tail=0;
+    const standard=!damage&&!on&&typeof Path2D==="function";
+    if(standard)stockLenses(c,p,b,l);
+    let tail=standard?l-.125:0;
     for(const side of [-1,1]){
       const lit=on&&side===v.indicator;
-      for(const dir of [-1,1]){
+      if(!standard)for(const dir of [-1,1]){
         let xx=side*(b-.145),yy=dir*(l-.125);
         if(damage){
           const lens=damage.ends[side<0?0:1][dir<0?"head":"back"];
@@ -270,7 +294,7 @@
           xx=side*(outer+.02);yy=center*2/lens.length;
         }
         if(dir>0)tail+=yy*.5;
-        paintShape(c,[[xx,yy-dir*.104],[xx+side*.12,yy-dir*.174],[xx+side*.087,yy+dir*.080],[xx-side*.038,yy+dir*.080]],lit?"#ffac31":"#aa673b");
+        paintShape(c,lensCorners(xx,yy,side,dir),lit?"#ffac31":"#aa673b");
         if(lit){c.fillStyle="#ffe7a0";c.fillRect(xx-.054,yy-.042,.108,.084);}
       }
       if(scale<4)continue;

@@ -704,13 +704,14 @@
         }return;
       }
       if((cot.fold<.995||v.rearOpen>.01)&&visible(px(cot.x),py(cot.z),5*s))BayRescueCrew.cotMap(c,opt,px,py,s,cot,t);
-      const actors=[this.dispatcher,this.nurse,this.medic,this.driver];if(this.deferredPerson)actors.push(this.deferredPerson);
+      const actors=this.mapActors??=[];actors.length=0;
+      actors.push(this.dispatcher,this.nurse,this.medic,this.driver);if(this.deferredPerson)actors.push(this.deferredPerson);
       if(this.bodyVisible)actors.push(this.patient);
       if(this.recovering&&(!this.bodyVisible||this.recovering!==this.patient))actors.push(this.recovering);
       if(this.waiting&&!actors.includes(this.waiting))actors.push(this.waiting);
       if(this.wardTransfer)actors.push(this.wardTransfer);
-      for(const a of actors)if(!a.seatMode&&!BayPalmClinic.occludesActor(a,opt.player)&&visible(px(a.x),py(a.z),3*s))BayRescueCrew.personMap(c,opt,px,py,s,a,t,a.role,a.action,cot,a.action==="transfer"?this.progress:a.progress||0);
-      if(this.holding)BayRescueCrew.personMap(c,opt,px,py,s,opt.player,t,"player","push",cot);
+      for(const a of actors)if(!a.seatMode&&visible(px(a.x),py(a.z),3*s)&&!BayPalmClinic.occludesActor(a,opt.player))BayRescueCrew.personMap(c,opt,px,py,s,a,t,a.role,a.action,cot,a.action==="transfer"?this.progress:a.progress||0);
+      if(this.holding&&opt.player&&visible(px(opt.player.x),py(opt.player.z),3*s))BayRescueCrew.personMap(c,opt,px,py,s,opt.player,t,"player","push",cot);
     }
     yielding(v,ux,uz,remaining,offset,time){return yieldTo(this.v,"rescueYield",v,ux,uz,remaining,offset,time);}
   }
