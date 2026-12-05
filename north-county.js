@@ -278,6 +278,34 @@
     const edge=x<diagonal?b:a;
     return y+(x-diagonal)*(edge[j+1][1]-edge[j][1])/(edge[j+1][0]-edge[j][0]);
   }
+  // Trace the short radio and lamp sightlines against the same surveyed hillside as the wheels.
+  function sightFraction(a,b,limit=1){
+    if(Math.max(a.z,b.z)<414||Math.min(a.z,b.z)>990||Math.min(a.y,b.y)>74||limit<=0)return limit;
+    const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
+    let first=0,last=limit;
+    if(dz){
+      const south=(414-a.z)/dz,north=(990-a.z)/dz;
+      first=Math.max(first,Math.min(south,north));last=Math.min(last,Math.max(south,north));
+    }
+    if(last<first)return limit;
+    const below=t=>{
+      const x=a.x+dx*t,z=a.z+dz*t;
+      return land(x,z)&&a.y+dy*t<height(x,z);
+    };
+    if(below(first))return first;
+    const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)*(last-first)/2));
+    for(let i=1;i<=steps;i++){
+      let hi=first+(last-first)*i/steps;
+      if(!below(hi))continue;
+      let lo=first+(last-first)*(i-1)/steps;
+      for(let k=0;k<7;k++){
+        const mid=(hi+lo)/2;
+        if(below(mid))hi=mid;else lo=mid;
+      }
+      return lo;
+    }
+    return limit;
+  }
   let chalk;
   function chalkMarks(){
     if(chalk)return chalk;
@@ -803,5 +831,5 @@
     }
     return false;
   }
-  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,locals,errand,delivery,packing,scaleTicket,pullOffs,turnoutDirections,turnoutStop,carryBox,get carrying(){return crate==="aboard";},trafficLoop,section,land,height,floor,islandLand,islandFloor,world,printSigns,chart,chalkMap,lanePaint,obstacles,treeContact,roadsideClear};
+  window.BayNorthCounty={roads,places,prison,island,jail,lookout,quarry,locals,errand,delivery,packing,scaleTicket,pullOffs,turnoutDirections,turnoutStop,carryBox,get carrying(){return crate==="aboard";},trafficLoop,section,land,height,floor,sightFraction,islandLand,islandFloor,world,printSigns,chart,chalkMap,lanePaint,obstacles,treeContact,roadsideClear};
 })();

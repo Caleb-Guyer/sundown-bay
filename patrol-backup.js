@@ -121,9 +121,10 @@
       if(rail.hit)rail.fall=Math.min(1,rail.fall+dt*3.8);
       return punctured;
     }
-    floorForAircraft(x,z){
-      let floor=0;
-      for(const o of this.cover){
+    floorForAircraft(x,z,ground=BayPursuit.ground({x,z})){
+      let floor=ground;
+      if(this.skyCover?.all!==this.cover)this.skyCover=new BayStreetSpace(this.cover,5.6);
+      for(const o of this.skyCover.near(x,z,5.6)){
         if(Math.abs(o.x-x)<o.w*.5+5.6&&Math.abs(o.z-z)<o.d*.5+5.6)floor=Math.max(floor,o.top);
       }
       return floor+4.1;
@@ -135,7 +136,7 @@
     }
     dispatchAir(k){
       const dir=this.flightDirection(k),x=k.x+dir.x*71+dir.z*24,z=k.z+dir.z*71-dir.x*24;
-      const altitude=Math.max(20,this.floorForAircraft(x,z));
+      const ground=BayPursuit.ground({x,z}),altitude=Math.max(ground+20,this.floorForAircraft(x,z,ground));
       this.air={x,z,y:altitude,streetHull:{reach:4.4,track:1.25,halfLength:3.9,lift:.4,height:1.5},yaw:Math.atan2(k.x-x,k.z-z),vx:0,vz:0,lean:0,pitch:0,
         age:0,scanIn:0,ceiling:altitude,beamFraction:1,spotX:k.x+dir.x*28,spotZ:k.z+dir.z*28,
         radius:7.2,lit:0,sees:false,light:0,rotor:0};
@@ -168,15 +169,15 @@
       if(a.scanIn<=0){
         a.scanAge=a.age;
         a.scanIn+=.10;
-        const floor=this.floorForAircraft(a.x,a.z);
-        const nextFloor=this.floorForAircraft(a.x+a.vx*.95,a.z+a.vz*.95);
-        a.ceiling=Math.max(floor,nextFloor,15.9+Math.sin(t*.63)*1.2);
+        const ahead={x:a.x+a.vx*.95,z:a.z+a.vz*.95},ground=BayPursuit.ground(a),nextGround=BayPursuit.ground(ahead);
+        const floor=this.floorForAircraft(a.x,a.z,ground),nextFloor=this.floorForAircraft(ahead.x,ahead.z,nextGround);
+        a.ceiling=Math.max(floor,nextFloor,Math.max(ground,nextGround)+15.9+Math.sin(t*.63)*1.2);
         a.y=Math.max(a.y,floor);
         const lamp=this.lamp(a);
-        a.spotY=this.lightFloor(a.spotX,a.spotZ)+.20;
-        a.beamFraction=BayCamera.safeFraction(lamp,{x:a.spotX,y:a.spotY+.16,z:a.spotZ},this.cover);
+        a.spotY=Math.max(this.lightFloor(a.spotX,a.spotZ),BayPursuit.ground({x:a.spotX,z:a.spotZ}))+.20;
+        a.beamFraction=BayPursuit.sightFraction(lamp,{x:a.spotX,y:a.spotY+.16,z:a.spotZ},this.cover);
         const inLight=a.light>.64&&Math.hypot(p.x-a.spotX,p.z-a.spotZ)<a.radius&&distance(a,p)<79;
-        const visible=!submerged&&inLight&&BayCamera.safeFraction(lamp,{x:p.x,y:1.15+(p.y||0),z:p.z},this.cover)>=1;
+        const visible=!submerged&&inLight&&BayPursuit.sightFraction(lamp,{x:p.x,y:1.15+Math.max(p.y||0,BayPursuit.ground(p)),z:p.z},this.cover)>=1;
         a.lit=visible?Math.min(.6,a.lit+.10):0;
         a.sees=a.lit>=(searching?.39:.19);
       }

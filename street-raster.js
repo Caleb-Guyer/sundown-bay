@@ -184,6 +184,7 @@
       if(!this.presenter&&!this.ctx)this.ctx=canvas.getContext("2d",contextOptions);
       this.geometry=new WeakMap();this.p=[point(),point(),point()];this.clip=[point(),point(),point(),point()];
       this.matrix=new Float64Array(12);this.prints=new WeakMap();
+      this.beamColors=new Map();
     }
     begin(view,camera,dusk,weather,inset=null){
       this.view=view;const basis=view.basis,aspect=innerWidth/innerHeight;
@@ -289,15 +290,17 @@
         const packed=!!group.offsets,stride=packed?1:3;
         for(let j=0;j<indices.length;j+=stride){
           const ia=indices[j],ib=packed?ia+6:indices[j+1],ic=packed?ia+12:indices[j+2];
+          const opacity=beam?(data[ia+3]+data[ib+3]+data[ic+3])/3:vapor;
+          if(beam&&opacity<.002)continue;
           this.vertex(data,ia,a);this.vertex(data,ib,b);this.vertex(data,ic,c);
           if(a[2]<=near&&b[2]<=near&&c[2]<=near)continue;
           if(this.texture){a[3]=data[ia+3];a[4]=data[ia+4];b[3]=data[ib+3];b[4]=data[ib+4];c[3]=data[ic+3];c[4]=data[ic+4];}
-          const v=data[ia+3],material=Math.floor((v+.25)*.5),lamp=material>=4&&material<=6?dark*.50:0;
-          const color=rgba((v-2*material)*(red+lamp*255)*light+fog*135,data[ia+4]*(green+lamp*220)*light+fog*146,
-            data[ia+5]*(blue+lamp*165)*light+fog*150);
-          const opacity=beam?(v+data[ib+3]+data[ic+3])/3:vapor;
-          if(beam&&opacity<.002)continue;
-          const ink=beam?rgba(255,240,188):color;
+          let ink=0;
+          if(!beam){
+            const v=data[ia+3],material=Math.floor((v+.25)*.5),lamp=material>=4&&material<=6?dark*.50:0;
+            ink=rgba((v-2*material)*(red+lamp*255)*light+fog*135,data[ia+4]*(green+lamp*220)*light+fog*146,
+              data[ia+5]*(blue+lamp*165)*light+fog*150);
+          }
           if(a[2]>near&&b[2]>near&&c[2]>near)this.triangle(a,b,c,ink,beam?-opacity:opacity);
           else this.clipped(ink,beam?-opacity:opacity);
         }
@@ -315,6 +318,20 @@
         prev=p;
       }
       for(let i=2;i<num;i++)this.triangle(this.clip[0],this.clip[i-1],this.clip[i],color,blend);
+    }
+    beamPalette(alpha){
+      let colors=this.beamColors.get(alpha);
+      if(colors)return colors;
+      // The rotating cone and its pool reuse a few exact opacities across every wedge.
+      if(this.beamColors.size>=16)this.beamColors.clear();
+      colors=new Uint32Array(768);
+      for(let i=0;i<256;i++){
+        const base=i*(1-alpha);
+        colors[i]=(base+255*alpha)|0;
+        colors[256+i]=(base+240*alpha)<<8;
+        colors[512+i]=(base+188*alpha)<<16;
+      }
+      this.beamColors.set(alpha,colors);return colors;
     }
     triangle(a,b,c,color,blend){
       const w=this.width,h=this.height,f=this.focal;
@@ -335,7 +352,7 @@
       const dzdx=((zb-za)*dy-(zc-za)*(by-ay))/area,dzdy=((bx-ax)*(zc-za)-(cx-ax)*(zb-za))/area;
       const long=(cx-ax)/dy,upper=by>ay?(bx-ax)/(by-ay):0,lower=cy>by?(cx-bx)/(cy-by):0;
       const depth=this.depth,pixels=this.pixels;
-      const texture=this.texture;let ua,va,ux,uy,vx,vy;
+      const texture=this.texture,beam=blend<0?this.beamPalette(-blend):null;let ua,va,ux,uy,vx,vy;
       if(texture){
         ua=a[3]*za;va=a[4]*za;
         const ub=b[3]*zb-ua,uc=c[3]*zc-ua,vb=b[4]*zb-va,vc=c[4]*zc-va;
@@ -365,14 +382,11 @@
           }
           continue;
         }
-        if(blend<0){
-          // A searchlight span has uniform opacity. The weighted byte
-          // colours already lie between 0 and 255 after blending.
-          const alpha=-blend,keep=1-alpha,beamRed=255*alpha,beamGreen=240*alpha,beamBlue=188*alpha;
+        if(beam){
           for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
             if(z<depth[i])continue;
-            const old=pixels[i],r=(old&255)*keep+beamRed,g=((old>>>8)&255)*keep+beamGreen,b=((old>>>16)&255)*keep+beamBlue;
-            pixels[i]=0xff000000|(b<<16)|(g<<8)|r;
+            const old=pixels[i];
+            pixels[i]=0xff000000|beam[old&255]|beam[256+((old>>>8)&255)]|beam[512+((old>>>16)&255)];
           }
         }else if(blend){
           for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){

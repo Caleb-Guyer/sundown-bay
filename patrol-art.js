@@ -104,22 +104,35 @@
   }
   // Positions and light intensities occupy the ordinary interleaved vertex buffer.
   class Searchlight {
-    constructor(){this.vertices=new Float32Array(segments*12*6);}
+    constructor(){this.vertices=new Float32Array(segments*12*6);this.groundRings=new WeakMap();}
     update(a,lamp){
       const f=a.beamFraction,r=a.radius*f,light=a.light,pool=f>.993?light:0;
       const x=lamp.x+(a.spotX-lamp.x)*f,z=lamp.z+(a.spotZ-lamp.z)*f,y=lamp.y+((a.spotY??.20)-lamp.y)*f;
+      let ring;
+      if(pool&&z>=414&&BayNorthCounty.land(x,z)&&Math.abs(y-BayNorthCounty.floor(x,z)-.20)<.48){
+        ring=this.groundRings.get(a);
+        if(!ring){ring={x:Infinity,outer:[],inner:[]};this.groundRings.set(a,ring);}
+        if(Math.abs(ring.x-x)+Math.abs(ring.z-z)>.25||Math.abs(ring.radius-r)>.1){
+          ring.x=x;ring.z=z;ring.radius=r;
+          for(let i=0;i<segments;i++){
+            const [u,v]=circle[i];
+            ring.outer[i]=BayNorthCounty.floor(x+u*r,z+v*r)+.20;
+            ring.inner[i]=BayNorthCounty.floor(x+u*r*.56,z+v*r*.56)+.20;
+          }
+        }
+      }
       let cursor=0;
       const put=(px,py,pz,alpha)=>{
         this.vertices[cursor]=px;this.vertices[cursor+1]=py;this.vertices[cursor+2]=pz;
         this.vertices[cursor+3]=alpha;cursor+=6;
       };
       for(let i=0;i<segments;i++){
-        const [cx,cz]=circle[i],[nx,nz]=circle[i+1];
-        const rim=(u,v,size,alpha)=>put(x+u*r*size,y,z+v*r*size,alpha);
-        put(lamp.x,lamp.y,lamp.z,.11*light);rim(cx,cz,1,.042*light);rim(nx,nz,1,.042*light);
-        put(x,y,z,.50*pool);rim(cx,cz,.56,.27*pool);rim(nx,nz,.56,.27*pool);
-        rim(cx,cz,.56,.27*pool);rim(cx,cz,1,0);rim(nx,nz,1,0);
-        rim(cx,cz,.56,.27*pool);rim(nx,nz,1,0);rim(nx,nz,.56,.27*pool);
+        const next=(i+1)%segments;
+        const rim=(j,size,heights,alpha)=>put(x+circle[j][0]*r*size,heights?heights[j]:y,z+circle[j][1]*r*size,alpha);
+        put(lamp.x,lamp.y,lamp.z,.11*light);rim(i,1,ring?.outer,.042*light);rim(next,1,ring?.outer,.042*light);
+        put(x,y,z,.50*pool);rim(i,.56,ring?.inner,.27*pool);rim(next,.56,ring?.inner,.27*pool);
+        rim(i,.56,ring?.inner,.27*pool);rim(i,1,ring?.outer,0);rim(next,1,ring?.outer,0);
+        rim(i,.56,ring?.inner,.27*pool);rim(next,1,ring?.outer,0);rim(next,.56,ring?.inner,.27*pool);
       }
     }
   }

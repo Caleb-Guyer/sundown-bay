@@ -21,6 +21,11 @@ jobs:
         with:
           path: baseline-release
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a0fb4bb34b509662feb079d791a5f190c34a8b8f
+          path: prior-release
+          persist-credentials: false
       - name: Profile a live Street pursuit on two CPUs and 4 GiB
         run: |
           lscpu | grep 'Model name'
@@ -29,4 +34,12 @@ jobs:
           cp baseline-release/.github/benchmarks/drive.cjs .github/benchmarks/
           cp baseline-release/.github/playtests/coast-driver.cjs .github/playtests/
           node baseline-release/.github/benchmarks/pursuit-profile.cjs
-          python3 .github/benchmarks/chromebook-runner.py street public
+          mkdir candidate
+          cp baseline-release/index.html baseline-release/sundown.js candidate/
+          builds="prior-release candidate"
+          if [ "${{ matrix.worker }}" = "2" ]; then builds="candidate prior-release"; fi
+          for build in $builds; do
+            cp "$build/index.html" "$build/sundown.js" baseline-release/
+            echo "Paired release drive: $build"
+            python3 .github/benchmarks/chromebook-runner.py street public
+          done
