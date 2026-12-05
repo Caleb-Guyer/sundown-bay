@@ -448,7 +448,9 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     }finally{await key("keyUp","KeyW");}
     await js("recQA.samples=false");
     console.log("PERF drive",mode,await js("(()=>{const a=recQA.frames.sort((a,b)=>a-b);return {median:a[Math.floor(a.length*.5)],p95:a[Math.floor(a.length*.95)],samples:a.length,metres:Math.round(Math.hypot(recQA.subject.x-recQA.start[0],recQA.subject.z-recQA.start[1]))};})()"));
-    await js(`const drawMap=window.drawBayMap;window.drawBayMap=function(context,state){if('streetCar' in state)recQA.map=state;return drawMap(context,state);};`);
+    await js(`const drawMap=window.drawBayMap;window.drawBayMap=function(context,state){
+      if('streetCar' in state)recQA.map=state;if(state.mode==='radar')recQA.radar=state;return drawMap(context,state);
+    };`);
     if(aboard){
       await waitFor("!!recQA.map?.streetCar");await parkAt({x:149.50,z:8});
       await waitFor("document.querySelector('#context').innerText.includes('Look at Mara’s contact print')",30000);
@@ -486,16 +488,25 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     assert(shot.eye.yaw-Math.atan2(dx,dz)>.08,"the saved negative keeps the player's horizontal framing");
     await js("BayRideFilm.Scenery.prototype.paint=sensor");
     console.log("PASS Frame 13 exposed through the passenger window at",place,"with the chosen framing and deferred print development.");
+    // Pull off the carriageway while the passenger finishes her photo line.
+    await parkAt({x:149.5,z:8});
+    await waitFor("document.querySelector('#speech').hidden&&document.querySelector('#stars').getAttribute('aria-label')==='No heat'&&Math.abs(recQA.radar?.streetCar?.speed)<.5&&recQA.radar?.route?.maneuver?.street",30000);
+    const parkedStreet=await js("recQA.radar.route.maneuver.street");
+    await tap("KeyG");
+    await waitFor("!document.querySelector('#speech').hidden&&document.querySelector('#speech').textContent.includes("+JSON.stringify(parkedStreet)+")");
+    assert((await js("document.querySelector('#speech').textContent")).includes("Mara Vega"));
+    console.log("PASS parked passenger gave directions for",parkedStreet,"in",mode);
+    await waitFor("document.querySelector('#speech').hidden");
     // Give the driver an uninterrupted approach after the photo conversation.
     const cornerStart=await js(`(()=>{const map=recQA.map,v=map.streetCar;
       const traffic=map.cars.concat(map.motos?.all||[],map.transit?.bus||[]);
       for(const z of [-38,34,106])for(const x of [144.2,146.1,143]){
         if(traffic.every(o=>o===v||Math.abs(o.x-x)>2.7||o.z<z-5||o.z>z+33))return {x,z};
       }throw Error("No clear approach to an Ocean Drive junction");})()`);
-    await parkAt(cornerStart);await waitFor("document.querySelector('#speech').hidden",18000);
+    await parkAt(cornerStart);
     await key("keyDown","KeyW");
     try{
-      await waitFor("recQA.map.story?.pointTime>0&&recQA.map.story.motion.ride?.coverArm?.weight>.3",13000);
+      await waitFor("recQA.map.story?.calledCorner?.spoken&&recQA.map.story.pointTime>0&&recQA.map.story.motion.ride?.coverArm?.weight>.3",13000);
       const cue=await js(`(()=>{const s=recQA.map.story,m=s.calledCorner;return {street:m.street,side:m.kind,
         arm:s.motion.ride.coverArm.x,line:document.querySelector('#speech').textContent,turn:document.querySelector('#roadTurn').textContent};})()`);
       assert(cue.line.includes(cue.street)&&cue.line.includes("Mara Vega")&&cue.turn.includes(cue.street));

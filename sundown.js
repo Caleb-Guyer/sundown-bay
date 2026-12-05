@@ -1833,7 +1833,8 @@
         this.geometry.set(data,groups);
       }
       const m=this.matrix;this.transform(x,y,z,yaw,tilt,roll);
-      const beam=name==="air-beam",basis=view.basis,dark=this.night,gain=1-.49*dark+.28*glow,wet=this.wet;
+      const beam=name==="air-beam",responseLamp=name==="rescue-four-flash1"||name==="rescue-four-flash-1";
+      const basis=view.basis,dark=this.night,gain=1-.49*dark+.28*glow,wet=this.wet;
       const red=255*gain*(1-.1*wet),green=253*gain,blue=250*(gain+.085*dark);
       const [a,b,c]=this.p;
       for(const group of groups){
@@ -1842,7 +1843,8 @@
           Math.abs(m[4]*u+m[5]*h+m[6]*n+m[7])>d*basis.vertical+r*basis.yMargin))continue;
         if(groups.length>1&&!view.inFrame(group,x,y,z,yaw,tilt,roll))continue;
         const gap=d-r,detailRange=view.softwareDisplay?gap*1.22:gap;
-        const lod=changing||detailRange<7?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
+        // Each ambulance lens is smaller than the trim cutoff but still flashes across the street.
+        const lod=changing||detailRange<7||responseLamp&&gap<40?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
         const indices=group.lods[lod]||meshIndices(group,lod),fog=clamp((gap-58)/400,0,.55),light=1-fog;
         const packed=!!group.offsets,stride=packed?1:3;
         for(let j=0;j<indices.length;j+=stride){
@@ -9638,8 +9640,8 @@ window.buildBayCity = function buildBayCity(g,water) {
         rect(g,sideFace(side,1.069),handleZ,1.123,.051,.009,silver);
       }
       for(const z of [-2.514,-.421]){
-        cutout(g,sideFace(side,1.067),z,2.289,.244,.119,.029,silver);
-        cutout(g,sideFace(side,1.069),z,2.289,.193,.083,.023,wine);
+        cutout(g,sideFace(side,1.067),z,2.289,.368,.199,.035,silver);
+        cutout(g,sideFace(side,1.069),z,2.289,.325,.162,.026,wine);
       }
       rect(g,sideFace(side,1.069),mid,2.285,.221,.077,"#d8ca9c");
       rect(g,sideFace(side,1.069),-.285,.652,.104,.039,amber);
@@ -9714,6 +9716,8 @@ window.buildBayCity = function buildBayCity(g,water) {
         [2.31,.456],[2.548,.456],[2.691,.506]],color);
       const pt=sideFace(side,.971);
       rect(g,pt,2.439,.708,.327,.065,teal);rect(g,pt,2.439,.757,.327,.014,gold);
+      cutout(g,sideFace(side,.974),2.23,.934,.305,.147,.025,silver);
+      rect(g,sideFace(side,.976),2.23,.934,.266,.112,wine);
       cutout(g,sideFace(side,.974),2.517,1.042,.193,.070,.012,amber);
       const door=parts.doors[side];
       frontDoor(door,s,side,color);
@@ -9843,7 +9847,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       rect(g,wall,mid,1.501,2.601,.245,teal);rect(g,wall,mid,1.66,2.60,.033,gold);
       rect(g,wall,mid,1.317,2.6,.035,coral);
       lettering(g,(u,y)=>[side*1.064,1.978+y,-1.433+side*u],"BAY RESCUE",.258,teal);
-      for(const z of [-2.516,-.421])rect(g,wall,z,2.289,.222,.09,wine);
+      for(const z of [-2.514,-.421])rect(g,wall,z,2.289,.325,.162,wine);
+      rect(g,sideFace(side,.976),2.23,.934,.266,.112,wine);
       for(const z of [-2.147,-.926])rect(g,wall,z,.857,.012,.627,steel);
       skirt(g,side,.963,1.167,[[.023,.455],[1.203,.455],[1.337,.690],[1.606,.809],[1.771,.829],
         [1.967,.796],[2.111,.704],[2.296,.466],[2.66,.466]],color);
@@ -9893,7 +9898,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     g.box(side*.555,2.301,-.018,.097,.103,.013,white);
     g.box(side*.343,.667,2.795,.117,.050,.009,red);
     g.box(side*.93,2.292,-2.810,.121,.131,.012,red);
-    for(const z of [-2.514,-.421])rect(g,sideFace(side,1.073),z,2.289,.185,.072,red);
+    for(const z of [-2.514,-.421])rect(g,sideFace(side,1.073),z,2.289,.310,.150,red);
+    rect(g,sideFace(side,.979),2.23,.934,.257,.105,red);
   }
   let modelWriter;
   const paintedLeaves=new Set();
@@ -9999,7 +10005,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     for(const side of [-1,1]){
       box(side>0?.992:-1.045,-2.625,.053,2.37,teal);
       box(side>0?.968:-.985,-2.62,.016,2.362,gold);
-      for(const z of [-2.511,-.421])box(side>0?1.010:-1.073,z-.091,.063,.183,lamp===side?red:wine);
+      for(const z of [-2.514,-.421])box(side>0?1.010:-1.073,z-.155,.063,.310,lamp===side?red:wine);
+      box(side>0?.925:-.979,2.10,.054,.26,lamp===side?red:wine);
       box(side*.784-.170,-.170,.34,.145,lamp===side?red:wine);
       box(side*.556-.055,-.166,.11,.129,lamp===side?white:"#cfc4a6");
       box(side*.93-.067,-2.777,.134,.105,lamp===side?red:wine);
@@ -23655,11 +23662,33 @@ window.buildBayCity = function buildBayCity(g,water) {
       this.photoRoad="";this.onApproach=false;
       this.field="";this.quote="";
       this.press=null;this.trackPress=false;this.passAge=0;this.pressMPH=0;
-      this.calledCorner=null;this.missedCorner=false;this.pointTime=0;
+      this.calledCorner=null;this.missedCorner=false;this.pointTime=0;this.wayRequested=false;
+    }
+    givingDirections(car){
+      return !!car&&car===this.ride&&this.progress===1&&!this.field&&!this.finder&&!this.onApproach&&!this.coachTape&&
+        !this.trackPress&&!this.passAge&&(this.phase==="port"||this.phase==="delivery");
+    }
+    pointTurn(kind){
+      this.pointTime=1.65;this.pointSide=kind==="right"?1:-1;
+    }
+    askWay(car,guide){
+      if(!this.givingDirections(car))return;
+      const m=guide?.maneuver,target=this.target(car);
+      if(!m||distance(car,target)<10){
+        if(this.phase==="delivery")return this.route==="live"?"See the dish on the van? Pull up there.":"The yellow film slot by the box office. That’s us.";
+        return this.photoRoad?photoRuns[this.photoRoad].direction:"Lot 14. Look for the red notice by the crane.";
+      }
+      if(m.kind==="left"||m.kind==="right"){
+        this.pointTurn(m.kind);
+        return m.range<=12?"This "+m.kind+". "+m.street+".":"Take a "+m.kind+" onto "+m.street+", about "+m.range+" metres up.";
+      }
+      if(m.kind==="back")return "We want "+m.street+" the other way. Turn around when you can.";
+      if(m.kind==="join")return "Get us back onto "+m.street+". I know the way from there.";
+      if(m.kind==="arrive"&&m.range<=32)return (m.curb?"Pull up on the "+m.curb: "Just ahead")+". "+target.name+".";
+      return "Stay on "+m.street+". We’re heading for "+target.name+".";
     }
     callCorner(car,guide,canSpeak){
-      if(!car||car!==this.ride||this.progress!==1||this.field||this.finder||this.onApproach||this.coachTape||
-        this.trackPress||!["port","delivery"].includes(this.phase)){
+      if(!this.givingDirections(car)){
         this.calledCorner=null;this.missedCorner=false;this.pointTime=0;return;
       }
       const old=this.calledCorner;
@@ -23673,11 +23702,16 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(old.passed&&r>58)this.calledCorner=null;
       }
       const m=guide?.maneuver;
-      if(!canSpeak||car.speed<1.5||!m||(m.kind!=="left"&&m.kind!=="right")||
+      if(!m||(m.kind!=="left"&&m.kind!=="right")||
         m.range<4||m.range>Math.max(17,Math.min(44,car.speed*2.6)))return;
-      if(old&&old.kind===m.kind&&old.street===m.street&&distance(old,m.point)<3)return;
-      this.calledCorner={x:m.point.x,z:m.point.z,exit:m.exit,kind:m.kind,street:m.street,closest:distance(car,m.point),passed:false};
-      this.pointTime=1.65;this.pointSide=m.kind==="right"?1:-1;
+      const same=old&&!old.passed&&old.kind===m.kind&&old.street===m.street&&distance(old,m.point)<3;
+      if(!same){
+        if(car.speed<1.5)return;
+        this.calledCorner={x:m.point.x,z:m.point.z,exit:m.exit,kind:m.kind,street:m.street,closest:distance(car,m.point),passed:false,spoken:false};
+        this.pointTurn(m.kind);
+      }
+      if(!canSpeak||this.calledCorner.spoken)return;
+      this.calledCorner.spoken=true;this.pointTurn(m.kind);
       const missed=this.missedCorner;this.missedCorner=false;
       return missed?"Keep going. We can take "+m.street+". It’s this "+m.kind+".":
         m.kind==="right"?m.street+" coming up. Take this right.":"Left here, onto "+m.street+".";
@@ -87107,6 +87141,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     const s=active?.story;
     return s?.phase==="port"&&car&&s.ride===car&&!heat&&!transfer&&!maraFilm.latent&&Math.abs(car.speed)<.8&&!s.atDock(car);
   }
+  function canAskMara(){
+    return !transfer&&!heat&&!streetRisk.down&&!namedStreet.mara.down&&active?.story?.givingDirections(car);
+  }
   function takePhotoRoad(id){
     if(campaign.table?.kind!=="roadMap"||!canReadRoadMap())return;
     if(!campaign.table.options.includes(id))return;
@@ -101659,7 +101696,12 @@ window.buildBayCity = function buildBayCity(g,water) {
       const destination=ferry?ferry.objective(car,skiff):story?story.objective(car):active?.job.id==="dash"?"Meet the lifeguards at the chalk line":verb+tar.name;
       const guide=roadGuide(tar);
       if(story&&!panel&&!campaign.scene&&!campaign.table){
-        const line=story.callCorner(car,guide,!transfer&&!heat&&!streetRisk.down&&!namedStreet.mara.down&&elapsed>=speechTill);
+        const passenger=canAskMara(),quiet=elapsed>=speechTill;
+        let line=story.callCorner(passenger?car:null,guide,quiet);
+        if(!passenger)story.wayRequested=false;
+        if(story.wayRequested&&quiet){
+          story.wayRequested=false;line=story.askWay(car,guide);
+        }
         if(line){speak("Mara Vega",line);speechTill=elapsed+2.9;}
       }
       const meters=Math.round(guide?.meters??dist(p,tar));
@@ -102132,7 +102174,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     else if(atMemoryCurb())contextHint("F","Listen to "+BaySecondUnit.names[unit.other]+" · The Cheap Seats");
     else if(subscriber())contextHint("F","Unfold the subscriber’s copy of Bay Wire");
     else if(save.houseCopies.run&&paperCarrier()&&dist(pos(),BayHouseCopies.nearest(save.houseCopies,pos()))<22)contextHint("B","Toss to "+BayHouseCopies.nearest(save.houseCopies,pos()).name+" · throw before you pass");
-    else if(canReadRoadMap())contextHint("Shift + N","Unfold Mara’s street map");
+    else if(canReadRoadMap())contextHint("Shift + N","Unfold Mara’s street map"+(canAskMara()?" · G  Ask which way":""));
     else if(beachHint)contextHint(...beachHint);
     else if(phoneHint)contextHint(...phoneHint);
     else if(nearNeedle())contextHint("F","Play Needle Drop · Tideway Arcade");
@@ -102396,6 +102438,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       else contextHint("",inServiceBay(car)?"Stop for garage service":"Pull in for upgrades & paint");
     }
     else if(active?.dash)contextHint("","");
+    else if(canAskMara())contextHint("G","Ask Mara which way");
     else if(tar&&active?.job.id==="dash"&&car&&dist(p,tar)<13)contextHint("E","Park and line up on foot");
     else if(contact)contextHint("F",contact.prompt);
     else if(absentPost)contextHint("",absenceLabel(absentPost)+" · Check back at this curb.");
@@ -103434,6 +103477,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(!airLine.manual&&(airLine.plane.airborne||airLine.phase==="dock"))
         essentials.push(["E",airLine.plane.airborne?"Bail out":"Step onto the dock"]);
     }
+    if(canAskMara())essentials.push(["G","Ask Mara which way"]);
     essentials.push(["Mouse","Look around"],["J / Esc","Map & jobs / pause"]);
     for(const [key,label] of essentials){const item=document.createElement("span"),kbd=document.createElement("kbd");kbd.textContent=key;item.append(kbd,document.createTextNode(label));main.append(item);}b.append(main);
     const advanced=document.createElement("details"),heading=document.createElement("summary");heading.textContent="All controls";advanced.append(heading);
@@ -105091,6 +105135,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       return;
     }
     if(ev.code==="KeyN"&&ev.shiftKey&&canReadRoadMap()){enterFilm("road-map");return;}
+    if(ev.code==="KeyG"&&!ev.shiftKey&&canAskMara()){
+      active.story.wayRequested=true;lastHud=-10;return;
+    }
     if(ev.code==="KeyN"){const brief=maraWindowSubject();if(brief){photographWindow(brief);return;}}
     if(ev.code==="KeyN"&&!campaign.book.sleeve&&!heat&&!transfer&&active?.story?.sleeveStop(car)){enterFilm("film-sleeve");return;}
     if(ev.code==="KeyH"&&car&&active?.featurePrint?.ride.car===car&&active.featurePrint.ride.waiting&&active.featurePrint.ride.aboard&&!transfer){

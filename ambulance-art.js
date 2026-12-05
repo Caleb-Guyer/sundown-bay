@@ -141,8 +141,8 @@
         rect(g,sideFace(side,1.069),handleZ,1.123,.051,.009,silver);
       }
       for(const z of [-2.514,-.421]){
-        cutout(g,sideFace(side,1.067),z,2.289,.244,.119,.029,silver);
-        cutout(g,sideFace(side,1.069),z,2.289,.193,.083,.023,wine);
+        cutout(g,sideFace(side,1.067),z,2.289,.368,.199,.035,silver);
+        cutout(g,sideFace(side,1.069),z,2.289,.325,.162,.026,wine);
       }
       rect(g,sideFace(side,1.069),mid,2.285,.221,.077,"#d8ca9c");
       rect(g,sideFace(side,1.069),-.285,.652,.104,.039,amber);
@@ -217,6 +217,8 @@
         [2.31,.456],[2.548,.456],[2.691,.506]],color);
       const pt=sideFace(side,.971);
       rect(g,pt,2.439,.708,.327,.065,teal);rect(g,pt,2.439,.757,.327,.014,gold);
+      cutout(g,sideFace(side,.974),2.23,.934,.305,.147,.025,silver);
+      rect(g,sideFace(side,.976),2.23,.934,.266,.112,wine);
       cutout(g,sideFace(side,.974),2.517,1.042,.193,.070,.012,amber);
       const door=parts.doors[side];
       frontDoor(door,s,side,color);
@@ -346,7 +348,8 @@
       rect(g,wall,mid,1.501,2.601,.245,teal);rect(g,wall,mid,1.66,2.60,.033,gold);
       rect(g,wall,mid,1.317,2.6,.035,coral);
       lettering(g,(u,y)=>[side*1.064,1.978+y,-1.433+side*u],"BAY RESCUE",.258,teal);
-      for(const z of [-2.516,-.421])rect(g,wall,z,2.289,.222,.09,wine);
+      for(const z of [-2.514,-.421])rect(g,wall,z,2.289,.325,.162,wine);
+      rect(g,sideFace(side,.976),2.23,.934,.266,.112,wine);
       for(const z of [-2.147,-.926])rect(g,wall,z,.857,.012,.627,steel);
       skirt(g,side,.963,1.167,[[.023,.455],[1.203,.455],[1.337,.690],[1.606,.809],[1.771,.829],
         [1.967,.796],[2.111,.704],[2.296,.466],[2.66,.466]],color);
@@ -396,7 +399,8 @@
     g.box(side*.555,2.301,-.018,.097,.103,.013,white);
     g.box(side*.343,.667,2.795,.117,.050,.009,red);
     g.box(side*.93,2.292,-2.810,.121,.131,.012,red);
-    for(const z of [-2.514,-.421])rect(g,sideFace(side,1.073),z,2.289,.185,.072,red);
+    for(const z of [-2.514,-.421])rect(g,sideFace(side,1.073),z,2.289,.310,.150,red);
+    rect(g,sideFace(side,.979),2.23,.934,.257,.105,red);
   }
   let modelWriter;
   const paintedLeaves=new Set();
@@ -502,7 +506,8 @@
     for(const side of [-1,1]){
       box(side>0?.992:-1.045,-2.625,.053,2.37,teal);
       box(side>0?.968:-.985,-2.62,.016,2.362,gold);
-      for(const z of [-2.511,-.421])box(side>0?1.010:-1.073,z-.091,.063,.183,lamp===side?red:wine);
+      for(const z of [-2.514,-.421])box(side>0?1.010:-1.073,z-.155,.063,.310,lamp===side?red:wine);
+      box(side>0?.925:-.979,2.10,.054,.26,lamp===side?red:wine);
       box(side*.784-.170,-.170,.34,.145,lamp===side?red:wine);
       box(side*.556-.055,-.166,.11,.129,lamp===side?white:"#cfc4a6");
       box(side*.93-.067,-2.777,.134,.105,lamp===side?red:wine);

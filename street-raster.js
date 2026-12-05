@@ -273,7 +273,8 @@
         this.geometry.set(data,groups);
       }
       const m=this.matrix;this.transform(x,y,z,yaw,tilt,roll);
-      const beam=name==="air-beam",basis=view.basis,dark=this.night,gain=1-.49*dark+.28*glow,wet=this.wet;
+      const beam=name==="air-beam",responseLamp=name==="rescue-four-flash1"||name==="rescue-four-flash-1";
+      const basis=view.basis,dark=this.night,gain=1-.49*dark+.28*glow,wet=this.wet;
       const red=255*gain*(1-.1*wet),green=253*gain,blue=250*(gain+.085*dark);
       const [a,b,c]=this.p;
       for(const group of groups){
@@ -282,7 +283,8 @@
           Math.abs(m[4]*u+m[5]*h+m[6]*n+m[7])>d*basis.vertical+r*basis.yMargin))continue;
         if(groups.length>1&&!view.inFrame(group,x,y,z,yaw,tilt,roll))continue;
         const gap=d-r,detailRange=view.softwareDisplay?gap*1.22:gap;
-        const lod=changing||detailRange<7?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
+        // Each ambulance lens is smaller than the trim cutoff but still flashes across the street.
+        const lod=changing||detailRange<7||responseLamp&&gap<40?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
         const indices=group.lods[lod]||meshIndices(group,lod),fog=clamp((gap-58)/400,0,.55),light=1-fog;
         const packed=!!group.offsets,stride=packed?1:3;
         for(let j=0;j<indices.length;j+=stride){

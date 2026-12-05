@@ -92,11 +92,33 @@
       this.photoRoad="";this.onApproach=false;
       this.field="";this.quote="";
       this.press=null;this.trackPress=false;this.passAge=0;this.pressMPH=0;
-      this.calledCorner=null;this.missedCorner=false;this.pointTime=0;
+      this.calledCorner=null;this.missedCorner=false;this.pointTime=0;this.wayRequested=false;
+    }
+    givingDirections(car){
+      return !!car&&car===this.ride&&this.progress===1&&!this.field&&!this.finder&&!this.onApproach&&!this.coachTape&&
+        !this.trackPress&&!this.passAge&&(this.phase==="port"||this.phase==="delivery");
+    }
+    pointTurn(kind){
+      this.pointTime=1.65;this.pointSide=kind==="right"?1:-1;
+    }
+    askWay(car,guide){
+      if(!this.givingDirections(car))return;
+      const m=guide?.maneuver,target=this.target(car);
+      if(!m||distance(car,target)<10){
+        if(this.phase==="delivery")return this.route==="live"?"See the dish on the van? Pull up there.":"The yellow film slot by the box office. That’s us.";
+        return this.photoRoad?photoRuns[this.photoRoad].direction:"Lot 14. Look for the red notice by the crane.";
+      }
+      if(m.kind==="left"||m.kind==="right"){
+        this.pointTurn(m.kind);
+        return m.range<=12?"This "+m.kind+". "+m.street+".":"Take a "+m.kind+" onto "+m.street+", about "+m.range+" metres up.";
+      }
+      if(m.kind==="back")return "We want "+m.street+" the other way. Turn around when you can.";
+      if(m.kind==="join")return "Get us back onto "+m.street+". I know the way from there.";
+      if(m.kind==="arrive"&&m.range<=32)return (m.curb?"Pull up on the "+m.curb: "Just ahead")+". "+target.name+".";
+      return "Stay on "+m.street+". We’re heading for "+target.name+".";
     }
     callCorner(car,guide,canSpeak){
-      if(!car||car!==this.ride||this.progress!==1||this.field||this.finder||this.onApproach||this.coachTape||
-        this.trackPress||!["port","delivery"].includes(this.phase)){
+      if(!this.givingDirections(car)){
         this.calledCorner=null;this.missedCorner=false;this.pointTime=0;return;
       }
       const old=this.calledCorner;
@@ -110,11 +132,16 @@
         if(old.passed&&r>58)this.calledCorner=null;
       }
       const m=guide?.maneuver;
-      if(!canSpeak||car.speed<1.5||!m||(m.kind!=="left"&&m.kind!=="right")||
+      if(!m||(m.kind!=="left"&&m.kind!=="right")||
         m.range<4||m.range>Math.max(17,Math.min(44,car.speed*2.6)))return;
-      if(old&&old.kind===m.kind&&old.street===m.street&&distance(old,m.point)<3)return;
-      this.calledCorner={x:m.point.x,z:m.point.z,exit:m.exit,kind:m.kind,street:m.street,closest:distance(car,m.point),passed:false};
-      this.pointTime=1.65;this.pointSide=m.kind==="right"?1:-1;
+      const same=old&&!old.passed&&old.kind===m.kind&&old.street===m.street&&distance(old,m.point)<3;
+      if(!same){
+        if(car.speed<1.5)return;
+        this.calledCorner={x:m.point.x,z:m.point.z,exit:m.exit,kind:m.kind,street:m.street,closest:distance(car,m.point),passed:false,spoken:false};
+        this.pointTurn(m.kind);
+      }
+      if(!canSpeak||this.calledCorner.spoken)return;
+      this.calledCorner.spoken=true;this.pointTurn(m.kind);
       const missed=this.missedCorner;this.missedCorner=false;
       return missed?"Keep going. We can take "+m.street+". It’s this "+m.kind+".":
         m.kind==="right"?m.street+" coming up. Take this right.":"Left here, onto "+m.street+".";

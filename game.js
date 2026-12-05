@@ -1598,6 +1598,9 @@
     const s=active?.story;
     return s?.phase==="port"&&car&&s.ride===car&&!heat&&!transfer&&!maraFilm.latent&&Math.abs(car.speed)<.8&&!s.atDock(car);
   }
+  function canAskMara(){
+    return !transfer&&!heat&&!streetRisk.down&&!namedStreet.mara.down&&active?.story?.givingDirections(car);
+  }
   function takePhotoRoad(id){
     if(campaign.table?.kind!=="roadMap"||!canReadRoadMap())return;
     if(!campaign.table.options.includes(id))return;
@@ -16150,7 +16153,12 @@
       const destination=ferry?ferry.objective(car,skiff):story?story.objective(car):active?.job.id==="dash"?"Meet the lifeguards at the chalk line":verb+tar.name;
       const guide=roadGuide(tar);
       if(story&&!panel&&!campaign.scene&&!campaign.table){
-        const line=story.callCorner(car,guide,!transfer&&!heat&&!streetRisk.down&&!namedStreet.mara.down&&elapsed>=speechTill);
+        const passenger=canAskMara(),quiet=elapsed>=speechTill;
+        let line=story.callCorner(passenger?car:null,guide,quiet);
+        if(!passenger)story.wayRequested=false;
+        if(story.wayRequested&&quiet){
+          story.wayRequested=false;line=story.askWay(car,guide);
+        }
         if(line){speak("Mara Vega",line);speechTill=elapsed+2.9;}
       }
       const meters=Math.round(guide?.meters??dist(p,tar));
@@ -16623,7 +16631,7 @@
     else if(atMemoryCurb())contextHint("F","Listen to "+BaySecondUnit.names[unit.other]+" · The Cheap Seats");
     else if(subscriber())contextHint("F","Unfold the subscriber’s copy of Bay Wire");
     else if(save.houseCopies.run&&paperCarrier()&&dist(pos(),BayHouseCopies.nearest(save.houseCopies,pos()))<22)contextHint("B","Toss to "+BayHouseCopies.nearest(save.houseCopies,pos()).name+" · throw before you pass");
-    else if(canReadRoadMap())contextHint("Shift + N","Unfold Mara’s street map");
+    else if(canReadRoadMap())contextHint("Shift + N","Unfold Mara’s street map"+(canAskMara()?" · G  Ask which way":""));
     else if(beachHint)contextHint(...beachHint);
     else if(phoneHint)contextHint(...phoneHint);
     else if(nearNeedle())contextHint("F","Play Needle Drop · Tideway Arcade");
@@ -16887,6 +16895,7 @@
       else contextHint("",inServiceBay(car)?"Stop for garage service":"Pull in for upgrades & paint");
     }
     else if(active?.dash)contextHint("","");
+    else if(canAskMara())contextHint("G","Ask Mara which way");
     else if(tar&&active?.job.id==="dash"&&car&&dist(p,tar)<13)contextHint("E","Park and line up on foot");
     else if(contact)contextHint("F",contact.prompt);
     else if(absentPost)contextHint("",absenceLabel(absentPost)+" · Check back at this curb.");
@@ -17925,6 +17934,7 @@
       if(!airLine.manual&&(airLine.plane.airborne||airLine.phase==="dock"))
         essentials.push(["E",airLine.plane.airborne?"Bail out":"Step onto the dock"]);
     }
+    if(canAskMara())essentials.push(["G","Ask Mara which way"]);
     essentials.push(["Mouse","Look around"],["J / Esc","Map & jobs / pause"]);
     for(const [key,label] of essentials){const item=document.createElement("span"),kbd=document.createElement("kbd");kbd.textContent=key;item.append(kbd,document.createTextNode(label));main.append(item);}b.append(main);
     const advanced=document.createElement("details"),heading=document.createElement("summary");heading.textContent="All controls";advanced.append(heading);
@@ -19582,6 +19592,9 @@
       return;
     }
     if(ev.code==="KeyN"&&ev.shiftKey&&canReadRoadMap()){enterFilm("road-map");return;}
+    if(ev.code==="KeyG"&&!ev.shiftKey&&canAskMara()){
+      active.story.wayRequested=true;lastHud=-10;return;
+    }
     if(ev.code==="KeyN"){const brief=maraWindowSubject();if(brief){photographWindow(brief);return;}}
     if(ev.code==="KeyN"&&!campaign.book.sleeve&&!heat&&!transfer&&active?.story?.sleeveStop(car)){enterFilm("film-sleeve");return;}
     if(ev.code==="KeyH"&&car&&active?.featurePrint?.ride.car===car&&active.featurePrint.ride.waiting&&active.featurePrint.ride.aboard&&!transfer){
