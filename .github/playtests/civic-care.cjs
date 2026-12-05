@@ -97,6 +97,8 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     await verify("document.querySelector('#arrivalCard').hidden");await snap("ward");
     await tap("Escape");
     await verify("document.querySelector('.resume-game')&&document.querySelector('#pause-view').getBoundingClientRect().width>=innerWidth*.96");
+    await verify("document.querySelector('#sceneFrame').getBoundingClientRect().width>=innerWidth*.98&&document.activeElement.matches('.resume-game')");
+    assert.equal(await js("document.querySelector('#closePanel').getClientRects().length"),0);
     assert.equal(await js("!!document.querySelector('#performance-tools')"),false);
     await snap("ward-pause");
     await js("document.querySelector('#pause-tab-settings').click()");

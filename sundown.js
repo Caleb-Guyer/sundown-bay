@@ -106772,6 +106772,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     $("panelTitle").textContent=title;$("panelKicker").textContent=kicker;
     $("panelCloseText").textContent=menu?"Resume":"Close";
+    if(menu&&tab==="pause")b.querySelector(".resume-game")?.focus({preventScroll:true});
   }
   $("play").addEventListener("click",playStart);$("closePanel").addEventListener("click",closePanel);$("shade").addEventListener("click",closePanel);
   $("jobKey").onclick=()=>openPanel("journal");$("miniButton").onclick=()=>openPanel("journal-map");$("pauseKey").onclick=()=>openPanel("pause");
