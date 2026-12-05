@@ -106609,6 +106609,21 @@ window.buildBayCity = function buildBayCity(g,water) {
   document.addEventListener("visibilitychange",()=>{if(document.hidden){suspendCityRecords();if(porchVisit||jacketBench)closePanel();keys.clear();sound.reel(null);if(play)saveTime();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");}});
   let last=performance.now(),lastIntroPaint=0,lastMenuPaint=0,pauseBackdrop=null;
   const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1};
+  const streetFitKey="sundownBay.streetPresentation.v1";
+  function applyStreetFit(fit,remember){
+    view.frameFit=fit;$("game").classList.toggle("street-fitted",true);
+    $("game").style.setProperty("--street-fit",fit);
+    if(remember)try{window.sessionStorage.setItem(streetFitKey,JSON.stringify([innerWidth,innerHeight,window.devicePixelRatio||1,fit,Date.now()]));}catch{}
+  }
+  function recallStreetFit(){
+    if(!view.softwareDisplay||innerWidth<1000||innerHeight<500)return;
+    try{
+      const record=JSON.parse(window.sessionStorage.getItem(streetFitKey));
+      if(!Array.isArray(record))return;
+      const [w,h,dpr,fit,saved]=record,age=Date.now()-saved;
+      if(w===innerWidth&&h===innerHeight&&dpr===(window.devicePixelRatio||1)&&[.82,.70,.61].includes(fit)&&age>=0&&age<30*60*1000)applyStreetFit(fit,false);
+    }catch{}
+  }
   function useBudgetStreet(softwareDriver=false){
     view.budgetStreet=true;view.maxScale=softwareDriver?.51:.64;view.scale=Math.min(view.scale,view.maxScale);
     // On small machines with a private GPU name the scene is already rasterized
@@ -106616,6 +106631,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     view.softwareDisplay=softwareDriver||!!view.maskedBudget;
     if(view.softwareDisplay){
       BayMapRaster.useCPU();$("mini").getContext("2d",{alpha:false,willReadFrequently:true});
+      recallStreetFit();
     }
   }
   // A many-core desktop can still draw every WebGL triangle in software.
@@ -106649,9 +106665,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         this.missedDisplayWindows=mean>1/48||late>.08?this.missedDisplayWindows+1:0;
         if((struggling||this.missedDisplayWindows>=2)&&fit>.61){
           this.missedDisplayWindows=0;
-          view.frameFit=struggling?(fit>.71?.70:.61):fit>.83?.82:fit>.71?.70:.61;
-          $("game").classList.toggle("street-fitted",true);
-          $("game").style.setProperty("--street-fit",view.frameFit);
+          applyStreetFit(struggling?(fit>.71?.70:.61):fit>.83?.82:fit>.71?.70:.61,true);
         }
       }
       if((smallDevice||privateStreetDriver)&&this.target===view&&!view.budgetStreet){
