@@ -54,9 +54,12 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
     if(!i){
       await tap("KeyJ");await verify("!!document.querySelector('.atlas-county')");
       await js(`{const s=document.querySelector(".atlas-county");s.value="palma-packing";s.dispatchEvent(new Event("change"));}`);
-      await tap("KeyJ");await stage("BayNorthCounty.packing");
+      await tap("KeyJ");await stage("({x:-111,z:594.1})");
+      const settled=await js("q.rig.reset(q.h,0);q.frames+18");await verify("q.frames>="+settled);
+      await snap("palma-yard");await approach(-111,599.35);
       await verify("document.querySelector('#context').textContent.includes('Weigh Lee')");
       await tap("KeyF");await verify("localStorage.getItem('sundownBay.lookout-crate.v1.ticket')==='18'");
+      await verify("document.querySelector('#toast').textContent.includes('18 lb')");
       await snap("palma-scale");
     }
   }

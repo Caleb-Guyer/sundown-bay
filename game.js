@@ -16765,7 +16765,7 @@
     }else if(room?.kind==="heels"){
       $("objective").hidden=true;$("mode").textContent="Hot Heels Revue";$("speed").textContent="";
       contextHint(...BayHotHeels.prompt(room,recordRack.floor(),friendDrive.clubGuests(),save.green.cards));
-    }else if(atPackingScale())contextHint("F",BayNorthCounty.carrying?"Weigh Lee’s orange crate":"Read the packing scale ticket");
+    }else if(atPackingScale())contextHint("F",BayNorthCounty.carrying&&!BayNorthCounty.hasTicket?"Weigh Lee’s orange crate":BayNorthCounty.hasTicket?"Read Lee’s 18 lb ticket":"Read the packing scale ticket");
     else if(ridgeNeighbor()){
       const p=ridgeNeighbor();contextHint("F",BayNorthCounty.carrying&&p===BayNorthCounty.locals[1]?"Give Lee the oranges":"Talk to "+p.name);
     }
@@ -19607,7 +19607,7 @@
       ev.preventDefault();
       if(!ev.repeat){
         note("Palma Citrus",BayNorthCounty.scaleTicket(),6);
-        if(BayNorthCounty.carrying&&!active&&(!waypoint||waypoint.id===BayNorthCounty.packing.id))clockPin(BayNorthCounty.delivery);
+        if(BayNorthCounty.carrying&&!active&&(!waypoint||waypoint.id===BayNorthCounty.packing.id))rememberCityPin(BayNorthCounty.delivery);
       }
       return;
     }
