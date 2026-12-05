@@ -168,6 +168,12 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await verify("document.querySelector('#context').textContent.includes('Lena Ríos')");await tap("KeyF");
   await verify("JSON.parse(localStorage.getItem('sundownBay.v1')).civic.nav.id==='ocean'");
   await js("q.club.yaw=Math.PI/2;true");await snap("race-flyers");await walk(21,.15);
+  await walk(15,.15);await walk(15,10);await walk(18,13.2);await tap("KeyF");
+  await verify("q.club.game?.type==='rings'");
+  await verify("q.club.game.age>.71&&q.club.game.age<.81");await tap("Space");
+  await verify("q.club.game?.flight>.18");await snap("palma-rings");
+  await verify("q.club.game?.throws.length===1");await tap("KeyE");
+  await walk(15,10);await walk(15,3);
   await walk(15,.15);await walk(14,2);await walk(10,2);
   await walk(9.93,3.94);await verify("document.querySelector('#context').innerText.includes('June')");await tap("KeyF");
   const side=await js("q.club.game.side");

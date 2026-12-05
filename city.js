@@ -21,8 +21,8 @@ window.buildBayCity = function buildBayCity(g,water) {
   const paleGlass = "#83b8b5", gold = "#ffd589", rose = "#fc9390";
 
   // With the front facing the viewer, u increases to the viewer's right.
-  function facade(x,z,nx,nz) {
-    function at(u,y,v) { return [x - nz*u + nx*v, y, z + nx*u + nz*v]; }
+  function facade(x,z,nx,nz,base=0) {
+    function at(u,y,v) { return [x - nz*u + nx*v, base+y, z + nx*u + nz*v]; }
     function box(u,y,v,w,h,d,c) {
       const p = at(u,y,v);
       g.box(p[0],p[1],p[2],nx ? d : w,h,nx ? w : d,c);
@@ -684,7 +684,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   sign(heels,"HOT HEELS",0,3.44,.22,.163,"#ffc391");
   // Teal door propped inside against its jamb. Its thickness, glass, hinges
   // and handle can be seen from either side of the open threshold.
-  const tealDoor=facade(89.07,-94.80,0,1);
+  const tealDoor=facade(89.07,-94.80,0,1,.104);
   for(const u of [-.55,.55])tealDoor.box(u,1.16,0,.12,2.32,.085,"#426869");
   tealDoor.box(0,.53,0,.98,1.06,.085,"#426869");
   tealDoor.box(0,2.20,0,.98,.24,.085,"#426869");
@@ -692,9 +692,9 @@ window.buildBayCity = function buildBayCity(g,water) {
   tealDoor.box(0,.52,.047,.78,.71,.018,"#648580");
   tealDoor.box(0,.52,-.047,.78,.71,.018,"#648580");
   for(const y of [.32,1.95])tealDoor.box(.58,y,.036,.07,.14,.095,"#bfa77b");
-  for(const y of [.32,1.95])g.cyl(88.49,y,-94.77,.037,.037,.18,7,"#c4a97e");
+  for(const y of [.32,1.95])g.cyl(88.49,y+.104,-94.77,.037,.037,.18,7,"#c4a97e");
   tealDoor.box(-.45,1.02,0,.09,.24,.21,"#dbc29a");
-  block(89.07,-94.80,1.22,.085,2.32);
+  block(89.07,-94.80,1.22,.085,2.424,.104);
   BaySolsChair.fitShop(g,block);
   const studioWall=facade(94.33,-94.7,-1,0);
   studioWall.box(0,1.89,.035,2.36,.96,.07,"#83694f");

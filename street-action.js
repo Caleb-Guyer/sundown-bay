@@ -229,7 +229,8 @@
         f.joints[i]=Math.min(limit,Math.max(-.14,angle+f.rates[i]*h));
         if(f.joints[i]===limit&&f.rates[i]>0||f.joints[i]===-.14&&f.rates[i]<0)f.rates[i]*=-.17;
       }
-      f.travel*=Math.exp(-(f.lift>.005?1.9:6)*h);
+      // Keep the car's impulse through the arc. Clothing scrubs speed on contact with the ground.
+      f.travel*=Math.exp(-(f.lift>.005?.24:6)*h);
       f.spin+=(18*Math.cos(f.pitch)-1.7*f.spin)*h;f.pitch+=f.spin*h;
       if(f.pitch>=Math.PI/2){f.pitch=Math.PI/2;f.spin=f.spin>1?-f.spin*.21:0;}
       f.twist+=(-22*f.roll-5*f.twist)*h;f.roll+=f.twist*h;

@@ -6067,7 +6067,7 @@
     const clear=room.kind==="civic"?(x,z,r)=>BayCivicLife.clear(room,x,z,r):room.kind==="booking"?BayLockup.clear:room.kind==="heels"?BayHotHeels.clear:BayMarlinRoom.clear;
     if(clear(x,room.z,.23))room.x=x;
     if(clear(room.x,z,.23))room.z=z;
-    if(room.kind==="heels"&&room.z< -4.10&&Math.abs(room.x)<.40&&z<oldZ&&BayHotHeels.swing>1.14){leaveRoom(true);return;}
+    if(room.kind==="heels"&&room.z< -4.10&&z<oldZ&&BayHotHeels.openPassage(room.x)){leaveRoom(true);return;}
     const distance=Math.hypot(room.x-oldX,room.z-oldZ);
     room.stride+=distance*4.9;room.bob=ease(room.bob,distance>0?.025:0,9,dt);
   }
@@ -6085,7 +6085,7 @@
         note(race.driver,race.plate+" · Bring a car to the marked light and honk.",5);
       }
       else if(action==="records"){const head=recordRack.floor();head.index=(head.index+1)%BayHotHeels.records.length;head.offset=0;head.cue=(head.cue||0)+1;}
-      else if(["floor","table","vic","june","roll","signal"].includes(action)){
+      else if(["floor","table","vic","june","roll","signal","rings"].includes(action)){
         if(action==="roll"&&friendDrive.clubGuests().some(p=>p.roll))return;
         keys.clear();BayHotHeels.begin(room,action,recordRack.floor().index);
       }
@@ -12358,15 +12358,16 @@
     if(v.jumpFlight)jumps.airControl(v,dt,steering);
     else{
       loadSelector(v);gutters.wheels(v);
-      BayDriving.step(v,dt,!parking&&held("KeyW","ArrowUp"),!parking&&held("KeyS","ArrowDown"),steering,!parking&&held("Space"),surface,v.upgrades.engine,parking);
+      let grade=0;
+      if(!parking&&v.z>181&&BayCut.area(v)){
+        const dx=Math.sin(v.yaw)*.9,dz=Math.cos(v.yaw)*.9;
+        grade=(BayCut.height(v.x+dx,v.z+dz)-BayCut.height(v.x-dx,v.z-dz))/1.8;
+      }
+      BayDriving.step(v,dt,!parking&&held("KeyW","ArrowUp"),!parking&&held("KeyS","ArrowDown"),steering,!parking&&held("Space"),surface,v.upgrades.engine,parking,grade);
       if(!(learned&2)&&v.speed>6)finishLesson(2);
       if(!(learned&4)&&v.handbrake>.32&&Math.abs(steering)>.1&&v.speed>5)finishLesson(4);
     }
     if(parking&&beat.phase==="test"&&beat.stop?.target===v&&beatEnv.braking())v.brakes=1;
-    if(!parking&&v.z>181&&BayCut.area(v)&&(Math.abs(v.speed)>.45||v.throttle>.10)){
-      v.vz-=9.81*BayCut.grade(v.x,v.z)*dt;
-      if(v.z>=414)v.vx-=9.81*(BayCut.height(v.x+.6,v.z)-BayCut.height(v.x-.6,v.z))/1.2*dt;
-    }
     if(Math.abs(v.yaw-oldYaw)>.00001&&!fitsCar(v,v.x,v.z,v.yaw)&&fitsCar(v,v.x,v.z,oldYaw)){v.yaw=oldYaw;v.yawRate*=.3;}
     let impact=0,wallX=0,wallZ=0;
     const x=v.x+v.vx*dt,z=v.z+v.vz*dt;
@@ -14010,6 +14011,9 @@
     }
     if(room){
       if(room.kind==="cinema"){Object.assign(cam,BayCineRoom.camera(room,innerWidth/innerHeight));return;}
+      if(room.kind==="heels"&&room.game?.type==="rings"){
+        Object.assign(cam,{x:18,y:2.34,z:11.82,yaw:0,pitch:-.32,focal:1.55});return;
+      }
       if(room.kind==="heels"&&room.game?.type==="roll"){
         Object.assign(cam,{x:18,z:-1.58,y:2.48,yaw:0,pitch:-.34,focal:1.37});return;
       }

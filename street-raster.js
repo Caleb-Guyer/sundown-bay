@@ -287,6 +287,8 @@
         const lod=changing||detailRange<7||responseLamp&&gap<40?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
         const indices=group.lods[lod]||meshIndices(group,lod),fog=clamp((gap-58)/400,0,.55),light=1-fog;
         const packed=!!group.offsets,stride=packed?1:3;
+        // Adjacent faces often share their paint. Distance and lamps are constant within this group.
+        let lastRed=NaN,lastGreen,lastBlue,ink=0;
         for(let j=0;j<indices.length;j+=stride){
           const ia=indices[j],ib=packed?ia+6:indices[j+1],ic=packed?ia+12:indices[j+2];
           const opacity=beam?(data[ia+3]+data[ib+3]+data[ic+3])/3:vapor;
@@ -295,11 +297,14 @@
           if(a[2]<=near&&b[2]<=near&&c[2]<=near)continue;
           if(this.texture){a[3]=data[ia+3];a[4]=data[ia+4];b[3]=data[ib+3];b[4]=data[ib+4];c[3]=data[ic+3];c[4]=data[ic+4];}
           else if(beam){a[3]=256*data[ia+3];b[3]=256*data[ib+3];c[3]=256*data[ic+3];}
-          let ink=0;
-          if(!beam){
-            const v=data[ia+3],material=Math.floor((v+.25)*.5),lamp=material>=4&&material<=6?dark*.50:0;
-            ink=rgba((v-2*material)*(red+lamp*255)*light+fog*135,data[ia+4]*(green+lamp*220)*light+fog*146,
-              data[ia+5]*(blue+lamp*165)*light+fog*150);
+          if(!beam&&!this.texture){
+            const r=data[ia+3],g=data[ia+4],b=data[ia+5];
+            if(r!==lastRed||g!==lastGreen||b!==lastBlue){
+              const material=Math.floor((r+.25)*.5),lamp=material>=4&&material<=6?dark*.50:0;
+              ink=rgba((r-2*material)*(red+lamp*255)*light+fog*135,g*(green+lamp*220)*light+fog*146,
+                b*(blue+lamp*165)*light+fog*150);
+              lastRed=r;lastGreen=g;lastBlue=b;
+            }
           }
           if(a[2]>near&&b[2]>near&&c[2]>near)this.triangle(a,b,c,ink,beam?-opacity:opacity);
           else this.clipped(ink,beam?-opacity:opacity);

@@ -34,13 +34,17 @@
     const target=approach?1.49:0;
     if(swing!==target){swing+=(target-swing)*-Math.expm1(-dt*(approach?8:3.3));if(Math.abs(swing-target)<.005)swing=target;}
   }
-  function atSill(p){return swing>1.14&&p.x>hinge.x-.43&&p.x<hinge.x+.04&&Math.abs(p.z-door.z)<.40;}
+  function openPassage(x){
+    const jamb=doorWidth/2-.36;
+    return swing>1.14&&x<jamb&&x> -jamb+doorWidth*Math.cos(swing);
+  }
+  function atSill(p){return p.x>hinge.x-.43&&p.x<hinge.x+.04&&openPassage(roomX(p.z));}
   function leaf(model){
     model("heels/swing-door",g=>{
       // An open vision light lets the street show through the actual leaf.
-      for(const x of [.085,1.515])g.box(x,1.22,0,.17,2.44,.09,"#733e50");
+      for(const x of [.085,1.515])g.box(x,1.14,0,.17,2.28,.09,"#733e50");
       g.box(.8,.47,0,1.26,.94,.09,"#733e50");
-      g.box(.8,2.25,0,1.26,.38,.09,"#733e50");
+      g.box(.8,2.17,0,1.26,.22,.09,"#733e50");
       for(const y of [.94,2.065])g.box(.8,y,0,1.30,.048,.105,"#be9e76");
       g.box(.8,.31,-.05,1.32,.37,.018,"#ac8a69");
       g.box(1.34,1.08,-.095,.09,.36,.10,"#dba978");
@@ -50,7 +54,7 @@
   }
   function outside(list,model,see){
     if(!see(door,68))return;
-    leaf(model);list.push(["heels/swing-door",hinge.x,0,hinge.z,Math.PI/2-swing]);
+    leaf(model);list.push(["heels/swing-door",hinge.x,.156,hinge.z,Math.PI/2-swing]);
   }
   function doorMap(c,x,y,scale,angle){
     c.save();c.translate(x,y);c.rotate(angle);c.scale(scale,scale);
@@ -86,6 +90,25 @@
   const floorSpot={x:8,z:1.2},tableSpot={x:-8,z:-1.5},jukebox={x:3.3,z:-3.65};
   const arcade={x:18,z:.15}, cups=[[-.73,5.74,50],[.73,5.74,50],[0,5.08,30],[-.73,4.48,20],[.73,4.48,20],[0,3.95,10]];
   const dragLight={x:21,z:-2.9};
+  const tossLine={x:18,z:13.2},bottles=[[-.72,2.6,1],[.72,2.6,1],[0,3.55,3]];
+  function ringGame(throws=[]){return {type:"rings",throws,aim:0,age:0,flight:0,shot:null};}
+  function ringPoint(aim,strength,t){
+    return {x:tossLine.x+aim*.24*t,z:tossLine.z+.34+(1.70+1.94*strength)*t,
+      y:1.09+2.8*t*(1-t)+.035*t};
+  }
+  function ringValue(shot){
+    const at=ringPoint(shot.aim,shot.strength,1);
+    return bottles.find(([x,z])=>Math.hypot(at.x-tossLine.x-x,at.z-tossLine.z-z)<.135)?.[2]||0;
+  }
+  const ringScore=g=>g.throws.reduce((points,shot)=>points+ringValue(shot),0);
+  function savedRings(g,x,z){
+    if(!g||Math.hypot(x-tossLine.x,z-tossLine.z)>.35||!Array.isArray(g.throws)||g.throws.length>4)return null;
+    const validAim=a=>Number.isInteger(a)&&inRange(a,-5,5);
+    const validShot=s=>s&&validAim(s.aim)&&inRange(s.strength,0,1);
+    if(!g.throws.every(validShot)||!validAim(g.aim)||g.shot&&(!validShot(g.shot)||!inRange(g.flight,0,1)))return null;
+    return {...ringGame(g.throws.map(({aim,strength})=>({aim,strength}))),aim:g.aim,age:inRange(g.age,0,2)?g.age:0,
+      shot:g.shot?{aim:g.shot.aim,strength:g.shot.strength}:null,flight:g.shot?g.flight:0};
+  }
   const flyers=[
     {id:"ocean",z:.05,ink:"#315b5f",paper:"#9dcfc7",word:"SURF",number:"13"},
     {id:"luna",z:1.78,ink:"#783a42",paper:"#e3c7a0",word:"LUNA",number:"24"},
@@ -118,7 +141,7 @@
       strength:g.phase==="roll"?g.strength:0,last:[0,10,20,30,50].includes(g.last)?g.last:null};
   }
   function guestPose(p){
-    if(!p||!inRange(p.x,-11.8,24)||!inRange(p.z,-4.4,8.7)||!inRange(p.yaw,-Math.PI,Math.PI)||!inRange(p.stride,-1,1))return null;
+    if(!p||!inRange(p.x,-11.8,24)||!inRange(p.z,-4.4,20.6)||p.z>8.7&&p.x<12||!inRange(p.yaw,-Math.PI,Math.PI)||!inRange(p.stride,-1,1))return null;
     const high=Number.isInteger(p.high)&&inRange(p.high,0,250)?p.high:0;
     return {x:p.x,z:p.z,yaw:p.yaw,stride:p.stride,high,roll:rollState(p.roll,p.x,p.z)};
   }
@@ -127,7 +150,13 @@
     {name:"Vic",x:-10.3,z:2.55,yaw:1.39,role:"local",style:1,colors:["#88604b","#708b8b","#4d515d"]}
   ];
   function clear(x,z,r){
-    if(x< -11.8+r||x>24-r||z< -4.4+r||z>8.7-r)return false;
+    if(x< -11.8+r||x>24-r||z< -4.4+r)return false;
+    if(z>8.7-r){
+      if(x<12+r||z>20.6-r)return false;
+      if(z<9.10+r&&(x<13.5+r||x>16.5-r))return false;
+      return !(Math.abs(x-18)<1.65+r&&z>15.22-r&&z<17.28+r)
+        &&!(x>22.68-r&&Math.abs(z-15)<2.35+r);
+    }
     if(Math.abs(x-11.94)<.10+r&&(z<.30+r||z>3.72-r))return false;
     if(x>12)return !(Math.abs(x-arcade.x)<1.27+r&&z>.89-r&&z<6.25+r)
       &&!(x>22.76-r&&(z<-.7+r||z>4.18-r))&&!(Math.abs(x-dragLight.x)<.83+r&&z< -3.65+r);
@@ -141,6 +170,7 @@
   const labels={exit:"Step back outside",floor:"House Steps · join the dance floor",table:"Play a three-puck shuffleboard end",vic:"Challenge Vic at shuffleboard",records:"Put the next record on",card:"Read the score at the end of the table"};
   function action(r){
     if(r.game)return r.game.type;
+    if(Math.hypot(r.x-tossLine.x,r.z-tossLine.z)<1.18)return "rings";
     if(Math.hypot(r.x-arcade.x,r.z-arcade.z)<1.29)return "roll";
     if(Math.hypot(r.x-dragLight.x,r.z-dragLight.z)<1.1)return "signal";
     if(raceFlyer(r))return "race-flyer";
@@ -210,6 +240,8 @@
       Number.isInteger(g.bank)&&g.bank>=0&&g.bank<=[0,4,10][g.round])v.duet={side:g.side,round:g.round,bank:g.bank};
     const table=tableState(r.game?.type==="table"?r.game:r.table);
     const roll=r.game?.type==="roll"?r.game:r.roll;
+    const rings=savedRings(r.game?.type==="rings"?r.game:r.rings,r.x,r.z);
+    if(rings)v.rings=rings;
     const signal=r.game?.type==="signal"?r.game:r.signal;
     if(signal&&Math.hypot(r.x-dragLight.x,r.z-dragLight.z)<.4&&Number.isInteger(signal.tries)&&inRange(signal.tries,0,2)&&
       Number.isInteger(signal.score)&&inRange(signal.score,0,1000*signal.tries))v.signal={tries:signal.tries,score:signal.score};
@@ -226,6 +258,7 @@
     const v=visit(saved),r={kind:"heels",x:0,z:-3.65,yaw:0,pitch:-.04,stride:0,bob:0};
     r.lastEnd=readEnd();r.rollBest=best("arcade-roll");
     if(v){Object.assign(r,{x:v.x,z:v.z,yaw:v.yaw,pitch:v.pitch});if(v.duet){r.game=duet(v.duet.side,v.duet.round,v.duet.bank);r.playedJune=true;}
+      else if(v.rings)r.game=v.rings;
       else if(v.roll)r.game=v.roll;
       else if(v.signal)r.game=signalRun(v.signal.tries,v.signal.score);
       else if(v.table){
@@ -290,6 +323,7 @@
     r.game=null;
   }
   function begin(r,type,side=0){
+    if(type==="rings"){Object.assign(r,tossLine,{yaw:0,pitch:-.08,result:"",game:ringGame()});return;}
     if(type==="signal"){
       Object.assign(r,{...dragLight,yaw:Math.PI,pitch:-.06,result:"",game:signalRun()});return;
     }
@@ -309,7 +343,11 @@
     const g=r.game;if(!g)return;
     if(code==="KeyE"){r.game=null;r.result="";return;}
     const side=code==="KeyA"||code==="ArrowLeft"?-1:code==="KeyD"||code==="ArrowRight"?1:0;
-    if(g.type==="signal"){
+    if(g.type==="rings"){
+      if(g.shot)return;
+      if(side)g.aim=Math.max(-5,Math.min(5,g.aim+side));
+      if(code==="KeyF"||code==="Space"){g.shot={aim:g.aim,strength:power(g)};g.flight=0;}
+    }else if(g.type==="signal"){
       if(g.waiting&&(code==="KeyF"||code==="Space"))hitLight(g);
     }else if(g.type==="roll"){
       if(g.phase!=="aim")return;
@@ -360,6 +398,14 @@
   }
   function tick(r,dt){
     const g=r.game;if(!g)return;g.age+=dt;
+    if(g.type==="rings"){
+      g.age%=2;
+      if(g.shot&&(g.flight+=dt)>=1){
+        g.throws.push(g.shot);g.shot=null;g.flight=g.age=0;
+        if(g.throws.length===5){const n=ringScore(g);r.result="Palma Rings · "+n+"/15 · Best "+best("palma-rings",n);r.game=null;}
+      }
+      return;
+    }
     if(g.type==="signal"){
       if(g.waiting&&g.age-g.greenAt>1.1)hitLight(g);
       else if(!g.waiting&&g.age>1){
@@ -419,6 +465,8 @@
     const g=r.game;
     if(!g){
       const a=action(r);
+      if(a==="rings")return ["F",r.result?.startsWith("Palma Rings")?r.result+" · Play again":"Palma Rings · Five rope rings · Best "+best("palma-rings")+"/15"];
+      if(r.z>8.7)return ["","Palma Rings · Step up to the painted orange line"];
       if(a==="race-flyer"){
         const race=raceFlyer(r),time=cards[race.id]?.best;
         return ["F",race.driver+" · "+race.street+" · "+(time?"Your best "+time.toFixed(2)+" s · ":"")+"Mark starting light"];
@@ -434,10 +482,15 @@
       }
       if(a==="signal")return ["F",r.result?.startsWith("Tree Lights")?r.result+" · Play again":"Tree Lights · Race the green · Best "+best("tree-lights")];
       if(!a&&r.x>20&&r.z>-.7&&r.z<4.3)return ["","Race flyers between the booths"];
-      if(!a&&r.x>11.9)return ["",r.result||"Boardwalk Roll at the brass line · Tree Lights by the booths"];
+      if(!a&&r.x>11.9)return ["",r.result||"Boardwalk Roll · Tree Lights · Palma Rings through the yard gate"];
       if(a==="june"){const n=best("duet-"+head.index);return ["F","June · Dance the two-step"+(n?" · Best "+n+"/18":"")];}
       if(a==="vic"){const wins=best("vic-wins");return ["F",labels.vic+(wins?" · "+wins+" won":"")+" · Bank a three for Sol"]; }
       return a?["F",(r.result&&(a==="floor"||a==="table")?r.result+(r.playedJune?" · House Steps":r.playedVic?" · Play solo":" · Play again"):labels[a])+(a==="records"?" · "+records[head.index].name:"")]:["",r.result||"Shuffleboard to the left · Dance floor and arcade to the right"];
+    }
+    if(g.type==="rings"){
+      const last=g.throws.at(-1);
+      if(g.shot)return ["E","Ring in flight · "+ringScore(g)+" points · Leave"];
+      return ["A/D · F","Ring "+(g.throws.length+1)+"/5 · Aim "+(g.aim||"center")+" · Power "+Math.round(power(g)*100)+"%"+(last?" · Last +"+ringValue(last):"")+" · Gold neck scores 3"];
     }
     if(g.type==="signal")return ["F",!g.waiting?g.reply+" · "+g.score+" points":
       "Start "+(g.tries+1)+"/3 · "+(g.age>=g.greenAt?"GREEN · Hit it!":"Wait for green")+" · E to leave"];
@@ -661,7 +714,10 @@
     install(model);view.draw("heels/shop");
     model("heels/penny-arcade",g=>{
       g.box(18,-.08,2.18,12.16,.16,13.7,"#486462");g.box(18,4.36,2.18,12.16,.20,13.7,"#38383c");
-      for(const z of [-4.58,8.95])g.box(18,2.15,z,12.2,4.3,.18,"#83614e");
+      g.box(18,2.15,-4.58,12.2,4.3,.18,"#83614e");
+      g.box(12.7,2.15,8.95,1.6,4.3,.18,"#83614e");g.box(20.3,2.15,8.95,7.6,4.3,.18,"#83614e");
+      g.box(15,3.62,8.95,3,1.36,.18,"#83614e");
+      BayCutArt.signText(g,"YARD",.075,"#f1bf74",(u,v)=>[15+u,3.35+v,8.845]);
       g.box(24.1,2.15,2.18,.18,4.3,13.7,"#725c51");
       for(const x of [14,18,22]){g.box(x,3.93,2.8,1.42,.18,.46,"#b58b66");g.box(x,3.81,2.8,1.28,.06,.35,"#ffe5aa");}
       for(const z of [-2.63,6.42]){
@@ -699,6 +755,39 @@
       BayCutArt.signText(g,"ARCADE",.12,"#edc791",(u,v)=>[11.82,3.49+v,2.01-u]);
       BayCutArt.signText(g,"ROLL",.08,"#754a45",(u,v)=>[18+u,1.98+v,6.14]);
     });view.draw("heels/penny-arcade");
+    if(room.x>9){
+      model("heels/palma-yard",g=>{
+        g.box(18,-.083,14.80,12.18,.16,11.9,"#a5816b");
+        for(const x of [11.92,24.08])g.box(x,1.64,14.8,.16,3.28,11.9,"#846a60");
+        g.box(18,1.64,20.72,12.18,3.28,.16,"#806657");
+        for(const x of [12.16,23.82])for(const z of [9.2,14.8,20.48])g.box(x,1.81,z,.16,3.62,.16,"#50635b");
+        for(const z of [11.3,18.95]){
+          const point=i=>[12.03+i*1.49,3.44-.37*Math.sin(i*Math.PI/8),z];
+          for(let i=1;i<=8;i++){g.pole(point(i-1),point(i),.025,"#474b49",4);
+            const [x,y]=point(i);g.cyl(x,y-.10,z,.081,.048,.15,6,i%2?"#f6c271":"#d9dfba");}
+        }
+        g.box(23.39,.42,15,1.38,.74,4.68,"#6c8176");g.box(23.92,.96,15,.22,.68,4.68,"#50665d");
+        g.box(18,.019,tossLine.z+.26,2.82,.022,.095,"#ffc879");
+        for(const x of [16.82,19.18])g.box(x,.25,16.25,.18,.5,1.82,"#725646");
+        g.box(18,.49,16.25,3.30,.16,2.06,"#d0a371");
+        for(let i=0;i<7;i++)g.box(16.67+i*.44,.58,16.24,.025,.025,2.02,"#846247");
+        for(const [dx,dz,n] of bottles){
+          const x=18+dx,z=tossLine.z+dz;
+          g.cyl(x,.73,z,.12,.14,.32,8,"#416e5d");g.cyl(x,.92,z,.058,.11,.08,8,"#709180");
+          g.cyl(x,1.00,z,.054,.054,.13,8,n===3?"#ffcc6a":"#e9d9b3");
+        }
+        g.box(18,1.83,20.56,4.85,1.25,.10,"#496c59");
+        BayCutArt.signText(g,"PALMA",.114,"#ffce84",(u,v)=>[18+u,2.05+v,20.49]);
+        BayCutArt.signText(g,"RINGS",.086,"#f4dfa8",(u,v)=>[18+u,1.55+v,20.49]);
+      });view.draw("heels/palma-yard");
+      if(room.game?.type==="rings"){
+        model("heels/rope-ring",g=>{for(let i=0;i<12;i++){
+          const rim=j=>[.209*Math.cos(j*Math.PI/6),0,.209*Math.sin(j*Math.PI/6)];
+          g.pole(rim(i),rim(i+1),.027,i%3?"#f2c981":"#a65d45",5);
+        }});
+        ringPositions(room.game,(x,y,z)=>view.draw("heels/rope-ring",x,y,z));
+      }
+    }
     const signal=room.game?.type==="signal"?room.game:null;
     if(signal?.waiting){
       const green=signal.age>=signal.greenAt,lamp=green?0:signal.age>.67?1:2;
@@ -726,7 +815,7 @@
       });
       view.draw(name,-2.44,1.60,-4.28);
     }
-    leaf(model);view.draw("heels/swing-door",-.80,0,innerSill,-swing);occupants(room,t).forEach((a,i)=>{
+    leaf(model);view.draw("heels/swing-door",-.80,.064,innerSill,-swing);occupants(room,t).forEach((a,i)=>{
       if(i<3){dancer(view,i,t,a);return;}
       if(a.down&&drawFallen){drawFallen(a);return;}
       if(a.name==="June"&&room.game?.type==="duet"&&drawPartner){drawPartner(a,t);return;}
@@ -762,11 +851,24 @@
       view.draw("heels/step-light",8+game.steps[game.beat]*1.36,.062,3.15);
     }
   }
+  function ringPositions(g,draw){
+    for(const [i,s] of g.throws.entries()){
+      const p=ringPoint(s.aim,s.strength,1);draw(p.x,.616+.008*i,p.z);
+    }
+    if(g.shot){
+      const p=ringPoint(g.shot.aim,g.shot.strength,Math.min(1,g.flight/.80));
+      draw(p.x,p.y-.509*Math.max(0,(g.flight-.80)/.20),p.z);
+    }else draw(tossLine.x+g.aim*.24,1.09,tossLine.z+.34);
+  }
   function map(c,r,t,playerLook,guests=[],drawCurb){
     const w=c.canvas.width,h=c.canvas.height,duet=r.game?.type==="duet",playingTable=r.game?.type==="table";
     const rolling=r.game?.type==="roll",tree=r.game?.type==="signal"?r.game:null;
     let scale=Math.min(w/25,h/15),centerX=Math.min(12,Math.max(0,r.x-5)),centerZ=2.15;
-    if(tree){
+    if(r.game?.type==="rings"){
+      scale=Math.min(w/6.4,h/7);centerX=18;centerZ=15.45;
+    }else if(r.z>5&&r.x>12){
+      centerX=r.x;centerZ=Math.min(16.4,r.z);
+    }else if(tree){
       scale=Math.min(w/4.4,h/3.8);centerX=dragLight.x;centerZ=dragLight.z-.83;
     }else if(rolling){
       scale=Math.min(w/7,h/10);centerX=18;centerZ=3;
@@ -785,6 +887,18 @@
     }
     c.fillStyle="#784b51";c.fillRect(-11.9,-4.5,23.8,13.4);c.fillStyle="#ae6b70";c.fillRect(-4.8,1.55,9.6,3.55);
     c.fillStyle="#486462";c.fillRect(11.9,-4.5,12.2,13.4);
+    c.fillStyle="#a5816b";c.fillRect(12,8.9,12,11.8);
+    c.strokeStyle="#75594c";c.lineWidth=.14;c.beginPath();c.moveTo(13.5,8.95);c.lineTo(12,8.95);
+    c.lineTo(12,20.7);c.lineTo(24,20.7);c.lineTo(24,8.95);c.lineTo(16.5,8.95);c.stroke();
+    c.fillStyle="#6c8176";c.fillRect(22.7,12.66,1.30,4.68);
+    c.fillStyle="#ffc879";c.fillRect(16.59,tossLine.z+.22,2.82,.095);
+    c.fillStyle="#d0a371";c.fillRect(16.35,15.22,3.30,2.06);
+    for(const [dx,dz,n] of bottles){
+      c.fillStyle="#416e5d";c.beginPath();c.arc(18+dx,tossLine.z+dz,.14,0,Math.PI*2);c.fill();
+      c.fillStyle=n===3?"#ffcc6a":"#e9d9b3";c.beginPath();c.arc(18+dx,tossLine.z+dz,.068,0,Math.PI*2);c.fill();
+    }
+    if(r.game?.type==="rings")ringPositions(r.game,(x,y,z)=>{c.strokeStyle="#ffda95";c.lineWidth=.055;
+      c.beginPath();c.arc(x,z,.209,0,Math.PI*2);c.stroke();});
     c.fillStyle="#d3a77c";c.fillRect(11.85,-4.5,.18,4.8);c.fillRect(11.85,3.72,.18,5.18);
     c.fillStyle="#b77c62";for(const z of [-4.53,4.52])c.fillRect(22.82,z,1.20,3.8);
     c.fillStyle="#947852";c.fillRect(23.77,-.69,.25,4.94);
@@ -980,5 +1094,5 @@
   function curbMesh(g){
     for(const {x,z,w,d,y,color} of curbSurfaces)g.quad([x,y,z],[x,y,z+d],[x+w,y,z+d],[x+w,y,z],color);
   }
-  window.BayHotHeels={door,roomX,roomZ,houses,curbMesh,moveDoor,atSill,outside,facadeMap,streetDoorMap,get swing(){return swing;},clear,draw,map,position,occupants,music,records,Decks,barber,cuts,haircut,action,raceFlyer,begin,input,tick,prompt,visit,open,guestPose,danceFoot,scoreLine,hasPrizePuck:()=>best("rail-three")>0};
+  window.BayHotHeels={door,roomX,roomZ,houses,curbMesh,moveDoor,atSill,openPassage,outside,facadeMap,streetDoorMap,get swing(){return swing;},clear,draw,map,position,occupants,music,records,Decks,barber,cuts,haircut,action,raceFlyer,begin,input,tick,prompt,visit,open,guestPose,danceFoot,scoreLine,hasPrizePuck:()=>best("rail-three")>0};
 })();

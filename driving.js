@@ -61,7 +61,7 @@
     const offset=v[value]-goal,b=v[velocity]+hz*offset,e=Math.exp(-hz*dt);
     v[value]=goal+(offset+b*dt)*e;v[velocity]=(v[velocity]-hz*b*dt)*e;
   }
-  function step(v,dt,gas,back,steerInput,hand,surface,tuned=v.upgrades?.engine,parking=false){
+  function step(v,dt,gas,back,steerInput,hand,surface,tuned=v.upgrades?.engine,parking=false,grade=0){
     if(dt<=0)return;
     if(v.gateTime>0)v.gateTime=Math.max(0,v.gateTime-dt);
     const spec=v.handling||cars[v.kind],shape=v.footprint||bayCarLayout(v.kind),sn=Math.sin(v.yaw),cs=Math.cos(v.yaw);
@@ -149,16 +149,18 @@
     const shove=v.reversing?-6.4*(1-.17*load)*(1-clamp(-forward/7,0,1)):spec.power*gain*pull[v.gear-1]*launchGrip*clutch*
       (v.shift>0?.39:1)*clamp((1.06-ratio)*5,0,1);
     const soft=v.sandSoft||0;
-    const drag=.36+.00092*forward*forward+(gas||reverse?0:.63)+soft*(1.1+.14*speed)+
+    const downhill=-9.81*grade/(1+grade*grade);
+    const engineDrag=gas||reverse?0:.63*(grade?Math.min(1,speed/2):1);
+    const drag=.36+.00092*forward*forward+engineDrag+soft*(1.1+.14*speed)+
       (1-surface)*2.5+v.handbrake*4.3+v.brakes*spec.brake*(1-.23*load)+flat*(.7+.045*speed)+
       ((water?.front||0)+(water?.rear||0))*Math.min(speed*.072,1.4);
-    let along=forward+(brake?0:shove*v.throttle*(1-soft*(v.reversing?.22:.54)))*dt-frontForce*turnSin*dt;
+    let along=forward+((brake?0:shove*v.throttle*(1-soft*(v.reversing?.22:.54)))+downhill-frontForce*turnSin)*dt;
     along=Math.sign(along)*Math.max(0,Math.abs(along)-drag*dt);
     const sideways=lateral+sideForce*dt;
     v.vx=sn*along+cs*sideways;v.vz=cs*along-sn*sideways;
     v.yaw+=(v.yawRate+nextYawRate)*.5*dt;v.yawRate=nextYawRate;signedSpeed(v);
-    if(Math.hypot(v.vx,v.vz)<(brake?.16:.09)&&(brake||(!gas&&!back)||hand)){v.speed=v.vx=v.vz=v.yawRate=0;}
-    const longAccel=clamp((along-forward)/dt,-22,17);
+    if(Math.hypot(v.vx,v.vz)<(brake?.16:.09)&&(brake||hand||(!gas&&!back&&Math.abs(downhill)<=drag))){v.speed=v.vx=v.vz=v.yawRate=0;}
+    const longAccel=clamp((along-forward)/dt-(v.speed?downhill:0),-22,17);
     spring(v,"pitch","pitchRate",clamp(-longAccel*.0051,-.068,.105),10,dt);
     spring(v,"lean","rollRate",clamp(sideForce/12,-1.3,1.3)*spec.roll-flatSide*.052,8.4,dt);
     const slipSpeed=Math.abs(rearSlip)+v.handbrake*Math.abs(forward)*.27;

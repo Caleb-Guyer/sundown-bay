@@ -461,6 +461,24 @@
     for(let i=first;i<last;i++){
       const a=points[i],b=points[i+1],n=roadNormal(route,i),m=roadNormal(route,i+1),masks=masksAt(route,i);
       const steps=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/6);
+      if(!surfaceOnly&&rails&&i+2<points.length){
+        const yaw=Math.atan2(b.x-a.x,b.z-a.z),next=points[i+2];
+        const nextYaw=Math.atan2(next.x-b.x,next.z-b.z);
+        const bend=Math.atan2(Math.sin(nextYaw-yaw),Math.cos(nextYaw-yaw));
+        if(Math.abs(bend)>.86){
+          const side=Math.sign(bend),sn=Math.sin(yaw),cs=Math.cos(yaw);
+          for(const back of [10,5]){
+            const x=b.x-sn*back-side*cs*(w+3),z=b.z-cs*back+side*sn*(w+3);
+            if(!roadsideClear(x,z,1.2)||pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+1.6)))continue;
+            const y=height(x,z);
+            g.box(x,y+.83,z,.13,1.66,.13,"#8c826b");
+            g.box(x,y+1.72,z,1.18,.75,.10,"#efbe64",yaw);
+            const face=(u,v)=>[x+u*side*cs-.058*sn,y+1.72+v,z-u*side*sn-.058*cs];
+            g.quad(face(-.32,.27),face(-.05,.27),face(.32,0),face(.04,0),"#413f39");
+            g.quad(face(.04,0),face(.32,0),face(-.05,-.27),face(-.32,-.27),"#413f39");
+          }
+        }
+      }
       function at(t,d,y){
         const x=a.x+(b.x-a.x)*t+(n[0]+(m[0]-n[0])*t)*d,z=a.z+(b.z-a.z)*t+(n[1]+(m[1]-n[1])*t)*d;
         const join=Math.max(0,Math.min(1,(424-z)/10));
@@ -470,7 +488,7 @@
         if(!masks.length){g.quad(a,b,c,d,color);return;}
         let pieces=[[a,b,c],[a,c,d]];
         for(const mask of masks)if(shoulder||mask.through)pieces=pieces.flatMap(p=>subtractLane(p,mask.corners));
-        for(const p of pieces)for(let j=2;j<p.length;j++)g.quad(p[0],p[j-1],p[j],p[j],color);
+        for(const p of pieces)for(let j=2;j<p.length;j++)g.tri(p[0],p[j-1],p[j],color);
       }
       for(let j=0;j<steps;j++){
         const t=j/steps,s=(j+1)/steps;
@@ -507,7 +525,7 @@
         if(rails&&j%3===0){
           const seg=route.segments[i],offset=(w+.92)/seg.length;
           const x=a.x+t*seg.dx+seg.dz*offset,z=a.z+t*seg.dz-seg.dx*offset;
-          if(roadsideClear(x,z,.35)&&!drivewayNear(pullOffs[1],x,z,pullWidth+1))
+          if(roadsideClear(x,z,.35)&&!pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+1)))
             g.box(x,height(x,z)+.47,z,.22,.95,.22,"#e0d7b9");
         }
       }
@@ -539,7 +557,7 @@
       surfaceCells.get(key).push(face);
     }
   }
-  const roadIndex={quad(a,b,c,d){addSurface(a,b,c);addSurface(a,c,d);}};
+  const roadIndex={tri:addSurface,quad(a,b,c,d){addSurface(a,b,c);addSurface(a,c,d);}};
   function surveyCell(cx,cz){
     const left=cx*20,right=left+20,near=cz*20,far=near+20;
     for(const r of BayCut.routes)if(r.northern)for(let i=0;i<r.segments.length;i++){
