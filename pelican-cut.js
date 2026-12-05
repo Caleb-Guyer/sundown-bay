@@ -35,17 +35,39 @@
       if(z<=bz)return ax+(bx-ax)*Math.max(0,(z-az)/(bz-az));}
     return 200;
   }
-  function nearest(x,z){
-    let best,smallest=Infinity;
-    for(const route of routes){
-      if(route.northern&&z<390||!route.northern&&z>455)continue;
-      for(const segment of route.segments){
-        const t=Math.max(0,Math.min(1,((x-segment.a.x)*segment.dx+(z-segment.a.z)*segment.dz)*segment.inverseSquare));
-        const px=segment.a.x+segment.dx*t,pz=segment.a.z+segment.dz*t,sq=(x-px)**2+(z-pz)**2;
-        if(sq<smallest){smallest=sq;best={x:px,z:pz,route,segment,t};}
-      }
+  // Tyres, shore depth and traffic repeatedly query the same stretches of road.
+  // Keep segment order so shared endpoints still belong to the same road.
+  const maxWidth=Math.max(...routes.map(r=>r.halfWidth));
+  const tiles=new Map(),allSegments=[],tileSize=32,reach=Math.max(16,maxWidth);
+  const tileKey=(i,j)=>i*65536+j;
+  for(const route of routes)for(const segment of route.segments){
+    const entry={route,segment},a=segment.a,b=segment.b;
+    allSegments.push(entry);
+    const left=Math.floor((Math.min(a.x,b.x)-reach)/tileSize),right=Math.floor((Math.max(a.x,b.x)+reach)/tileSize);
+    const south=Math.floor((Math.min(a.z,b.z)-reach)/tileSize),north=Math.floor((Math.max(a.z,b.z)+reach)/tileSize);
+    for(let i=left;i<=right;i++)for(let j=south;j<=north;j++){
+      const key=tileKey(i,j);
+      let tile=tiles.get(key);if(!tile){tile=[];tiles.set(key,tile);}
+      tile.push(entry);
     }
-    best.d=Math.sqrt(smallest);return best;
+  }
+  function closest(x,z,segments,limit){
+    if(!segments)return null;
+    let best=null,smallest=Infinity,bestT,bestX,bestZ;
+    for(const entry of segments){
+      const {route,segment}=entry;
+      if(route.northern&&z<390||!route.northern&&z>455)continue;
+      const t=Math.max(0,Math.min(1,((x-segment.a.x)*segment.dx+(z-segment.a.z)*segment.dz)*segment.inverseSquare));
+      const px=segment.a.x+segment.dx*t,pz=segment.a.z+segment.dz*t,sq=(x-px)**2+(z-pz)**2;
+      if(sq<smallest){smallest=sq;best=entry;bestT=t;bestX=px;bestZ=pz;}
+    }
+    return best&&smallest<=limit*limit?{x:bestX,z:bestZ,route:best.route,segment:best.segment,t:bestT,d:Math.sqrt(smallest)}:null;
+  }
+  function nearRoad(x,z){
+    return closest(x,z,tiles.get(tileKey(Math.floor(x/tileSize),Math.floor(z/tileSize))),reach);
+  }
+  function nearest(x,z){
+    return nearRoad(x,z)||closest(x,z,allSegments,Infinity);
   }
   const area=p=>p.z>=414&&BayNorthCounty.land(p.x,p.z,-8)||p.z>177&&p.z<438&&p.x>67&&p.x<445&&(p.z>205||p.x>=138);
   const ellipse=(p,x,z,r)=>((x-p.x)/(p.rx-r))**2+((z-p.z)/(p.rz-r))**2<=1;
@@ -66,7 +88,9 @@
     if(z<176||z>427||x<76||x>227)return false;
     if(x>164&&x<187&&z>238&&z<259&&window.BayDrawbridgeArt?.platformY(x,z)!=null)return true;
     if(ellipse(camp,x,z,r)||pads.some(p=>ellipse(p,x,z,r)))return true;
-    const n=nearest(x,z),raised=n.route.id==="causeway"&&z>250&&z<278;
+    const n=maxWidth+2.1-r<=reach?nearRoad(x,z):nearest(x,z);
+    if(!n)return false;
+    const raised=n.route.id==="causeway"&&z>250&&z<278;
     return n.d<n.route.halfWidth+(raised?.13:2.1)-r;
   }
   // Match the tidal basin painted below the levees and around the two keys.
@@ -77,8 +101,8 @@
   }
   function grade(x,z){return z>181&&z<312||z>=414?(height(x,z+.6)-height(x,z-.6))/1.2:0;}
   function surface(x,z){
-    const n=nearest(x,z);
-    if(n.d<=n.route.halfWidth)return n.route.id==="shell"?.73:1;
+    const n=nearRoad(x,z);
+    if(n&&n.d<=n.route.halfWidth)return n.route.id==="shell"?.73:1;
     return ellipse(camp,x,z,0)?.84:.62;
   }
   let closedSpan=()=>false;

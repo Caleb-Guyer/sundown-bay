@@ -291,6 +291,32 @@
     const sx=image.width/(bounds.right-bounds.left),sz=image.height/(bounds.top-bounds.bottom);
     c.drawImage(image,(x-bounds.left)*sx,(bounds.top-z)*sz,width*sx,depth*sz,px(x),py(z),width*scale,depth*scale);
   }
+  function shorelineShape(survey){
+    let vertices,outline;
+    return (c,px,py,s,color)=>{
+      vertices||=survey();
+      c.save();c.translate(px(0),py(0));c.scale(s,-s);c.fillStyle=color;
+      if(typeof Path2D==="function"){
+        if(!outline){
+          outline=new Path2D();outline.moveTo(...vertices[0]);
+          for(let i=1;i<vertices.length;i++)outline.lineTo(...vertices[i]);
+          outline.closePath();
+        }
+        c.fill(outline);
+      }else path(c,vertices,color);
+      c.restore();
+    };
+  }
+  const marlinShoal=shorelineShape(()=>{
+    const p=[];
+    for(let z=-153;z<=-71;z+=2)p.push([BaySwimming.coast(z)+BaySwimming.shelfWidth(z),z]);
+    for(let z=-71;z>=-153;z-=2)p.push([BaySwimming.coast(z),z]);
+    return p;
+  });
+  const cutWater=shorelineShape(()=>{
+    const p=[];for(let z=208;z<=478;z+=5)p.push([BayCut.coast(z)-.28,z]);
+    p.push([480,478],[480,208]);return p;
+  });
   const shadowBuildings=new WeakMap();
   const streetGround=new WeakMap();
   function groundPatch(opt,base,roofs,rx,rz){
@@ -908,13 +934,13 @@
       if(street)paintLand(ctx,true);else paintStatic(ctx,solids,false);ctx.restore();
     }
     if(opt.cz-reachZ< -71&&opt.cz+reachZ> -153&&opt.cx-reachX<232&&opt.cx+reachX>209){
-      ctx.beginPath();
-      for(let z=-153;z<=-71;z+=2)ctx.lineTo(px(BaySwimming.coast(z)+BaySwimming.shelfWidth(z)),py(z));
-      for(let z=-71;z>=-153;z-=2)ctx.lineTo(px(BaySwimming.coast(z)),py(z));
-      ctx.closePath();ctx.fillStyle="#77b8ac";ctx.fill();
+      marlinShoal(ctx,px,py,s,"#77b8ac");
     }
     if(opt.cz-reachZ< -169&&opt.cz+reachZ> -301&&opt.cx-reachX<182&&opt.cx+reachX> -146){
-      BayMarlinField.chart((x,z,width,depth,color)=>rect(ctx,px(x),py(z+depth),width*s,depth*s,color));
+      BayMarlinField.chart((x,z,width,depth,color)=>{
+        if(x<=opt.cx+reachX&&x+width>=opt.cx-reachX&&z<=opt.cz+reachZ&&z+depth>=opt.cz-reachZ)
+          rect(ctx,px(x),py(z+depth),width*s,depth*s,color);
+      });
     }
     if(Math.abs(opt.cx-210)<13+reachX&&Math.abs(opt.cz-2)<17+reachZ)
       BayMarlinField.clubDockChart((x,z,width,depth,color)=>rect(ctx,px(x),py(z+depth),width*s,depth*s,color));
@@ -929,8 +955,7 @@
     }
     if(street&&!patch?.signals)for(const sig of opt.signals||empty)if(visible(px(sig.x),py(sig.z),12*s))BayCrosswalkArt.mapPaint(ctx,px,py,s,sig);
     if(visible(px(226),py(327),143*s)){
-      const shore=[];for(let z=208;z<=478;z+=5)shore.push([px(BayCut.coast(z)-.28),py(z)]);
-      shore.push([px(480),py(478)],[px(480),py(208)]);path(ctx,shore,p.ocean);
+      cutWater(ctx,px,py,s,p.ocean);
     }
     BayCutArt.map(ctx,px,py,s,street);
     if(opt.cz+reachZ>413||opt.cx+reachX>398&&opt.cz+reachZ>44&&opt.cz-reachZ<92){

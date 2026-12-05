@@ -14635,12 +14635,16 @@
       out.push({x:a.x,z:a.z,yaw:a.yaw,skin,shirt,cap:look.cap});
     }
   }
-  function addVisibleWalkers(state,w,h){
+  function overheadBounds(state,w,h){
     // Directed shots can move across town after the other map layers are collected.
     // Use the final rotated viewport with the same 15-pixel margin as the sprite pass.
     const c=Math.abs(Math.cos(state.rotation||0)),s=Math.abs(Math.sin(state.rotation||0));
-    const x=w/2+15,y=h/2+15,near=[];
-    appendMapWalkers(near,active?.take,state.cx,state.cz,(c*x+s*y)/state.scale,(s*x+c*y)/state.scale);
+    const x=w/2+15,y=h/2+15;
+    return {x:state.cx,z:state.cz,rx:(c*x+s*y)/state.scale,rz:(s*x+c*y)/state.scale};
+  }
+  function addVisibleWalkers(state,w,h,bounds=overheadBounds(state,w,h)){
+    const near=[];
+    appendMapWalkers(near,active?.take,state.cx,state.cz,bounds.rx,bounds.rz);
     state.peds.splice(state.walkerIndex,0,...near);
   }
   function collectMap(modeName,cx,cz,scale,deferWalkers=false){
@@ -15409,6 +15413,12 @@
     const p=BayDriving.world(person,.34,.08),swing=walking?Math.sin(motion.phase||0)*Math.min(.055,Math.hypot(motion.vx,motion.vz)*.012):0;
     list.push(["rosario-bag",p.x,footLevel(p.x,p.z)+.57+swing,p.z,person.yaw,.025*Math.sin(t*1.25)]);
   }
+  function updateRoadLighting(t,run,showField,bounds=null){
+    if(play&&!swim?.underwater){
+      roadLights.update(t,cameraSubject(),run?.subject()||car,cars,patrol,Math.max(cityDusk(),hours.night,.53*hours.rain),hours.wet,transit.bus,showField,bounds);
+      view.roadLights=showField?roadLights:null;
+    }else{roadLights.enabled=false;view.roadLights=null;}
+  }
   function renderWorld(dt,t){
     paintWindowFinder(t);
     if(roadside.vehicle&&(car!==roadside.vehicle||!roadsideReady()))roadside.stop();
@@ -15504,11 +15514,7 @@
       $("targetTag").hidden=true;return;
     }
     const besideTicket=paintPreview&&innerWidth>=900&&innerHeight>=490;
-    if(play&&!swim?.underwater){
-      const showLightField=top||!view.budgetStreet;
-      roadLights.update(t,cameraSubject(),run?.subject()||car,cars,patrol,Math.max(cityDusk(),hours.night,.53*hours.rain),hours.wet,transit.bus,showLightField);
-      view.roadLights=showLightField?roadLights:null;
-    }else{roadLights.enabled=false;view.roadLights=null;}
+    if(!top||motos.finder)updateRoadLighting(t,run,top||!view.budgetStreet);
     if(top){
       const ratio=Math.min(1,1120/innerWidth,740/innerHeight)*overheadQuality.scale,w=Math.max(2,Math.round(innerWidth*ratio)),h=Math.max(2,Math.round(innerHeight*ratio));
       if(map.width!==w||map.height!==h){map.width=w;map.height=h;}
@@ -15656,7 +15662,9 @@
         const a=driverSeat.glance,behind=BayDriving.world(car,4.4*Math.sign(a),-8.5);
         state.cx+=(behind.x-state.cx)*Math.abs(a);state.cz+=(behind.z-state.cz)*Math.abs(a);
       }
-      addVisibleWalkers(state,w,h);
+      const bounds=overheadBounds(state,w,h);
+      addVisibleWalkers(state,w,h,bounds);
+      updateRoadLighting(t,run,true,run?null:bounds);
       const screen=overheadPatrolCamera??={};screen.cx=state.cx;screen.cz=state.cz;screen.scale=state.scale;screen.rotation=state.rotation||0;screen.w=w;screen.h=h;
       drawBayMap(map.getContext("2d"),state);if(unit.eye)scoutDevelop(map,null,scoutMapProject(state,w,h));if(insideSeat())seatOverlay(true,t,screen,map);$("targetTag").hidden=true;
       if(projector&&!projector.showing){
