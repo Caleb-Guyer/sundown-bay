@@ -7,7 +7,8 @@
     bay:point(-85.10,48.20,.12,Math.PI),threshold:point(-89.65,52.31,.16,-Math.PI/2),
     bed:point(-95.25,52.31,.16,-Math.PI/2),cot:point(-95.25,50.55,.84,-Math.PI/2),
     door:point(-94.60,59.30),curb:point(-94.60,64.40,.105),rear:point(-84.96,50.96,.12),unload:point(-84.96,52.31,.12),
-    nurse:point(-97.08,50.54,.16,Math.PI/2)};
+    nurse:point(-97.08,50.54,.16,Math.PI/2),
+    triage:point(-95.55,46.05,.16,Math.PI),triageChair:point(-95.55,45.10,.62)};
   const path=(pairs)=>pairs.map(([x,z])=>point(x,z));
   site.walkIn=[site.curb,site.door,site.desk];
   site.toBay=path([[-74.50,68.0],[-74.50,65.0],[-75.30,62.85],[-77.22,61.12],[-80.38,59.42],[-82.84,57.75],[-84.46,55.58],[-85.10,53.04],[-85.10,48.20]]);
@@ -30,12 +31,16 @@
   block(site.cot.x,site.cot.z,2.17,.94,.16,1.14);
   block(-98.98,44.40,.79,4.75,.16,1.21);
   block(-96.36,40.13,3.65,.83,.16,2.04);
+  block(-96.48,48.15,3.60,.13,.16,2.34);
+  block(site.triageChair.x,site.triageChair.z-.10,.87,1.22,.16,1.31);
+  block(-96.68,45.02,.55,.56,.16,1.58);
   for(const z of [45.50,53.50])block(-81.08,z,.34,.34,.11,3.95);
   block(-81.15,64.05,.69,.71,.10,4.10);
   block(-94.63,49.45,10.48,20.30,3.53,3.90,false);
   block(-85.52,49.62,9.00,13.29,3.94,4.16,false);
   block(-94.62,60.0,5.46,1.58,3.02,3.23,false);
   const inRoom=(x,z,pad=0)=>x>bounds.west-pad&&x<bounds.east+pad&&z>bounds.south-pad&&z<bounds.north+pad;
+  const receiving=p=>p&&(p.y??0)<3.1&&inRoom(p.x,p.z,-.11);
   const inBay=(p,w=4.48,d=6.66)=>p&&Math.abs(p.x+85.52)<w&&Math.abs(p.z-49.62)<d;
   function interiorVisible(player){return Boolean(player&&(player.y??0)<3.1&&(inRoom(player.x,player.z,3.2)||inBay(player,6.85,10.1)));}
   function occludesActor(actor,player){return Boolean(actor&&inRoom(actor.x,actor.z,.10)&&(actor.y??0)<3.53&&!interiorVisible(player));}
@@ -82,6 +87,7 @@
     if(!see(site.center,170))return;
     const near=see(site.center,65);list.push([near?"palm-clinic":"palm-clinic-far",0,0,0,0]);
     if(!near)return;
+    if(see(site.triage,18))list.push(["palm-clinic-triage",0,0,0,0]);
     if((hours?.night||0)>.06)list.push(["palm-clinic-lights",0,0,0,0,0,0,.81*hours.night]);
     if(recordCount(records)>0)list.push(["palm-clinic-cards",0,0,0,0]);
     if(patientPresent)list.push(["palm-clinic-linen",0,0,0,0]);
@@ -94,6 +100,7 @@
   }
   function buildModels(model){
     model("palm-clinic",g=>building(g,true));model("palm-clinic-far",g=>building(g,false));
+    model("palm-clinic-triage",g=>triageBay(g,false));
     model("palm-clinic-lights",lights);model("palm-clinic-cards",cards);model("palm-clinic-linen",linen);
   }
   function ribbonWindow(g,x,z,len,alongX,detail){
@@ -180,7 +187,7 @@
     if(cut){
       for(const [x,z,w,d] of walls){g.box(x,.37,z,w,.42,d,color.wall);g.box(x,.59,z,w+.025,.033,d+.025,color.teal);}
       uncoveredBay(g,false);
-      pylon(g,true);interior(g,true);return;
+      pylon(g,true);interior(g,true);triageBay(g,true);return;
     }
     g.box(-99.60,1.845,48.31,.22,3.37,17.64,color.wall);g.box(-99.60,3.05,58.22,.22,.96,2.20,color.wall);
     g.box(-94.625,1.845,39.60,10.17,3.37,.22,color.wall);
@@ -314,6 +321,94 @@
     // Stacked clean wraps, chipped enamel bowl and labeled linen cupboards occupy the work alcove.
     for(let j=0;j<3;j++)g.box(-98.95,1.311+j*.065,43.47,.47,.06,.59,j===1?color.cream:color.blanket,j%2?.06:-.025);
     g.cyl(-98.95,1.332,42.62,.19,.115,.13,9,color.paper);g.cyl(-98.95,1.407,42.62,.166,.167,.024,9,color.green);
+  }
+  function triageBay(g,cut){
+    // The apron runs east–west behind the patient cot. This entrance faces
+    // that aisle, with a clear walk around the right end of the glazing.
+    const z=48.15,screen=-96.48,ochre="#b47b4e",vinyl="#577d79",edge="#38595a";
+    flat(g,-98.28,-92.18,42.12,48.22,.171,"#b9c5b6");
+    for(const x of [-98.18,-92.30])flat(g,x-.045,x+.045,42.22,48.11,.175,"#678b82");
+    flat(g,-98.22,-92.26,42.20,42.28,.175,"#678b82");
+    for(const x of [-96.77,-95.23,-93.69])flat(g,x-.012,x+.012,42.28,48.12,.175,"#a2b3a6");
+    for(const v of [43.67,45.20,46.73])flat(g,-98.18,-92.30,v-.012,v+.012,.175,"#a2b3a6");
+    g.box(screen,.53,z,3.60,.73,.13,"#7d9990");
+    g.box(screen,.88,z,3.65,.085,.19,color.cream);
+    g.box(screen,.26,z+.071,3.57,.15,.019,edge);
+    if(!cut){
+      // Open sightline between the glazed bands makes the exam station
+      // visible through the window from receiving.
+      for(const x of [-98.25,-96.48,-94.71])g.box(x,1.61,z,.056,1.47,.12,edge);
+      g.box(screen,1.04,z,3.54,.22,.035,"#9bb5aa");
+      g.box(screen,2.11,z,3.54,.11,.035,"#9bb5aa");
+      g.box(screen,2.24,z,3.62,.095,.14,edge);
+      const f=north(screen,z+.098);
+      g.box(screen,2.48,z,2.94,.45,.15,color.navy);
+      panel(g,north(screen,z+.09),1.15,2.48,.42,.36,ochre);panel(g,f,1.15,2.48,.21,.065,color.cream);panel(g,f,1.15,2.48,.065,.21,color.cream);
+      word(g,f,"TRIAGE",-.21,2.48,.261,color.paper);
+    }
+
+    const chair=site.triageChair,x=chair.x,cz=chair.z;
+    g.box(x,.22,cz-.08,.72,.12,.88,color.steel);g.box(x,.385,cz-.08,.40,.22,.46,color.zinc);
+    g.box(x,.54,cz,.75,.09,.60,edge);g.box(x,.587,cz,.73,.067,.60,vinyl);
+    // The back tilts away from the sitter. Its top, back and side panels
+    // read as an exam recliner even when the ward is seen in plan.
+    const left=x-.345,right=x+.345,low=cz-.28,high=cz-.57;
+    g.quad([left,.62,low],[right,.62,low],[right,1.25,high],[left,1.25,high],vinyl);
+    g.quad([right,.62,low-.07],[left,.62,low-.07],[left,1.25,high-.07],[right,1.25,high-.07],edge);
+    for(const side of [left,right])g.quad([side,.62,low-.07],[side,.62,low],[side,1.25,high],[side,1.25,high-.07],edge);
+    g.box(x,1.25,high-.03,.70,.057,.105,vinyl);
+    g.quad([x-.225,.98,cz-.437],[x+.225,.98,cz-.437],[x+.225,1.252,high+.018],[x-.225,1.252,high+.018],color.paper);
+    for(const side of [-1,1]){
+      g.box(x+side*.392,.68,cz-.07,.048,.30,.065,color.zinc);
+      g.box(x+side*.392,.838,cz-.04,.111,.071,.49,edge);
+    }
+    g.box(x,.395,cz+.342,.57,.27,.090,vinyl);g.box(x,.272,cz+.41,.60,.052,.18,color.steel);
+
+    // A wheeled observations cart: blood-pressure cuff, coiled hose,
+    // an angled dark monitor and two shallow supply drawers.
+    const tx=-96.68,tz=45.02;
+    for(const dx of [-.20,.20])for(const dz of [-.18,.18])g.box(tx+dx,.218,tz+dz,.08,.11,.086,color.tire);
+    g.box(tx,.33,tz,.51,.13,.47,color.steel);g.box(tx,.54,tz,.09,.38,.09,color.zinc);
+    g.box(tx,.76,tz,.46,.28,.38,color.mint);
+    for(const y of [.705,.828])g.box(tx,y,tz+.196,.23,.027,.037,edge);
+    g.box(tx,.928,tz,.55,.064,.51,color.paper);
+    g.box(tx+.14,1.005,tz+.083,.19,.082,.15,"#687789",.13);
+    g.pole([tx+.18,.999,tz+.14],[tx+.28,.61,tz+.15],.012,edge,4);
+    g.pole([tx+.28,.61,tz+.15],[tx+.25,.51,tz+.10],.012,edge,4);
+    g.box(tx,1.12,tz-.06,.057,.35,.056,color.steel);
+    g.box(tx,1.385,tz-.07,.49,.33,.095,color.cream);
+    const display=north(tx,tz-.008);
+    panel(g,north(tx,tz-.015),0,1.386,.416,.246,color.ink);
+    const wave=[[-.176,1.391],[-.101,1.391],[-.076,1.409],[-.046,1.372],[-.021,1.454],[.007,1.36],[.043,1.40],[.078,1.39],[.175,1.39]];
+    for(let i=1;i<wave.length;i++)line(g,display,...wave[i-1],...wave[i],.010,"#adedbe");
+    panel(g,display,-.120,1.303,.095,.011,"#e6c28a");panel(g,display,.132,1.303,.061,.011,"#91bfa8");
+    if(!cut){
+      // Three metre eye chart faces the recliner on the inside of the screen.
+      const chart=south(-95.50,z-.094);
+      panel(g,south(-95.50,z-.085),0,1.68,.52,.72,color.paper);
+      const optotype=(u,v,size,direction)=>{
+        const cs=Math.cos(direction),sn=Math.sin(direction);
+        const mark=(a,b,d,e)=>line(g,chart,u+(a*cs-b*sn)*size,v+(a*sn+b*cs)*size,
+          u+(d*cs-e*sn)*size,v+(d*sn+e*cs)*size,size*.18,color.ink);
+        mark(-.38,-.44,-.38,.44);for(const h of [-.44,0,.44])mark(-.44,h,.40,h);
+      };
+      optotype(0,1.86,.19,0);optotype(-.095,1.66,.105,Math.PI/2);optotype(.095,1.66,.105,Math.PI);
+      for(let i=0;i<4;i++)optotype((i-1.5)*.088,1.53,.054,i*Math.PI/2);
+      panel(g,chart,0,1.414,.32,.016,ochre);
+      // Existing worktop and sink are the clinical handwash station.
+      const wall=east(-99.437,44.58);
+      panel(g,east(-99.469,44.58),0,1.88,1.75,.68,color.cream);
+      panel(g,east(-99.451,44.58),-.36,1.90,.73,.40,color.zinc);
+      for(const u of [-.57,-.26]){
+        panel(g,wall,u,1.90,.063,.25,edge);panel(g,wall,u+.015,2.054,.106,.091,color.ink);
+        line(g,wall,u,1.775,u-.04,1.58,.014,edge);line(g,wall,u-.04,1.58,u-.13,1.61,.014,edge);
+      }
+      g.box(-99.35,1.78,45.14,.22,.31,.33,"#af644f");g.box(-99.35,1.952,45.14,.23,.052,.35,"#db9e66");
+    }
+    // The height rule is fixed to the wall at the back of the bay.
+    const measure=north(-92.38,39.739);
+    panel(g,north(-92.38,39.729),0,1.30,.17,1.85,color.cream);
+    for(let i=0;i<13;i++)panel(g,measure,-.03, .46+i*.133,i%3===0?.090:.048,.013,color.ink);
   }
   function wheelchair(g,x,y,z){
     const b=(u,h,v,w,d,l,c)=>g.box(x+u,y+h,z+v,w,d,l,c);
@@ -454,6 +549,11 @@
       rect(-94.97,50.55,1.29,.87,color.blanket);rect(-95.94,50.55,.40,.69,color.paper);
       rect(-94.99,51.50,4.17,.056,color.teal);rect(-94.99,53.20,4.17,.056,color.teal);
       rect(-98.98,44.40,.84,4.80,color.cream);rect(-98.93,45.41,.48,.61,color.steel);rect(-96.36,40.13,3.65,.83,color.green);
+      const seat=site.triageChair;
+      rect(-95.23,45.17,6.10,6.10,"#b9c5b6");rect(-96.48,48.15,3.60,.17,color.teal);
+      rect(seat.x,seat.z-.12,.74,1.04,"#577d79");rect(seat.x,seat.z-.49,.46,.20,color.paper);
+      for(const side of [-1,1])rect(seat.x+side*.392,seat.z-.04,.11,.49,color.ink);
+      rect(-96.68,45.02,.55,.51,color.paper);rect(-96.68,44.95,.43,.16,color.ink);
       c.beginPath();c.moveTo(-97.85,49.74);for(let j=0;j<16;j++)c.lineTo(-97.80+j*.128,49.74+(j%2?.085:-.085));c.strokeStyle="#7a917f";c.lineWidth=.12;c.stroke();
     }
     if(openBay){
@@ -474,5 +574,5 @@
     if(atlas){const left=px(site.desk.x)>c.canvas.width*.68,k=left?-1:1;c.textAlign=left?"right":"left";c.textBaseline="middle";c.font="bold 8px system-ui";c.lineWidth=2.4;c.strokeStyle=color.ink;c.strokeText(site.name,k*8,-5);c.fillStyle="#f2dfbc";c.fillText(site.name,k*8,-5);}
     c.restore();
   }
-  window.BayPalmClinic={site,blocks,cameraBlocks,floor,occludesActor,install,world,map,cutawayPlate,wheelchair};
+  window.BayPalmClinic={site,blocks,cameraBlocks,floor,receiving,occludesActor,install,world,map,cutawayPlate,wheelchair};
 })();

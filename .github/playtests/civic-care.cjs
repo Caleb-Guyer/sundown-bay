@@ -81,6 +81,29 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
   }
   const walkAt=async expr=>walk(await js("(({x,z})=>({x,z}))("+expr+")"));
   const useAt=async expr=>{await walkAt(expr);await tap("KeyF");};
+  async function triage(){
+    const hint=text=>"document.querySelector('#context:not([hidden])')?.textContent.includes("+JSON.stringify(text)+")";
+    // Begin at Ora's receiving desk. From there, walk round the glass under keyboard control.
+    await verify("q.h&&q.rig");
+    await js("Object.assign(q.h,{x:BayPalmClinic.site.nurse.x,z:52.05,y:q.ground(BayPalmClinic.site.nurse.x,52.05)});true");
+    await verify(hint("Ask Ora about walk-in triage"));await tap("KeyF");
+    await verify(hint("Walk around the glass"));
+    for(const [x,z] of [[-91.67,52.31],[-91.67,48.9],[-93.05,48.15],[-93.05,46.05],[-95.55,46.05]]){
+      await js(`q.rig.reset(q.h,Math.atan2(${x}-q.h.x,${z}-q.h.z));true`);
+      await key("keyDown","KeyW");
+      try{await verify(`Math.hypot(q.h.x-(${x}),q.h.z-(${z}))<.32`,8000);}finally{await key("keyUp","KeyW");}
+    }
+    await verify(hint("Sit in the blue triage chair"));await tap("KeyF");
+    const seated="Math.hypot(q.h.x-BayPalmClinic.site.triageChair.x,q.h.z-BayPalmClinic.site.triageChair.z)<.12";
+    await verify(seated+"&&"+hint("Ora is taking your vitals"));
+    await verify(seated+"&&"+hint("Check complete · Stand up"),30000);await snap("triage");
+    await tap("Escape");await verify("document.activeElement.matches('.resume-game')");
+    assert.equal(await js("document.querySelector('.pause-location h3')?.textContent"),"Palm County Clinic");
+    assert((await js("document.querySelector('.pause-place-meta').textContent")).includes("Walk-in triage"));
+    assert.equal(await js("!!document.querySelector('#performance-tools, #start-frame-check')||/frame check|percentile|diagnostics/i.test(document.querySelector('#pause-view').innerText)"),false);
+    await snap("triage-pause");await tap("Escape");await verify("document.querySelector('#panel').hidden&&"+hint("Check complete · Stand up"));
+    await tap("KeyF");await verify("Math.hypot(q.h.x-BayPalmClinic.site.triage.x,q.h.z-BayPalmClinic.site.triage.z)<.2&&!"+hint("Stand up"));
+  }
   async function ward(){
     await boot(`{const s=${data};s.threads={rev:4,owned:["garnet","canary"],wear:{guest:"garnet",frankie:"canary"}};
       localStorage.setItem("sundownBay.v1",JSON.stringify(s));}`);
@@ -114,7 +137,9 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     await js("q.r.yaw=0");await key("keyDown","KeyW");
     try{await verify(civic+".room===null");}finally{await key("keyUp","KeyW");}
     await verify(civic+".room===null&&"+data+".threads.wear.guest==='clinicgown'");
-    const admitted=await js(civic+".discharges");await boot();await verify("!!q.h");
+    const admitted=await js(civic+".discharges");
+    await boot("","const update=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;BayCamera.prototype.update=update;return update.apply(this,arguments);};");
+    await verify("!!q.h");
     await js("Object.assign(q.h,{x:-90.9,z:60.75,y:q.ground(-90.9,60.75)})");
     await tap("KeyF");
     await verify("q.r?.place==='ward'&&q.r.age>=2.05");
@@ -125,8 +150,9 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     assert((await js(button+".textContent")).includes("Garnet"));
     await js(button+".click()");await verify(data+".threads.wear.guest==='garnet'&&!"+civic+".effects.guest");
     await walk({x:10,z:20});await tap("KeyF");await verify(civic+".room===null");
+    await triage();
     assert.equal(await js(data+".threads.wear.frankie"),"canary");assert.equal(await js(civic+".discharges"),admitted);
-    await quiet();console.log("PASS",mode,"fatal traffic strike, ward blink, discharge in the gown, reload and return to Pilar for the original outfit.");
+    await quiet();console.log("PASS",mode,"fatal traffic strike, ward blink, gown and property return, plus Ora's walk-in exam, seated Pause and standing again.");
   }
   async function county(){
     await boot(`{const s=${data};s.civic={...s.civic,bookings:1,room:null};s.wallet=400;
