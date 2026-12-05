@@ -251,7 +251,8 @@ async function run() {
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
     }
     if(compare){
-      const drive=await require("../benchmarks/drive.cjs")({js,send,tap,waitFor,mode});
+      const route=require("../benchmarks/drive.cjs"),api={js,send,tap,waitFor,mode};
+      const drive=process.env.SUNDOWN_HOTSPOT?await require("../benchmarks/palma-hotspot.cjs")(api,route):await route(api);
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);
       assert(!await js("!!document.pointerLockElement"));
       console.log("Paired release drive",asset,JSON.stringify(drive));

@@ -1,0 +1,33 @@
+name: Profile the Overhead city drive
+on:
+  push:
+    branches: [perf/palma-overhead-trace]
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check exact release, Chrome and runner
+        run: |
+          test "$(sha256sum sundown.js | cut -c1-16)" = f588f1a12560ec10
+          google-chrome --version
+          lscpu
+      - name: Measure game phases at the city intersection
+        run: SUNDOWN_HOTSPOT=phases node .github/playtests/live.cjs overhead --compare-drive
+      - name: Sample CPU stacks during the same seconds
+        run: SUNDOWN_HOTSPOT=cpu node .github/playtests/live.cjs overhead --compare-drive
+      - name: Sample allocations in a fresh isolated browser
+        run: SUNDOWN_HOTSPOT=heap node .github/playtests/live.cjs overhead --compare-drive
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: intersection-profiles
+          path: |
+            ${{ runner.temp }}/intersection-*.json
+            ${{ runner.temp }}/bay-drives.jsonl
+          retention-days: 3
