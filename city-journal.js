@@ -122,6 +122,7 @@
       sideStory(s.supper,"A Place at the Table","supper-route",s.supper?.home,actions.supper);
       sideStory(s.soundings,"The Sounding Book","sounding-route",s.soundings?.place,actions.soundings);
       article.append(el("h4","chapter-count",done+" of "+count+" chapters complete"),list);
+      actions.replays?.(article);
       view.append(article);
     }
     function jobsPage(target){
@@ -172,6 +173,7 @@
       };
       actions.settings(list,refresh);
       const controls=el("details","pause-bindings");controls.append(el("summary","","Keyboard & mouse"));actions.controls(controls);view.append(controls);
+      actions.performance?.(view);
     }
     select(initial);return ()=>{releaseMap?.();releaseMap=null;};
   }

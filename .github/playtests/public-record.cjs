@@ -97,6 +97,8 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
   }
   async function openChapterArchive(){
     await tap("Escape");
+    assert(!await js("Boolean(document.querySelector('#pause-view .pause-replays'))"));
+    await js("document.querySelector('#pause-tab-story').click()");
     await js("Array.from(document.querySelectorAll('#pause-view summary')).find(s=>s.textContent==='Chapter replays').click()");
   }
   async function checkReturningPin(point,name){

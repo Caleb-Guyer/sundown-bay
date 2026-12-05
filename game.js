@@ -1190,6 +1190,15 @@
     if(p.x>397&&BayNorthCounty.islandLand(p.x,p.z,-5))return "Alcatraz";
     return p.z< -185&&BayMarlinField.land(p.x,p.z)?BayMarlinField.runwayPin.name:BayGullKey.siteAt(p.x,p.z)?.name??(BayCut.area(p)?(p.x>BayCut.coast(p.z)+2?"Pelican Sound":"Pelican Cut"):p.x>335?"Outer Sound":p.x>216?"Breakwater Bay":p.x>158?"Sol Beach":p.x>112?"Ocean Drive":p.x< -102&&p.z<10?"Port Sol":p.z< -92?"El Mercado":p.z>96&&p.x>43?"Boardwalk":p.x< -65?"Old Palms":"Neon Mile");
   }
+  function playerArea(p){
+    if(room?.kind==="civic")return BayCivicLife.plans[room.place].name;
+    if(room?.kind==="booking")return "County lockup";
+    if(room?.kind==="heels")return "Hot Heels";
+    if(room?.kind==="cinema")return "Cine Luna";
+    if(room)return "Marlin Motel · 14";
+    if(BayPalmDiner.contains(p.x,p.z))return "Palm Diner";
+    return pickup?pickup.site.name:district(p);
+  }
   const formatVehicle=v=>v.badge|| (v===homeWagon?"Marisol’s staff wagon":v===iceVan?"La Campana":genres[v.kind].name);
   function footLevel(x,z){
     if(x< -100.9&&x> -103.5&&z>43.4&&z<59.2){const h=BayCountyVisits.stairFloor(x,z);if(h!=null)return h;}
@@ -5831,6 +5840,7 @@
       if(s.place==="ward"){
         BayCountyVisits.bindBeds(room,save.rescue.ward);
         if(!s.visit&&!s.settled){
+          room.wakingWithNurse=true;
           holdWardEffects();
           const b=save.threads;if(!b.owned.includes("clinicgown"))b.owned.push("clinicgown");
           if(b.wear[unit.lead]!=="clinicgown"){b.wear[unit.lead]="clinicgown";b.rev++;}
@@ -5846,7 +5856,7 @@
       else if(s.place==="store"){note("Turnstile Outfitters","Pick something from the rail. F at the mirror to see the fit. Nilo has the till.",4);}
       else if(room.supper?.hint||room.supper?.phase==="finished"){
         toastTill=elapsed;$("toast").hidden=true;
-      }else note(BayCivicLife.plans[s.place].name,s.place==="ward"?(s.visit?"Nurse Pilar · Come to the green counter.":"Nurse Pilar · The doors are open. Your clothes are at my green counter if you want them."):
+      }else if(!room.wakingWithNurse)note(BayCivicLife.plans[s.place].name,s.place==="ward"?(s.visit?"Nurse Pilar · Come to the green counter.":"Your clothes are at Pilar’s green counter."):
         s.place==="county"?"Ada · Water’s coming under the doors. Meet me by the bench.":s.place==="island"?"Dalia · They crossed our stop off the ferry schedule. I saved the old book.":
         room.supper?.phase==="invite"?"Someone slipped a supper invitation under the door.":room.supper?.phase==="morning"?"Somebody left something by the door.":"Car keys hang by the front door. The bed and clothes rail are by the windows.",5);
     }
@@ -6010,6 +6020,12 @@
       note(r.place==="county"?"Yard wall":"The keeper’s dominoes",line,4);civicSave();return;
     }
     if(r.visiting){if(BayCountyVisits.atExit(r))leaveRoom();return;}
+    if(Number.isInteger(goal.p.callBay)){
+      if(goal.near&&BayRecoveryWard.ring(r,goal.p.callBay,radio?sound.cue:null)){
+        save.civic.room=BayCivicLife.record(r);civicSave();
+      }
+      return;
+    }
     if(goal.p.patient){speak(goal.p.patient.name,goal.p.patient.line);return;}
     if(goal.p.nurse){speak(goal.p.nurse.name,BayRecoveryWard.greet(r,goal.p.nurse));return;}
     if(r.place==="ward"&&(goal.p.stairs||goal.p.discharge)){if(goal.near)leaveRecoveryWard(!!goal.p.stairs);return;}
@@ -6131,7 +6147,17 @@
   function walkRoom(dt){
     if(room.kind==="booking")BayLockup.step(room,dt);
     if(room.arrivalTime>0){
-      room.arrivalTime=Math.max(0,room.arrivalTime-dt);if(!room.arrivalTime)$("arrivalCard").hidden=true;
+      room.arrivalTime=Math.max(0,room.arrivalTime-dt);
+      if(!room.arrivalTime){
+        $("arrivalCard").hidden=true;
+        if(room.wakingWithNurse){
+          room.wakingWithNurse=false;
+          const nurse=BayCivicLife.occupants(room).at(-1);
+          if(!nurse.down&&dist(room,nurse)<3.5&&elapsed>=speechTill){
+            nurse.talking=3.2;speak(nurse.name,"Hey, you’re at Palm County. Take a second. See that button at the foot of your bed? Ring if you need me.");
+          }
+        }
+      }
     }
     if(room.place==="county"||room.place==="island"){
       room.yardTime=streetTime;if(!BayCountyVisits.activity(room)){room.ball=null;room.tiles=null;}
@@ -6144,7 +6170,15 @@
       if(event){save.civic.room=BayCivicLife.record(room);civicSave();if(event==="eddy")note("Caught in the eddy","The sign spun back. Aim between the two striped floats.",2.5);}
       return;
     }
-    if(room.place==="ward")BayRecoveryWard.step(room,BayCivicLife.occupants(room),dt,radio?sound.cue:null);
+    if(room.place==="ward"){
+      const staff=BayCivicLife.occupants(room),pending=room.callBay;
+      const reply=BayRecoveryWard.step(room,staff,dt,radio?sound.cue:null);
+      if(Number.isInteger(pending)&&!Number.isInteger(room.callBay)){
+        const nurse=staff.at(-1);
+        if(reply&&dist(room,nurse)<5)speak(nurse.name,reply);
+        save.civic.room=BayCivicLife.record(room);civicSave();
+      }
+    }
     if(room.place==="county")BayFloodWatch.tick(room,dt);
     if(roomArmed())roomProjectiles(dt);
     if(room.kind==="heels"&&room.game){
@@ -16549,7 +16583,7 @@
     $("skateTicket").hidden=true;$("airTicket").hidden=true;$("hud").classList.toggle("flying",airLine.aboard||!!airLine.reserved);
     $("transitCard").hidden=!transit.engaged;
     const b=cabs.booking,fare=active?.cabFare,p=pos(),tar=currentTarget();
-    const area=room?.kind==="civic"?BayCivicLife.plans[room.place].name:room?.kind==="booking"?"County lockup":room?.kind==="heels"?"Hot Heels":BayPalmDiner.contains(p.x,p.z)?"Palm Diner":room?.kind==="cinema"?"Cine Luna":room?"Marlin Motel · 14":pickup?pickup.site.name:district(p);
+    const area=playerArea(p);
     setText($("district"),area);setText($("money"),cash(save.wallet));
     setText($("cityTime"),BayHours.time(hours.minute));setHidden($("miniButton"),!!room);
     const roadCar=transit.aboard?transit.bus:b?.stage==="ride"?taxi:car,road=roadCar&&!active?.take?BayStreetNames.through(roadCar,roadCar.yaw):"";
@@ -17057,7 +17091,7 @@
       $("objective").hidden=!duty||!$("speech").hidden;
       if(duty){$("objectiveTag").textContent=room.supper?"A Place at the Table":chapter;$("objectiveText").textContent=duty;$("roadTurn").textContent="";}
       if(room.inspect)contextHint("A / D","Try another outfit · F to step away");
-      else contextHint(s.near?"F":"",s.waiting?"Waiting for "+s.waiting:s.p.label+(s.near?"":" · "+s.metres+" m"));
+      else contextHint(s.near?"F":"",s.waiting?"Waiting for "+s.waiting:s.p.label+(s.near||Number.isInteger(s.p.callBay)?"":" · "+s.metres+" m"));
     }else if(soundings){
       $("mode").textContent="Relief launch · Helm";$("objective").hidden=false;
       $("objectiveTag").textContent=BayIslandSoundings.title;
@@ -18471,7 +18505,6 @@
       closePanel();captureMouse(lookSurface());
     }));
     b.append(radioButton(refresh));
-    drawFrameCheck(b);
     if(car&&!transfer&&!broadcastDesk.mix){
       const song=BayHotHeels.records[recordDeckFor(car).index];
       b.append(makeButton("Glovebox records",song.name+" · "+song.artist,car.archiveRecord?"Return to FM":"Play record",()=>{toggleGloveboxTape();refresh();}));
@@ -18971,11 +19004,23 @@
     group=b;
     action(f.phase==="connected"?"Leave drive":"Cancel invitation",()=>f.close());
   }
-  function drawPausePage(body){
-    const scene=document.createElement("section"),location=document.createElement("h3"),resume=document.createElement("button"),key=document.createElement("kbd");
-    scene.className="pause-location";location.textContent=$("district").textContent||district(pos());
+  function drawPausePage(body,activity){
+    const scene=document.createElement("section"),location=document.createElement("h3"),meta=document.createElement("p");
+    const resume=document.createElement("button"),key=document.createElement("kbd"),p=pos();
+    const [place,part]=playerArea(p).split(" · ");
+    const street=room||skiff||swim||airLine.aboard?"":BayStreetNames.through(p,car?.yaw??hero.yaw);
+    const detail=room?.place==="ward"?"Recovery ward":part||(street!==place?street:"");
+    scene.className="pause-location";location.textContent=place;
+    meta.className="pause-place-meta";meta.textContent=[detail,BayHours.time(hours.minute)].filter(Boolean).join("   /   ");
+    scene.append(meta,location);
+    if(activity){
+      const job=document.createElement("p");
+      job.className="pause-assignment";job.textContent=activity.name;scene.append(job);
+    }
     resume.type="button";resume.className="resume-game";resume.textContent="Resume game";key.textContent="Esc";
-    resume.append(key);resume.addEventListener("click",closePanel);scene.append(location,resume);body.append(scene);
+    resume.append(key);resume.addEventListener("click",closePanel);scene.append(resume);body.append(scene);
+  }
+  function drawChapterReplays(body){
     const archive=document.createElement("details"),summary=document.createElement("summary"),b=document.createElement("div");
     summary.textContent="Chapter replays";archive.className="pause-replays";archive.append(summary,b);
       if(!active&&!room&&!transfer&&!unit.eye&&!skiff&&!motos.bike&&!luz.rider){
@@ -18991,7 +19036,7 @@
       }
       if(halfMoon.stage===5)moonBoard(b,BayTransit.stops[0]);
       if(campaign.book.trips)b.append(makeButton("Room Tone",campaign.book.cut?"Sol FM master · "+BayRoomTone.lines[campaign.book.cut.who][0]+". Tune 88.3 in a car, or return to cut another edition.":"Mara has her field reel under the lid of the Sol FM case.","Locate van",()=>{closePanel();clockPin({...BayRoomTone.site});}));
-    if(b.children.length)scene.append(archive);
+    if(b.children.length)body.append(archive);
   }
   function showJournal(body,tab="jobs"){
     const p=pos(),book=campaign.book,story=BayCityJournal.story(book),flight=clubPilot()&&!friendDrive.target();
@@ -19060,7 +19105,7 @@
         else if(save.motorBook.titles[key]?.unit)clockPin({...dispatchPin});
       },
       story:()=>{if(story.done===0){closePanel();enterFilm("opening",campaign.book.intro);}else clockPin(storyTarget);},
-      resume:closePanel,pin:clockPin,notice:trackCivicLead,settings:drawSettings,controls:drawControls,
+      resume:closePanel,pin:clockPin,notice:trackCivicLead,settings:drawSettings,controls:drawControls,performance:drawFrameCheck,
       supper:supperHome?()=>clockPin(supperHome):null,
       soundings:!engaged?()=>clockPin(soundingPin):null,
       friends:friendDrive.phase!=="connected"?null:{
@@ -19078,7 +19123,7 @@
         $("panel").setAttribute("data-screen",panel);$("shade").className=id==="pause"?"rest-shade":"journal-shade";
       },
       multiplayer:mount=>{friendTabBody=mount;drawFriendPanel(mount);},
-      pause:mount=>drawPausePage(mount),
+      pause:mount=>drawPausePage(mount,activity),replays:drawChapterReplays,
       motors:showMotorClub,
       directory:list=>drawJobDirectory(list,()=>{disposePauseMenu?.();body.replaceChildren();showJournal(body,"jobs");},noticePin),
       resolve:(x,z)=>{

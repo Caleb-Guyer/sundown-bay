@@ -27,7 +27,17 @@ module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
   await js("q.room.yaw=Math.atan2(23.8-q.room.x,5-q.room.z);true");await key("keyDown","KeyW");
   try{await waitFor('document.querySelector("#context").textContent.includes("Visit Odessa")',9000);}
   finally{await key("keyUp","KeyW");}
-  await tap("KeyF");await waitFor('!document.querySelector("#speech").hidden');
+  await tap("KeyF");await waitFor('document.querySelector("#speech:not([hidden]) strong")?.textContent.includes("Odessa")');
+  async function bedsideWalk(x,z){
+    await js(`q.room.yaw=Math.atan2(${x}-q.room.x,${z}-q.room.z);true`);
+    await key("keyDown","KeyW");
+    try{await waitFor(`Math.hypot(q.room.x-${x},q.room.z-${z})<.24`,7000);}
+    finally{await key("keyUp","KeyW");}
+  }
+  await bedsideWalk(24.35,6.55);await bedsideWalk(25.95,6.55);
+  await tap("KeyF");await waitFor("q.room.callBay===1");await photo("call-light");
+  await waitFor('q.room.callBay!==1&&document.querySelector("#speech:not([hidden]) strong")?.textContent==="Nurse Noemí"',60000);
+  await photo("bedside");await bedsideWalk(24.35,6.55);
   await js("q.room.yaw=Math.atan2(25-q.room.x,10-q.room.z);true");await key("keyDown","KeyW");
   try{await waitFor('Math.hypot(q.room.x-25,q.room.z-10)<1.5&&BayCivicLife.brief(q.room).p.stairs',9000);}
   finally{await key("keyUp","KeyW");}

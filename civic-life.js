@@ -106,6 +106,7 @@
       if(r.place==="ward"){
         r.visit=pending.visit===true;r.settled=pending.settled===true;
         r.stairs=pending.stairs===true;
+        if(Number.isInteger(pending.callBay)&&pending.callBay>=0&&pending.callBay<BayRecoveryWard.bays.length)r.callBay=pending.callBay;
         r.age=r.visit?2.1:Number.isFinite(pending.age)?Math.min(2.1,Math.max(0,pending.age)):0;
       }
       if(r.place==="county"||r.place==="island"){r.visiting=pending.visiting===true;if(!r.visiting)r.call=BayCountyVisits.readCall(pending.call);}
@@ -124,7 +125,10 @@
     if(r.place==="county"){s.carry=r.carry;s.boarded=r.boarded;if(r.float)s.float=BayHighWater.read(r.float);}
     if(r.visiting)s.visiting=true;
     if(r.call&&!r.visiting)s.call=BayCountyVisits.readCall(r.call);
-    if(r.place==="ward")Object.assign(s,{visit:!!r.visit,settled:!!r.settled,age:r.age,...(r.stairs?{stairs:true}:{})});
+    if(r.place==="ward"){
+      Object.assign(s,{visit:!!r.visit,settled:!!r.settled,age:r.age,...(r.stairs?{stairs:true}:{})});
+      if(Number.isInteger(r.callBay))s.callBay=r.callBay;
+    }
     return s;
   }
   function clear(r,x,z,margin){
@@ -162,6 +166,8 @@
     if(r.visiting&&BayCountyVisits.atExit(r))return {p:goal(r),near:true,metres:0};
     if(r.place==="ward"){
       const people=occupants(r);
+      const button=BayRecoveryWard.callAt(r,people);
+      if(button)return {p:button,near:!button.status,metres:0};
       const patient=people.find(a=>a.bed&&!a.down&&(gap(a,r)<1.85||gap(a.bed,r)<1.85));
       if(patient)return {p:{patient,label:"Visit "+patient.name},near:true,metres:0};
       if(Math.hypot(r.x-25,r.z-10)<2)return {p:{stairs:true,label:"Take the stairs to the street"},near:true,metres:0};
@@ -318,7 +324,7 @@
       c.save();c.translate(b.x/tile+.5,b.z/tile+.5);c.rotate(-.72);c.fillStyle="#ad583c";c.fillRect(-.12,-.31,.24,.63);c.restore();
     }
     if(r.place==="island")BayAnnexGallery.map(c,r);
-    for(const a of occupants(r))dot(a,a.down?.13:.105,a.down?"#82574e":a.colors?.[1]||a.shirt||"#444f51");
+    if(r.place!=="ward")for(const a of occupants(r))dot(a,a.down?.13:.105,a.down?"#82574e":a.colors?.[1]||a.shirt||"#444f51");
     if(r.place==="flats"||r.place==="cottage"){
       c.strokeStyle="#e9c782";c.lineWidth=.035;c.beginPath();c.arc(3.42,3.8,.085,0,Math.PI*2);c.moveTo(3.51,3.8);c.lineTo(3.75,3.8);c.lineTo(3.75,3.71);c.stroke();
     }

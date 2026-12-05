@@ -26,6 +26,7 @@
   for(const [x,z,w,d] of walls)block(x,z,w,d,.15,3.53);
   block(-94.60,56.83,3.14,.53,.16,1.18);
   block(-98.86,56.98,.73,2.13,.16,1.09);
+  block(-97.64,55.41,1.02,.83,.16,1.28);
   block(site.cot.x,site.cot.z,2.17,.94,.16,1.14);
   block(-98.98,44.40,.79,4.75,.16,1.21);
   block(-96.36,40.13,3.65,.83,.16,2.04);
@@ -314,6 +315,43 @@
     for(let j=0;j<3;j++)g.box(-98.95,1.311+j*.065,43.47,.47,.06,.59,j===1?color.cream:color.blanket,j%2?.06:-.025);
     g.cyl(-98.95,1.332,42.62,.19,.115,.13,9,color.paper);g.cyl(-98.95,1.407,42.62,.166,.167,.024,9,color.green);
   }
+  function wheelchair(g,x,y,z){
+    const b=(u,h,v,w,d,l,c)=>g.box(x+u,y+h,z+v,w,d,l,c);
+    const edge=(a,h,v,b,k,w,t,c)=>g.pole([x+a,y+h,z+v],[x+b,y+k,z+w],t,c,4);
+    for(const side of [-1,1]){
+      const v=side*.34;
+      // The grip rim is open through the spokes and the frame shows behind it.
+      const rim=(ang,r)=>[x-.20+r*Math.cos(ang),y+.345+r*Math.sin(ang),z+v];
+      for(let i=0;i<12;i++){
+        const a=tau*i/12,b=tau*(i+1)/12;
+        g.quad(rim(a,.336),rim(b,.336),rim(b,.278),rim(a,.278),color.tire);
+        if(i%2===0)edge(-.20,.345,v,-.20+.278*Math.cos(a),.345+.278*Math.sin(a),v,.012,color.steel);
+      }
+      edge(-.22,.28,v*.86,-.36,1.03,v*.86,.029,color.zinc);
+      edge(-.27,.41,v*.86,.38,.22,v*.86,.028,color.zinc);
+      b(-.404,1.03,v*.86,.15,.060,.067,color.tire);
+      b(-.02,.75,v*.92,.51,.059,.058,color.tire);
+      edge(.20,.70,v*.88,.24,.45,v*.88,.024,color.zinc);
+      b(.36,.116,v*.82,.16,.17,.068,color.tire);
+      edge(.20,.48,v*.72,.37,.219,v*.72,.022,color.zinc);
+      b(.43,.204,v*.60,.22,.037,.18,color.steel);
+    }
+    b(-.27,.715,0,.072,.39,.55,"#426e7a");b(-.02,.523,0,.50,.074,.55,"#557e87");
+  }
+  function arrivals(g,cut){
+    wheelchair(g,-97.64,.16,55.41);
+    if(cut)return;
+    // The old dispatch counter also takes walk-ins. The hanging board faces the front doors.
+    const x=-92.22,z=56.60;
+    for(const u of [-.70,.70])g.box(x+u,3.23,z,.025,.47,.025,color.steel);
+    g.box(x,2.80,z,2.04,.55,.08,color.ink);
+    const f=north(x,z+.045);
+    panel(g,f,-.77,2.80,.32,.34,color.teal);
+    panel(g,north(x,z+.054),-.77,2.80,.21,.069,color.cream);
+    panel(g,north(x,z+.055),-.77,2.80,.069,.21,color.cream);
+    word(g,f,"CHECK IN",.16,2.83,.155,color.cream);
+    panel(g,f,.16,2.665,1.34,.024,color.pink);
+  }
   function interior(g,cut=false){
     for(const xx of [-98.12,-95.88,-93.64,-91.40])flat(g,xx-.012,xx+.012,39.79,59.17,.165,"#b4ac9b");
     for(let zz=40.84;zz<59.20;zz+=2.24)flat(g,-99.42,-89.81,zz-.012,zz+.012,.165,"#b4ac9b");
@@ -321,7 +359,7 @@
     if(!cut)for(const zz of [41.89,46.45,51.10,56.48]){
       g.box(-95.51,3.47,zz,1.96,.09,.48,color.zinc);g.box(-95.51,3.41,zz,1.81,.045,.36,color.paper);
     }
-    frontDesk(g);ward(g,cut);wallArt(g);
+    frontDesk(g);ward(g,cut);wallArt(g);arrivals(g,cut);
   }
   function lights(g){
     for(const zz of [45.50,49.62,53.50])g.box(-85.34,3.764,zz,1.17,.037,.17,color.lamp);
@@ -342,12 +380,16 @@
   function planPlate(cut,openBay){
     const state=cut?2:openBay?1:0;
     if(planCache.has(state))return planCache.get(state);
-    const box=planRegion,w=Math.ceil(box.w*16),h=Math.ceil(box.d*16);
+    const page=cutawayPlate(planRegion,16,g=>building(g,true,cut,openBay));
+    planCache.set(state,page);return page;
+  }
+  function cutawayPlate(box,scale,build){
+    const w=Math.ceil(box.w*scale),h=Math.ceil(box.d*scale);
     const page=typeof OffscreenCanvas==="function"?new OffscreenCanvas(w,h):typeof document!=="undefined"?document.createElement("canvas"):null;
     if(page){page.width=w;page.height=h;}
     const ctx=page?.getContext?.("2d");
-    if(!ctx?.createImageData||!ctx?.putImageData){planCache.set(state,null);return null;}
-    const mesh=new BayMesh();building(mesh,true,cut,openBay);
+    if(!ctx?.createImageData||!ctx?.putImageData)return null;
+    const mesh=new BayMesh();build(mesh);
     const v=mesh.vertices,draw=ctx.createImageData(w,h),pixels=draw.data,depth=new Float32Array(w*h);
     depth.fill(-Infinity);
     const mapX=i=>(v[i]+.22*v[i+1]-box.x)*w/box.w,mapZ=i=>(v[i+2]+.27*v[i+1]-box.z)*h/box.d;
@@ -367,7 +409,7 @@
         }
       }
     }
-    ctx.putImageData(draw,0,0);planCache.set(state,page);return page;
+    ctx.putImageData(draw,0,0);return page;
   }
   function overlayPlan(c,night,cut){
     if(night<.05)return;
@@ -432,5 +474,5 @@
     if(atlas){const left=px(site.desk.x)>c.canvas.width*.68,k=left?-1:1;c.textAlign=left?"right":"left";c.textBaseline="middle";c.font="bold 8px system-ui";c.lineWidth=2.4;c.strokeStyle=color.ink;c.strokeText(site.name,k*8,-5);c.fillStyle="#f2dfbc";c.fillText(site.name,k*8,-5);}
     c.restore();
   }
-  window.BayPalmClinic={site,blocks,cameraBlocks,floor,occludesActor,install,world,map};
+  window.BayPalmClinic={site,blocks,cameraBlocks,floor,occludesActor,install,world,map,cutawayPlate,wheelchair};
 })();

@@ -99,7 +99,10 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     await verify("document.querySelector('.resume-game')&&document.querySelector('#pause-view').getBoundingClientRect().width>=innerWidth*.96");
     await verify("document.querySelector('#sceneFrame').getBoundingClientRect().width>=innerWidth*.98&&document.activeElement.matches('.resume-game')");
     assert.equal(await js("document.querySelector('#closePanel').getClientRects().length"),0);
-    assert.equal(await js("!!document.querySelector('#performance-tools')"),false);
+    assert.equal(await js("document.querySelector('.pause-location h3')?.textContent"),"Palm County Clinic");
+    assert((await js("document.querySelector('.pause-place-meta').textContent")).includes("Recovery ward"));
+    assert.equal(await js("!!document.querySelector('#performance-tools, #start-frame-check, .pause-replays')"),false);
+    assert.equal(await js("/frame check|percentile|diagnostics/i.test(document.querySelector('#pause-view').innerText)"),false);
     await snap("ward-pause");
     await js("document.querySelector('#pause-tab-settings').click()");
     await verify("document.querySelector('#performance-tools')&&!document.querySelector('#performance-tools').open");
