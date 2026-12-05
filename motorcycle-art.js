@@ -590,19 +590,32 @@
       c.fillStyle=ivory;c.fillRect(-.65,-s-1,1.3,1.75);c.restore();return;
     }
     const ground=worldGround(b,undefined),M=pose(b,ground),sp=M.sp;
-    const to=(p,front=false)=>mapPoint(opt,px,py,scale,at(M,front?steered(M,p):p),ground);
+    const pivot=sp.pivot,forkOrigin=at(M,pivot),riseX=Math.sin(opt.rotation||0)*.35*scale,riseY=Math.cos(opt.rotation||0)*.35*scale;
+    // The whole fork turns around the steering pivot. Project directly from its
+    // basis (or the frame basis) when tracing the silhouette, once per vertex.
+    function trace(x,y,z,front,start){
+      const mat=front?M.fork:M.base,origin=front?forkOrigin:M.f;
+      if(front){x-=pivot[0];y-=pivot[1];z-=pivot[2];}
+      const lift=origin.y-ground+mat[0][1]*x+mat[1][1]*y+mat[2][1]*z;
+      const u=px(origin.x+mat[0][0]*x+mat[1][0]*y+mat[2][0]*z)+riseX*lift;
+      const v=py(origin.z+mat[0][2]*x+mat[1][2]*y+mat[2][2]*z)-riseY*lift;
+      if(start)c.moveTo(u,v);else c.lineTo(u,v);
+    }
     function poly(pts,fill,front=false){
-      c.beginPath();for(let i=0;i<pts.length;i++){const p=to(pts[i],front);if(i)c.lineTo(...p);else c.moveTo(...p);}c.closePath();c.fillStyle=fill;c.fill();
+      c.beginPath();for(let i=0;i<pts.length;i++){const p=pts[i];trace(p[0],p[1],p[2],front,i===0);}c.closePath();c.fillStyle=fill;c.fill();
     }
     function line(a,b,w,fill,front=false){
-      const p=to(a,front),q=to(b,front);c.strokeStyle=fill;c.lineWidth=Math.max(.43,w*scale);c.beginPath();c.moveTo(...p);c.lineTo(...q);c.stroke();
+      c.strokeStyle=fill;c.lineWidth=Math.max(.43,w*scale);c.beginPath();trace(a[0],a[1],a[2],front,true);trace(b[0],b[1],b[2],front,false);c.stroke();
     }
     function strip(points,w,col,front=false){for(let i=1;i<points.length;i++)line(points[i-1],points[i],w,col,front);}
     function oval(x,y,z,w,d,col,front=false){
-      const pts=[];for(let i=0;i<12;i++){const a=tau*i/12;pts.push([x+w*Math.cos(a),y,z+d*Math.sin(a)]);}poly(pts,col,front);
+      c.beginPath();for(let i=0;i<12;i++){const a=tau*i/12;trace(x+w*Math.cos(a),y,z+d*Math.sin(a),front,i===0);}
+      c.closePath();c.fillStyle=col;c.fill();
     }
     function station(points,color){
-      const outline=points.map(([z,w,h])=>[-w,h,z]);for(const [z,w,h] of points.slice().reverse())outline.push([w,h,z]);poly(outline,color);
+      c.beginPath();for(let i=0;i<points.length;i++){const [z,w,h]=points[i];trace(-w,h,z,false,i===0);}
+      for(let i=points.length-1;i>=0;i--){const [z,w,h]=points[i];trace(w,h,z,false,false);}
+      c.closePath();c.fillStyle=color;c.fill();
     }
     c.save();c.lineJoin="round";c.lineCap="round";
     c.save();c.globalAlpha*=.20;

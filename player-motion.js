@@ -241,13 +241,16 @@
   }
 
   class PlayerMesh {
+    static skeleton(){return new PlayerMesh(null);}
     constructor(colors,role="driver"){
       this.pelvis=new Bone(point(0,hipY,0));this.chest=new Bone(point(0,1.0,0));this.head=new Bone(point(0,1.515,0));
       this.sides=[makeSide(-1),makeSide(1)];this.pivot=point();
       if(role==="photographer"){this.camera=new Bone(point(-.036,1.18,.151));this.eyePoint=point();}
+      this.bindings=[];this.lastRevision=-1;
+      if(colors===null){this.rest=this.vertices=new Float32Array(0);return;}
       const mesh=new BayMesh(),parts=[];
       buildBayPerson(mesh,...colors,0,role,0,(part,side)=>parts.push({part,side,first:mesh.vertices.length/6}));
-      this.rest=new Float32Array(mesh.vertices);this.vertices=this.rest.slice();this.bindings=[];this.lastRevision=-1;
+      this.rest=new Float32Array(mesh.vertices);this.vertices=this.rest.slice();
       for(let j=0;j<parts.length;j++){
         const part=parts[j],end=parts[j+1]?.first??this.rest.length/6;
         const limb=this.sides[part.side===1?1:0];

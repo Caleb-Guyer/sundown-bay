@@ -77,10 +77,14 @@
       // A passing car samples the small moving projection directly. Taking a
       // new GPU snapshot for every film tick stalls the next animation frame.
       const bitmap=overhead&&width===416&&typeof OffscreenCanvas!=="undefined"&&typeof OffscreenCanvas.prototype.transferToImageBitmap==="function";
+      const driveBy=overhead&&width<416;
       const take=this.run?.dub?.marks||options?.moonTake;
       const signature=reel.id==="last-boat"?(take?.join("/")||"silent"):"";
-      if(this.frameKey===key&&this.frameSignature===signature&&this.frameBitmap===bitmap)return bitmap?this.print:this.canvas;
-      const source=bitmap?(this.plate??=new OffscreenCanvas(width,height)):(this.canvas??=document.createElement("canvas"));
+      if(this.frameKey===key&&this.frameSignature===signature&&this.frameBitmap===bitmap&&this.frameDriveBy===driveBy&&this.frameProgram===program)return this.frameSource;
+      let source;
+      if(bitmap)source=this.plate??=new OffscreenCanvas(width,height);
+      else if(driveBy)source=this.driveBy??=window.BayMapRaster?.surface(width,height)||document.createElement("canvas");
+      else source=this.canvas??=document.createElement("canvas");
       if(source.width!==width)source.width=width;
       if(source.height!==height)source.height=height;
       const c=source.getContext("2d");
@@ -88,6 +92,7 @@
       if(reel.id==="coast")BayCoastRoadFilm.paint(source,tick/10,width);
       else if(reel.id==="last-boat")BayLastBoat.film(c,this.run?.dub?.pier||options.moonPier,tick/10,take);
       else if(reel.id==="rabbit")BayWalkHome.movie(c,tick/10);
+      else if(width<416)BayCineProgram.project(c,reel,tick,options?.pierPhoto);
       else{
         let offset=0;for(const f of program){if(f.id===reel.id)break;offset+=f.seconds;}
         const frame=BayCineProgram.frame(offset+tick/10,options);
@@ -95,9 +100,9 @@
       }
       if(cue){c.save();c.beginPath();c.arc(387,22,8,0,Math.PI*2);c.lineWidth=4;c.strokeStyle="#3a2923";c.stroke();c.lineWidth=2;c.strokeStyle="#ffefc8";c.stroke();c.restore();}
       if(this.run?.dub&&!this.run.done)BayLastBoat.leader(c,this.run.dub,tick/10);
-      c.restore();this.frameKey=key;this.frameSignature=signature;this.frameBitmap=bitmap;this.version++;
+      c.restore();this.frameKey=key;this.frameSignature=signature;this.frameBitmap=bitmap;this.frameDriveBy=driveBy;this.frameProgram=program;this.version++;
       this.print?.close();this.print=bitmap?source.transferToImageBitmap():null;
-      return this.print||this.canvas;
+      return this.frameSource=this.print||source;
     }
   }
   window.BayStarlite={site,booth,coast,read,bay,fold,wheelStop,Theatre};

@@ -9373,16 +9373,30 @@
     if(!car){BayDriving.settle(v);v.reaction=null;v.hornAt=-100;}
     lastHud=-10;
   }
-  function clearDoorSpace(x,z,r,ownVehicle){
-    if(!valid(x,z,r)||works&&Math.abs(x-works.trailer.x)<5&&Math.abs(z-works.trailer.z)<5&&works.trailer.clearance(x,z)<r)return false;
-    for(const fleet of [cars,patrol])for(const o of fleet){
-      if(o===ownVehicle||Math.abs(o.x-x)>6||Math.abs(o.z-z)>6)continue;
-      if(BayDriving.clearance(o,{x,z})<r)return false;
+  function doorVehiclesClear(vehicles,x,z,r,own){
+    for(const v of vehicles){
+      if(v!==own&&Math.abs(v.x-x)<=6&&Math.abs(v.z-z)<=6&&BayDriving.clearance(v,{x,z})<r)return false;
     }
     return true;
   }
+  function clearDoorSpace(x,z,r,ownVehicle,nearby){
+    if(!valid(x,z,r)||works&&Math.abs(x-works.trailer.x)<5&&Math.abs(z-works.trailer.z)<5&&works.trailer.clearance(x,z)<r)return false;
+    return nearby?doorVehiclesClear(nearby,x,z,r,ownVehicle):
+      doorVehiclesClear(cars,x,z,r,ownVehicle)&&doorVehiclesClear(patrol,x,z,r,ownVehicle);
+  }
   function doorPlan(v,exiting,actor=hero,side=0,rear=false){
-    const clear=(x,z,r)=>clearDoorSpace(x,z,r,v);
+    // Traffic stays still during this synchronous sweep. Reuse nearby bodies for
+    // the door arc and the next few footsteps, refreshing as the approach moves.
+    const nearby=[];
+    let centerX=Infinity,centerZ=Infinity;
+    const clear=(x,z,r)=>{
+      if(Math.abs(x-centerX)>6||Math.abs(z-centerZ)>6){
+        centerX=x;centerZ=z;nearby.length=0;
+        for(const fleet of [cars,patrol])for(const other of fleet)
+          if(other!==v&&Math.abs(other.x-x)<=12&&Math.abs(other.z-z)<=12)nearby.push(other);
+      }
+      return clearDoorSpace(x,z,r,v,nearby);
+    };
     if(rear)return BayCarAccess.plan(v,actor,exiting,clear,side,true);
     if(actor===hero&&(palm.visit?.a.ride===v||active?.palm&&palm.visit||gull.drive?.v===v||v===unit4||active?.story?.ride===v||active?.ferry?.ride===v||active?.cabFare?.ride===v||band.june.ride===v||v===wrecker&&recovery.people.some(p=>p.ride===v)))side=-1;
     if(actor===hero&&(v===homeWalk.car||v===active?.payroll?.car||v===iceVan||afternoon.vehicle===v&&(afternoon.seated||afternoon.inDoor)))side=-1;

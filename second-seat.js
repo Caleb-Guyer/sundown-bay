@@ -189,6 +189,7 @@
       this.ines=local("photographer","Inés Vidal",site.clerk);this.remy=local("local","Remy Price",this.localBike);
       this.player=null;this.actor=null;this.partner=null;this.job=null;this.finder=false;this.cockpit=false;this.pan=this.tilt=0;this.zoom=1.62;
       this.visitor={leg:0,age:0,stage:"road",route:null};
+      this.visitorStops=[site.guestStall,briefs[0].curb,face(149.15,-60,0)];
       this.remySeat={a:this.remy,b:this.localBike,seat:"pilot",side:1,mount:1,stage:"ride"};this.localBike.stand=0;this.localBike.mount=1;
     }
     get bike(){return this.player?.b||null;}
@@ -337,11 +338,12 @@
     drawMap(ctx,opt,px,py,s,visible,t){
       for(const b of this.all){if(visible(px(b.x),py(b.z),2*s))BayMotorcyclesArt.map(ctx,opt,px,py,s,b,t);}
       if(opt.mode!=="street")return;
-      for(const [a,p] of [[this.ines,this.partner],[this.remy,this.remySeat],[this.player?.a,this.player]]){
-        if(!a||a.down||!visible(px(a.x),py(a.z),2*s)||BayCoastCamera.occludesActor(a,opt.player))continue;
+      const draw=(a,p)=>{
+        if(!a||a.down||!visible(px(a.x),py(a.z),2*s)||BayCoastCamera.occludesActor(a,opt.player))return;
         const riding=p&&p.stage!=="approach",opts=riding?this.pose(p):{helmet:false};
         BayMotoRiders.map(ctx,opt,px,py,s,a,riding?p.b:null,p?.seat||"pilot",t,opts);
-      }
+      };
+      draw(this.ines,this.partner);draw(this.remy,this.remySeat);if(this.player)draw(this.player.a,this.player);
     }
     headHome(dt,env){
       const trip=this.returning,b=trip.b,close=trip.arrived||!trip.route&&gap(b,this.site.counter)<20;
@@ -362,7 +364,7 @@
       }
     }
     visitorStep(dt,env){
-      const v=this.visitor,b=this.localBike,p=this.remy,store=this.site,stops=[store.guestStall,briefs[0].curb,face(149.15,-60,0)];
+      const v=this.visitor,b=this.localBike,p=this.remy,store=this.site,stops=this.visitorStops;
       const to=stops[v.leg];v.age+=dt;
       if(v.stage==="road"){
         if(!v.route)v.route=autoRoute(b,to,env,v.leg===0?"guest":null);

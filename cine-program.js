@@ -443,16 +443,24 @@
   }
 
   const backingWidth=512,backingHeight=256;
-  let setCanvas=null,setName="";
+  // Each projector keeps just its current set, at its own aperture and on the
+  // same drawing backend. A passing driver and a seated viewer can coexist.
+  const sets=new WeakMap();
   function paintSet(c,name,build){
-    if(!setCanvas)setCanvas=surface(backingWidth,backingHeight);
-    if(setName!==name){
-      const set=setCanvas.getContext("2d");
-      set.setTransform(backingWidth/width,0,0,backingHeight/height,0,0);
-      set.clearRect(0,0,width,height);set.lineCap="round";set.lineJoin="round";
-      build(set);setName=name;
+    const w=c.canvas?.width||backingWidth,h=c.canvas?.height||backingHeight;
+    let cached=sets.get(c);
+    if(!cached||cached.canvas.width!==w||cached.canvas.height!==h){
+      const canvas=surface(w,h);
+      const software=!!c.getContextAttributes?.()?.willReadFrequently;
+      cached={canvas,ink:canvas.getContext("2d",{willReadFrequently:software}),name:""};sets.set(c,cached);
     }
-    c.drawImage(setCanvas,0,0,width,height);
+    if(cached.name!==name){
+      const set=cached.ink;
+      set.setTransform(w/width,0,0,h/height,0,0);
+      set.clearRect(0,0,width,height);set.lineCap="round";set.lineJoin="round";
+      build(set);cached.name=name;
+    }
+    c.drawImage(cached.canvas,0,0,width,height);
   }
 
   let grain=null,vignette=null;
@@ -615,7 +623,16 @@
       context.setTransform(backingWidth/width,0,0,backingHeight/height,0,0);
       context.lineCap="round";context.lineJoin="round";
     }
+    project(context,item,inSlot,pierPhoto);
+    lastProgram=program;lastTick=tick;lastDecode=decode;lastPierPhoto=pierPhoto;lastPierReady=pierReady;
+    projection={canvas:projector,revision:++revision,id:item.id,title:item.title,credit:item.credit,elapsed:inSlot/fps,seconds:item.seconds};
+    return projection;
+  }
+  // The caller chooses the destination resolution. The full theatre and the
+  // drive-in share the same shot, actors, captions and emulsion at each tick.
+  function project(context,item,inSlot,pierPhoto){
     const elapsed=inSlot/fps;
+    context.lineCap="round";context.lineJoin="round";
     if(item.id==="soler-gate"){
       const film=window.BayFeaturePrint;
       context.drawImage(film.still(film.frameAt(elapsed)),0,0,width,height);
@@ -649,9 +666,6 @@
       context.drawImage(locationCard,(width-w)*.5,0,w,height);
     }else showEdition(context,pierPhoto);
     finishFrame(context,inSlot);
-    lastProgram=program;lastTick=tick;lastDecode=decode;lastPierPhoto=pierPhoto;lastPierReady=pierReady;
-    projection={canvas:projector,revision:++revision,id:item.id,title:item.title,credit:item.credit,elapsed,seconds:item.seconds};
-    return projection;
   }
-  window.BayCineProgram=Object.freeze({frame,describe});
+  window.BayCineProgram=Object.freeze({frame,describe,project});
 })();
