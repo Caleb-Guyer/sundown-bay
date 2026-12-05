@@ -121,7 +121,9 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     assert(await js("q.firstBlink.some(([age,opacity])=>age<.7&&opacity>.3)&&q.firstBlink.some(([age,opacity])=>age>1.85&&opacity<.1)"));
     assert.equal(await js(data+".threads.wear.guest"),"clinicgown");
     assert.equal(await js(civic+".effects.guest"),"garnet");
-    await verify("document.querySelector('#arrivalCard').hidden");await snap("ward");
+    await verify("document.querySelector('#arrivalCard').hidden");
+    assert.equal(await js("/Back on foot|Parked on/i.test(document.querySelector('#toast:not([hidden])')?.innerText||'')"),false);
+    await snap("ward");
     await tap("Escape");
     await verify("document.querySelector('.resume-game')&&document.querySelector('#pause-view').getBoundingClientRect().width>=innerWidth*.96");
     await verify("document.querySelector('#sceneFrame').getBoundingClientRect().width>=innerWidth*.98&&document.activeElement.matches('.resume-game')");
@@ -130,13 +132,21 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     assert((await js("document.querySelector('.pause-place-meta').textContent")).includes("Recovery ward"));
     assert.equal(await js("!!document.querySelector('#performance-tools, #start-frame-check, .pause-replays')"),false);
     assert.equal(await js("/frame check|percentile|diagnostics/i.test(document.querySelector('#pause-view').innerText)"),false);
+    assert(await js("document.querySelector('.pause-tabs').getBoundingClientRect().top>=innerHeight*.72"));
     await snap("ward-pause");
     await js("document.querySelector('#pause-tab-settings').click()");
     await verify("document.querySelector('#performance-tools')&&!document.querySelector('#performance-tools').open");
     await js("document.querySelector('#performance-tools > summary').click()");
     await verify("document.querySelector('#performance-tools').open&&document.querySelector('#start-frame-check').disabled");
+    await snap("ward-settings");
     await js("document.querySelector('#pause-tab-pause').click();document.querySelector('.resume-game').click()");
     await verify("document.querySelector('#panel').hidden");
+    await walk({x:24.2,z:5.8});
+    await js("q.r.yaw=Math.atan2(25.95-q.r.x,4.34-q.r.z)");
+    const caption="document.querySelector('#speech:not([hidden])')?.innerText";
+    await verify(caption+"?.includes('Want me to pull the blind')",100000);
+    await verify(caption+"?.includes('My sister waves from the bus stop')",12000);
+    await snap("ward-rounds");
     await walk({x:10,z:20});await verify("q.r.doors[0]>.8");
     await js("q.r.yaw=0");await key("keyDown","KeyW");
     try{await verify(civic+".room===null");}finally{await key("keyUp","KeyW");}
@@ -156,7 +166,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     await walk({x:10,z:20});await tap("KeyF");await verify(civic+".room===null");
     await triage();
     assert.equal(await js(data+".threads.wear.frankie"),"canary");assert.equal(await js(civic+".discharges"),admitted);
-    await quiet();console.log("PASS",mode,"fatal traffic strike, ward blink, gown and property return, plus Ora's walk-in exam, seated Pause and standing again.");
+    await quiet();console.log("PASS",mode,"ward admission, clean Pause, overheard bedside rounds, discharge and property return, plus Ora's walk-in exam.");
   }
   async function county(){
     await boot(`{const s=${data};s.civic={...s.civic,bookings:1,room:null};s.wallet=400;

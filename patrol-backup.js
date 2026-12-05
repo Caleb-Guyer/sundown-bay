@@ -97,29 +97,33 @@
       else unit.speed=0;
       unit.brakes=unit.speed<1.2?1:.18;
     }
-    driveThrough(car,dt,oldX=car.x,oldZ=car.z,oldYaw=car.yaw){
-      const b=this.roadblock;
+    driveThrough(car,dt,oldX=car.x,oldZ=car.z,oldYaw=car.yaw,b=this.roadblock,onHit){
       if(!b||distance(car,b)>22)return false;
-      let punctured=false;
+      let punctured=false,hits=0;
       if(b.strip&&!car.flatSide&&distance(car,b.strip)<5.8){
         const hit=BayDriving.tireOnStrip(car,oldX,oldZ,oldYaw,b.strip);
         if(hit){car.flatSide=hit.side;car.flatAxle=hit.axle;car.flatLoad=0;punctured=true;}
       }
-      for(const cone of b.cones){
-        if(!cone.hit&&BayDriving.clearance(car,cone)<.21){cone.hit=true;cone.yaw=car.yaw;}
-        if(cone.hit)cone.fall=Math.min(1,(cone.fall||0)+dt*5.8);
+      for(let i=0;i<b.cones.length;i++){
+        const cone=b.cones[i];
+        if(!cone.hit&&BayDriving.clearance(car,cone)<.21){cone.hit=true;cone.yaw=car.yaw;hits|=2<<i;}
       }
       const rail=b.rail;
       if(!rail.hit){
         const s=Math.sin(b.yaw),c=Math.cos(b.yaw);
         for(const side of [-1,0,1]){
           if(BayDriving.clearance(car,{x:rail.x+c*side*1.35,z:rail.z-s*side*1.35})<.22){
-            rail.hit=true;car.vx*=.92;car.vz*=.92;break;
+            rail.hit=true;car.vx*=.92;car.vz*=.92;hits|=1;break;
           }
         }
       }
-      if(rail.hit)rail.fall=Math.min(1,rail.fall+dt*3.8);
+      if(!onHit)BayBackup.settleEquipment(b,dt);
+      if(hits&&onHit)onHit(b,car,hits);
       return punctured;
+    }
+    static settleEquipment(b,dt){
+      if(b.rail.hit)b.rail.fall=Math.min(1,(b.rail.fall||0)+dt*3.8);
+      for(const cone of b.cones)if(cone.hit)cone.fall=Math.min(1,(cone.fall||0)+dt*5.8);
     }
     floorForAircraft(x,z,ground=BayPursuit.ground({x,z})){
       let floor=ground;

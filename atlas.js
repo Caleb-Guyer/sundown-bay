@@ -1126,8 +1126,8 @@
       ctx.lineWidth=1.35*ui;ctx.strokeStyle="#ffcb85";ctx.stroke();ctx.restore();
     }
     if((street||radar)&&(opt.airUnits||opt.air))for(const a of opt.airUnits||[opt.air])airLight(ctx,a,px,py,s,street,ui);
-    if(opt.roadblock){
-      const b=opt.roadblock,x=px(b.x),y=py(b.z);
+    for(const b of opt.roadblocks||(opt.roadblock?[opt.roadblock]:empty)){
+      const x=px(b.x),y=py(b.z);
       if(street&&visible(x,y,13*s))blockProps(ctx,b,px,py,s,streetTime);
       if(!street&&(radar||visible(x,y))){
         const marker=radar?edgePoint(x,y,w,h,true,9*ui):[x,y];roadblockMark(ctx,marker[0],marker[1],b.yaw,ui,!!b.strip);

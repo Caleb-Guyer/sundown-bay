@@ -95,12 +95,26 @@ async function check({host,mover,spectator,wait,click,menu}){
     // Stage the wanted signal at the guest's normal outgoing pose boundary.
     // The host must dispatch the real road and air units and send their motion
     // across RTC. The six-star gameplay suite covers earning the signal.
+    for(const p of [host,mover,spectator])await p.read(`{const draw=window.drawBayMap;
+      window.drawBayMap=function(ctx,state){if(state.mode==="radar")window.visibleBlocks=state.roadblocks;return draw.apply(this,arguments);};}`);
     await spectator.read("window.restoreWantedSend=s.send;s.send=function(m){return restoreWantedSend.call(this,m.t==='p'?{...m,wanted:5}:m);};true");
     try{
       for(const p of [mover,spectator])await wait(p,"[...sharedFleet.vehicles.keys()].some(id=>id.startsWith('unit:'))");
       const id=await host.read("[...sharedFleet.vehicles.keys()].find(id=>id.startsWith('unit:'))");
       await wait(host,"sharedFleet.env.response().some(row=>row[1]==='air')");
       for(const p of [mover,spectator])await wait(p,"sharedFleet.vehicles.has("+JSON.stringify(id)+")&&sharedFleet.env.response().some(row=>row[1]==='air')");
+      const block="window.visibleBlocks?.find(b=>b.roomOwner==="+JSON.stringify(riderId)+")";
+      for(const p of [host,mover,spectator])await wait(p,block+"?.strip",12000);
+      const blockade=await host.read(block+".roomId");
+      for(const p of [mover,spectator])assert.equal(await p.read(block+".roomId"),blockade);
+      // Start the other human driver at the outer edge of this crew's strip and cross under power.
+      await mover.read(`{const b=${block},vehicle=${v},start=BayDriving.world(b.strip,-b.side*2,-5.1);
+        BayDriving.settle(vehicle);Object.assign(vehicle,start,{yaw:b.yaw,speed:16,vx:16*b.dx,vz:16*b.dz});}`);
+      await mover.key("keyDown","KeyW");
+      try{await wait(mover,v+".flatSide",7000);}finally{await mover.key("keyUp","KeyW");}
+      const side=await mover.read(v+".flatSide");
+      for(const p of [host,spectator])await wait(p,v+".flatSide==="+side+"&&"+block+"?.strip",6000);
+      console.log("PASS three drivers saw the same checkpoint on their minimaps. Another driver's tire went flat crossing its live strip.");
     }finally{await spectator.read("s.send=restoreWantedSend;true");}
     console.log("PASS real RTC traffic, both front doors, two human-driven cars collided, police and helicopter",JSON.stringify({ambient:ambient.id,key,second,damage,moverId,riderId}));
   }finally{for(const p of [host,mover,spectator])await menu(p);}

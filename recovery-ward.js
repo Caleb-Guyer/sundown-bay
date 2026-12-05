@@ -10,12 +10,13 @@
   const chairs=[{x:3.17,z:13.45},{x:3.17,z:14.58},{x:3.17,z:15.71}];
   const floorAreas=[[15,5,25,5],[15,15,25,5],[5,10,5,5],[15,10,5,5],[25,10,5,5],[10,20,5,5]];
   const trolley={x:6.98,z:10.45,w:.75,d:1.24,top:1.48};
+  const vitals={x:4.38,z:7.73,w:.53,d:.56,top:1.63};
   const wheelStand={x:3.43,z:16.85,w:1.02,d:.83,top:1.12};
   const visitingChairs=[{x:23.04,z:3.28},{x:23.04,z:16.75}];
   const walls=[
     {x:16.6,z:10.6,w:1.60,d:2.66,top:1.12},
     {x:18.9,z:16.85,w:2.10,d:.72,top:1.05},
-    trolley,wheelStand,{x:12.13,z:18.93,w:.48,d:.77,top:1.10},
+    trolley,vitals,wheelStand,{x:12.13,z:18.93,w:.48,d:.77,top:1.10},
     ...chairs.concat(visitingChairs).map(p=>({...p,w:.70,d:.82,top:.95}))
   ];
   for(const b of bays){
@@ -52,6 +53,12 @@
     for(const [x,z,w,d] of [[5.9,10.1,.21,10.4],[7.87,15.2,4.15,.21],[9.85,18.55,.21,6.5]])floorStrip(g,x,z,w,d,"#548781");
     for(const [x,z,w,d] of [[6.9,10.43,.93,1.34],[3.4,16.85,1.11,.93],[3.15,14.59,.80,3.21],[16.57,10.65,1.81,2.89]])
       floorStrip(g,x,z,w,d,"#a4ab97",.005);
+    // Window light breaks across the frame and the bed. Baked faces keep it free of per-frame shadows.
+    for(const z of [4.88,15.16]){
+      const pane=(a,b,paint)=>g.quad([27.19,.008,z+a],[27.19,.008,z+b],[23.74,.008,z+b+.76],[23.74,.008,z+a+.76],paint);
+      pane(-1.16,-.054,"#d6d6bf");pane(.041,1.16,"#d8d8c1");
+    }
+    for(const b of bays)floorStrip(g,b.x+.07,b.z+.06,1.40,2.52,"#a2ada0",.012);
   }
   function windowBay(g,z){
     // Sash windows face the bay. A sliver of the lighthouse is visible from room 21.
@@ -137,20 +144,81 @@
     patch(1.98,11.81,.48,.13,"#f4e6bb",2.73);patch(2.21,11.81,.10,.21,"#a65f4d",2.75);
     patch(1.70,12.88,.038,.49,"#c6d8bd",2.73);patch(1.64,12.62,.027,.30,"#c6d8bd",2.73);
   }
-  function supplyWindow(g){
-    // Cut the wall back to a counter. Cubbies and stacks of cotton sheets sit behind the opening.
-    g.box(7.50,.52,10,.19,1.04,5,"#91aba2");g.box(7.50,2.84,10,.18,.72,5,"#e5e4d6");
-    g.box(7.50,1.78,7.84,.18,1.50,.68,white);g.box(7.50,1.78,12.16,.18,1.50,.68,white);
-    g.box(7.44,1.035,10,.60,.10,3.84,"#b2a281");g.box(7.50,1.77,10,.07,1.46,.055,steel);
-    g.box(8.91,1.70,10,.12,1.78,4.26,"#718d86");
-    for(const y of [1.18,1.76,2.27])g.box(8.74,y,10,.47,.06,4.12,white);
-    for(const z of [8.24,9.52,10.80,11.84])g.box(8.74,1.73,z,.46,1.15,.050,white);
-    for(const [i,z] of [8.83,10.16,11.37].entries()){
-      for(let j=0;j<3;j++)g.box(8.69,1.25+j*.103,z,.37,.095,.68-j*.035,j===1?"#aac0b5":white);
-      g.box(8.71,1.98,z,.36,.37,.63,i===1?"#ba9064":"#7eaaa5");
-      g.box(8.51,1.98,z,.02,.105,.22,"#e6e3c7");
+  function telemetry(g,x,y,z,yaw,width){
+    // The trace and readout are painted strips on one face, down to the small Street resolution.
+    const cs=Math.cos(yaw),sn=Math.sin(yaw);
+    const p=(u,v,n=.069)=>[x-width*u*cs+n*sn,y+width*v,z+width*u*sn+n*cs];
+    const band=(u,v,w,h,paint)=>g.quad(p(u,v),p(u+w,v),p(u+w,v+h),p(u,v+h),paint);
+    g.box(x,y,z,width,width*.67,.09,"#dddcc8",yaw);
+    const center=p(0,.012,.049);
+    g.box(...center,width*.90,width*.51,.023,"#123e46",yaw);
+    const trace=[[-.40,.07],[-.28,.07],[-.23,.11],[-.19,.04],[-.15,.20],[-.11,-.02],[-.06,.07],[.12,.07]];
+    for(let i=1;i<trace.length;i++){
+      const [u,v]=trace[i-1],[u2,v2]=trace[i];
+      g.quad(p(u,v-.014),p(u2,v2-.014),p(u2,v2+.014),p(u,v+.014),"#a2f2a2");
     }
-    sign(g,7.38,2.72,10,-Math.PI/2,1.62,"LINEN",.057);
+    band(-.39,-.12,.49,.021,"#e2bb76");
+    const label=(u,v)=>p(.28+u,.06+v);
+    BayCutArt.signText(g,"72",.035,"#d1efad",label);
+    band(.24,-.14,.13,.027,"#a5d2d4");
+  }
+  function vitalsCart(g){
+    const {x,z}=vitals;
+    // Roll stand, cuff basket and coiled hose below the portrait screen.
+    const box=(u,h,v,w,t,d,c)=>g.box(x+u,h,z+v,w,t,d,c);
+    for(const s of [-1,1]){
+      box(0,.18,s*.17,.49,.06,.06,steel);
+      for(const u of [-.20,.20])box(u,.10,s*.17,.083,.13,.11,ink);
+    }
+    box(0,.64,0,.067,1.04,.07,steel);box(0,.19,0,.09,.07,.40,steel);
+    box(0,.75,.026,.37,.20,.22,"#8daca9");box(.02,.85,.006,.22,.12,.15,"#495e65");
+    for(const side of [-1,1])g.pole([x+.10,.87,z-.19],[x+.16+side*.046,.52,z-.16],.014,ink,4);
+    box(.15,.51,-.16,.11,.035,.034,ink);
+    telemetry(g,x,1.36,z,Math.PI-.24,.70);
+  }
+  function observationRoom(g){
+    const b=(...args)=>g.box(...args);
+    // Glazing wraps the corner, giving the recovery bays and the staff corridor sightlines.
+    b(10,.27,7.5,5,.54,.13,"#79958e");b(7.5,.27,10,.13,.54,5,"#79958e");
+    b(10,.55,7.5,5,.065,.18,steel);b(7.5,.55,10,.18,.065,5,steel);
+    b(10,2.93,7.5,5,.54,.15,"#d6dbce");b(7.5,2.93,10,.15,.54,5,"#d6dbce");
+    for(const [x,z] of [[7.50,7.50],[10.62,7.50],[12.41,7.50],[7.50,10.48],[7.50,12.41]])b(x,1.62,z,.075,2.10,.075,"#587979");
+    // Short ceramic frosting marks on the glazing stop below the view of the bed.
+    for(const x of [7.95,9.5,11.23])b(x,.77,7.49,.39,.034,.022,"#c1dbd3");
+    for(const z of [8.14,9.79,11.54])b(7.49,.77,z,.022,.034,.39,"#c1dbd3");
+    b(10,-.05,10,5,.1,5,"#85a4a1");b(10,3.25,10,5,.12,5,"#dfe4d9");
+    floorStrip(g,9.62,9.29,3.38,1.87,"#739792");
+    // An empty stretcher, ready for the next patient, with folded transfer linen.
+    for(const x of [8.82,10.49])for(const z of [8.99,9.66])b(x,.15,z,.20,.22,.135,ink);
+    b(9.65,.30,9.33,2.02,.13,.76,steel);b(9.65,.55,9.33,.47,.39,.40,"#557e7b");
+    b(9.65,.77,9.33,2.53,.13,.99,"#768c8e");b(9.65,.90,9.33,2.46,.15,.92,"#e8e6d3");
+    b(9.30,1.001,9.33,1.46,.069,.94,"#8db7af");b(10.52,1.06,9.33,.48,.17,.72,white);
+    b(9.51,1.06,9.34,.46,.067,.80,"#f6ebd3");
+    for(const z of [8.83,9.83]){
+      b(9.81,1.15,z,1.20,.055,.044,steel);
+      for(const x of [9.25,10.37])b(x,1.01,z,.045,.27,.044,steel);
+    }
+    b(8.43,.96,9.33,.071,.41,.97,"#62928e");
+    // The articulated exam lamp tilts toward the head of the stretcher.
+    b(9.3,3.14,9.27,.32,.12,.30,white);b(9.3,2.86,9.27,.10,.52,.09,steel);
+    g.pole([9.30,2.63,9.27],[10.09,2.42,9.20],.047,"#9aa8a2",5);
+    g.pole([10.09,2.42,9.20],[9.84,2.22,9.18],.042,steel,5);
+    const lamp=(u,v,depth)=>[9.86+u,2.15+v*.60-depth*.80,9.17-v*.80-depth*.60];
+    const rim=(i,r,d)=>lamp(Math.cos(i*Math.PI/4)*r,Math.sin(i*Math.PI/4)*r,d);
+    for(let i=0;i<8;i++){
+      g.quad(rim(i,.28,-.08),rim(i+1,.28,-.08),rim(i+1,.36,.03),rim(i,.36,.03),"#859d99");
+      g.tri(rim(i,.36,.032),rim(i+1,.36,.032),lamp(0,0,.032),"#e2e2ce");
+    }
+    for(const [u,v] of [[-.145,-.10],[.14,-.10],[0,.13]]){
+      g.quad(lamp(u-.05,v-.08,.039),lamp(u+.08,v-.055,.039),lamp(u+.052,v+.074,.039),lamp(u-.08,v+.048,.039),"#fff2c3");
+    }
+    // Wall services, the sealed linen press and staff door lead to the nurses' corridor.
+    b(11.60,1.05,10.93,.85,2.07,.57,"#88a29c");b(11.60,1.10,10.62,.62,1.48,.041,"#c9d9ce");
+    for(let i=0;i<4;i++)b(11.60,.72+i*.24,10.585,.55,.16,.033,i%2?"#91b4a9":"#e6e3ce");
+    b(11.18,1.66,12.32,2.10,.45,.10,"#648786");telemetry(g,10.69,1.85,12.19,Math.PI,.82);
+    b(9.24,1.21,12.61,1.30,2.42,.13,"#70928c");b(9.24,1.73,12.69,.63,.61,.036,"#a7c8c4");
+    b(9.24,.94,12.69,1.09,.072,.05,white);b(9.24,.27,12.69,1.15,.34,.037,steel);
+    sign(g,9.50,2.89,7.39,Math.PI,2.48,"OBSERVATION",.047);
   }
   function stationWindow(g){
     // A wraparound window connects Pilar's public counter to the chart racks.
@@ -205,21 +273,15 @@
     if(i)plate(.64,1.72,.10,.075,"#849b90",.114);
   }
   function receptionDetails(g){
-    emergencyCart(g);
+    emergencyCart(g);vitalsCart(g);
     BayPalmClinic.wheelchair(g,wheelStand.x,0,wheelStand.z);
     for(const p of visitingChairs)chair(g,p);
     // Back-painted bands and timber bumper rails are interrupted at every opening.
-    for(const [x,z,w,d] of [[2.64,10,.10,14.30],[8.7,7.35,1.94,.10],[11.14,7.35,2.30,.10],
+    for(const [x,z,w,d] of [[2.64,10,.10,14.30],
       [11.07,12.65,2.53,.10],[20,12.65,4.48,.10],[15,2.66,13.52,.10],
       [11.79,17.35,.83,.10],[7.65,20,.10,4.05],[12.35,20,.10,4.05]]){
       g.box(x,.84,z,w,.15,d,"#b49774");g.box(x,.91,z,w+.014,.036,d+.014,"#cfb998");
     }
-    const plaque=(u,v)=>[u,v,7.358];
-    g.box(9.98,1.99,7.40,3.50,.91,.076,"#3f7780");
-    g.box(8.84,1.99,7.351,.93,.91,.025,"#ab6750");
-    BayCutArt.signText(g,"2",.136,white,(u,v)=>[8.84+u,1.99+v,7.327]);
-    BayCutArt.signText(g,"PALM",.073,white,(u,v)=>plaque(10.39+u,2.13+v));
-    BayCutArt.signText(g,"COUNTY",.054,"#c8d8c7",(u,v)=>plaque(10.39+u,1.84+v));
     // The same colored stripes as the floor and door jambs identify the two patient rooms.
     for(const [z,yaw] of [[7.5,0],[12.5,Math.PI]]){
       const cs=Math.cos(yaw);
@@ -247,10 +309,9 @@
     wall(5,17.5,5,.14);wall(20,17.5,15,.14);
     wall(7.50,20,.14,5);wall(12.50,20,.14,5);wall(8.10,22.5,1.20,.14);wall(11.90,22.5,1.20,.14);
     for(const x of [10,20]){
-      if(x===10)wall(x,7.5,5,.14);
       wall(x,12.5,5,.14);wall(x+2.5,10,.14,5);
     }
-    supplyWindow(g);stationWindow(g);coastPrint(g);flooring(g);receptionDetails(g);
+    observationRoom(g);stationWindow(g);coastPrint(g);flooring(g);receptionDetails(g);
     // Seams between ceiling panels and a few air returns give the long hall a human scale.
     for(const x of [5,15,25])for(const z of [5,7.5,10,12.5,15]){
       boxes(x,3.192,z,4.96,.014,.031,"#c0c6b9");
@@ -310,7 +371,12 @@
     box(0,.28,0,.77,.12,1.70,steel);box(0,.46,0,.30,.37,1.24,"#718784");
     for(const u of [-.43,.43])for(const v of [-.77,.77])box(u,.13,v,.14,.22,.20,ink);
     box(0,.59,0,1.16,.13,2.22,steel);box(0,.72,0,1.13,.18,2.18,"#ede9d9");
-    box(0,.91,-.76,.86,.19,.43,white);box(0,.84,.36,1.16,.12,1.38,b.blanket);box(0,.91,-.24,1.14,.05,.19,"#ccd9cc");
+    // The adjustable backrest supports the patient's shoulders and head.
+    const back=[[-.55,.79,-.19],[.55,.79,-.19],[.55,1.23,-1.01],[-.55,1.23,-1.01]];
+    const corners=back.map(([u,h,v])=>[x+u,h,z+v]);
+    g.quad(...corners,"#b7c8c4");g.quad(corners[0],corners[3],[x-.55,.77,z-1.01],[x-.55,.77,z-.19],"#869c98");
+    g.quad(corners[1],corners[2],[x+.55,.77,z-1.01],[x+.55,.77,z-.19],"#869c98");
+    box(0,1.18,-.83,.82,.17,.42,white);box(0,.84,.36,1.16,.12,1.38,b.blanket);box(0,.91,-.24,1.14,.05,.19,"#ccd9cc");
     // Lay the cotton over a raised knee and let it fall over both sides of the bed.
     const folds=[[-.56,.817],[-.43,.901],[-.24,.946],[-.06,.913],[.16,.96],[.36,.922],[.56,.822]];
     for(let n=1;n<folds.length;n++){
@@ -318,10 +384,14 @@
       g.quad([x+u,y,z-.14],[x+v,h,z-.14],[x+v,h-.034,z+.98],[x+u,y-.034,z+.98],b.blanket,n%2?.96:1.045);
     }
     for(const u of [-.62,.62]){
-      box(u,.99,.15,.054,.065,1.38,steel);
-      for(const v of [-.46,.74])box(u,.83,v,.055,.32,.055,steel);
+      // The split molded head rail has a visible grab opening; the foot rail folds independently.
+      box(u,1.09,-.30,.061,.074,.81,"#dfdfcf");box(u,.88,-.30,.065,.17,.80,"#9db5b0");
+      for(const v of [-.67,.07])box(u,.992,v,.066,.21,.073,"#d1d7c9");
+      box(u,.952,.56,.056,.069,.57,steel);
+      for(const v of [.31,.79])box(u,.83,v,.055,.24,.055,steel);
     }
-    box(0,.79,1.12,1.19,.42,.078,"#78948e");box(0,.95,1.17,1.10,.055,.045,white);
+    box(0,.76,1.12,1.19,.30,.087,"#78948e");box(0,1.016,1.12,1.13,.088,.087,white);
+    for(const u of [-.49,.49])box(u,.937,1.12,.16,.13,.089,"#bdc9bd");
     box(0,1.03,-1.13,1.20,.61,.08,teal);
     box(.98,.53,-.82,.46,.84,.53,"#b69d79");box(.98,.99,-.82,.53,.075,.59,white);
     if(i===2){
@@ -338,14 +408,19 @@
     box(.52,1.18,-1.08,.046,2.24,.046,steel);box(.43,2.28,-1.08,.25,.038,.037,steel);
     box(.34,2.08,-1.08,.151,.30,.08,"#d4e5de");box(.34,1.95,-1.08,.13,.06,.086,"#a2c7c4");
     g.pole([x+.34,1.92,z-1.08],[x+.43,1.03,z-.61],.011,"#96aca9",4);
-    // A drawn-back privacy curtain. The bedside opening stays clear on the aisle side.
-    const side=i?1:-1;
-    box(side*.75,2.86,0,.044,.047,2.36,steel);
-    for(let j=0;j<7;j++){
-      const v=-1.05+j*.14,u=side*(.74+.052*(j%2));
-      box(u,1.72,v,.055,1.79,.147,j%2?"#8ab7b5":"#6e9da0");
-      box(u,2.67,v,.045,.20,.145,j%2?"#c4d9cf":"#abc6c1");box(u,2.79,v,.028,.15,.025,steel);
+    // The curtain runs around the outside of the bay, returning across just one corner of the foot.
+    const side=i?1:-1,far=side*.82;
+    box(far,2.86,0,.044,.047,2.58,steel);box(0,2.86,1.27,1.67,.047,.042,steel);
+    const fabric=i===2?["#7a9a87","#a2b69e"]:["#729b9c","#9db9b3"];
+    function fold(u1,v1,u2,v2,n){
+      const face=(bottom,top,color)=>g.quad([x+u1,bottom,z+v1],[x+u2,bottom,z+v2],[x+u2,top,z+v2],[x+u1,top,z+v1],color);
+      face(.48,1.12,fabric[n%2]);face(1.12,2.23,fabric[n%2]);
+      face(2.23,2.29,n%2?"#c8d4c6":"#acbfb7");face(2.29,2.37,fabric[n%2]);
+      face(2.37,2.62,n%2?"#d2dbce":"#c0cec5");
+      if(n%2===0)box(u1,2.73,v1,.027,.19,.027,steel);
     }
+    for(let n=0;n<12;n++)fold(far+side*.043*(n%2),-1.12+n*.2,far+side*.043*((n+1)%2),-.92+n*.2,n);
+    for(let n=0;n<4;n++)fold(far-side*n*.096,1.28+.045*(n%2),far-side*(n+1)*.096,1.28+.045*((n+1)%2),n);
     if(i===0)sign(g,x,1.98,2.64,0,1.28,"BAY 1",.040,teal);
   }
   const checks=[
@@ -566,8 +641,9 @@
         rect(b.x,b.z,1.22,2.26,white);rect(b.x,b.z+.33,1.08,1.25,b.blanket);
         rect(b.x+.98,b.z-.82,.50,.55,brass);
       }
-      rect(trolley.x,trolley.z,trolley.w,trolley.d,"#ab503e");rect(16.60,10.6,1.6,2.65,teal);
-      rect(8.14,10,1.18,4.16,"#8faaa0");rect(20,10,4.87,4.82,"#91a49c");
+      rect(trolley.x,trolley.z,trolley.w,trolley.d,"#ab503e");rect(vitals.x,vitals.z,.49,.38,steel);rect(16.60,10.6,1.6,2.65,teal);
+      rect(10,10,4.87,4.82,"#85a4a1");rect(9.65,9.33,2.46,.92,white);rect(9.30,9.33,1.46,.94,"#8db7af");
+      rect(20,10,4.87,4.82,"#91a49c");
     }
     const call=bays[r.callBay];if(call)rect(call.x,call.z+1.23,.45,.24,"#ffb338");
     for(const side of [-1,1]){

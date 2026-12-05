@@ -34,7 +34,8 @@
   function fit(v,n){
     if(fittings(v)===n)return;
     v.upgrades={...v.upgrades,engine:!!(n&1),tires:!!(n&2),subwoofer:!!(n&4)};
-    v.flatSide=n&8?-1:n&16?1:0;v.flatAxle=v.flatSide?(n&32?1:-1):null;v.flatLoad=v.flatSide?1:0;
+    v.flatSide=n&8?-1:n&16?1:0;
+    v.flatAxle=v.flatSide?bayCarLayout(v.kind).axles[n&32?1:0]:null;v.flatLoad=v.flatSide?1:0;
   }
   const parseRow=r=>Array.isArray(r)&&r.length===12&&validId(r[0])&&liveKinds.has(r[1])&&/^#[0-9a-f]{6}$/i.test(r[2])&&
     validMotion(r[3])&&Number.isInteger(r[4])&&r[4]>=0&&r[4]<16&&["","tank","carrier"].includes(r[5])&&
@@ -47,6 +48,7 @@
       this.spawned=new Set();this.serial=0;this.next=0;this.epoch=0;this.lastFrame=0;this.pending=null;
       this.contacts=new BayFriendContacts.Contacts(this);
       this.racing=new Map();this.citySeq=0;this.citySeen=new Map();
+      this.blockRequests=new Map();this.blockSeq=0;
     }
     city(e){
       if(!this.live||!cityEvent(e))return;
@@ -88,6 +90,18 @@
     proposedStop(v){
       const stop=this.stopRequest,seats=this.seats.get(this.key(v));
       return stop&&this.key(v)===stop.key&&seats?.[0]===this.me&&isRider(seats,stop.rider)?stop:null;
+    }
+    hitBlock(block,car,mask){
+      const key=this.key(car);
+      if(!this.live||this.host||!key||this.occupant(car,"driver")!==this.me||!block?.roomParts||block.roomRetired||
+        !Number.isInteger(mask)||mask<=0||mask>=32||!within(car.x,2048)||!within(car.z,2048)||!Number.isFinite(car.yaw))return false;
+      const seq=++this.blockSeq;
+      BayFriendResponse.predictHit(block,seq,mask);
+      this.blockRequests.set(seq,{block,until:this.env.now()+1800});
+      const sent=this.session.sendWorld({op:"block-hit",key,id:block.roomId,rev:block.roomRevision,seq,mask,
+        yaw:round(Math.atan2(Math.sin(car.yaw),Math.cos(car.yaw)),1000),x:round(car.x,100),z:round(car.z,100)},"host");
+      if(!sent){BayFriendResponse.cancelHit(block,seq,mask);this.blockRequests.delete(seq);}
+      return sent;
     }
     askForStop(v,pin){
       const key=this.key(v),seats=this.seats.get(key);
@@ -166,7 +180,7 @@
         condition(v)|(this.env.police(v)?4:0)|(v.path&&!s[0]?8:0),
         v.countyArmor||"",s[0]||"",s[1]||"",round(v.brakes,100),fittings(v),BayFriendContacts.wear(v),this.contacts.revision(key)];
     }
-    broadcast(target){
+    broadcast(target,blocks){
       if(!this.session.sharedPeers.size)return;
       // A collision or a traffic-light stop is visible to everybody, even if
       // nobody has claimed that car. Occupied vehicles and units always lead.
@@ -174,7 +188,7 @@
       const rows=items.slice(0,192).map(([key,v])=>this.row(key,v));
       const benches=[];
       for(const [key,seats] of this.seats)if(seats[2]||seats[3])benches.push([key,seats[2]||"",seats[3]||""]);
-      this.session.sendWorld({op:"fleet",n:++this.epoch,rows,benches,response:this.env.response?.(),
+      this.session.sendWorld({op:"fleet",n:++this.epoch,rows,benches,response:this.env.response?.(),blocks:blocks??this.env.blocks?.(),
         city:this.env.cityState?.(),racing:[...this.racing]},target);
     }
     claim(who,key,preferred,bench){
@@ -221,6 +235,21 @@
       if(this.host){
         if(!participant(sender)||sender==="host")return;
         if(p.op==="contact"){this.contacts.accept(sender,p);return;}
+        if(p.op==="block-hit"){
+          if(!validId(p.key)||!Number.isSafeInteger(p.id)||p.id<=0||!Number.isSafeInteger(p.rev)||p.rev<=0||
+            !Number.isSafeInteger(p.seq)||p.seq<1||!Number.isInteger(p.mask)||p.mask<=0||p.mask>=32||
+            !within(p.yaw,3.142)||!within(p.x,2048)||!within(p.z,2048))return;
+          const v=this.vehicles.get(p.key);
+          if(!v||this.occupant(v,"driver")!==sender)return;
+          const changed=this.env.blockHit?.(sender,p.id,p.rev,v,p.mask,p.yaw,p.x,p.z);
+          const blocks=this.env.blocks?.();
+          if(changed)this.broadcast(undefined,blocks);
+          // Snapshots acknowledge individual accepted pieces. Only send direct
+          // rejections, so a skipped fleet update cannot undo a successful hit.
+          const rejected=p.mask&~BayFriendResponse.confirmedHits(blocks,p.id);
+          if(rejected)this.session.sendWorld({op:"block-reject",seq:p.seq,id:p.id,mask:rejected},sender);
+          return;
+        }
         if(p.op==="board"&&validId(p.key)){
           this.scan();const side=this.claim(sender,p.key,p.preferred,p.bench===true);this.broadcast();
           this.session.sendWorld({op:"seat",key:p.key,side},sender);
@@ -236,6 +265,11 @@
         return;
       }
       if(sender!=="host")return;
+      if(p.op==="block-reject"){
+        const req=this.blockRequests.get(p.seq);
+        if(req&&req.block.roomId===p.id&&Number.isInteger(p.mask)&&p.mask>0&&p.mask<32)BayFriendResponse.cancelHit(req.block,p.seq,p.mask);
+        return;
+      }
       if(p.op==="impact"){this.contacts.apply(p);return;}
       if(p.op==="seat"&&this.pending?.key===p.key&&(p.side===""||seatsByName.includes(p.side))){
         const r=this.pending;this.pending=null;r.done(p.side);return;
@@ -294,6 +328,7 @@
         this.sample(key,motion,now);
       }
       for(const key of this.spawned)if(!present.has(key)){this.env.remove(this.vehicles.get(key));this.spawned.delete(key);this.samples.delete(key);this.vehicles.delete(key);}
+      this.env.readBlocks?.(p.blocks);
     }
     sample(key,motion,now){
       const v=this.vehicles.get(key);if(!v)return;
@@ -315,6 +350,8 @@
     stop(){
       if(!this.live)return;
       this.env.detach?.();this.live=false;
+      for(const [seq,{block}] of this.blockRequests)BayFriendResponse.cancelHit(block,seq,31);
+      this.blockRequests.clear();this.blockSeq=0;
       for(const v of this.vehicles.values())if(v.rearDoors)delete v.rearDoors;
       for(const [key,state] of this.original){const v=this.vehicles.get(key);if(v)Object.assign(v,state);}
       for(const key of this.spawned)this.env.remove(this.vehicles.get(key));
@@ -327,6 +364,10 @@
     tick(now){
       if(!this.session.isShared){this.stop();return;}
       this.start();
+      for(const [seq,{block,until}] of this.blockRequests){
+        if(now>=until)BayFriendResponse.cancelHit(block,seq,31);
+        if(!block.pendingHits?.size||now>=until)this.blockRequests.delete(seq);
+      }
       if(now>=this.next){
         this.next=now+125;
         if(this.host){this.scan();this.broadcast();}

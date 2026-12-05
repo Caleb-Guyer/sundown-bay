@@ -83,6 +83,9 @@
     for(const [i,id] of ids.entries()){
       const b=button(id==="map"?"Map":id==="motors"?"Motor club":id[0].toUpperCase()+id.slice(1),"pause-tab",()=>select(id,true));
       b.id="pause-tab-"+id;b.setAttribute("role","tab");b.setAttribute("aria-controls",view.id);
+      if(id==="map"||id==="jobs"){
+        b.setAttribute("aria-label",b.textContent);b.setAttribute("aria-keyshortcuts",id==="map"?"M":"J");
+      }
       b.addEventListener("keydown",e=>{
         let to=i;
         if(e.key==="ArrowRight")to=(i+1)%ids.length;else if(e.key==="ArrowLeft")to=(i+ids.length-1)%ids.length;

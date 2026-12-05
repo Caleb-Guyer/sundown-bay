@@ -22,6 +22,34 @@
     return BayLowTide.wardrobe.find(s=>s.id===id)?.name||(id==="sol"?"Sol Beach No. 14":"Mercado No. 14");
   }
   function atDesk(r){return r?.place==="ward"&&Math.hypot(r.x-counter.x,r.z-counter.z)<1.85;}
+  const roundLines={
+    window:["Want me to pull the blind, Odessa?","Leave me a crack. My sister waves from the bus stop."],
+    court:["How’s that little radio holding up?","You moved it two inches and the ballgame came back."],
+    deck:["Your wheels keep catching on my cart, Dani.","Turn the board over. There. Brakes."],
+    crate:["Did your sister pick up that crate?","She left three oranges in it. Take one when you go."],
+    seedlings:["Bea came by and turned the pot for you.","I know. All the flowers were facing me when I woke up."]
+  };
+  function overhearRound(r,staff,now,speechEnds){
+    const nurse=staff.at(-1),bay=nurse.round===5?1:nurse.round===7?2:0;
+    const patient=staff[bay];
+    // Only the open side of the occupied room is within earshot.
+    if(!bay||!nurse.waiting||nurse.talking>0||nurse.down||patient.down||r.weapon?.slot||r.callBay!=null||r.bedsideVisit||
+      r.x<22.5||(bay===1?r.z>=7.5:r.z<=12.5)||Math.hypot(r.x-nurse.x,r.z-nurse.z)>3.8){
+      r.roundReply=null;return;
+    }
+    const pending=r.roundReply;
+    if(pending){
+      if(pending.patient!==patient||speechEnds!==pending.at){r.roundReply=null;return;}
+      if(now<pending.at)return;
+      r.roundReply=null;
+      return {name:patient.name,text:pending.line,seconds:3.6};
+    }
+    if(speechEnds>now||nurse.waiting<3||r.heardAtBed?.[bay]===patient)return;
+    const lines=roundLines[r.inpatients?.[bay-1]?.item]||roundLines[patient.bed.id];
+    (r.heardAtBed||=[])[bay]=patient;
+    r.roundReply={patient,at:now+2.65,line:lines[1]};
+    return {name:nurse.name,text:lines[0],seconds:2.65};
+  }
   function furniture(g){
     // A glazed green counter with one lowered shelf for returning parcels.
     g.box(16.60,.48,10.6,1.48,.94,2.6,"#5b867e");
@@ -92,5 +120,5 @@
     c.fillStyle="#3e4d48";c.font="15px Georgia";c.fillText(garment(lead,coat),14,105);c.fillText(patient.item,14,135);
     c.font="italic 13px Georgia";c.fillText("Received, P. · Evenings",154,160);c.restore();
   }
-  window.BayWardEffects={windowPin,counter,staff,nurseColors,patients,read,garment,atDesk,furniture,exterior,map,ticket};
+  window.BayWardEffects={windowPin,counter,staff,nurseColors,patients,read,garment,atDesk,overhearRound,furniture,exterior,map,ticket};
 })();
