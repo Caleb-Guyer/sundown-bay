@@ -77,6 +77,9 @@ module.exports=async function halfMoon({js,send,waitFor,tap,key,mode}){
   console.log("PASS Ada's two live Foley cues",mode,JSON.stringify(proof));
   await send("Page.reload",{ignoreCache:true});await waitFor("!document.querySelector('#intro')?.hidden && !!window.BayHalfMoon");
   await js("document.querySelector('#play').click()");await tap("Escape");
+  await waitFor("document.querySelector('#pause-tab-story')");
+  await js("document.querySelector('#pause-tab-story').click()");
+  await js("document.querySelector('.pause-replays > summary').click()");
   await click("Half Moon Transfer");assert.equal(await js("document.querySelector('.moon-transfer .punched').textContent"),"Marlin Motel");
   assert.equal(await js(book+".take.length"),2);
 };
