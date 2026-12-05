@@ -90923,6 +90923,18 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(walking){room.x=BayHotHeels.roomX(hero.z);room.z=-3.86;room.yaw=cameraRig.yaw-Math.PI/2;}
     doorwayInput(walking);lastHud=lastMap=-10;hud();
   }
+  function revueSidewalk(z){
+    const x=BayHotHeels.door.x;
+    for(let step=0;step<=10;step++){
+      const reach=step*.48;
+      for(const [dx,dz] of [[0,-reach],[0,reach],[-reach,0],[-reach*.71,-reach*.71],[-reach*.71,reach*.71]]){
+        const p={x:x+dx,z:z+dz};
+        if(clearDoorSpace(p.x,p.z,.36)&&BayDriving.clearance(transit.bus,p)>.36)return p;
+        if(!step)break;
+      }
+    }
+    return null;
+  }
   function drawRevueCurb(context){
     if(!context){
       model("heels/neon-curb",BayHotHeels.curbMesh);view.draw("heels/neon-curb");
@@ -91574,7 +91586,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     if(room.kind==="heels"){
       const yaw=walking?room.yaw+Math.PI/2:BayHotHeels.door.yaw,z=BayHotHeels.door.z-(walking?room.x:0);
-      BayHotHeels.music(false);room=null;Object.assign(hero,BayHotHeels.door,{z});resetFeet();
+      const sidewalk=revueSidewalk(z);
+      if(!sidewalk){if(!walking)note("Hot Heels","Give the traffic a moment to clear the door.",2);return;}
+      BayHotHeels.music(false);room=null;Object.assign(hero,BayHotHeels.door,sidewalk);resetFeet();
       cameraRig.reset(hero,yaw);doorwayInput(walking);lastHud=lastMap=-10;saveCrewPlace();hud();return;
     }
     const cinema=room.kind==="cinema";
@@ -94536,15 +94550,16 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(!car){BayDriving.settle(v);v.reaction=null;v.hornAt=-100;}
     lastHud=-10;
   }
+  function clearDoorSpace(x,z,r,ownVehicle){
+    if(!valid(x,z,r)||works&&Math.abs(x-works.trailer.x)<5&&Math.abs(z-works.trailer.z)<5&&works.trailer.clearance(x,z)<r)return false;
+    for(const fleet of [cars,patrol])for(const o of fleet){
+      if(o===ownVehicle||Math.abs(o.x-x)>6||Math.abs(o.z-z)>6)continue;
+      if(BayDriving.clearance(o,{x,z})<r)return false;
+    }
+    return true;
+  }
   function doorPlan(v,exiting,actor=hero,side=0,rear=false){
-    const clear=(x,z,r)=>{
-      if(!valid(x,z,r)||works&&Math.abs(x-works.trailer.x)<5&&Math.abs(z-works.trailer.z)<5&&works.trailer.clearance(x,z)<r)return false;
-      for(const o of (patrol.length?cars.concat(patrol):cars)){
-        if(o===v||Math.abs(o.x-x)>3||Math.abs(o.z-z)>3)continue;
-        if(BayDriving.clearance(o,{x,z})<r)return false;
-      }
-      return true;
-    };
+    const clear=(x,z,r)=>clearDoorSpace(x,z,r,v);
     if(rear)return BayCarAccess.plan(v,actor,exiting,clear,side,true);
     if(actor===hero&&(palm.visit?.a.ride===v||active?.palm&&palm.visit||gull.drive?.v===v||v===unit4||active?.story?.ride===v||active?.ferry?.ride===v||active?.cabFare?.ride===v||band.june.ride===v||v===wrecker&&recovery.people.some(p=>p.ride===v)))side=-1;
     if(actor===hero&&(v===homeWalk.car||v===active?.payroll?.car||v===iceVan||afternoon.vehicle===v&&(afternoon.seated||afternoon.inDoor)))side=-1;

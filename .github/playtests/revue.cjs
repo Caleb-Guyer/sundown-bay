@@ -55,7 +55,8 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   async function approach(x,z,range=.46){
     await js("q.rig.reset(q.h,Math.atan2("+x+"-q.h.x,"+z+"-q.h.z));true");
     await key("keyDown","KeyW");
-    try{await verify("Math.hypot(q.h.x-("+x+"),q.h.z-("+z+"))<"+range,12000);}
+    try{await verify(`(()=>{const dx=${x}-q.h.x,dz=${z}-q.h.z;
+      if(Math.hypot(dx,dz)<${range})return true;q.rig.wantedYaw=Math.atan2(dx,dz);return false;})()`,12000);}
     finally{await key("keyUp","KeyW");}
   }
   await approach(47.8,954.4);await approach(48.66,956.5);
@@ -225,6 +226,8 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await verify("!q.performer.down",16000);
   await walk(0,-3.5);await js("q.club.yaw=Math.PI;true");
   await key("keyDown","KeyW");try{await verify("!document.querySelector('#mode').textContent.includes('Revue')&&q.h.x<86.5");}finally{await key("keyUp","KeyW");}
+  await verify("BayDriving.clearance(q.ride,q.h)>.16");
+  await approach(85.8,-93.5);
   await approach(87,-94.2);await approach(92.26,-94.2,.42);
   await verify("document.querySelector('#context').textContent.includes('Sol’s camera')");await tap("KeyF");
   await js("[...document.querySelectorAll('.sol-poses button')].find(b=>b.textContent==='Vic’s red puck').click()");
