@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: e542a83
+          ref: 043816fc032f0d02638ed837facabc4b9be87758
           path: candidate
           persist-credentials: false
       - name: Compare independent canvas composition on the same two CPUs
