@@ -146,10 +146,11 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await walk(0,-3.81);await js("q.club.yaw=Math.atan2(BayHotHeels.roomX(q.ride.z)-q.club.x,BayHotHeels.roomZ(q.ride.x)-q.club.z);q.curbCar=null;true");
   await verify("q.curbCar===q.ride.model&&BayHotHeels.swing>1.3");
   console.log("Parked outside Hot Heels",await js("({car:[q.ride.x,q.ride.z],door:[q.club.x,q.club.z],view:q.club.yaw})"));await snap("neon-curb");
-  await walk(-2.45,-3.81);await tap("KeyF");
+  const portraitWall=async()=>{await walk(0,-1.86);await walk(-2.45,-1.86);await walk(-2.45,-3.81);await tap("KeyF");};
+  await portraitWall();
   await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Copper curls, Wink')");
   await tap("Escape");await verify("document.querySelector('#panel').hidden");
-  await walk(3.1,-3.2);const before=await js("q.head.index");await tap("KeyF");await verify("q.head.index!=="+before);
+  await walk(-2.45,-1.86);await walk(1.8,-1.86);await walk(3.1,-3.2);const before=await js("q.head.index");await tap("KeyF");await verify("q.head.index!=="+before);
   await walk(8,-3.45);await walk(8,1.2);await tap("KeyF");await verify("q.club.game?.type==='floor'");
   for(let i=0;i<8;i++){
     await verify("q.club.game?.beat==="+i+"&&q.club.game.age>.42");
@@ -290,9 +291,10 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   finally{await key("keyUp","KeyW");}
   await tap("KeyF");
   await verify("document.querySelector('#mode').textContent.includes('Revue')");
-  await walk(-2.45,-3.81);await tap("KeyF");
+  await portraitWall();
   await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Copper curls, Vic’s red puck')");
   await snap("red-puck-portrait");await tap("Escape");await quiet();
+  await walk(-2.45,-1.86);await walk(0,-1.86);
   await walk(0,-3.8);await verify("document.querySelector('#context').innerText.includes('Step back outside')");
   await tap("KeyF");await verify("!document.querySelector('#mode').textContent.includes('Revue')&&document.querySelector('#context').innerText.includes('Come in for the late show')");
   console.log("PASS",mode,"ridge delivery, Sol’s haircut, June’s dance with a reload, saved bank shot, Vic’s six-puck match and recovery, return to Sol’s for the prize portrait and the club wall.");

@@ -106372,7 +106372,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const raw=Math.max(0,(now-last)/1000),dt=clamp(raw,0,.10)*(transit.waitFast&&!panel?4:1);last=now;
     if(play&&!panel){
       const door=BayHotHeels.door;
-      const near=room?.kind==="heels"?Math.abs(room.x)<1.15&&room.z< -2.35:
+      const near=room?.kind==="heels"?room.x> -2.85&&room.x<1.25&&room.z< -2.35:
         Math.abs(hero.z-door.z)<1.05&&Math.abs(hero.x-door.x)<1.4&&onStreetFeet()&&!heat&&!streetAction.slot;
       BayHotHeels.moveDoor(dt,near,room?.kind==="heels"?room:null);
     }
