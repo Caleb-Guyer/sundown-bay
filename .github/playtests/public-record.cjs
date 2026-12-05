@@ -613,7 +613,15 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
       console.log("PASS WebGL geometry, camera and submissions at the motel and after the one-minute drive");
       return;
     }
-    await snap("drive");await tap("Escape");await waitFor("document.querySelector('#panelBody').innerText.includes('95th percentile')");await tap("Escape");
+    await snap("drive");await tap("Escape");
+    assert(!await js("Boolean(document.querySelector('#performance-tools'))"));
+    await js("document.querySelector('#pause-tab-settings').click()");
+    await js("document.querySelector('#performance-tools > summary').click()");
+    const savedReport="Array.from(document.querySelectorAll('.frame-result > summary')).find(s=>s.textContent.startsWith("+JSON.stringify(checkId)+"))";
+    await waitFor("Boolean("+savedReport+")");
+    await js(savedReport+".click()");
+    await waitFor("document.querySelector('.frame-result[open]').innerText.includes('95th percentile')");
+    await tap("Escape");
     async function parkAt(point){
       await js(`(()=>{const v=recQA.map.streetCar;Object.assign(v,{x:${point.x},z:${point.z},yaw:${point.yaw??0},path:null});BayDriving.settle(v);})()`);
     }
