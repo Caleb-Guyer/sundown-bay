@@ -126,6 +126,15 @@
     static crew(v){
       return v.cabinOfficer??={x:v.x,y:0,z:v.z,yaw:v.yaw,motion:new BayPlayerMotion(),patrolFoot:true};
     }
+    static ground(p){
+      if(p.z>177&&BayCut.area(p))return BayCut.height(p.x,p.z);
+      if(p.x>395&&BayNorthCounty.islandLand(p.x,p.z))return BayNorthCounty.islandFloor(p.x,p.z);
+      return 0;
+    }
+    static sightFraction(a,b,cover){
+      const clipped=BayCamera.safeFraction(a,b,cover);
+      return a.z<414&&b.z<414?clipped:BayNorthCounty.sightFraction(a,b,clipped);
+    }
     constructor(roads,solids){
       this.roads=roads;
       this.cover=solids.filter(o=>o.top>1.3&&o.w>1.4&&o.d>1.4);
@@ -153,8 +162,8 @@
           if(approach>11&&depth>14)return false;
         }
       }
-      return BayCamera.safeFraction({x:v.x,y:1.46+(BayCut.area(v)?BayCut.height(v.x,v.z):0),z:v.z},
-        {x:p.x,y:1.3+(Number.isFinite(p.y)?p.y:BayCut.area(p)?BayCut.height(p.x,p.z):0),z:p.z},this.cover)>=1;
+      return BayPursuit.sightFraction({x:v.x,y:1.46+Math.max(v.y||0,BayPursuit.ground(v)),z:v.z},
+        {x:p.x,y:1.3+Math.max(p.y||0,BayPursuit.ground(p)),z:p.z},this.cover)>=1;
     }
     observe(units,p,vx,vz,heat,dt,radioSight=false,afloat=false,submerged=false){
       this.scanIn-=dt;

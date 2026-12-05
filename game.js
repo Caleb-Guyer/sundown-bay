@@ -13535,7 +13535,7 @@
     street:v=>BayStreetNames.through(v,v.yaw)||district(v),
     get wanted(){return heat>0;},
     present:v=>cars.includes(v)||patrol.includes(v),
-    airSees:(air,v)=>BayCamera.safeFraction(backup.lamp(air),{x:v.x,y:footLevel(v.x,v.z)+1,z:v.z},chase.cover)>=1,
+    airSees:(air,v)=>BayPursuit.sightFraction(backup.lamp(air),{x:v.x,y:footLevel(v.x,v.z)+1,z:v.z},backup.cover)>=1,
     nearby(v){return [...patrol,...cars.filter(c=>c!==v&&Math.abs(c.x-v.x)<42&&Math.abs(c.z-v.z)<42).sort((a,b)=>dist(a,v)-dist(b,v))];},
     sees(w,v){
       return scoutSight({x:w.x,y:footLevel(w.x,w.z)+1.54,z:w.z},{x:v.x,y:(v.jumpFlight?.height??footLevel(v.x,v.z))+.9+(v.hydraulic?.bodyLift||0),z:v.z});
@@ -14396,7 +14396,7 @@
   function roadBody(v){
     const f=v.jumpFlight,deck=jumps.deck(v.x,v.z);
     if(f)return {...v,pitch:f.pitch,lean:v.lean+f.spin*.09,onDeck:true};
-    if(deck){const relative=v.yaw-deck.yaw;return {...v,pitch:v.pitch-Math.atan(deck.grade*Math.cos(relative)),lean:v.lean-Math.atan(deck.grade*Math.sin(relative)),onDeck:true};}
+    if(deck){const relative=v.yaw-deck.yaw;return {...v,pitch:(v.pitch||0)-Math.atan(deck.grade*Math.cos(relative)),lean:(v.lean||0)-Math.atan(deck.grade*Math.sin(relative)),onDeck:true};}
     if(BayButtonwoodYard.onRamp(v.x,v.z)||v.z>=414&&BayNorthCounty.land(v.x,v.z)){
       const shape=v.footprint?.axles?v.footprint:bayCarLayout(v.kind),[back,front]=shape.axles;
       const track=shape.track-.085,h=v.hydraulic;
@@ -14730,12 +14730,14 @@
     for(const item of details)view.draw(...item);
     if(car!==spider&&see(spider,89)){const list=[];BayCaletaArt.roof(list,model,roadBody(spider),footLevel(spider.x,spider.z)+.008);for(const a of list)view.draw(...a);}
     for(const v of patrol)if(!v.wrecked&&v.visual&&see(v,100)){
-      const y=footLevel(v.x,v.z);
-      if(v.countyArmor&&v.doorAngle){const parts=[];addRig(parts,v,y+.01);for(const part of parts)view.draw(...part);}
-      else view.draw(closedCarSkin(v),v.x,y+.01,v.z,v.yaw,0,v.lean,0,v);
-      if(see(v,32)&&view.trafficVisible(v.x,y+.01,v.z)){const seats=[];drawCabinSeats(seats,v,v,y+.01,true);for(const a of seats)view.draw(...a);}
+      const y=footLevel(v.x,v.z),split=v.footUnit&&v.doorAngle>.002;
+      if(split){v.model=v.visual;v.color="#293e52";}
+      const body=roadBody(v);
+      if(split){const parts=[];addRig(parts,body,y+.01);for(const part of parts)view.draw(...part);}
+      else view.draw(closedCarSkin(v),v.x,y+.01,v.z,v.yaw,body.pitch,body.lean,0,v);
+      if(see(v,32)&&view.trafficVisible(v.x,y+.01,v.z)){const seats=[];drawCabinSeats(seats,v,body,y+.01,true);for(const a of seats)view.draw(...a);}
       const side=BayRoadLights.signalSide(v,streetTime);
-      if(side)view.draw(side<0?"flash-red":"flash-blue",v.x,y+.02,v.z,v.yaw);
+      if(side)view.draw(side<0?"flash-red":"flash-blue",v.x,y+.02,v.z,v.yaw,body.pitch,body.lean);
     }
     const canopies=[];
     for(const p of walkers)if(!p.onTour&&see(p,53)){
@@ -15597,17 +15599,23 @@
     if(save.deadAir.aired&&recipient!==pierDJ&&!pierDJ.down&&see(pierDJ,98))
       visible.push([personSkin(pierDJ.style,pierDJ.role,0,1),pierDJ.x,footLevel(pierDJ.x,pierDJ.z),pierDJ.z,pierDJ.yaw]);
     if((save.deadAir.aired||active?.job?.id==="tape")&&see(pierRadio,42))drawPierRadio(visible);
+    const patrolFlashes=[];
     for(const v of patrol)if(!v.wrecked&&see(v,150)){
       const ground=footLevel(v.x,v.z)+.01;
       v.visual??=carSkin("cruiser","#293e52");
-      if(v.footUnit&&v.doorAngle>.002){v.model=v.visual;v.color="#293e52";addRig(visible,v,ground);}
-      else visible.push([closedCarSkin(v),v.x,ground,v.z,v.yaw,0,v.lean,0,v]);
-      if(see(v,55)||v.downSeats)drawCabinSeats(visible,v,v,ground);
-      if(v.damage&&see(v,76))BayBodyworkArt.world(visible,model,v,ground,t);
+      const split=v.footUnit&&v.doorAngle>.002;
+      if(split){v.model=v.visual;v.color="#293e52";}
+      const body=roadBody(v);
+      if(split)addRig(visible,body,ground);
+      else visible.push([closedCarSkin(v),v.x,ground,v.z,v.yaw,body.pitch,body.lean,0,v]);
+      if(see(v,55)||v.downSeats)drawCabinSeats(visible,v,body,ground);
+      if(v.damage&&see(v,76))BayBodyworkArt.world(visible,model,body,ground,t);
       if(v.brakes>.42){
         model("patrol-brakes",g=>buildBayBrakeLights(g,"cruiser"));
-        visible.push(["patrol-brakes",v.x,ground,v.z,v.yaw,0,v.lean,0,v]);
+        visible.push(["patrol-brakes",v.x,ground,v.z,v.yaw,body.pitch,body.lean,0,v]);
       }
+      const side=see(v,110)&&BayRoadLights.signalSide(v,t);
+      if(side)patrolFlashes.push([side<0?"flash-red":"flash-blue",v.x,ground,v.z,v.yaw,body.pitch,body.lean]);
     }
     patrolEquipment(visible,see,t);
     if(!unit.eye&&!motos.finder&&!motos.cockpit&&!swim&&!insideSeat()&&!hideActor&&playerMesh&&!shooting()&&!film&&(boardwalk.player?.phase!=="ride"||boardwalk.outside)){
@@ -15752,10 +15760,7 @@
       const pulse=BayStreetReactions.hornPulse(v,streetTime);
       if(pulse>.10&&(v.path||v===taxi||v===car)&&see(v,47))view.draw("horn-wave",v.x,footLevel(v.x,v.z)+bayCarLayout(v.kind).glass[5]+.32+pulse*.16,v.z,eye.yaw);
     }
-    for(const v of patrol)if(see(v,110)){
-      const side=BayRoadLights.signalSide(v,t);
-      if(side)view.draw(side<0?"flash-red":"flash-blue",v.x,footLevel(v.x,v.z)+.01,v.z,v.yaw,0,v.lean);
-    }
+    for(const flash of patrolFlashes)view.draw(...flash);
     tapes.forEach((o,i)=>{
       if(save.tapes.includes(i)||!see(o,72))return;
       if(i===1)BaySoundShell.demo(view,o);else view.draw(i===0?"motel-tape":"tape",o.x,1.1+Math.sin(t*2+i)*.12,o.z,t*1.3+i);
@@ -20177,7 +20182,7 @@
         burn:car?.burn||0,wiper:car?.wiper||0,inCabin:insideSeat()||busCameras(),bridge:room?null:{phase:bridge.phase,lift:bridge.lift,gates:bridge.gates,distance:dist(p,BayDrawbridge.center)},
         rescueLevel:room?0:Math.max(unit4.responseLights?clamp(1-dist(p,unit4)/98,0,1):0,engine7.responseLights&&company.traveling?clamp(1-dist(p,engine7)/104,0,1):0),
         floatEngine:room?0:airLine.plane.engine*clamp(1-Math.hypot(p.x-airLine.plane.x,(p.y||0)-airLine.plane.y,p.z-airLine.plane.z)/98,0,1),floatThrottle:airLine.plane.throttle,
-        rotor:backup.air?backup.air.light*clamp(1-Math.hypot(backup.air.x-p.x,backup.air.y,backup.air.z-p.z)/110,0,1):0,
+        rotor:backup.air?backup.air.light*clamp(1-Math.hypot(backup.air.x-p.x,backup.air.y-Math.max(p.y||0,BayPursuit.ground(p)),backup.air.z-p.z)/110,0,1):0,
         docks:clamp(1-Math.hypot(p.x+142,p.z+76)/94,0,1),skid:car?.slip||0});
       if(broadcastDesk.mix&&!broadcastDesk.approach&&!panel)BayAirwavesDial.decks($("boothMeter"),broadcastDesk.mix);
       if(pickup)courtMeter();

@@ -244,4 +244,27 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Copper curls, Vic’s red puck')");
   await snap("red-puck-portrait");await tap("Escape");await quiet();
   console.log("PASS",mode,"ridge delivery, Sol’s haircut, June’s dance with a reload, saved bank shot, Vic’s six-puck match and recovery, return to Sol’s for the prize portrait and the club wall.");
+  await boot("",observe+`{const round=BayOceanBeat.Round.prototype.step;
+    BayOceanBeat.Round.prototype.step=function(dt,e){q.dispatch=e.call;return round.apply(this,arguments);};
+    const fly=BayBackup.prototype.fly;BayBackup.prototype.fly=function(stars){
+      const result=fly.apply(this,arguments),a=this.air;
+      if(stars===5&&a){
+        q.air=a;
+        if(a.scanAge===a.age&&a.light===1&&a.beamFraction===1){
+          q.lightHeight=a.spotY-q.ground(a.spotX,a.spotZ);
+          q.clearance=a.y-q.ground(a.x,a.z);
+          if(a.sees&&q.lightHeight>.17&&q.lightHeight<.23&&q.clearance>4)q.lit=(q.lit||0)+1;
+        }
+      }
+      return result;};}`);
+  await verify("q.dispatch&&q.h&&q.fleet");
+  await js(`q.ride=q.fleet.find(v=>v.garageKey==="coupe@149.00,-22.80");
+    Object.assign(q.ride,{x:96,z:521,yaw:-Math.PI/4});BayDriving.settle(q.ride);true`);
+  await stage("BayDriving.world(q.ride,-1.9,0)");await tap("KeyE");await verify("q.driver===q.ride");
+  await js("for(let n=0;n<5;n++)q.dispatch();true");await verify("q.lit>=3");
+  await key("keyDown","KeyW");
+  try{await verify("Math.hypot(q.ride.x-96,q.ride.z-521)>5&&q.air.sees");}
+  finally{await key("keyUp","KeyW");}
+  await snap("ridge-pursuit");await quiet();
+  console.log("PASS",mode,"five-star ridge drive with Air One tracking the moving coupe",await js("({clearance:q.clearance,spotAboveRoad:q.lightHeight,litScans:q.lit})"));
 };
