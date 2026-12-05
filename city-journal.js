@@ -70,7 +70,7 @@
         releaseMap=BayPauseMap.show(view,data,actions);
       }
       if(id==="jobs"){view.append(heading("","Jobs"));jobsPage(view);}
-      if(id==="pause"){view.append(heading("","Pause"));actions.pause(view);}
+      if(id==="pause")actions.pause(view);
       if(id==="multiplayer"){
         view.append(heading("","Multiplayer"));const lobby=el("div","lobby-tab");view.append(lobby);actions.multiplayer(lobby);
       }

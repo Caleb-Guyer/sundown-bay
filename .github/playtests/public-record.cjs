@@ -14,6 +14,11 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:90}),dir=path.join(__dirname,"curb-wire-proof");
     fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,mode+"-record-"+label+".jpg"),Buffer.from(data,"base64"));
   }
+  async function startFrameCheck(){
+    await tap("Escape");
+    assert(!await js("Boolean(document.querySelector('#start-frame-check'))"));
+    await require("./frame-check.cjs")({js,waitFor});
+  }
   async function ready(){await waitFor("document.readyState==='complete'&&typeof BayPublicRecord==='object'");}
   const book="JSON.parse(localStorage.getItem(BayPublicRecord.key)||'{}')";
   async function checkCity(label){
@@ -193,10 +198,9 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
         throw Error("Could not reach the Boardwalk walking route at "+JSON.stringify(point));
       }
       await walkTo({x:162.8,z:-42});
-      await tap("Escape");
       await js(`recQA.walkDirection=1;recQA.hurdles=0;recQA.previousWalkZ=recQA.hero.z;
-        recQA.hurdleZ=BayBeachDash.gates.find(g=>g.type==="rail").z;
-        Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click();`);
+        recQA.hurdleZ=BayBeachDash.gates.find(g=>g.type==="rail").z;`);
+      await startFrameCheck();
       const savedWalk="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')['Street walk']";
       try{
         await waitFor(savedWalk,100000);
@@ -555,7 +559,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
         return {x:p.x,z:p.z};
       }throw Error("Could not stage a clear northbound start");})()`);
     await parkAt(start);console.log("PERF drive start",mode,start);
-    await tap("Escape");await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click()");
+    await startFrameCheck();
     await waitFor("document.querySelector('#panel').hidden&&recQA.map?.streetCar");
     const checkId=mode==="street"?"Street drive":"Overhead drive";
     await js(`const driveKeys=(${require("./coast-driver.cjs").toString()});

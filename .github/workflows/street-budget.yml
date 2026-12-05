@@ -9,6 +9,8 @@ on:
       - style.css
       - .github/benchmarks/street-*.cjs
       - .github/benchmarks/drive.cjs
+      - .github/benchmarks/chromebook.cjs
+      - .github/playtests/frame-check.cjs
       - .github/playtests/coast-driver.cjs
       - .github/workflows/street-budget.yml
 permissions:
@@ -30,7 +32,7 @@ jobs:
       - name: Measure the release with the same route and frame windows as Street
         run: |
           lscpu | grep 'Model name'
-          cp timing-reference/.github/benchmarks/{chromebook,frame-windows}.cjs .github/benchmarks/
+          cp timing-reference/.github/benchmarks/frame-windows.cjs .github/benchmarks/
           set -o pipefail
           python3 timing-reference/.github/benchmarks/chromebook-runner.py overhead candidate | tee "$RUNNER_TEMP/overhead-budget.log"
           grep -F 'PERF 30 FPS budget met in all measured scenarios' "$RUNNER_TEMP/overhead-budget.log"
@@ -63,7 +65,8 @@ jobs:
           if [ "$COMPOSITOR" = cpu-slow ]; then
             touch .github/benchmarks/throttle-renderer
           fi
-          mv .github/benchmarks/chromebook.cjs .github/benchmarks/street-route.cjs
+          cp baseline-release/.github/benchmarks/chromebook.cjs .github/benchmarks/street-route.cjs
+          cp baseline-release/.github/playtests/frame-check.cjs .github/playtests/
           cp baseline-release/.github/benchmarks/street-budget.cjs .github/benchmarks/chromebook.cjs
           cp baseline-release/.github/benchmarks/drive.cjs .github/benchmarks/drive.cjs
           cp baseline-release/.github/playtests/coast-driver.cjs .github/playtests/coast-driver.cjs

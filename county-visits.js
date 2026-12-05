@@ -48,15 +48,6 @@
     const a=activity(r);return a===yard?"Serve a wall ball":a===table?"Sit in on dominoes":"";
   }
   function fixtures(g,r){
-    if(r.place==="ward"){
-      for(const bed of beds){
-        g.box(bed.x-.82,.95,bed.z-1.22,.34,.12,.29,"#59716c");
-        g.box(bed.x-.82,1.2,bed.z-1.22,.35,.29,.10,"#dedbd0");g.box(bed.x-.82,1.2,bed.z-1.15,.28,.20,.035,"#3c625c");
-        for(const [i,h] of [.025,.045,.095,.04].entries())g.box(bed.x-.92+i*.06,1.18,bed.z-1.12,.033,h,.015,"#b1c99d");
-        g.box(bed.x-.81,.47,bed.z-1.22,.075,.87,.075,"#83908c");
-      }
-      g.box(5,2.12,2.57,1.1,.32,.08,"#41736e");g.box(5,2.12,2.63,.62,.053,.035,"#e7dfb7");
-    }
     if(r.place==="county"||r.place==="island"){
       const color=r.place==="island"?"#667c7d":"#756f61";
       for(const middle of [3.38,6.63]){
@@ -105,7 +96,8 @@
         for(let i=0;i<=4;i++){const z=58.4-i*2.93;g.box(x,stairFloor(-102.2,z)+.44,z,.08,.88,.08,"#477c75");}}
       g.box(-94.65,5.53,49.45,9.86,3.18,18.5,"#c0cebb");g.box(-94.65,7.2,49.45,10.26,.19,18.9,"#709088");
       for(const z of [43,48.2,53.4,56.8]){g.box(-99.64,5.75,z,.09,1.28,2.05,"#80a3a0");g.box(-89.66,5.75,z,.09,1.28,2.05,"#80a3a0");}
-      g.box(-99.65,5.18,44.9,.09,2.45,1.35,"#497572");g.box(-99.74,6.74,44.9,.09,.42,1.64,"#ddcc9f");
+      g.box(-99.65,5.18,44.9,.09,2.45,1.35,"#497572");g.box(-99.74,6.74,44.9,.09,.42,1.64,"#396a68");
+      BayCutArt.signText(g,"WARD 2",.050,"#f4e8cc",(u,v)=>[-99.795,6.74+v,44.9-u]);
     });list.push(["clinic/upper-ward",0,0,0]);
   }
   const shows=[

@@ -768,6 +768,11 @@
       const heavy=name==="street-scatter";waterNoise(effects,at,heavy?.19:.083,heavy?.14:.10,heavy?1520:2610,230);
       tone(effects,heavy?121:179,at,.11,.084,"triangle",48,.002);return;
     }
+    if(name==="ward-monitor"){
+      const gain=.027*Math.max(0,1-source.distance/4.5);
+      if(gain>0)tone(effects,784,at,.083,gain,"sine",784,.008);
+      return;
+    }
     if(name==="county-radio"){
       const pitch=source.medical?905:995;waterNoise(effects,at,.13,.037,2520,780);
       tone(effects,pitch,at+.034,.055,.027,"sine",pitch,.006);

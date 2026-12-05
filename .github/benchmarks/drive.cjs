@@ -53,7 +53,7 @@ module.exports=async({js,tap,waitFor,mode})=>{
       for(const k of want)if(!held.has(k)){dispatchEvent(new KeyboardEvent('keydown',{code:k}));held.add(k);}
       pair.driverFrame=requestAnimationFrame(driver);
     }pair.driverFrame=requestAnimationFrame(driver);true`);
-  await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click()");
+  await require("../playtests/frame-check.cjs")({js,waitFor});
   await waitFor("document.getElementById('panel').hidden");
   const row="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')["+JSON.stringify(mode==="street"?"Street drive":"Overhead drive")+"]";
   try{await waitFor("pair.lost||Boolean("+row+")",100000);}finally{await js("pair.stop=true;cancelAnimationFrame(pair.driverFrame);releaseDriveKeys();true");}

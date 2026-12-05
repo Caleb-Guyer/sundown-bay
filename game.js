@@ -5973,6 +5973,11 @@
       else{toastTill=elapsed;$("toast").hidden=true;speak(...line);}
     });
   }
+  function leaveRecoveryWard(viaStairs){
+    const visit=room.visit;room.stairs=viaStairs;leaveRoom();
+    if(!viaStairs)note(visit?"Palm County Clinic":"Discharged",save.civic.effects[unit.lead]?
+      "Pilar kept your clothes. Ring at the green window beside the entrance.":"You step out onto Marquee.",5);
+  }
   function useCivicRoom(){
     const r=room,plan=BayCivicLife.plans[r.place],goal=BayCivicLife.brief(r);
     if(goal.p.castCall){
@@ -5992,7 +5997,8 @@
     }
     if(r.visiting){if(BayCountyVisits.atExit(r))leaveRoom();return;}
     if(goal.p.patient){speak(goal.p.patient.name,goal.p.patient.line);return;}
-    if(goal.p.stairs){r.stairs=true;leaveRoom();return;}
+    if(goal.p.nurse){speak(goal.p.nurse.name,BayRecoveryWard.greet(r,goal.p.nurse));return;}
+    if(r.place==="ward"&&(goal.p.stairs||goal.p.discharge)){if(goal.near)leaveRecoveryWard(!!goal.p.stairs);return;}
     if(r.float){
       if(r.float.z<BayHighWater.end)return;
       save.civic.floodEscape=true;leaveRoom();
@@ -6033,7 +6039,7 @@
     if(r.place==="island"&&r.step===plan.stops.length-1){startAnnexLaunch({at:0,rang:false});return;}
     const line=BayCivicLife.quotes[r.place]?.[r.step];
     if(++r.step<plan.stops.length){save.civic.room=BayCivicLife.record(r);civicSave();}
-    else{const ward=r.place==="ward";leaveRoom();note(ward?(r.visit?"Palm County Clinic":"Discharged"):"Back in Sundown Bay",ward?(save.civic.effects[unit.lead]?"Pilar kept your clothes. Ring at the green window beside the entrance.":"Evening light outside the clinic."):"Someone at Pelican Flats kept the porch light on.",5);}
+    else{leaveRoom();note("Back in Sundown Bay","Someone at Pelican Flats kept the porch light on.",5);}
     if(line&&!BayCivicLife.occupants(r).some(a=>a.name===line[0]&&a.down))speak(...line);
   }
   function enterRoom(){
@@ -6123,6 +6129,7 @@
       if(event){save.civic.room=BayCivicLife.record(room);civicSave();if(event==="eddy")note("Caught in the eddy","The sign spun back. Aim between the two striped floats.",2.5);}
       return;
     }
+    if(room.place==="ward")BayRecoveryWard.step(room,BayCivicLife.occupants(room),dt,radio?sound.cue:null);
     if(room.place==="county")BayFloodWatch.tick(room,dt);
     if(roomArmed())roomProjectiles(dt);
     if(room.kind==="heels"&&room.game){
@@ -6153,6 +6160,9 @@
     const clear=room.kind==="civic"?(x,z,r)=>BayCivicLife.clear(room,x,z,r):room.kind==="booking"?BayLockup.clear:room.kind==="heels"?BayHotHeels.walkClear:BayMarlinRoom.clear;
     if(clear(x,room.z,.23))room.x=x;
     if(clear(room.x,z,.23))room.z=z;
+    if(room.place==="ward"&&(room.x!==oldX||room.z!==oldZ)){
+      const door=BayRecoveryWard.exitAt(room);if(door){leaveRecoveryWard(door==="stairs");return;}
+    }
     if(room.kind==="heels"&&room.z< -4.10&&z<oldZ&&BayHotHeels.openPassage(room.x)){leaveRoom(true);return;}
     const distance=Math.hypot(room.x-oldX,room.z-oldZ);
     room.stride+=distance*4.9;room.bob=ease(room.bob,distance>0?.025:0,9,dt);
@@ -14348,7 +14358,10 @@
       if(room.float){const v=room.float;Object.assign(cam,{x:v.x*.72,z:v.z-4.2,y:2.72,yaw:v.lean*.045,pitch:-.19,focal:1.13});return;}
       const r=room.rise||0,lift=r*r*(3-2*r);
       cam.x=room.x-.98*lift;cam.z=room.z+.18*lift;cam.y=1.53-.58*lift+Math.sin(room.stride)*room.bob;
-      if(room.kind==="civic"&&room.place==="ward"&&room.age<2)cam.y-=.51*Math.max(0,1-room.age/2);
+      if(room.place==="ward"&&room.age<2&&!room.visit){
+        const u=1-room.age/2,rest=u*u*(3-2*u),bed=BayRecoveryWard.bays[0];
+        cam.x+=(bed.x-5)*rest;cam.z+=(bed.z-.62-5)*rest;cam.y-=.48*rest;
+      }
       cam.yaw=room.yaw;cam.pitch=room.pitch;cam.focal=1.31;return;
     }
     if(car===wrecker&&!transfer&&held("KeyV")){
@@ -18420,6 +18433,7 @@
       closePanel();captureMouse(lookSurface());
     }));
     b.append(radioButton(refresh));
+    drawFrameCheck(b);
     if(car&&!transfer&&!broadcastDesk.mix){
       const song=BayHotHeels.records[recordDeckFor(car).index];
       b.append(makeButton("Glovebox records",song.name+" · "+song.artist,car.archiveRecord?"Return to FM":"Play record",()=>{toggleGloveboxTape();refresh();}));
@@ -18431,23 +18445,41 @@
     credits.append(head);const text=document.createElement("p");text.textContent="Funkorama and Funky Chunk by Kevin MacLeod (incompetech.com). Original recordings, used under CC BY 4.0. Maple Leaf Rag by Scott Joplin, performed by the U.S. Marine Band in 1906.";
     const license=document.createElement("a");license.href="https://creativecommons.org/licenses/by/4.0/";license.textContent="Creative Commons Attribution 4.0";license.target="_blank";license.rel="noopener";credits.append(text,license);b.append(credits);
   }
-  function drawFrameCheck(b,refresh){
-    const id=frameCheckId(),running=frameCheck.run;
-    function frameResult(r){
-      const p=r.weakest;
-      const place=p&&[p.x,p.z,p.ms].every(Number.isFinite)?BayStreetNames.mapLabel(p)||district(p):"";
-      return frameCheck.describe(r,place);
-    }
-    const detail=running?running.id+" · "+Math.ceil((60000-running.ms)/1000)+" seconds left. Resume to continue.":
-      frameCheck.records[id]?frameResult(frameCheck.records[id]):
-      "Measures a minute on this device. Walk on the street or drive a car to record a result.";
-    const measure=makeButton("One-minute frame check",detail,running?"Cancel":id||"Unavailable",()=>{
-      if(frameCheck.run){frameCheck.run=null;refresh();return;}
-      if(!id)return;const device=BayFrameCheck.device(isTop()?null:view.gl,navigator.userAgent);
-      frameCheck.start(id,view.rasterActive&&!isTop()?device+" · Street CPU raster":device);closePanel();note(id+" · Frame check","One minute. Your result will be in Pause.",3);
-    });measure.disabled=!running&&!id;b.append(measure);
-    for(const [name,r] of Object.entries(frameCheck.records))if(name!==id){
-      const row=document.createElement("p");row.className="statline";row.textContent=name+" · "+frameResult(r);b.append(row);
+  function drawFrameCheck(b){
+    const id=frameCheckId(),fold=document.createElement("details"),title=document.createElement("summary");
+    fold.className="frame-tools";fold.id="performance-tools";title.textContent="Performance";fold.append(title);b.append(fold);
+    const running=frameCheck.run;
+    const control=makeButton("One-minute frame check",running?Math.ceil((60000-running.ms)/1000)+" seconds left · "+running.id:
+      id?"Play for a minute in "+id.toLowerCase()+" mode.":"Step outside on foot or get into a car to start.",
+      running?"Cancel":"Start",()=>{
+        if(frameCheck.run){
+          frameCheck.run=null;control.querySelector("small").textContent="Check cancelled.";
+          control.querySelector("em").textContent="Start";control.disabled=!frameCheckId();return;
+        }
+        const mode=frameCheckId();if(!mode)return;
+        const device=BayFrameCheck.device(isTop()?null:view.gl,globalThis.navigator?.userAgent||"");
+        frameCheck.start(mode,view.rasterActive&&!isTop()?device+" · Street CPU raster":device);closePanel();
+        note(mode+" · Frame check","Play for one minute. Results are in Settings → Performance.",3);
+      });
+    control.id="start-frame-check";control.disabled=!running&&!id;fold.append(control);
+    const records=Object.entries(frameCheck.records).sort(([a],[b])=>Number(b===id)-Number(a===id));
+    for(const [name,record] of records){
+      const result=document.createElement("details"),heading=document.createElement("summary"),score=document.createElement("strong");
+      result.className="frame-result";heading.textContent=name;score.textContent=record.fps+" FPS";heading.append(score);
+      const metrics=document.createElement("dl");
+      function metric(label,value){
+        const term=document.createElement("dt"),number=document.createElement("dd");
+        term.textContent=label;number.textContent=value;metrics.append(term,number);
+      }
+      if(Number.isFinite(record.averageMs))metric("Average frame",record.averageMs.toFixed(1)+" ms");
+      metric("Median frame",record.median.toFixed(1)+" ms");metric("95th percentile",record.p95.toFixed(1)+" ms");
+      if(Number.isFinite(record.slowestSecond))metric("Slowest full second",record.slowestSecond+" frames");
+      if(Number.isFinite(record.slowestRollingSecond))metric("Slowest rolling second",record.slowestRollingSecond+" frames");
+      const p=record.weakest;
+      if(p&&[p.x,p.z,p.ms].every(Number.isFinite))metric("Low point",(p.ms/1000).toFixed(1)+" s, "+(BayStreetNames.mapLabel(p)||district(p)));
+      metric("Distance",record.metres+" m");metric("Resolution",record.width+" × "+record.height);
+      if(record.device)metric("Renderer",record.device);
+      result.append(heading,metrics);fold.append(result);
     }
   }
   let pickingRidePin=false,disposePauseMenu=null,menuTab="",friendTabBody=null;
@@ -18902,10 +18934,12 @@
     action(f.phase==="connected"?"Leave drive":"Cancel invitation",()=>f.close());
   }
   function drawPausePage(body){
-    body.append(makeButton("Resume","Return to "+district(pos()),"Esc",closePanel));
-    drawFrameCheck(body,()=>openPanel("pause",true));
+    const scene=document.createElement("section"),location=document.createElement("h3"),resume=document.createElement("button"),key=document.createElement("kbd");
+    scene.className="pause-location";location.textContent=$("district").textContent||district(pos());
+    resume.type="button";resume.className="resume-game";resume.textContent="Resume game";key.textContent="Esc";
+    resume.append(key);resume.addEventListener("click",closePanel);scene.append(location,resume);body.append(scene);
     const archive=document.createElement("details"),summary=document.createElement("summary"),b=document.createElement("div");
-    summary.textContent="Chapter replays";archive.append(summary,b);body.append(archive);
+    summary.textContent="Chapter replays";archive.className="pause-replays";archive.append(summary,b);
       if(!active&&!room&&!transfer&&!unit.eye&&!skiff&&!motos.bike&&!luz.rider){
         b.append(makeButton("Public Record",chapterTarget().name,"Locate story",()=>{closePanel();clockPin(chapterTarget());}),
           makeButton("Six Sharp · Opening",campaign.book.morning?"Work the gate again. Dalia keeps the original entry.":"Work Dalia’s last watch and file the missing departure entry.","Play opening",()=>enterFilm("opening",campaign.book.intro)));
@@ -18919,6 +18953,7 @@
       }
       if(halfMoon.stage===5)moonBoard(b,BayTransit.stops[0]);
       if(campaign.book.trips)b.append(makeButton("Room Tone",campaign.book.cut?"Sol FM master · "+BayRoomTone.lines[campaign.book.cut.who][0]+". Tune 88.3 in a car, or return to cut another edition.":"Mara has her field reel under the lid of the Sol FM case.","Locate van",()=>{closePanel();clockPin({...BayRoomTone.site});}));
+    if(b.children.length)scene.append(archive);
   }
   function showJournal(body,tab="jobs"){
     const p=pos(),book=campaign.book,story=BayCityJournal.story(book),flight=clubPilot()&&!friendDrive.target();
@@ -19002,7 +19037,7 @@
       selected:id=>{
         menuTab=id;friendTabBody=null;
         panel=id==="multiplayer"?"friend-drive":id==="pause"?"pause":"journal";
-        $("panel").setAttribute("data-screen",panel);
+        $("panel").setAttribute("data-screen",panel);$("shade").className=id==="pause"?"rest-shade":"journal-shade";
       },
       multiplayer:mount=>{friendTabBody=mount;drawFriendPanel(mount);},
       pause:mount=>drawPausePage(mount),
@@ -20456,7 +20491,7 @@
         frameCheck.run=null;note("Frame check stopped","The camera view or travel mode changed.",3);
       }else{
         const surface=!isTop()&&view.rasterActive?view.raster.canvas:lookSurface(),result=frameCheck.frame(now,pos(),surface.width,surface.height);
-        if(result)note("Frame check · "+result.fps+" FPS","Saved in Pause · "+result.metres+" metres",4);
+        if(result)note("Frame check · "+result.fps+" FPS","Settings → Performance · "+result.metres+" metres",4);
       }
     }
     if(document.hidden){sound.reel(null);last=now;return;}

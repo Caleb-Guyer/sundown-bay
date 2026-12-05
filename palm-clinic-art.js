@@ -261,6 +261,13 @@
     for(const n of [.62,.68,.79,.89])line(g,heron,n,1.15,n-.08,1.36+(n%1)*.05,.017,color.green);
     const clock=north(-94.25,54.785);rosette(g,clock,0,1.46,.196,color.steel);const face=north(-94.25,54.792);
     rosette(g,face,0,1.46,.16,color.paper);line(g,face,0,1.46,-.08,1.51,.019,color.navy);line(g,face,0,1.46,.01,1.58,.016,color.navy);
+    // From the front doors the public stair is to the right, beyond the blue seats.
+    for(const x of [-95.96,-94.32])g.box(x,2.99,54.89,.035,.21,.035,color.steel);
+    g.box(-95.14,2.73,54.89,2.32,.43,.09,color.teal);
+    const upstairs=north(-95.14,54.944);
+    word(g,upstairs,"WARD 2",-.17,2.73,.20,color.cream);
+    line(g,upstairs,.64,2.73,.99,2.73,.036,color.cream);
+    line(g,upstairs,.86,2.84,.99,2.73,.036,color.cream);line(g,upstairs,.99,2.73,.86,2.62,.036,color.cream);
     // Card rail faces the waiting room. Its postcards arrive after a completed shift.
     g.box(-95.54,1.28,54.795,.75,.035,.058,color.terra);
   }

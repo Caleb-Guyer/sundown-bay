@@ -274,7 +274,6 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
 .controls {display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:10px 0 13px;font-size:.84rem;color:#344b46}
 .controls span {display:flex;align-items:center;gap:7px}
 .controls kbd {min-width:30px;color:var(--ink);background:#e4dbc0;border:1px solid #a4ae94}
-.panel[data-screen="pause"] {width:min(630px,94vw)}
 #shade.journal-shade {background:#101419}
 .panel.city-menu {
   --accent:#94e8dc;position:absolute;inset:0;transform:none;width:100%;height:100%;max-height:none;
@@ -426,11 +425,6 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
 }
 @media(max-width:370px) {.paint-options{grid-template-columns:repeat(2,minmax(0,1fr))}.paint-details{padding-left:9px}}
 noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
-@media(min-width:720px) and (min-height:540px) {
-  .panel[data-screen="pause"] #panelBody {display:grid;grid-template-columns:1fr 1fr;align-items:stretch;gap:0 16px}
-  .panel[data-screen="pause"] .statline,.panel[data-screen="pause"] .controls {grid-column:1/-1}
-  .panel[data-screen="pause"] .controls {grid-template-columns:repeat(3,1fr);margin-top:0}
-}
 @media(max-height:610px) {
   .intro-inner {margin-bottom:24px}#title {width:clamp(225px,55vh,365px);margin-bottom:12px}
   .location,.account {top:12px}.radar {bottom:14px;left:15px}.shortcuts {right:14px;bottom:12px}.vehicle {right:15px;bottom:49px}
@@ -808,6 +802,27 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
 .lobby-tab .friend-button{padding:.6rem .8rem;text-align:left;background:#344146;color:#f3f4ef;border:1px solid #556467}
 
 .club-race-card canvas{order:-1}.pause-shell .pause-tab{flex:1 0 auto;min-width:max-content}.pause-shell .pause-tabs{scrollbar-width:thin}.pause-view .club-race-card small{line-height:1.35}
+
+#shade.rest-shade {background:#1a272b20}
+.panel.city-menu[data-screen="pause"] {background:transparent}
+.pause-shell[data-tab="pause"] .pause-view {
+  display:flex;flex-direction:column;align-items:flex-start;padding:clamp(16px,5vh,54px) 5vw;
+  background:linear-gradient(90deg,#0e191de0 0%,#12212685 34%,transparent 68%),linear-gradient(0deg,#09141991,transparent 58%);
+}
+.pause-location {width:min(100%,31rem);margin-top:auto;color:#f5f0dd}
+.pause-location h3 {max-width:19ch;margin:0 0 .32em;font:italic 700 clamp(2.1rem,5vw,4.2rem)/1.02 Georgia,serif;letter-spacing:-.045em;text-shadow:0 2px 4px #17252770}
+.resume-game {display:inline-flex;align-items:center;gap:1.7rem;min-height:42px;padding:.65rem 1rem;background:#f1ecd8;color:#172725;border:0;font-weight:800}
+.resume-game:hover {background:#fff9e5}.resume-game kbd {color:#34433e;background:transparent;border:1px solid #8b9588;padding:.08rem .26rem;box-shadow:none}
+.pause-shell .pause-replays {width:fit-content;max-width:100%;margin-top:.55rem;padding:0;background:#152123cd}
+.pause-replays summary,.frame-tools>summary,.frame-result>summary {padding:.62rem .9rem;font-weight:700;cursor:pointer}
+.pause-replays[open] {width:100%;background:#202b30}.pause-replays[open]>div {max-height:34vh;overflow:auto}
+.pause-shell .frame-tools {margin:.55rem 0;padding:0;border-left:2px solid #738a89;background:#232c31}
+.frame-tools>summary {color:#e3e9e6}.frame-tools[open]>summary {border-bottom:1px solid #485254}
+.pause-shell .frame-result {padding:0;background:#1c2429;border-top:1px solid #3d494e}
+.frame-result>summary {color:#cdd6d6;font-size:.9rem}.frame-result summary strong {float:right;color:#b1d8c5;font:700 .87rem/1.4 Consolas,monospace}
+.frame-result dl {margin:0;padding:0 .9rem .8rem;display:grid;grid-template-columns:minmax(8rem,auto) 1fr;gap:.25rem .9rem;font-size:.84rem}
+.frame-result dt {color:#acb9ba}.frame-result dd {margin:0;color:#f3f1e5;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+@media(max-height:460px){.pause-shell[data-tab="pause"] .pause-view{padding-block:12px}.pause-location h3{font-size:1.9rem}.pause-replays[open]>div{max-height:28vh}}
 </style>
 </head>
 <body>
@@ -1310,6 +1325,7 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   "flood-watch.js",
   "county-high-water.js",
   "ward-effects.js",
+  "recovery-ward.js",
   "home-supper.js",
   "annex-launch.js",
   "island-soundings.js",
@@ -1330,6 +1346,6 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   "tailgate-art.js",
   "game.js"
 ]</script>
-  <script src="sundown.js?v=4dcfe45550df4247"></script>
+  <script src="sundown.js?v=108c81f33b288689"></script>
 </body>
 </html>
