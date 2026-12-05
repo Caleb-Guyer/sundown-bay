@@ -234,7 +234,11 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Vic’s red puck')");
   await js("[...document.querySelectorAll('#panelBody button')].find(b=>b.innerText.includes('Take the picture')).click()");
   await verify("document.querySelector('#panel').hidden&&JSON.parse(localStorage.getItem('sundownBay.v1')).barberBook.print?.pose===3");
-  await approach(87,-94.2);await approach(87,-89,.30);await tap("KeyF");
+  await approach(87,-94.2);await js("q.rig.reset(q.h,Math.atan2(87-q.h.x,BayHotHeels.door.z-q.h.z));true");
+  await key("keyDown","KeyW");
+  try{await verify("document.querySelector('#context').innerText.includes('Come in for the late show')");}
+  finally{await key("keyUp","KeyW");}
+  await tap("KeyF");
   await verify("document.querySelector('#mode').textContent.includes('Revue')");
   await walk(-2.45,-3.81);await tap("KeyF");
   await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Copper curls, Vic’s red puck')");
