@@ -98233,12 +98233,14 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(v.jumpFlight)jumps.airControl(v,dt,steering);
     else{
       loadSelector(v);gutters.wheels(v);
-      let grade=0;
-      if(!parking&&v.z>181&&BayCut.area(v)){
-        const dx=Math.sin(v.yaw)*.9,dz=Math.cos(v.yaw)*.9;
-        grade=(BayCut.height(v.x+dx,v.z+dz)-BayCut.height(v.x-dx,v.z-dz))/1.8;
-      }
+      const hill=!parking&&v.z>181&&BayCut.area(v);
+      const riseZ=hill?BayCut.grade(v.x,v.z):0;
+      const riseX=hill&&v.z>=414?(BayCut.height(v.x+.6,v.z)-BayCut.height(v.x-.6,v.z))/1.2:0;
+      // As a car comes to rest, the tyres hold across the slope and the handbrake can hold along it.
+      const rolling=clamp((Math.abs(v.speed)-.5)/1.5,0,1);
+      const grade=hill&&rolling<1?(Math.sin(v.yaw)*riseX+Math.cos(v.yaw)*riseZ)*(1-rolling):0;
       BayDriving.step(v,dt,!parking&&held("KeyW","ArrowUp"),!parking&&held("KeyS","ArrowDown"),steering,!parking&&held("Space"),surface,v.upgrades.engine,parking,grade);
+      if(hill&&rolling){v.vx-=9.81*riseX*rolling*dt;v.vz-=9.81*riseZ*rolling*dt;}
       if(!(learned&2)&&v.speed>6)finishLesson(2);
       if(!(learned&4)&&v.handbrake>.32&&Math.abs(steering)>.1&&v.speed>5)finishLesson(4);
     }
