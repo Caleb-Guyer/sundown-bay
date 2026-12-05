@@ -497,13 +497,12 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     assert((await js("document.querySelector('#speech').textContent")).includes("Mara Vega"));
     console.log("PASS parked passenger gave directions for",parkedStreet,"in",mode);
     await waitFor("document.querySelector('#speech').hidden");
-    // Give the driver an uninterrupted approach after the photo conversation.
-    const cornerStart=await js(`(()=>{const map=recQA.map,v=map.streetCar;
-      const traffic=map.cars.concat(map.motos?.all||[],map.transit?.bus||[]);
-      for(const z of [-38,34,106])for(const x of [144.2,146.1,143]){
-        if(traffic.every(o=>o===v||Math.abs(o.x-x)>2.7||o.z<z-5||o.z>z+33))return {x,z};
-      }throw Error("No clear approach to an Ocean Drive junction");})()`);
+    await js("recQA.nextJunction="+require("./mara-junction.cjs").toString());
+    await waitFor("!!(recQA.cornerStart=recQA.nextJunction(recQA.radar))");
+    const cornerStart=await js("recQA.cornerStart");
     await parkAt(cornerStart);
+    await waitFor("['left','right'].includes(recQA.radar?.route?.maneuver?.kind)&&Math.hypot(recQA.radar.route.maneuver.point.x-recQA.cornerStart.corner.x,recQA.radar.route.maneuver.point.z-recQA.cornerStart.corner.z)<1");
+    console.log("Driving into marked junction",cornerStart,await js("recQA.radar.route.maneuver.text"));
     await key("keyDown","KeyW");
     try{
       await waitFor("recQA.map.story?.calledCorner?.spoken&&recQA.map.story.pointTime>0&&recQA.map.story.motion.ride?.coverArm?.weight>.3",13000);
@@ -581,7 +580,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     }
     await snap("drive");await tap("Escape");await waitFor("document.querySelector('#panelBody').innerText.includes('95th percentile')");await tap("Escape");
     async function parkAt(point){
-      await js(`(()=>{const v=recQA.map.streetCar;Object.assign(v,{x:${point.x},z:${point.z},yaw:0,path:null});BayDriving.settle(v);})()`);
+      await js(`(()=>{const v=recQA.map.streetCar;Object.assign(v,{x:${point.x},z:${point.z},yaw:${point.yaw??0},path:null});BayDriving.settle(v);})()`);
     }
     if(mode==="overhead"){
       await parkAt(start);await js("("+require("./traffic-drive.cjs").toString()+")(recQA);recQA.driving=true;requestAnimationFrame(driveLoop);");
