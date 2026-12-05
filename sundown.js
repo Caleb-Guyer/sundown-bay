@@ -1744,7 +1744,6 @@
       if(!this.presenter&&!this.ctx)this.ctx=canvas.getContext("2d",contextOptions);
       this.geometry=new WeakMap();this.p=[point(),point(),point()];this.clip=[point(),point(),point(),point()];
       this.matrix=new Float64Array(12);this.prints=new WeakMap();
-      this.beamColors=new Map();
     }
     begin(view,camera,dusk,weather,inset=null){
       this.view=view;const basis=view.basis,aspect=innerWidth/innerHeight;
@@ -1855,6 +1854,7 @@
           this.vertex(data,ia,a);this.vertex(data,ib,b);this.vertex(data,ic,c);
           if(a[2]<=near&&b[2]<=near&&c[2]<=near)continue;
           if(this.texture){a[3]=data[ia+3];a[4]=data[ia+4];b[3]=data[ib+3];b[4]=data[ib+4];c[3]=data[ic+3];c[4]=data[ic+4];}
+          else if(beam){a[3]=256*data[ia+3];b[3]=256*data[ib+3];c[3]=256*data[ic+3];}
           let ink=0;
           if(!beam){
             const v=data[ia+3],material=Math.floor((v+.25)*.5),lamp=material>=4&&material<=6?dark*.50:0;
@@ -1872,26 +1872,13 @@
         if((prev[2]>near)!==(p[2]>near)){
           const t=(near-prev[2])/(p[2]-prev[2]),q=this.clip[num++];
           q[0]=prev[0]+t*(p[0]-prev[0]);q[1]=prev[1]+t*(p[1]-prev[1]);q[2]=near;
-          if(this.texture){q[3]=prev[3]+t*(p[3]-prev[3]);q[4]=prev[4]+t*(p[4]-prev[4]);}
+          if(this.texture||blend<0)q[3]=prev[3]+t*(p[3]-prev[3]);
+          if(this.texture)q[4]=prev[4]+t*(p[4]-prev[4]);
         }
         if(p[2]>near)this.clip[num++].set(p);
         prev=p;
       }
       for(let i=2;i<num;i++)this.triangle(this.clip[0],this.clip[i-1],this.clip[i],color,blend);
-    }
-    beamPalette(alpha){
-      let colors=this.beamColors.get(alpha);
-      if(colors)return colors;
-      // The rotating cone and its pool reuse a few exact opacities across every wedge.
-      if(this.beamColors.size>=16)this.beamColors.clear();
-      colors=new Uint32Array(768);
-      for(let i=0;i<256;i++){
-        const base=i*(1-alpha);
-        colors[i]=(base+255*alpha)|0;
-        colors[256+i]=(base+240*alpha)<<8;
-        colors[512+i]=(base+188*alpha)<<16;
-      }
-      this.beamColors.set(alpha,colors);return colors;
     }
     triangle(a,b,c,color,blend){
       const w=this.width,h=this.height,f=this.focal;
@@ -1912,11 +1899,15 @@
       const dzdx=((zb-za)*dy-(zc-za)*(by-ay))/area,dzdy=((bx-ax)*(zc-za)-(cx-ax)*(zb-za))/area;
       const long=(cx-ax)/dy,upper=by>ay?(bx-ax)/(by-ay):0,lower=cy>by?(cx-bx)/(cy-by):0;
       const depth=this.depth,pixels=this.pixels;
-      const texture=this.texture,beam=blend<0?this.beamPalette(-blend):null;let ua,va,ux,uy,vx,vy;
-      if(texture){
-        ua=a[3]*za;va=a[4]*za;
-        const ub=b[3]*zb-ua,uc=c[3]*zc-ua,vb=b[4]*zb-va,vc=c[4]*zc-va;
+      const texture=this.texture,beam=blend<0;let ua,va,ux,uy,vx,vy;
+      if(texture||beam){
+        ua=a[3]*za;
+        const ub=b[3]*zb-ua,uc=c[3]*zc-ua;
         ux=(ub*dy-uc*(by-ay))/area;uy=((bx-ax)*uc-(cx-ax)*ub)/area;
+      }
+      if(texture){
+        va=a[4]*za;
+        const vb=b[4]*zb-va,vc=c[4]*zc-va;
         vx=(vb*dy-vc*(by-ay))/area;vy=((bx-ax)*vc-(cx-ax)*vb)/area;
       }
       for(let row=start;row<end;row++){
@@ -1943,10 +1934,14 @@
           continue;
         }
         if(beam){
-          for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
+          let u=ua+(sy-ay)*uy+(left+.5-ax)*ux;
+          for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx,u+=ux){
             if(z<depth[i])continue;
-            const old=pixels[i];
-            pixels[i]=0xff000000|beam[old&255]|beam[256+((old>>>8)&255)]|beam[512+((old>>>16)&255)];
+            // Red and blue occupy separate 16-bit lanes through the blend.
+            const alpha=(u/z+.5)|0,keep=256-alpha,old=pixels[i];
+            const rb=(((old&0xff00ff)*keep+0xbc00ff*alpha)>>>8)&0xff00ff;
+            const g=((((old>>>8)&255)*keep+240*alpha)&0xff00);
+            pixels[i]=0xff000000|rb|g;
           }
         }else if(blend){
           for(let i=row*w+left,stop=row*w+right;i<stop;i++,z+=dzdx){
