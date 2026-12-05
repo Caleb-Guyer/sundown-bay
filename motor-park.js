@@ -34,7 +34,18 @@
     course("quarry","Over the Scales","Hillclimb",[[105,568],[149,593],[170,614],[157,632],[119,638],[100,654],[114,670],[159,682]].map(point),1,280,15),
     course("slide","Quarry Sideways","Drift run",[[180,703],[163,723],[112,739],[78,761],[62,792],[45,818]].map(point),1,310,12)
   ];
-  const byId=id=>events.find(e=>e.id===id);
+  const invitations=[
+    {...course("box-office","Box Office Invitational","Headline circuit",lap(asphalt,true),2,1400,10.5),rank:1,entry:180},
+    {...course("gold-cup","Sundown Gold Cup","Clay championship",lap(clay),3,4600,11),rank:2,entry:650}
+  ];
+  const calendar=[...events,...invitations],byId=id=>calendar.find(e=>e.id===id);
+  const ranks=["Unsigned","Known on the block","Local favorite","City headliner"];
+  function standing(s){
+    const finishes=Object.values(s.raceBook),jobs=s.paid||0,stunts=Object.keys(s.pictureJumps?.best||{}).length+(s.stunt?1:0);
+    const points=jobs*2+finishes.length*2+finishes.filter(r=>r.win).length*3+stunts*5+(s.civic?.curtainCalls?.length||0)*2;
+    const rank=points>=32?3:points>=14?2:points>=4?1:0;
+    return {rank,name:ranks[rank],points,jobs,stunts,races:finishes.length,next:[4,14,32,null][rank]};
+  }
   function band(line,width,ink){return {line,width,ink,segments:line.slice(1).map((b,i)=>{
     const a=line[i],d=gap(a,b);return {a,b,d,dx:(b.x-a.x)/d,dz:(b.z-a.z)/d};
   })};}
@@ -134,9 +145,9 @@
     }
   }
   function records(raw){
-    const book={};for(const e of events){const r=raw?.[e.id];
+    const book={};for(const e of calendar){const r=raw?.[e.id];
       if(r&&Number.isFinite(r.best)&&r.best>0&&r.best<7200)book[e.id]={best:r.best,win:r.win===true};}
     return book;
   }
-  window.BayMotorPark={events,byId,paddock,access,near,surface,world,chart,Run,records};
+  window.BayMotorPark={events,invitations,byId,paddock,access,near,surface,world,chart,Run,records,standing};
 })();

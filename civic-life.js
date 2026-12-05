@@ -117,6 +117,7 @@
   }
   function clear(r,x,z,margin){
     if(!Number.isFinite(x)||!Number.isFinite(z))return false;
+    if((r.place==="county"||r.place==="island")&&Math.abs(x-7.4)<.085+margin&&z>2.5-margin&&z<7.5+margin&&(z<4.22+margin||z>5.78-margin))return false;
     if(r.place==="store"&&!BayTurnstileFloor.clear(x,z,margin))return false;
     if(BayHomeRooms.has(r.place)&&!BayHomeRooms.clear(r.place,x,z,margin))return false;
     if(r.place==="county"&&Math.abs(x-BayFloodWatch.coach.x)<4.16+margin&&Math.abs(z-BayFloodWatch.coach.z)<1.19+margin)return false;
@@ -321,6 +322,7 @@
       }
     }
     if(r.place==="county"||r.place==="island"){
+      c.fillStyle="#455c57";for(const start of [2.55,5.78])c.fillRect(7.32/tile+.5,start/tile+.5,.033,.335);
       for(const z of [3.3,5.2]){
         c.fillStyle="#91a393";c.fillRect(3.12/tile+.40,z/tile+.36,.20,.28);
         c.fillStyle="#d3ccb8";c.fillRect(3.12/tile+.41,z/tile+.37,.18,.07);

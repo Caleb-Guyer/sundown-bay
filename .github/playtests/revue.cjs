@@ -26,6 +26,11 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
     const camera=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;q.seat=arguments[2];q.frames=(q.frames||0)+1;return camera.apply(this,arguments);};}`;
   await boot(`{const s=JSON.parse(localStorage.getItem("sundownBay.v1")||"{}");s.wallet=100;localStorage.setItem("sundownBay.v1",JSON.stringify(s));}`,observe);
   await verify("q.h&&q.fleet");
+  await tap("KeyJ");await verify("document.querySelector('#pause-tab-motors')");
+  await js("document.querySelector('#pause-tab-motors').click()");
+  await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('City standing')).click()");
+  await verify("document.querySelector('.career-license')&&document.querySelector('#panelBody').innerText.includes('Sundown Gold Cup')");
+  await snap("city-standing");await tap("Escape");await verify("document.querySelector('#panel').hidden");
   const stage=async expr=>js(`{const p=${expr};Object.assign(q.h,{x:p.x,z:p.z,y:q.ground(p.x,p.z),yaw:p.yaw||0});}`);
   await js(`{const event=BayMotorPark.byId("club"),p=event.start,n=event.points[1];
     q.parkCar=q.fleet.find(v=>v.garageKey==="coupe@149.00,-22.80");

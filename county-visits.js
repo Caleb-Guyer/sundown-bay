@@ -59,6 +59,11 @@
     }
     if(r.place==="county"||r.place==="island"){
       const color=r.place==="island"?"#667c7d":"#756f61";
+      for(const middle of [3.38,6.63]){
+        for(const y of [.18,1.58,2.64])g.box(7.4,y,middle,.12,.08,1.66,"#516761");
+        for(let i=-2;i<=2;i++)g.box(7.4,1.35,middle+i*.34,.065,2.60,.065,"#556963");
+      }
+      g.box(7.4,2.72,5,.16,.13,4.9,"#697d73");
       for(const z of [3.3,5.2]){g.box(3.12,.47,z,.94,.19,1.38,color);g.box(3.12,.62,z,.89,.11,1.31,"#92a394");g.box(3.12,.72,z-.40,.76,.09,.34,"#cec7b0");}
       g.box(6.95,1.68,2.61,.58,.37,.06,color);
     }
