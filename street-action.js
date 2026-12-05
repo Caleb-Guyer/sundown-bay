@@ -175,11 +175,32 @@
       if(f.travel>.02){
         const oldX=p.x,oldZ=p.z;
         if(clear(p.x+dx,p.z+dz,.25)){p.x+=dx;p.z+=dz;}
-        else if(Math.abs(dz)>.0001&&clear(p.x,p.z+dz,.25)){
-          p.z+=dz;f.yaw=dz>0?0:Math.PI;f.travel=Math.abs(dz)/h*.78;
-        }else if(Math.abs(dx)>.0001&&clear(p.x+dx,p.z,.25)){
-          p.x+=dx;f.yaw=Math.sign(dx)*Math.PI/2;f.travel=Math.abs(dx)/h*.78;
-        }else f.travel=0;
+        else{
+          // Find the point of contact, then carry only the velocity along the wall.
+          // The two short sweeps also work on diagonals and rounded corners.
+          let free=0,blocked=1;
+          for(let j=0;j<6;j++){
+            const t=(free+blocked)/2;
+            if(clear(oldX+dx*t,oldZ+dz*t,.25))free=t;else blocked=t;
+          }
+          p.x=oldX+dx*free;p.z=oldZ+dz*free;
+          const reach=Math.max(.08,f.travel*h);
+          const fits=a=>clear(p.x+Math.sin(a)*reach,p.z+Math.cos(a)*reach,.25);
+          let best=0,bearing=f.yaw;
+          for(const side of [-1,1]){
+            let lo=0,hi=Math.PI/2;
+            if(!fits(f.yaw+side*hi))continue;
+            for(let j=0;j<6;j++){
+              const mid=(lo+hi)/2;
+              if(fits(f.yaw+side*mid))hi=mid;else lo=mid;
+            }
+            const speed=f.travel*Math.cos(hi)*.88;
+            if(speed>best){best=speed;bearing=f.yaw+side*hi;}
+          }
+          f.yaw=bearing;f.travel=best;
+          const run=best*h*(1-free),x=p.x+Math.sin(bearing)*run,z=p.z+Math.cos(bearing)*run;
+          if(clear(x,z,.25)){p.x=x;p.z=z;}
+        }
         // Keep airborne momentum in world space as the ground drops away.
         if(ground&&(p.x!==oldX||p.z!==oldZ))f.lift+=ground(oldX,oldZ)-ground(p.x,p.z);
       }
@@ -187,14 +208,15 @@
       let impact=0;
       if(f.lift<=0){
         f.lift=0;
-        if(f.up<-.9){
+        if(f.up<-.9||ground&&f.travel>.8){
           // Rebound from the ground normal. A downhill landing carries along
           // the slope and an uphill landing sheds horizontal momentum.
           const sx=ground?(ground(p.x+.3,p.z)-ground(p.x-.3,p.z))/.6:0;
           const sz=ground?(ground(p.x,p.z+.3)-ground(p.x,p.z-.3))/.6:0;
           let vx=Math.sin(f.yaw)*f.travel,vz=Math.cos(f.yaw)*f.travel;
-          const inward=Math.max(0,vx*sx+vz*sz-f.up),impulse=1.21*inward/(1+sx*sx+sz*sz);
-          impact=inward/Math.hypot(1,sx,sz);
+          const inward=Math.max(0,vx*sx+vz*sz-f.up);
+          const impulse=(inward>.9?1.21:1)*inward/(1+sx*sx+sz*sz);
+          impact=inward>.9?inward/Math.hypot(1,sx,sz):0;
           vx-=impulse*sx;vz-=impulse*sz;
           f.travel=Math.hypot(vx,vz);if(f.travel>.001)f.yaw=Math.atan2(vx,vz);
           f.up+=impulse;

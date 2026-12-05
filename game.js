@@ -1113,10 +1113,12 @@
     v.factoryTurbo=true;v.badge=name;
   }
   for(const spec of BayMotorBook.fleet)BayMotorBook.fit(addCar(spec.kind,spec.paint,spec.x,spec.z,spec.yaw,null,0,spec.identity),spec);
+  let packingVan;
   for(const [quarryRun,kind,paint,start,pace] of [[false,"van","#9b9b72",6,5.3],[true,"hatch","#bf795a",8,6.1]]){
     const path=BayNorthCounty.trafficLoop(quarryRun),a=path[start],b=path[start+1];
     const v=addCar(kind,paint,a.x,a.z,Math.atan2(b.x-a.x,b.z-a.z),path,pace,"ridge-"+kind);
     v.corner=start+1;v.speed=pace;
+    if(!quarryRun){packingVan=v;v.badge="Palma Citrus van";v.groveDoor=0;}
   }
   const crewBay=BayMotelParking.crewBay;
   const motelCrewWagon=addCar("estate","#517e79",crewBay.x,crewBay.z,crewBay.yaw,null,0,crewBay.key);
@@ -6077,6 +6079,11 @@
       if(action==="exit")leaveRoom();
       else if(action==="photo-wall")openPanel("heels-portrait");
       else if(action==="card")note("Hot Heels · West table",BayHotHeels.scoreLine(room),6);
+      else if(action==="race-flyer"){
+        const race=BayHotHeels.raceFlyer(room);
+        rememberCityPin({...race.grid,name:race.street+" · On Green start",kind:"green-start"});
+        note(race.driver,race.plate+" · Bring a car to the marked light and honk.",5);
+      }
       else if(action==="records"){const head=recordRack.floor();head.index=(head.index+1)%BayHotHeels.records.length;head.offset=0;head.cue=(head.cue||0)+1;}
       else if(["floor","table","vic","june","roll","signal"].includes(action)){
         if(action==="roll"&&friendDrive.clubGuests().some(p=>p.roll))return;
@@ -9833,7 +9840,8 @@
     function consider(p){
       const d=p.down;
       if(!d?.fall?.settled||d.dead||d.assigned||d.inCare||d.seatedIn||d.duration-d.age<=BayStreetAction.standTime||p.patrolFoot||room&&p.venue!==room.kind)return;
-      const x=p.x+.52*Math.sin(p.yaw),z=p.z+.52*Math.cos(p.yaw),distance=Math.hypot(x-helper.x,z-helper.z);
+      const reach=.52*(d.fall.direction||1);
+      const x=p.x+reach*Math.sin(p.yaw),z=p.z+reach*Math.cos(p.yaw),distance=Math.hypot(x-helper.x,z-helper.z);
       if(distance>=range||Math.abs((room?p.y||0:footLevel(x,z))-ground)>.85||Math.cos(Math.atan2(x-helper.x,z-helper.z)-helper.yaw)<.15)return;
       if(BayCamera.safeFraction({x:helper.x,y:ground+.88,z:helper.z},{x,y:ground+.53,z},room?roomShotWalls():solids)<.99)return;
       nearest=p;range=distance;
@@ -12532,7 +12540,7 @@
     if(county&&z<198&&x<153&&BayCityEdge.closest({x,z},true).d<county.d)county=null;
     const outer=!county&&BayCityEdge.vicinity(x,z);
     const timingBay=v.greenId&&BayDriving.local(BayOnGreen.route(v.greenId),x,z);
-    const apron=v.freightRun&&BayCanalTraffic.apron(x,z)||timingBay&&timingBay.x<8.45&&timingBay.x>0&&timingBay.z>=-71&&timingBay.z<=-14||
+    const apron=v===packingVan&&BayNorthCounty.packingApron(x,z)||v.freightRun&&BayCanalTraffic.apron(x,z)||timingBay&&timingBay.x<8.45&&timingBay.x>0&&timingBay.z>=-71&&timingBay.z<=-14||
       v.brisasLead&&x>103&&x<143&&z>46.6&&z<77||v.recoveryOwner&&x>-92&&x<-69&&z>-39&&z<2||v.washGuest&&x>146&&x<168&&z>-161&&z<-66;
     const roadDistance=county?county.d:outer?BayCityEdge.closest({x,z}).d:Math.min(Math.abs(x-nearestAxis(x)),Math.abs(z-nearestAxis(z)));
     if(!apron&&roadDistance>(county?county.route.halfWidth-.55:5.95)){
@@ -12630,6 +12638,8 @@
     const p=pos(),driver=play&&!transfer&&!cycles.transfer?(car||motos.bike||cycles.riding||skate.rider||(transit.driving?transit.bus:null)):null;
     const laneTraffic=cars.concat(patrol,motos.all,transit.bus);
     homeTraffic=laneTraffic;
+    const loading=packingVan.path&&packingVan!==car&&packingVan!==transfer?.v&&!packingVan.wrecked&&!packingVan.downSeats?.[-1]&&packingVan.wait>0&&packingVan.path[(packingVan.corner+packingVan.path.length-1)%packingVan.path.length]?.loadCitrus;
+    packingVan.groveDoor=clamp(packingVan.groveDoor+(loading?1:-1)*dt*.66,0,1);
     if(coffee.stage)coffee.step(dt,hero,coffeeEnv);
     const scan=streetTime>=nextJunctionScan;
     if(scan||BayStreetArt.signals.some(s=>s.call)){
@@ -12672,6 +12682,7 @@
       const remaining=(t.x-v.x)*ux+(t.z-v.z)*uz,offset=(v.x-from.x)*uz-(v.z-from.z)*ux;
       if(v.findLane&&Math.abs(offset)<.2&&Math.abs(angle(v.yaw,roadYaw))<.15)v.findLane=false;
       if(remaining<.045){
+        if(t.loadCitrus){v.wait=8;v.speed=v.vx=v.vz=0;v.brakes=1;}
         if(v.freightRun&&t.yard!=null){v.freightRun.berth=t.yard;v.freightRun.dwell=BayCanalTraffic.cycleTime;v.speed=v.vx=v.vz=0;}
         if(v.finiteRoute&&v.corner===v.path.length-1){v.path=null;v.indicator=0;v.yaw+=angle(v.yaw,v.finiteYaw);BayDriving.settle(v);}
         else v.corner=(v.corner+1)%v.path.length;
@@ -12730,8 +12741,13 @@
       let pedestrianSpeed=Infinity;
       if(p===hero&&play&&!car&&!transfer&&!deckStep&&!streetRisk.down&&!room&&!swim&&!roofs.raised){
         const rx=p.x-v.x,rz=p.z-v.z,front=rx*ux+rz*uz;
-        if(front>0&&front<22&&Math.abs(rx*uz-rz*ux)<1.55&&Math.abs(p.y-footLevel(v.x,v.z))<1.6)
-          pedestrianSpeed=Math.sqrt(2*5.2*Math.max(0,front-halfLength-1.05));
+        if(front>0&&front<22&&Math.abs(rx*uz-rz*ux)<1.55){
+          const driverGround=footLevel(v.x,v.z),ridge=p.z>=414&&BayNorthCounty.land(p.x,p.z);
+          const walkingGround=ridge?footLevel(p.x,p.z):driverGround;
+          if(Math.abs(p.y-walkingGround)<1.6&&(!ridge||BayNorthCounty.sightFraction(
+            {x:v.x,y:driverGround+1.3,z:v.z},{x:p.x,y:p.y+1.1,z:p.z})===1))
+            pedestrianSpeed=Math.sqrt(2*5.2*Math.max(0,front-halfLength-1.05));
+        }
       }else if(!streetRisk.down&&(!roofs.raised||p!==hero||p.y<2.4))ahead(p,car?1.95:1.55,car?4.65:3.1);
       if(aprons.phase==="loose"&&Math.abs(v.z-aprons.ball.z)<17&&Math.abs(v.x-aprons.ball.x)<6)
         ahead(aprons.ball,1.65,halfLength+1.05);
@@ -12769,6 +12785,7 @@
       const response=v.reaction,evading=response&&streetTime<response.until,before=v.speed;
       let maximum=stop?Math.min(4.6,Math.max(.36,run*.94)):evading?(response.offset?v.pace*.52:0):v.pace;
       if(v.freightRun)maximum=Math.min(maximum,BayCanalTraffic.approach(v));
+      if(t.loadCitrus)maximum=Math.min(maximum,Math.max(.45,remaining*.85));
       if(lane)maximum=Math.min(maximum,lane.max);
       if(yielding)maximum=Math.min(maximum,yielding.max);
       if(v.finiteRoute&&v.corner===v.path.length-1)maximum=Math.min(maximum,Math.max(.5,remaining*1.3));
@@ -12795,7 +12812,7 @@
         const gap=BayDriving.local(v,driver.x,driver.z);
         if(gap.z>0&&Math.abs(gap.x)<1.65)trafficHonk(v);
       }
-      const brakes=v.brakes||0,wantsBrake=yielding&&v.speed<1||evading||pace<before-.35||pedestrianSpeed<before||clearance<.35;
+      const brakes=v.brakes||0,wantsBrake=v===packingVan&&loading||yielding&&v.speed<1||evading||pace<before-.35||pedestrianSpeed<before||clearance<.35;
       v.brakes=brakes+((wantsBrake?1:0)-brakes)*brakeBlend;
       const steer=step>.0001?Math.atan2(lateral,step):0;
       let heading=roadYaw+steer;
@@ -12820,7 +12837,7 @@
           Object.assign(v,{x:oldX,z:oldZ,yaw:oldYaw,speed:0,brakes:1});
         }
       }
-      if(v.brisasLead||lane||v.kind==="estate"||v.kind==="stepside"){
+      if(v.brisasLead||lane||v===packingVan||v.kind==="estate"||v.kind==="stepside"){
         const s=bayCarLayout(v.kind),travel=Math.hypot(v.x-oldX,v.z-oldZ);
         v.wheelSpin=(v.wheelSpin+travel/s.wheel)%(Math.PI*2);
         const steer=travel>.008?Math.atan((s.axles[1]-s.axles[0])*angle(oldYaw,v.yaw)/travel):0;
@@ -15337,7 +15354,7 @@
       if(!cutArtReady){registerCutModels(model);cutArtReady=true;}
       BayCutArt.world(cutTerrainView,see,hours,t);BayCutWildlife.world(visible,see,hours,t);drawCrossing(visible,see,t);
     }
-    if(eye.z>270||eye.x>240||airLine.aboard||parachute)BayNorthCounty.world(visible,model,see,hours,t);
+    if(eye.z>270||eye.x>240||airLine.aboard||parachute)BayNorthCounty.world(visible,model,see,hours,t,packingVan);
     drawMarlinRoof(visible,see,t);
     drawTransit(visible,see,t);drawSkate(visible,see,t);
     if(see(BayMarlinRoom.outside,105)){
@@ -16747,7 +16764,7 @@
       $("objective").hidden=true;$("mode").textContent="County lockup";$("speed").textContent="";contextHint(roomAction()?"F":"",roomAction()?"Sign the release and collect your belongings":"Walk to the booking window");
     }else if(room?.kind==="heels"){
       $("objective").hidden=true;$("mode").textContent="Hot Heels Revue";$("speed").textContent="";
-      contextHint(...BayHotHeels.prompt(room,recordRack.floor(),friendDrive.clubGuests()));
+      contextHint(...BayHotHeels.prompt(room,recordRack.floor(),friendDrive.clubGuests(),save.green.cards));
     }else if(atPackingScale())contextHint("F",BayNorthCounty.carrying?"Weigh Lee’s orange crate":"Read the packing scale ticket");
     else if(ridgeNeighbor()){
       const p=ridgeNeighbor();contextHint("F",BayNorthCounty.carrying&&p===BayNorthCounty.locals[1]?"Give Lee the oranges":"Talk to "+p.name);
@@ -19587,7 +19604,12 @@
     if(ev.code==="KeyF"&&facilityDoor()){ev.preventDefault();if(!ev.repeat)enterFacility(facilityDoor());return;}
     if(ev.code==="KeyF"&&byWardWindow()){ev.preventDefault();if(!ev.repeat)visitPilar();return;}
     if(ev.code==="KeyF"&&atPackingScale()){
-      ev.preventDefault();if(!ev.repeat)note("Palma Citrus",BayNorthCounty.scaleTicket(),6);return;
+      ev.preventDefault();
+      if(!ev.repeat){
+        note("Palma Citrus",BayNorthCounty.scaleTicket(),6);
+        if(BayNorthCounty.carrying&&!active&&(!waypoint||waypoint.id===BayNorthCounty.packing.id))clockPin(BayNorthCounty.delivery);
+      }
+      return;
     }
     if(ev.code==="KeyF"&&ridgeNeighbor()){
       ev.preventDefault();if(!ev.repeat){

@@ -16,7 +16,7 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
       }
       return streetList.apply(this,arguments);};
     const beginView=BayView.prototype.begin;BayView.prototype.begin=function(){const result=beginView.apply(this,arguments);q.view=this;return result;};
-    const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h)=>{q.club=r;q.head=h;return draw(r,h);};
+    const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h,...args)=>{q.club=r;q.head=h;return draw(r,h,...args);};
     const traverse=BayRooftops.Traversal.prototype.step;BayRooftops.Traversal.prototype.step=function(dt,h){
       const a=this.action,result=traverse.apply(this,arguments);q.traversal=this;
       if(a?.kind==="ladder"&&a.ladder===BayRidgeWatch.ladder&&a.dir<0&&!this.raised)q.touchdown={x:h.x,z:h.z,y:h.y};
@@ -51,6 +51,14 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
     await verify("document.querySelector('#context').innerText.includes("+JSON.stringify(i?"Give Lee the oranges":"Talk to Inés")+")");
     await tap("KeyF");await verify("localStorage.getItem('sundownBay.lookout-crate.v1')==="+JSON.stringify(id));
     await snap(i?"ridge-watch":"ridge-stand");
+    if(!i){
+      await tap("KeyJ");await verify("!!document.querySelector('.atlas-county')");
+      await js(`{const s=document.querySelector(".atlas-county");s.value="palma-packing";s.dispatchEvent(new Event("change"));}`);
+      await tap("KeyJ");await stage("BayNorthCounty.packing");
+      await verify("document.querySelector('#context').textContent.includes('Weigh Lee')");
+      await tap("KeyF");await verify("localStorage.getItem('sundownBay.lookout-crate.v1.ticket')==='18'");
+      await snap("palma-scale");
+    }
   }
   async function approach(x,z,range=.46){
     await js("q.rig.reset(q.h,Math.atan2("+x+"-q.h.x,"+z+"-q.h.z));true");
@@ -153,6 +161,10 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
     await tap("KeyF");
   }
   await verify("!q.club.game&&q.club.result.includes('Tree Lights')");await quiet();
+  await walk(21,.15);await walk(23.34,.15);
+  await verify("document.querySelector('#context').textContent.includes('Lena Ríos')");await tap("KeyF");
+  await verify("JSON.parse(localStorage.getItem('sundownBay.v1')).civic.nav.id==='ocean'");
+  await js("q.club.yaw=Math.PI/2;true");await snap("race-flyers");await walk(21,.15);
   await walk(15,.15);await walk(14,2);await walk(10,2);
   await walk(9.93,3.94);await verify("document.querySelector('#context').innerText.includes('June')");await tap("KeyF");
   const side=await js("q.club.game.side");
