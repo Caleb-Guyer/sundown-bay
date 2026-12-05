@@ -688,7 +688,9 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     const seed=await send("Page.addScriptToEvaluateOnNewDocument",{source:"localStorage.setItem('sundownBay.secondUnit.v1',"+JSON.stringify(save[0])+");localStorage.setItem('sundownBay.v1',"+JSON.stringify(save[1])+");"});
     await send("Page.reload");await ready();await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:seed.identifier});
     await js("document.querySelector('#play').click()");await waitFor("document.querySelector('#context').innerText.includes('timetable')");
-    await tap("Escape");await waitFor("Array.from(document.querySelectorAll('#panelBody button')).some(b=>b.innerText.includes('Watch scene'))");
+    await tap("Escape");
+    await js("Array.from(document.querySelectorAll('#pause-view summary')).find(s=>s.textContent==='Chapter replays').click()");
+    await waitFor("Array.from(document.querySelectorAll('#panelBody button')).some(b=>b.innerText.includes('Watch scene'))");
     await js("Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('Watch scene')).click()");
     await waitFor("!document.querySelector('#chapterFilm').hidden");await snap("edition");await tap("Enter");await tap("KeyF");
     await waitFor("document.querySelector('#chapterWho').textContent==='Mara Vega'&&document.querySelector('#chapterLine').textContent.includes('sweep')");

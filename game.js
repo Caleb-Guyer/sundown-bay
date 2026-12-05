@@ -18705,6 +18705,7 @@
     return pose;
   }
   function drawFriendPanel(b){
+    const openSections=new Set(Array.from(b.querySelectorAll?.("details[open]")||[],section=>section.firstElementChild.textContent));
     const drafts=new Map();
     for(const box of b.querySelectorAll?.("textarea")||[]){
       if(box.lobbyEpoch!==friendDrive.epoch||box.readOnly)continue;
@@ -18716,14 +18717,17 @@
     const f=friendDrive,el=(tag,words)=>{const x=document.createElement(tag);x.textContent=words;return x;};
     const message=el("p",replacementLobby?"Join "+replacementLobby+" and leave this drive?":f.message||"Create a lobby, or paste a friend’s code or invite link.");message.setAttribute("role","status");b.append(message);
     let group=b;
-    const fold=title=>{const d=el("details",""),s=el("summary",title);d.append(s);b.append(d);return d;};
+    const fold=title=>{
+      const section=el("details","");section.open=openSections.has(title);
+      section.append(el("summary",title));b.append(section);return section;
+    };
     const action=(label,fn)=>{const btn=el("button",label);btn.type="button";btn.className="friend-button";btn.addEventListener("click",async()=>{
       try{await fn();}catch(e){f.message=e.message;drawFriendPanel(b);}
     });group.append(btn);return btn;};
-    const field=(label,value,locked=false)=>{const wrap=el("label",label),box=el("textarea","");box.setAttribute("aria-label",label);
+    const field=(label,value,locked=false,parent=group)=>{const wrap=el("label",label),box=el("textarea","");box.setAttribute("aria-label",label);
       const draft=drafts.get(label);
       box.rows=2;box.spellcheck=false;box.maxLength=24000;box.defaultValue=value;box.lobbyEpoch=f.epoch;
-      box.value=draft?.base===value?draft.value:value;box.readOnly=locked;wrap.append(box);group.append(wrap);
+      box.value=draft?.base===value?draft.value:value;box.readOnly=locked;wrap.append(box);parent.append(wrap);
       if(draft?.focused&&!locked){box.focus({preventScroll:true});box.setSelectionRange(draft.start,draft.end,draft.direction);}
       return box;};
     if(replacementLobby){
@@ -18779,7 +18783,7 @@
       action("Copy room code",async()=>{
         try{await navigator.clipboard.writeText(code.textContent);message.textContent="Room code copied.";}
         catch{
-          if(!selectedCode){selectedCode=field("Room code to copy",code.textContent,true);selectedCode.rows=1;}
+          if(!selectedCode){selectedCode=field("Room code to copy",code.textContent,true,b);selectedCode.rows=1;}
           selectedCode.focus();selectedCode.select();message.textContent="Room code selected. Press Ctrl+C to copy.";
         }
       });

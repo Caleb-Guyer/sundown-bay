@@ -940,6 +940,7 @@
         ctx.strokeStyle=street?"#5b6262":"#adb2a6";ctx.lineWidth=2*r.halfWidth;ctx.lineJoin="round";ctx.stroke();
       }
       if(street)BayNorthCounty.lanePaint(ctx);
+      if(visible(px(154),py(414),10*s))BayCutArt.keyJunctionMap(ctx,street);
       if(opt.cz+reachZ>632&&opt.cz-reachZ<750)BayNorthCounty.chalkMap(ctx);
       ctx.restore();
     }

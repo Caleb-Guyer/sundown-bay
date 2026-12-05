@@ -60,7 +60,7 @@ async function check({host,mover,spectator,wait,click,menu}){
       for(const p of [spectator,host])await wait(p,distance(v,start)+">1.5&&Math.abs("+v+".speed)<3.6");
       await spectator.tap("KeyE");await wait(spectator,'s.local?.kind==="foot"&&!sharedFleet.seat()');
       await spectator.tap("KeyM");await wait(spectator,mapStatus+"==="+JSON.stringify("Waypoint · "+own));await spectator.tap("KeyM");
-      console.log("PASS a passenger suggested a private stop, the driver accepted in the J map, and the rider saw the new route, its removal and their original pin at the curb.");
+      console.log("PASS a passenger suggested a private stop, the driver accepted on the map, and the rider saw the new route, its removal and their original pin at the curb.");
     }finally{await mover.key("keyUp","Space");}
     // Bring a second parked car to the curb. Once both players have boarded
     // with E, stage their full-size cars on an empty road before the impact.

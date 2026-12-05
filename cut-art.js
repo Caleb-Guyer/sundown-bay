@@ -262,6 +262,30 @@
     const [x,z]=side(p,n);return [x,roadY(x,z)+h,z];
   }
   // The shoulders, paint and cross-street pavement stop at the through lane.
+  // The two key highways and the ridge meet on the flat Lantern Key landing.
+  // Use one intersection face in both views so none of their end caps cuts across it.
+  const ridgeJunction=(()=>{
+    const at=site().keys[1],corners=[];
+    for(const route of site().routes){
+      const index=route.points.findIndex(p=>p.x===at.x&&p.z===at.z);
+      if(index<0)continue;
+      for(const next of [route.points[index-1],route.points[index+1]])if(next){
+        const len=Math.hypot(next.x-at.x,next.z-at.z),dx=(next.x-at.x)/len,dz=(next.z-at.z)/len;
+        for(const side of [-1,1])corners.push([at.x+dx*7+side*dz*route.halfWidth,at.z+dz*7-side*dx*route.halfWidth]);
+      }
+    }
+    return corners.sort((a,b)=>Math.atan2(a[1]-at.z,a[0]-at.x)-Math.atan2(b[1]-at.z,b[0]-at.x));
+  })();
+  function keyJunctionMesh(g){
+    const at=site().keys[1],vertex=([x,z])=>[x,roadY(x,z)+.049,z];
+    const mid=vertex([at.x,at.z]);for(let i=0;i<ridgeJunction.length;i++){
+      g.tri(mid,vertex(ridgeJunction[i]),vertex(ridgeJunction[(i+1)%ridgeJunction.length]),asphalt);
+    }
+  }
+  function keyJunctionMap(c,street){
+    c.beginPath();ridgeJunction.forEach(([x,z],i)=>i?c.lineTo(x,z):c.moveTo(x,z));
+    c.closePath();c.fillStyle=street?"#575f5e":"#7f9388";c.fill();
+  }
   function junctionPainter(mesh,route,a,b){
     const mx=(a.x+b.x)/2,mz=(a.z+b.z)/2;
     const masks=[];
@@ -845,7 +869,7 @@
     ctx.restore();
   }
   function install(model){
-    model("cut-wetland",waterMesh);model("cut-roads",g=>roadMesh(g));model("cut-key-highway",g=>roadMesh(g,true));model("cut-horizon",distantTreeLine);
+    model("cut-wetland",waterMesh);model("cut-roads",g=>roadMesh(g));model("cut-key-highway",g=>{roadMesh(g,true);keyJunctionMesh(g);});model("cut-horizon",distantTreeLine);
     for(let i=0;i<foliageAreas.length;i++)model("cut-growth-"+i,g=>paintFoliage(g,i));
     model("cut-entry",g=>{gateSign(g);forkMarker(g);});model("cut-camp",workYard);model("cut-pier",pierMesh);
     model("cut-lamps",signalLights);model("cut-lamp-pools",lampPools);
@@ -995,5 +1019,5 @@
   for(const l of [-1,1])blocks.push(box(gate.x+l*2.25*.976,gate.z+l*2.25*.218,.34,.37,3.53));
   const camera=[box(tower.x,tower.z,.55,.55,tower.h+.8,4.4),
     box(gate.x,gate.z,5.75,.77,3.66,1.54),box(213.1,316.36,4.52,.24,1.94,1.04)];
-  window.BayCutArt={install,world,map,guideMap,blocks,camera,span,signText};
+  window.BayCutArt={install,world,map,guideMap,keyJunctionMap,blocks,camera,span,signText};
 })();

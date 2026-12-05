@@ -4430,6 +4430,30 @@
     const [x,z]=side(p,n);return [x,roadY(x,z)+h,z];
   }
   // The shoulders, paint and cross-street pavement stop at the through lane.
+  // The two key highways and the ridge meet on the flat Lantern Key landing.
+  // Use one intersection face in both views so none of their end caps cuts across it.
+  const ridgeJunction=(()=>{
+    const at=site().keys[1],corners=[];
+    for(const route of site().routes){
+      const index=route.points.findIndex(p=>p.x===at.x&&p.z===at.z);
+      if(index<0)continue;
+      for(const next of [route.points[index-1],route.points[index+1]])if(next){
+        const len=Math.hypot(next.x-at.x,next.z-at.z),dx=(next.x-at.x)/len,dz=(next.z-at.z)/len;
+        for(const side of [-1,1])corners.push([at.x+dx*7+side*dz*route.halfWidth,at.z+dz*7-side*dx*route.halfWidth]);
+      }
+    }
+    return corners.sort((a,b)=>Math.atan2(a[1]-at.z,a[0]-at.x)-Math.atan2(b[1]-at.z,b[0]-at.x));
+  })();
+  function keyJunctionMesh(g){
+    const at=site().keys[1],vertex=([x,z])=>[x,roadY(x,z)+.049,z];
+    const mid=vertex([at.x,at.z]);for(let i=0;i<ridgeJunction.length;i++){
+      g.tri(mid,vertex(ridgeJunction[i]),vertex(ridgeJunction[(i+1)%ridgeJunction.length]),asphalt);
+    }
+  }
+  function keyJunctionMap(c,street){
+    c.beginPath();ridgeJunction.forEach(([x,z],i)=>i?c.lineTo(x,z):c.moveTo(x,z));
+    c.closePath();c.fillStyle=street?"#575f5e":"#7f9388";c.fill();
+  }
   function junctionPainter(mesh,route,a,b){
     const mx=(a.x+b.x)/2,mz=(a.z+b.z)/2;
     const masks=[];
@@ -5013,7 +5037,7 @@
     ctx.restore();
   }
   function install(model){
-    model("cut-wetland",waterMesh);model("cut-roads",g=>roadMesh(g));model("cut-key-highway",g=>roadMesh(g,true));model("cut-horizon",distantTreeLine);
+    model("cut-wetland",waterMesh);model("cut-roads",g=>roadMesh(g));model("cut-key-highway",g=>{roadMesh(g,true);keyJunctionMesh(g);});model("cut-horizon",distantTreeLine);
     for(let i=0;i<foliageAreas.length;i++)model("cut-growth-"+i,g=>paintFoliage(g,i));
     model("cut-entry",g=>{gateSign(g);forkMarker(g);});model("cut-camp",workYard);model("cut-pier",pierMesh);
     model("cut-lamps",signalLights);model("cut-lamp-pools",lampPools);
@@ -5163,7 +5187,7 @@
   for(const l of [-1,1])blocks.push(box(gate.x+l*2.25*.976,gate.z+l*2.25*.218,.34,.37,3.53));
   const camera=[box(tower.x,tower.z,.55,.55,tower.h+.8,4.4),
     box(gate.x,gate.z,5.75,.77,3.66,1.54),box(213.1,316.36,4.52,.24,1.94,1.04)];
-  window.BayCutArt={install,world,map,guideMap,blocks,camera,span,signText};
+  window.BayCutArt={install,world,map,guideMap,keyJunctionMap,blocks,camera,span,signText};
 })();
 
 ;
@@ -19455,6 +19479,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         ctx.strokeStyle=street?"#5b6262":"#adb2a6";ctx.lineWidth=2*r.halfWidth;ctx.lineJoin="round";ctx.stroke();
       }
       if(street)BayNorthCounty.lanePaint(ctx);
+      if(visible(px(154),py(414),10*s))BayCutArt.keyJunctionMap(ctx,street);
       if(opt.cz+reachZ>632&&opt.cz-reachZ<750)BayNorthCounty.chalkMap(ctx);
       ctx.restore();
     }
@@ -105188,6 +105213,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     return pose;
   }
   function drawFriendPanel(b){
+    const openSections=new Set(Array.from(b.querySelectorAll?.("details[open]")||[],section=>section.firstElementChild.textContent));
     const drafts=new Map();
     for(const box of b.querySelectorAll?.("textarea")||[]){
       if(box.lobbyEpoch!==friendDrive.epoch||box.readOnly)continue;
@@ -105199,14 +105225,17 @@ window.buildBayCity = function buildBayCity(g,water) {
     const f=friendDrive,el=(tag,words)=>{const x=document.createElement(tag);x.textContent=words;return x;};
     const message=el("p",replacementLobby?"Join "+replacementLobby+" and leave this drive?":f.message||"Create a lobby, or paste a friend’s code or invite link.");message.setAttribute("role","status");b.append(message);
     let group=b;
-    const fold=title=>{const d=el("details",""),s=el("summary",title);d.append(s);b.append(d);return d;};
+    const fold=title=>{
+      const section=el("details","");section.open=openSections.has(title);
+      section.append(el("summary",title));b.append(section);return section;
+    };
     const action=(label,fn)=>{const btn=el("button",label);btn.type="button";btn.className="friend-button";btn.addEventListener("click",async()=>{
       try{await fn();}catch(e){f.message=e.message;drawFriendPanel(b);}
     });group.append(btn);return btn;};
-    const field=(label,value,locked=false)=>{const wrap=el("label",label),box=el("textarea","");box.setAttribute("aria-label",label);
+    const field=(label,value,locked=false,parent=group)=>{const wrap=el("label",label),box=el("textarea","");box.setAttribute("aria-label",label);
       const draft=drafts.get(label);
       box.rows=2;box.spellcheck=false;box.maxLength=24000;box.defaultValue=value;box.lobbyEpoch=f.epoch;
-      box.value=draft?.base===value?draft.value:value;box.readOnly=locked;wrap.append(box);group.append(wrap);
+      box.value=draft?.base===value?draft.value:value;box.readOnly=locked;wrap.append(box);parent.append(wrap);
       if(draft?.focused&&!locked){box.focus({preventScroll:true});box.setSelectionRange(draft.start,draft.end,draft.direction);}
       return box;};
     if(replacementLobby){
@@ -105262,7 +105291,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       action("Copy room code",async()=>{
         try{await navigator.clipboard.writeText(code.textContent);message.textContent="Room code copied.";}
         catch{
-          if(!selectedCode){selectedCode=field("Room code to copy",code.textContent,true);selectedCode.rows=1;}
+          if(!selectedCode){selectedCode=field("Room code to copy",code.textContent,true,b);selectedCode.rows=1;}
           selectedCode.focus();selectedCode.select();message.textContent="Room code selected. Press Ctrl+C to copy.";
         }
       });

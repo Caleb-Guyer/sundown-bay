@@ -24,10 +24,11 @@ module.exports=async function friendRooms({js,send,tap,site}){
     throw Error("Room condition "+condition+" "+JSON.stringify(state));
   }
   const button=text=>'[...document.querySelectorAll("#panelBody button")].find(b=>b.textContent.includes('+JSON.stringify(text)+')&&!b.disabled)';
-  async function click(p,text){const b=button(text);await wait(p,b);await p.read(b+".click()");}
+  const openSection=ref=>`{const section=(${ref}).closest("details");if(section&&!section.open)section.querySelector("summary").click();}`;
+  async function click(p,text){const b=button(text);await wait(p,b);await p.read(openSection(b)+b+".click()");}
   async function field(p,label,value){
     const selector=JSON.stringify('textarea[aria-label="'+label+'"]');
-    await p.read("document.querySelector("+selector+").value="+JSON.stringify(value));
+    const input="document.querySelector("+selector+")";await p.read(openSection(input)+input+".value="+JSON.stringify(value));
   }
   async function menu(p){
     await p.tap("KeyJ");await wait(p,'document.querySelector("#pause-tab-multiplayer")');
