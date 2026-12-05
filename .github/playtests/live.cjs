@@ -87,7 +87,8 @@ async function run() {
   const root=path.resolve(__dirname,"../..",(pierCheck||compare)&&process.argv.includes("--baseline")?"baseline-release":".");
   const html = fs.readFileSync(path.join(root,"index.html"), "utf8");
   const asset = html.match(/<script src="(sundown\.js\?v=[a-f0-9]+)"/)[1];
-  const published=process.env.GITHUB_REF==="refs/heads/main";
+  const publicOpening=process.argv.includes("--pages-opening");
+  const published=process.env.GITHUB_REF==="refs/heads/main"&&(publicOpening||process.env.SUNDOWN_PIN_PLAYTEST!=="1");
   const server = published&&!pierCheck&&!compare&&await liveRelease(html,45000) ? null : await serveCheckout(html,root);
   const site = server ? "http://127.0.0.1:" + server.address().port + "/" : publicSite;
   console.log("Playtesting " + (server ? "runner checkout" : "GitHub Pages") + " · " + asset);
@@ -197,6 +198,14 @@ async function run() {
     ` });
     await send("Page.navigate", { url: site + "?playtest=" + Date.now() });
     await waitFor("document.readyState==='complete' && typeof BayCurbWire==='object'");
+    if(publicOpening){
+      assert(!server,"The opening must load from the public Pages URL");
+      assert.equal(await js("location.origin"),new URL(publicSite).origin);
+      assert(await js("Array.from(document.scripts).some(s=>s.src.endsWith("+JSON.stringify(asset)+"))"));
+      await js("document.querySelector('#play').click()");await waitFor("document.querySelector('#intro').hidden");
+      assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);
+      console.log("PASS public release started from Play without audio or cursor capture",asset);return;
+    }
     assert(await js(`(()=>{const rect=document.querySelector('#intro').getBoundingClientRect();
       return rect.x===0&&rect.y===0&&rect.width===innerWidth&&rect.height===innerHeight&&
         getComputedStyle(document.querySelector('#sky')).position==='absolute';})()`),"Title and sky fill the viewport");

@@ -5749,7 +5749,13 @@
   }
   function lockupStart(){
     if(annexBoat)clearAnnexLaunch();
-    const b=save.civic;b.bookings++;b.room=b.bookings===1?{place:"booking"}:BayCivicLife.record(BayCivicLife.spawn(b.bookings===2?"county":"island"));
+    const b=save.civic;b.bookings++;
+    if(b.bookings===1)b.room={place:"booking"};
+    else{
+      const cell=BayCivicLife.spawn(b.bookings%2===0?"county":"island");
+      cell.call={bill:(Math.floor((b.bookings-2)/2)+hours.day)%3,stage:0};
+      b.room=BayCivicLife.record(cell);
+    }
     pendingCivicBooking=true;civicSave();
   }
   const arrivalNames={booking:["Jail","County booking desk"],county:["Prison","Palm County"],island:["Alcatraz","Island Annex"],ward:["Hospital","Palm County Clinic"]};
@@ -5938,6 +5944,17 @@
   }
   function useCivicRoom(){
     const r=room,plan=BayCivicLife.plans[r.place],goal=BayCivicLife.brief(r);
+    if(goal.p.castCall){
+      const event=BayCountyVisits.act(r);if(!event)return;
+      const show=BayCountyVisits.shows[r.call.bill];
+      if(event.done){
+        const id=r.place+"-"+r.call.bill;
+        if(!save.civic.curtainCalls.includes(id))save.civic.curtainCalls.push(id);
+        const places=[{x:BayCab.cinema.x-.32,z:BayCab.cinema.z},BayLockup.door,BayDrawbridge.iceStep];
+        const exit=places[r.call.bill];leaveRoom();Object.assign(hero,{x:exit.x,z:exit.z});resetFeet();cameraSnap();saveCrewPlace();
+      }else{save.civic.room=BayCivicLife.record(r);civicSave();}
+      note(show.name,event.line,4.5);return;
+    }
     if(BayCountyVisits.activity(r)&&!r.float){
       const line=BayCountyVisits.turn(r,streetTime,save.civic.yard);
       note(r.place==="county"?"Yard wall":"The keeper’s dominoes",line,4);civicSave();return;
@@ -6066,6 +6083,7 @@
     }
     if(room.place==="county"||room.place==="island"){
       room.yardTime=streetTime;if(!BayCountyVisits.activity(room)){room.ball=null;room.tiles=null;}
+      if(room.call?.live)return;
     }
     if(room.supperDay!==undefined&&(room.supperDay!==hours.day||room.supperRev!==save.civic.rev))refreshHomeSupper();
     if(room.float){
@@ -16805,7 +16823,7 @@
       contextHint(...BayHighWater.hint(room.float));
     }else if(room?.kind==="civic"){
       const s=BayCivicLife.brief(room),chapter=BayCivicLife.stageName(room);
-      const duty=room.place==="store"&&room.fitting?room.fitting.item.name+(room.inspect?" · Fitting room":" · Take the tag to Nilo at the counter"):room.place==="county"?BayFloodWatch.prompt(room):room.supper?.hint||"";
+      const duty=room.call?.stage?s.p.label:room.place==="store"&&room.fitting?room.fitting.item.name+(room.inspect?" · Fitting room":" · Take the tag to Nilo at the counter"):room.place==="county"?BayFloodWatch.prompt(room):room.supper?.hint||"";
       $("mode").textContent=chapter;$("speed").textContent="";
       $("objective").hidden=!duty||!$("speech").hidden;
       if(duty){$("objectiveTag").textContent=room.supper?"A Place at the Table":chapter;$("objectiveText").textContent=duty;$("roadTurn").textContent="";}
@@ -20017,6 +20035,7 @@
     }
     if(ev.code==="KeyB"&&bandEnv.deck()){cycleTape();return;}
     if(room){
+      if(BayCountyVisits.finalKey(room,ev.code)){save.civic.room=BayCivicLife.record(room);civicSave();return;}
       if(ev.code==="KeyF")useRoom();
       else if(ev.code==="KeyX"){room.yaw=0;room.pitch=-.09;}
       else if(ev.code==="KeyM")openPanel("map");

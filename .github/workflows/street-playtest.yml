@@ -14,6 +14,11 @@ on:
 permissions:
   contents: read
 
+# The distribution job verifies the public release once. Long browser runs
+# use its identical checkout even when a newer release reaches Pages.
+env:
+  SUNDOWN_PIN_PLAYTEST: "1"
+
 jobs:
   revue:
     needs: distribution
@@ -106,6 +111,9 @@ jobs:
       - name: Wait for this release on Pages
         if: github.ref == 'refs/heads/main'
         run: node .github/playtests/live.cjs --wait-for-pages
+      - name: Press Play on the published release, muted
+        if: github.ref == 'refs/heads/main'
+        run: node .github/playtests/live.cjs street --pages-opening
   motor-book:
     needs: distribution
     name: Portside truck, soundcheck and homes in ${{ matrix.view }}

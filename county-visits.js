@@ -103,5 +103,92 @@
       g.box(-99.65,5.18,44.9,.09,2.45,1.35,"#497572");g.box(-99.74,6.74,44.9,.09,.42,1.64,"#ddcc9f");
     });list.push(["clinic/upper-ward",0,0,0]);
   }
-  window.BayCountyVisits={stairs,landing,beds,stairFloor,atExit,activity,turn,selection,hint,fixtures,ball,exterior,incoming};
+  const shows=[
+    {name:"The Paper Moon",prop:"silver moon",finish:"Step through the paper moon",exit:"Cine Luna’s stage crew opens the scenery onto the street."},
+    {name:"Carnival of Fins",prop:"painted marlin",finish:"Ride the giant marlin float",exit:"The painted marlin rolls out with the Sundown parade."},
+    {name:"The Last Broadcast",prop:"radio star",finish:"Step into the radio serial",exit:"A live cut takes the story from the cell block to the city."}
+  ];
+  const rooms={
+    county:{meal:[[15,5],[15,15],[5,15]],shop:[[5,25],[15,25],[25,25]],yard:[35,15],door:[[50,5],[55,15],[40,25]]},
+    island:{meal:[[15,5],[20,5],[25,5]],shop:[[5,15],[15,15],[25,15]],yard:[25,25],door:[[55,25],[65,35],[45,15]]}
+  };
+  function readCall(v){
+    if(!v||!Number.isInteger(v.bill)||v.bill<0||v.bill>2)return null;
+    const c={bill:v.bill,stage:Number.isInteger(v.stage)&&v.stage>=0&&v.stage<=4?v.stage:0};
+    if(c.stage===4&&v.live===true){c.live=true;c.mark=Number.isInteger(v.mark)?Math.max(-2,Math.min(3,v.mark)):0;}
+    return c;
+  }
+  const paradeTurns=[1,-1,1],radioTakes=[-1,1,-1];
+  function finaleLine(c){
+    if(c.bill===0)return "Backdrop "+(c.mark===1?"aligned":"at "+c.mark)+" · A/D wind to +1 · F open the moon";
+    if(c.mark===3)return c.bill===1?"F · Sound the float horn at the parade gate":"F · Cue the city broadcast";
+    if(c.bill===1)return "Float gate "+(c.mark+1)+" of 3 · "+(paradeTurns[c.mark]>0?"D right":"A left");
+    return "Studio cue "+(c.mark+1)+" of 3 · "+(radioTakes[c.mark]<0?"A for surf":"D for thunder");
+  }
+  function finalKey(r,key){
+    const c=r.call;if(!c?.live||!["KeyA","KeyD","ArrowLeft","ArrowRight"].includes(key))return false;
+    const d=key==="KeyD"||key==="ArrowRight"?1:-1;
+    if(c.bill===0)c.mark=Math.max(-2,Math.min(2,c.mark+d));
+    else if(c.mark<3)c.mark=(c.bill===1?paradeTurns:radioTakes)[c.mark]===d?c.mark+1:0;
+    return true;
+  }
+  function cue(r){
+    if(!r.call||r.visiting)return null;
+    const {stage,bill}=r.call,site=rooms[r.place];if(!site)return null;
+    const show=shows[bill],dish=["red rice","lime stew","orange rolls"][bill];
+    const [where,label]=[
+      [[5,5],"Answer morning count · Join "+show.name],
+      [site.meal[bill],"Lunch line · Collect "+dish],
+      [site.shop[bill],"Workshop · Finish the "+show.prop],
+      [site.yard,r.cueBeat==null?"Yard rehearsal · Start the count-in":"Hit your cue · "+(beatOpen(r)?"NOW":"wait for the downbeat")],
+      [site.door[bill],r.call.live?finaleLine(r.call):show.finish]
+    ][stage];
+    return {x:where[0],z:where[1],label,castCall:true};
+  }
+  function beatOpen(r){const beat=((r.yardTime||0)-r.cueBeat)%1.2;return beat>=.47&&beat<.97;}
+  function act(r){
+    const p=cue(r);if(!p||Math.hypot(p.x-r.x,p.z-r.z)>1.85)return null;
+    const c=r.call,show=shows[c.bill];
+    if(c.stage===3){
+      if(r.cueBeat==null){r.cueBeat=r.yardTime||0;return {line:"Listen to the count with your eyes on the cue light. Press F when it turns green."};}
+      if(!beatOpen(r))return {line:"Early. The next downbeat is yours."};
+      r.cueBeat=null;
+    }
+    if(c.stage===4){
+      if(!c.live){c.live=true;c.mark=0;return {line:finaleLine(c)};}
+      return c.mark===(c.bill===0?1:3)?{done:true,line:show.exit}:{line:finaleLine(c)};
+    }
+    const line=["Counted in. Your lunch ticket is on the call sheet.","Tray’s on the rack. You’re wanted in the workshop.","Prop signed. Meet the cast out in the yard.","That was it. Places for the last scene."][c.stage++];
+    return {line};
+  }
+  function callArt(view,model,r){
+    const p=cue(r);if(!p)return;
+    if(r.call.stage===0)return;
+    const id="county/call-"+r.call.stage+"-"+r.call.bill;
+    model(id,g=>{
+      const stage=r.call.stage,paint=["#e6bd71","#b9624a","#709aa0"][r.call.bill];
+      if(stage===1){
+        g.box(0,.76,0,1.55,.11,.53,"#9bafa2");for(const x of [-.6,.6])g.box(x,.36,0,.09,.73,.38,"#717e75");
+        for(const x of [-.46,0,.46])g.cyl(x,.86,0,.15,.18,.08,8,paint);
+      }else if(stage===2){g.box(0,.69,0,1.43,.13,.6,"#a4845e");g.box(-.62,.35,0,.1,.7,.47,"#72695d");g.box(.62,.35,0,.1,.7,.47,"#72695d");g.cyl(.12,.99,0,.24,.19,.44,6,paint);}
+      else if(stage===3){g.box(0,.8,0,.12,1.6,.13,"#686c61");g.box(0,1.63,0,.64,.37,.22,"#3e4f4c");}
+      else{for(const x of [-1.16,1.16])g.box(x,1.3,0,.19,2.6,.29,paint);g.box(0,2.48,0,2.48,.33,.35,paint);g.box(.87,1.44,0,.44,1.83,.23,"#a05f54");}
+    });
+    view.draw(id,p.x+.91,0,p.z+.50);
+    if(r.call.live){
+      const bill=r.call.bill,prop="county/finale-"+bill;
+      model(prop,g=>{
+        if(bill===0){g.cyl(0,1.35,0,.64,.64,.13,10,"#e5cb87");g.box(0,.58,0,.1,.91,.10,"#8c7156");}
+        else if(bill===1){g.box(0,.65,0,1.7,.67,.8,"#af5e41");g.box(.84,.77,.02,.82,.14,.16,"#d9aa67");g.tri([-.1,.88,-.3],[.1,1.59,.02],[.4,.88,.26],"#dbad67");}
+        else{g.box(0,.9,0,1.15,.74,.53,"#725640");for(const x of [-.34,.34])g.cyl(x,1.36,0,.21,.21,.14,8,"#b7b4a1");}
+      });
+      view.draw(prop,p.x+.53+(r.call.mark||0)*.24,0,p.z+1,bill===1?(r.call.mark||0)*.2:0);
+    }
+    if(r.call.stage===3){
+      const light=beatOpen(r)&&r.cueBeat!=null?"green":"amber",lamp="county/cue-"+light;
+      model(lamp,g=>g.box(0,0,0,.33,.19,.08,light==="green"?"#a2e3a3":"#e7a558"));
+      view.draw(lamp,p.x+.91,1.64,p.z+.64);
+    }
+  }
+  window.BayCountyVisits={stairs,landing,beds,stairFloor,atExit,activity,turn,selection,hint,fixtures,ball,exterior,incoming,shows,readCall,cue,act,callArt,finalKey};
 })();
