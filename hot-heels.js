@@ -155,7 +155,7 @@
       if(x<12+r||z>20.6-r)return false;
       if(z<9.10+r&&(x<13.5+r||x>16.5-r))return false;
       return !(Math.abs(x-18)<1.65+r&&z>15.22-r&&z<17.28+r)
-        &&!(x>22.68-r&&Math.abs(z-15)<2.35+r);
+        &&!(x>22.68-r&&Math.abs(z-15)<2.35+r)&&!(x<13.89+r&&z>19.45-r);
     }
     if(Math.abs(x-11.94)<.10+r&&(z<.30+r||z>3.72-r))return false;
     if(x>12)return !(Math.abs(x-arcade.x)<1.27+r&&z>.89-r&&z<6.25+r)
@@ -775,10 +775,28 @@
           const x=18+dx,z=tossLine.z+dz;
           g.cyl(x,.73,z,.12,.14,.32,8,"#416e5d");g.cyl(x,.92,z,.058,.11,.08,8,"#709180");
           g.cyl(x,1.00,z,.054,.054,.13,8,n===3?"#ffcc6a":"#e9d9b3");
+          g.cyl(x,.74,z,.134,.14,.092,8,n===3?"#dba644":"#cb9573");
         }
-        g.box(18,1.83,20.56,4.85,1.25,.10,"#496c59");
-        BayCutArt.signText(g,"PALMA",.114,"#ffce84",(u,v)=>[18+u,2.05+v,20.49]);
-        BayCutArt.signText(g,"RINGS",.086,"#f4dfa8",(u,v)=>[18+u,1.55+v,20.49]);
+        // The fruit label fills the old loading wall. Paint all of it into the static yard mesh.
+        g.box(18,1.69,20.59,10.8,2.65,.07,"#476955");
+        const wall=(x,y,d=0)=>[x,y,20.547-d];
+        const ridge=[[12.66,.83],[13.9,1.13],[15.2,.93],[16.4,1.29],[17.4,1.10],[18.8,1.36],[20.3,1.11],[21.5,1.52],[23.34,.98]];
+        for(let i=1;i<ridge.length;i++){
+          const a=ridge[i-1],b=ridge[i];g.quad(wall(a[0],.40),wall(a[0],a[1]),wall(b[0],b[1]),wall(b[0],.40),"#779077");
+        }
+        for(let i=0;i<16;i++){
+          const orange=j=>wall(14.12+.81*Math.cos(j*Math.PI/8),1.64+.78*Math.sin(j*Math.PI/8),.01);
+          g.tri(wall(14.12,1.64,.01),orange(i),orange(i+1),"#e69b50");
+        }
+        g.quad(wall(14,2.35,.02),wall(14.30,2.72,.02),wall(14.97,2.76,.02),wall(14.61,2.43,.02),"#b9bd83");
+        BayCutArt.signText(g,"PALMA",.154,"#ffdd98",(u,v)=>[18+u,2.31+v,20.51]);
+        BayCutArt.signText(g,"RINGS",.097,"#fff0ca",(u,v)=>[18+u,1.39+v,20.50]);
+        for(const [x,z,tier] of [[12.77,20.01,0],[13.47,20.01,0],[12.79,20.01,1]]){
+          const y=tier*.47;g.box(x,y+.24,z,.67,.44,.83,"#855d46");
+          for(const h of [.10,.26,.42])g.box(x,y+h,z-.425,.69,.107,.035,"#bf9467");
+          for(const side of [-1,1])g.box(x+side*.285,y+.24,z-.45,.075,.45,.028,"#d1a979");
+          for(const dx of [-.17,.13])for(const dz of [-.22,.06,.24])g.cyl(x+dx,y+.47,z+dz,.087,.109,.13,7,"#dd914d");
+        }
       });view.draw("heels/palma-yard");
       if(room.game?.type==="rings"){
         model("heels/rope-ring",g=>{for(let i=0;i<12;i++){
@@ -891,6 +909,10 @@
     c.strokeStyle="#75594c";c.lineWidth=.14;c.beginPath();c.moveTo(13.5,8.95);c.lineTo(12,8.95);
     c.lineTo(12,20.7);c.lineTo(24,20.7);c.lineTo(24,8.95);c.lineTo(16.5,8.95);c.stroke();
     c.fillStyle="#6c8176";c.fillRect(22.7,12.66,1.30,4.68);
+    c.fillStyle="#b68858";c.fillRect(12.42,19.58,1.41,.86);
+    c.fillStyle="#e59a53";for(const x of [12.60,12.91,13.31,13.60])for(const z of [19.81,20.14]){
+      c.beginPath();c.arc(x,z,.106,0,Math.PI*2);c.fill();
+    }
     c.fillStyle="#ffc879";c.fillRect(16.59,tossLine.z+.22,2.82,.095);
     c.fillStyle="#d0a371";c.fillRect(16.35,15.22,3.30,2.06);
     for(const [dx,dz,n] of bottles){
