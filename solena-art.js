@@ -392,12 +392,13 @@
     const cp=Math.cos(pitch),sp=Math.sin(pitch),cl=Math.cos(lean),sl=Math.sin(lean),y=p[1]*cp-p[2]*sp;
     return [p[0]*cl-y*sl,p[0]*sl+y*cl,p[1]*sp+p[2]*cp];
   }
-  function corners(h,frame){
+  function corners(h,frame,ground){
     const pts=[],raised=h?.bodyLift||0,wh=h?.wheelLift;
     for(const [j,z] of shape.axles.entries())for(const [i,k] of sides.entries()){
       const spring=tilt([k*.667,.649,z-.042],frame.pitch||0,frame.lean||0);spring[1]+=raised;
       const arm=tilt([k*.405,.332,z+(j?-.184:.220)],frame.pitch||0,frame.lean||0);arm[1]+=raised;
-      const hub=[k*(shape.track-.085),shape.wheel+(wh?.[j*2+i]||0),z];
+      const corner=j*2+i,road=frame.roadWheelY?frame.roadWheelY[corner]+.008-ground:0;
+      const hub=[k*(shape.track-.085),road+shape.wheel+(wh?.[corner]||0),z];
       const perch=[k*.732,hub[1]-.102,z+.037],inner=[k*.825,hub[1]-.060,z];
       pts.push({k,j,z,hub,perch,spring,arm,inner});
     }return pts;
@@ -414,8 +415,8 @@
       g.pole(a,q,.054,"#a49675",8);g.pole(mid(a,b,Math.max(0,stop-.038/gap)),q,.061,chrome,8);g.pole(q,b,.030,edge,7);
     }
   }
-  function gear(h,frame,rod,joint){
-    const points=corners(h,frame);
+  function gear(h,frame,rod,joint,ground=0){
+    const points=corners(h,frame,ground);
     for(let axle=0;axle<2;axle++){
       const left=points[axle*2].hub,right=points[axle*2+1].hub;
       rod(left,right,"axle");if(!axle)joint(mid(left,right,.5));
@@ -429,7 +430,7 @@
   function stillGear(g){gear(null,{pitch:0,lean:0},(a,b,k)=>leg(g,a,b,k),p=>diff(g,...p));}
   function runningGear(list,model,v,ground,h=v.hydraulic){
     const sn=Math.sin(v.yaw),cs=Math.cos(v.yaw),world=p=>[v.x+p[0]*cs+p[2]*sn,ground+p[1],v.z-p[0]*sn+p[2]*cs];
-    if(!h||Math.abs(h.bodyLift||0)+Math.abs(v.pitch||0)+Math.abs(v.lean||0)<.018&&!(h.wheelLift||[]).some(x=>x>.016)){
+    if(!v.roadWheelY&&(!h||Math.abs(h.bodyLift||0)+Math.abs(v.pitch||0)+Math.abs(v.lean||0)<.018&&!(h.wheelLift||[]).some(x=>x>.016))){
       model("solena-gear/rest",stillGear);list.push(["solena-gear/rest",v.x,ground,v.z,v.yaw]);return;
     }
     gear(h,v,(p,q,kind)=>{
@@ -437,7 +438,7 @@
       const size=Math.max(1,Math.round(len*28)),l=size/28,id="solena-gear/"+kind+size;
       model(id,g=>leg(g,[0,0,-l*.5],[0,0,l*.5],kind));
       list.push([id,(a[0]+b[0])*.5,(a[1]+b[1])*.5,(a[2]+b[2])*.5,Math.atan2(dx,dz),-Math.atan2(dy,Math.hypot(dx,dz))]);
-    },p=>{model("solena-gear/diff",g=>diff(g,0,0,0));list.push(["solena-gear/diff",...world(p),v.yaw]);});
+    },p=>{model("solena-gear/diff",g=>diff(g,0,0,0));list.push(["solena-gear/diff",...world(p),v.yaw]);},ground);
   }
   function origin(g,x,z){for(let i=0;i<g.vertices.length;i+=6){g.vertices[i]-=x;g.vertices[i+2]-=z;}}
   function coach(g,doors,wind,panels,roof,paint){

@@ -6,6 +6,15 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
       if(v&&v===q.ride&&Math.abs(x-BayHotHeels.roomX(v.z))<.001&&Math.abs(z-BayHotHeels.roomZ(v.x))<.001)q.curbCar=name;
       return curb3d.apply(this,arguments);};
     const curb2d=BayMapTraffic.draw;BayMapTraffic.draw=function(c,v,x,y,s){if(v===q.ride&&x===0&&y===0&&s===1)q.curbCar=v.model;return curb2d.apply(this,arguments);};
+    const streetList=BayView.prototype.drawStreetList;BayView.prototype.drawStreetList=function(items){
+      if(q.measureTyres&&q.driver===q.ride){
+        const wheels=items.filter(a=>a[0].startsWith(q.ride.model+"/wheel")&&Math.hypot(a[1]-q.ride.x,a[3]-q.ride.z)<4);
+        if(wheels.length===4){
+          const y=wheels.map(a=>q.ground(a[1],a[3])),radius=bayCarLayout(q.ride.kind).wheel;
+          if(Math.max(...y)-Math.min(...y)>.08)q.tyreGap=Math.max(...wheels.map((a,i)=>Math.abs(a[2]-y[i]-radius-.008)));
+        }
+      }
+      return streetList.apply(this,arguments);};
     const beginView=BayView.prototype.begin;BayView.prototype.begin=function(){const result=beginView.apply(this,arguments);q.view=this;return result;};
     const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h)=>{q.club=r;q.head=h;return draw(r,h);};
     const traverse=BayRooftops.Traversal.prototype.step;BayRooftops.Traversal.prototype.step=function(dt,h){
@@ -29,7 +38,9 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await verify("q.radar?.route?.maneuver?.kind==='right'&&document.querySelector('#roadTurn').textContent.includes('Quarry Switchbacks')");
   await snap("quarry-fork");
   const range=await js("q.radar.route.maneuver.range");
+  if(mode==="street")await js("q.measureTyres=true");
   await key("keyDown","KeyW");try{await verify("q.radar.route.maneuver.range<="+(range-4));}finally{await key("keyUp","KeyW");}
+  if(mode==="street"){await verify("q.tyreGap<.015");await js("q.measureTyres=false");}
   await js("BayDriving.settle(q.ride);true");await tap("KeyE");await verify("!q.driver&&!q.seat&&q.radar?.player");
   if(mode==="street"){
     await stage("({x:94.4,z:536.4,yaw:-Math.PI/4})");
@@ -91,12 +102,12 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await js("[...document.querySelectorAll('#panelBody button')].find(b=>b.innerText.includes('Take the picture')).click()");
   await verify("document.querySelector('#panel').hidden&&JSON.parse(localStorage.getItem('sundownBay.v1')).barberBook.print?.pose===2");
   await approach(86.65,-94.2,.32);
-  await js("q.ride=q.fleet.find(v=>v.garageKey==='coupe@149.00,-22.80');Object.assign(q.ride,{x:82,z:-94,yaw:0});BayDriving.settle(q.ride);true");
+  await js("q.ride=q.fleet.find(v=>v.garageKey==='coupe@149.00,-22.80');Object.assign(q.ride,{x:77.1,z:-89,yaw:Math.PI/2});BayDriving.settle(q.ride);true");
   await stage("BayDriving.world(q.ride,-1.9,0)");await tap("KeyE");await verify("q.driver===q.ride");
-  await key("keyDown","KeyW");try{await verify("q.ride.z> -90.7");}finally{await key("keyUp","KeyW");}
-  await key("keyDown","Space");try{await verify("Math.abs(q.ride.speed)<.2");}finally{await key("keyUp","Space");}
+  await key("keyDown","KeyW");try{await verify("q.ride.x>79.5");}finally{await key("keyUp","KeyW");}
+  await key("keyDown","Space");try{await verify("Math.hypot(q.ride.vx,q.ride.vz)<.24");}finally{await key("keyUp","Space");}
   await tap("KeyE");await verify("!q.driver&&!q.seat");
-  await stage("({x:84.4,z:BayHotHeels.door.z})");await approach(86.95,-89,.24);
+  await stage("({x:86.3,z:BayHotHeels.door.z})");await approach(86.95,-89,.24);
   await verify("BayHotHeels.swing>1.35");await snap("open-club-door");await js("q.rig.reset(q.h,Math.PI/2);true");
   await key("keyDown","KeyW");try{await verify("BayHotHeels.swing>.35");await verify("q.club?.z> -2.85");}finally{await key("keyUp","KeyW");}
   async function walk(x,z){
@@ -104,7 +115,8 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
     await key("keyDown","KeyW");try{await verify("Math.hypot(q.club.x-("+x+"),q.club.z-("+z+"))<.47",12000);}finally{await key("keyUp","KeyW");}
   }
   await walk(0,-3.81);await js("q.club.yaw=Math.atan2(BayHotHeels.roomX(q.ride.z)-q.club.x,BayHotHeels.roomZ(q.ride.x)-q.club.z);q.curbCar=null;true");
-  await verify("q.curbCar===q.ride.model&&BayHotHeels.swing>1.3");await snap("neon-curb");
+  await verify("q.curbCar===q.ride.model&&BayHotHeels.swing>1.3");
+  console.log("Parked outside Hot Heels",await js("({car:[q.ride.x,q.ride.z],door:[q.club.x,q.club.z],view:q.club.yaw})"));await snap("neon-curb");
   await walk(-2.45,-3.81);await tap("KeyF");
   await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Copper curls, Wink')");
   await tap("Escape");await verify("document.querySelector('#panel').hidden");

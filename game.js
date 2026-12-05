@@ -14384,10 +14384,12 @@
     if(deck){const relative=v.yaw-deck.yaw;return {...v,pitch:v.pitch-Math.atan(deck.grade*Math.cos(relative)),lean:v.lean-Math.atan(deck.grade*Math.sin(relative)),onDeck:true};}
     if(BayButtonwoodYard.onRamp(v.x,v.z)||v.z>=414&&BayNorthCounty.land(v.x,v.z)){
       const shape=v.footprint?.axles?v.footprint:bayCarLayout(v.kind),[back,front]=shape.axles;
-      const wheel=(side,axle)=>{const p=BayDriving.world(v,side*shape.track,axle);return footLevel(p.x,p.z);};
+      const track=shape.track-.085,h=v.hydraulic;
+      const wheel=(side,axle)=>{const p=BayDriving.world(v,side*track,axle);return footLevel(p.x,p.z);};
       const fl=wheel(-1,front),fr=wheel(1,front),bl=wheel(-1,back),br=wheel(1,back);
-      const forward=(fl+fr-bl-br)/(2*(front-back)),across=(fr+br-fl-bl)/(4*shape.track);
-      return {...v,pitch:(v.pitch||0)-Math.atan(forward),lean:(v.lean||0)+Math.atan(across/Math.hypot(1,forward))};
+      const forward=(fl+fr-bl-br)/(2*(front-back)),across=(fr+br-fl-bl)/(4*track);
+      return {...v,roadWheelY:[bl,br,fl,fr],pitch:(v.pitch||0)+(h?.pitch||0)-Math.atan(forward),
+        lean:(v.lean||0)+(h?.lean||0)+Math.atan(across/Math.hypot(1,forward))};
     }
     const grade=v.z>181?BayCut.grade(v.x,v.z):0,h=v.hydraulic;if(!grade&&(!h||h.rest))return v;
     return {...v,pitch:(v.pitch||0)+(h?.pitch||0)-Math.atan(grade*Math.cos(v.yaw)),lean:(v.lean||0)+(h?.lean||0)-Math.atan(grade*Math.sin(v.yaw))};
@@ -14432,9 +14434,11 @@
         const damaged=side===v.flatSide&&axle===v.flatAxle;
         const out=damaged&&phase>0 ? .33*Math.sin(Math.PI*clamp((phase-.22)/.54,0,1))**2 : 0;
         const w=BayDriving.world(v,side*(s.track-.085+out),axle);
-        const drop=damaged?flat*s.wheel*.25:0,lift=h?.wheelLift[(axle===s.axles[0]?0:2)+(side>0?1:0)]||0;
+        const corner=(axle===s.axles[0]?0:2)+(side>0?1:0);
+        const drop=damaged?flat*s.wheel*.25:0,lift=h?.wheelLift[corner]||0;
+        const surface=v.roadWheelY?v.roadWheelY[corner]+.008:wheelBase;
         const tilted=v.onLift||v.onDeck;
-        const wheel=tilted?chassisPoint(v,side*(s.track-.085+out),s.wheel-drop,axle,ground):{...w,y:wheelBase+lift+s.wheel-drop};
+        const wheel=tilted?chassisPoint(v,side*(s.track-.085+out),s.wheel-drop,axle,ground):{...w,y:surface+lift+s.wheel-drop};
         list.push([rig.wheels[side],wheel.x,wheel.y,wheel.z,v.yaw+(axle>0?v.steer:0),v.wheelSpin+(axle<0?v.rearSpin||0:0)+(tilted?v.pitch:0)]);
       }
     }

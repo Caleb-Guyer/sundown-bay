@@ -751,7 +751,7 @@
       scale=Math.min(w/5.9,h/3.8);centerX=(r.x+(r.actors?.find(a=>a.name==="June")?.x??marks[1].x))*.5;centerZ=r.z;
     }else if(!r.game&&Math.abs(r.x)<6){
       const near=Math.min(1,Math.max(0,(-r.z-1)/3))*(1-Math.abs(r.x)/6);
-      centerZ-=6.5*near;
+      centerZ-=10*near;
     }
     c.fillStyle="#342b34";c.fillRect(0,0,w,h);c.save();c.translate(w/2-centerX*scale,h/2+centerZ*scale);c.scale(scale,-scale);
     if(drawCurb){
