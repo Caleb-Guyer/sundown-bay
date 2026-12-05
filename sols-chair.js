@@ -5,7 +5,7 @@
   const cameraMark={x:92.26,z:-94.20};
   const inside=p=>p.x>88.72&&p.x<94.35&&p.z> -98.22&&p.z< -91.67&&p.y<3;
   const atMark=p=>inside(p)&&Math.hypot(p.x-cameraMark.x,p.z-cameraMark.z)<1.18;
-  const poses=["Straight on","Over the shoulder","Wink","Vic’s red puck"];
+  const poses=["Straight on","Over the shoulder","Wink","Vic’s red puck","Palma citrus ribbon"];
   function fitShop(g,block){
     const box=(x,y,z,w,h,d,color)=>g.box(x,y,z,w,h,d,color);
     // Warm linoleum, a waiting bench, and the counter Sol built around his sink.

@@ -30,13 +30,26 @@
     }
   }
   let swing=0;
-  function moveDoor(dt,approach){
-    const target=approach?1.49:0;
-    if(swing!==target){swing+=(target-swing)*-Math.expm1(-dt*(approach?8:3.3));if(Math.abs(swing-target)<.005)swing=target;}
+  function leafDistance(x,z,angle){
+    const dx=x+doorWidth/2,dz=z-innerSill,cs=Math.cos(angle),sn=Math.sin(angle);
+    const along=Math.max(0,Math.min(doorWidth,dx*cs+dz*sn));
+    return Math.hypot(dx-along*cs,dz-along*sn);
+  }
+  function walkClear(x,z,r){
+    return clear(x,z,r)&&(z>innerSill+doorWidth+r+.06||Math.abs(x)>doorWidth+r||
+      leafDistance(x,z,swing)>r+.045);
+  }
+  function moveDoor(dt,approach,walker){
+    const target=approach?3.02:0;
+    if(swing===target)return;
+    const next=swing+(target-swing)*-Math.expm1(-dt*(approach?8:3.3));
+    if(walker&&walker.z<innerSill+doorWidth+.30&&Math.abs(walker.x)<2&&
+      leafDistance(walker.x,walker.z,next)<.275&&leafDistance(walker.x,walker.z,next)<leafDistance(walker.x,walker.z,swing))return;
+    swing=Math.abs(next-target)<.005?target:next;
   }
   function openPassage(x){
     const jamb=doorWidth/2-.36;
-    return swing>1.14&&x<jamb&&x> -jamb+doorWidth*Math.cos(swing);
+    return swing>1.14&&x<jamb&&x> -jamb+doorWidth*Math.max(0,Math.cos(swing));
   }
   function atSill(p){return p.x>hinge.x-.43&&p.x<hinge.x+.04&&openPassage(roomX(p.z));}
   function leaf(model){
@@ -96,10 +109,11 @@
     return {x:tossLine.x+aim*.24*t,z:tossLine.z+.34+(1.70+1.94*strength)*t,
       y:1.09+2.8*t*(1-t)+.035*t};
   }
-  function ringValue(shot){
+  function ringBottle(shot){
     const at=ringPoint(shot.aim,shot.strength,1);
-    return bottles.find(([x,z])=>Math.hypot(at.x-tossLine.x-x,at.z-tossLine.z-z)<.135)?.[2]||0;
+    return bottles.find(([x,z])=>Math.hypot(at.x-tossLine.x-x,at.z-tossLine.z-z)<.135);
   }
+  const ringValue=shot=>ringBottle(shot)?.[2]||0;
   const ringScore=g=>g.throws.reduce((points,shot)=>points+ringValue(shot),0);
   function savedRings(g,x,z){
     if(!g||Math.hypot(x-tossLine.x,z-tossLine.z)>.35||!Array.isArray(g.throws)||g.throws.length>4)return null;
@@ -143,7 +157,9 @@
   function guestPose(p){
     if(!p||!inRange(p.x,-11.8,24)||!inRange(p.z,-4.4,20.6)||p.z>8.7&&p.x<12||!inRange(p.yaw,-Math.PI,Math.PI)||!inRange(p.stride,-1,1))return null;
     const high=Number.isInteger(p.high)&&inRange(p.high,0,250)?p.high:0;
-    return {x:p.x,z:p.z,yaw:p.yaw,stride:p.stride,high,roll:rollState(p.roll,p.x,p.z)};
+    const ringBest=Number.isInteger(p.ringBest)&&inRange(p.ringBest,0,15)?p.ringBest:0;
+    return {x:p.x,z:p.z,yaw:p.yaw,stride:p.stride,high,roll:rollState(p.roll,p.x,p.z),
+      ringBest,rings:savedRings(p.rings,p.x,p.z)};
   }
   const regulars=[
     {name:"June",x:9.98,z:4.45,yaw:-2.42,role:"local",style:2,colors:["#aa795f","#b88859","#504751"]},
@@ -256,7 +272,7 @@
   }
   function open(saved){
     const v=visit(saved),r={kind:"heels",x:0,z:-3.65,yaw:0,pitch:-.04,stride:0,bob:0};
-    r.lastEnd=readEnd();r.rollBest=best("arcade-roll");
+    r.lastEnd=readEnd();r.rollBest=best("arcade-roll");r.ringBest=best("palma-rings");
     if(v){Object.assign(r,{x:v.x,z:v.z,yaw:v.yaw,pitch:v.pitch});if(v.duet){r.game=duet(v.duet.side,v.duet.round,v.duet.bank);r.playedJune=true;}
       else if(v.rings)r.game=v.rings;
       else if(v.roll)r.game=v.roll;
@@ -402,7 +418,14 @@
       g.age%=2;
       if(g.shot&&(g.flight+=dt)>=1){
         g.throws.push(g.shot);g.shot=null;g.flight=g.age=0;
-        if(g.throws.length===5){const n=ringScore(g);r.result="Palma Rings · "+n+"/15 · Best "+best("palma-rings",n);r.game=null;}
+        if(g.throws.length===5){
+          const n=ringScore(g);r.ringBest=best("palma-rings",n);
+          r.result="Palma Rings · "+n+"/15 · Best "+r.ringBest;
+          if(new Set(g.throws.map(ringBottle).filter(Boolean)).size===bottles.length){
+            best("citrus-ribbon",1);r.result+=" · Citrus ribbon! Wear it for Sol’s camera";
+          }
+          r.game=null;
+        }
       }
       return;
     }
@@ -465,8 +488,14 @@
     const g=r.game;
     if(!g){
       const a=action(r);
-      if(a==="rings")return ["F",r.result?.startsWith("Palma Rings")?r.result+" · Play again":"Palma Rings · Five rope rings · Best "+best("palma-rings")+"/15"];
-      if(r.z>8.7)return ["","Palma Rings · Step up to the painted orange line"];
+      if(r.z>8.7){
+        const player=guests.find(p=>p.rings);
+        if(player)return ["",player.name+" at the line · Ring "+(player.rings.throws.length+1)+"/5 · "+ringScore(player.rings)+" points"];
+        const leader=guests.reduce((top,p)=>p.ringBest>(top?.ringBest||0)?p:top,null);
+        const score=leader?" · "+leader.name+"’s best "+leader.ringBest+"/15":"";
+        if(a==="rings")return ["F",(r.result?.startsWith("Palma Rings")?r.result+" · Play again":"Palma Rings · Five rope rings · Best "+r.ringBest+"/15")+score];
+        return ["",(r.result?.startsWith("Palma Rings")?r.result:"Palma Rings · Step up to the painted orange line")+score];
+      }
       if(a==="race-flyer"){
         const race=raceFlyer(r),time=cards[race.id]?.best;
         return ["F",race.driver+" · "+race.street+" · "+(time?"Your best "+time.toFixed(2)+" s · ":"")+"Mark starting light"];
@@ -490,7 +519,7 @@
     if(g.type==="rings"){
       const last=g.throws.at(-1);
       if(g.shot)return ["E","Ring in flight · "+ringScore(g)+" points · Leave"];
-      return ["A/D · F","Ring "+(g.throws.length+1)+"/5 · Aim "+(g.aim||"center")+" · Power "+Math.round(power(g)*100)+"%"+(last?" · Last +"+ringValue(last):"")+" · Gold neck scores 3"];
+      return ["A/D · F","Ring "+(g.throws.length+1)+"/5 · Aim "+(g.aim||"center")+" · Power "+Math.round(power(g)*100)+"%"+(last?" · Last +"+ringValue(last):"")+" · Gold scores 3 · Ring all three for a ribbon"];
     }
     if(g.type==="signal")return ["F",!g.waiting?g.reply+" · "+g.score+" points":
       "Start "+(g.tries+1)+"/3 · "+(g.age>=g.greenAt?"GREEN · Hit it!":"Wait for green")+" · E to leave"];
@@ -798,12 +827,13 @@
           for(const dx of [-.17,.13])for(const dz of [-.22,.06,.24])g.cyl(x+dx,y+.47,z+dz,.087,.109,.13,7,"#dd914d");
         }
       });view.draw("heels/palma-yard");
-      if(room.game?.type==="rings"){
+      const rings=room.game?.type==="rings"?room.game:guests.find(p=>p.rings)?.rings;
+      if(rings){
         model("heels/rope-ring",g=>{for(let i=0;i<12;i++){
           const rim=j=>[.209*Math.cos(j*Math.PI/6),0,.209*Math.sin(j*Math.PI/6)];
           g.pole(rim(i),rim(i+1),.027,i%3?"#f2c981":"#a65d45",5);
         }});
-        ringPositions(room.game,(x,y,z)=>view.draw("heels/rope-ring",x,y,z));
+        ringPositions(rings,(x,y,z)=>view.draw("heels/rope-ring",x,y,z));
       }
     }
     const signal=room.game?.type==="signal"?room.game:null;
@@ -919,7 +949,8 @@
       c.fillStyle="#416e5d";c.beginPath();c.arc(18+dx,tossLine.z+dz,.14,0,Math.PI*2);c.fill();
       c.fillStyle=n===3?"#ffcc6a":"#e9d9b3";c.beginPath();c.arc(18+dx,tossLine.z+dz,.068,0,Math.PI*2);c.fill();
     }
-    if(r.game?.type==="rings")ringPositions(r.game,(x,y,z)=>{c.strokeStyle="#ffda95";c.lineWidth=.055;
+    const rings=r.game?.type==="rings"?r.game:guests.find(p=>p.rings)?.rings;
+    if(rings)ringPositions(rings,(x,y,z)=>{c.strokeStyle="#ffda95";c.lineWidth=.055;
       c.beginPath();c.arc(x,z,.209,0,Math.PI*2);c.stroke();});
     c.fillStyle="#d3a77c";c.fillRect(11.85,-4.5,.18,4.8);c.fillRect(11.85,3.72,.18,5.18);
     c.fillStyle="#b77c62";for(const z of [-4.53,4.52])c.fillRect(22.82,z,1.20,3.8);
@@ -1116,5 +1147,5 @@
   function curbMesh(g){
     for(const {x,z,w,d,y,color} of curbSurfaces)g.quad([x,y,z],[x,y,z+d],[x+w,y,z+d],[x+w,y,z],color);
   }
-  window.BayHotHeels={door,roomX,roomZ,houses,curbMesh,moveDoor,atSill,openPassage,outside,facadeMap,streetDoorMap,get swing(){return swing;},clear,draw,map,position,occupants,music,records,Decks,barber,cuts,haircut,action,raceFlyer,begin,input,tick,prompt,visit,open,guestPose,danceFoot,scoreLine,hasPrizePuck:()=>best("rail-three")>0};
+  window.BayHotHeels={door,roomX,roomZ,houses,curbMesh,moveDoor,atSill,openPassage,outside,facadeMap,streetDoorMap,get swing(){return swing;},clear,walkClear,draw,map,position,occupants,music,records,Decks,barber,cuts,haircut,action,raceFlyer,begin,input,tick,prompt,visit,open,guestPose,danceFoot,scoreLine,hasPrizePuck:()=>best("rail-three")>0,hasCitrusRibbon:()=>best("citrus-ribbon")>0};
 })();

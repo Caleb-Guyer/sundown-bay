@@ -5349,6 +5349,7 @@
     resetPointer();
   }
   function enterRevue(walking=false){
+    if(!walking)BayHotHeels.moveDoor(1,true);
     room=enterVenue(BayHotHeels.open());
     if(walking){room.x=BayHotHeels.roomX(hero.z);room.z=-3.86;room.yaw=cameraRig.yaw-Math.PI/2;}
     doorwayInput(walking);lastHud=lastMap=-10;hud();
@@ -6040,9 +6041,9 @@
     if(room.place==="county")BayFloodWatch.tick(room,dt);
     if(roomArmed())roomProjectiles(dt);
     if(room.kind==="heels"&&room.game){
-      const rolling=room.game.type==="roll";
+      const table=room.game.type;
       BayHotHeels.tick(room,dt);
-      if(rolling&&!room.game&&friendDrive.clubGuests().length){room.x=19.5;room.z=.15;}
+      if(!room.game&&(table==="roll"||table==="rings")&&friendDrive.clubGuests().length)room.x=19.65;
       return;
     }
     if(room.inspect)return;
@@ -6064,7 +6065,7 @@
     const pace=room.kind==="civic"&&held("ShiftLeft","ShiftRight")?4.7:2.45;
     const step=pace*dt/Math.max(1,Math.hypot(f,s)),sin=Math.sin(room.yaw),cos=Math.cos(room.yaw);
     const x=room.x+step*(sin*f+cos*s),z=room.z+step*(cos*f-sin*s),oldX=room.x,oldZ=room.z;
-    const clear=room.kind==="civic"?(x,z,r)=>BayCivicLife.clear(room,x,z,r):room.kind==="booking"?BayLockup.clear:room.kind==="heels"?BayHotHeels.clear:BayMarlinRoom.clear;
+    const clear=room.kind==="civic"?(x,z,r)=>BayCivicLife.clear(room,x,z,r):room.kind==="booking"?BayLockup.clear:room.kind==="heels"?BayHotHeels.walkClear:BayMarlinRoom.clear;
     if(clear(x,room.z,.23))room.x=x;
     if(clear(room.x,z,.23))room.z=z;
     if(room.kind==="heels"&&room.z< -4.10&&z<oldZ&&BayHotHeels.openPassage(room.x)){leaveRoom(true);return;}
@@ -6086,7 +6087,7 @@
       }
       else if(action==="records"){const head=recordRack.floor();head.index=(head.index+1)%BayHotHeels.records.length;head.offset=0;head.cue=(head.cue||0)+1;}
       else if(["floor","table","vic","june","roll","signal","rings"].includes(action)){
-        if(action==="roll"&&friendDrive.clubGuests().some(p=>p.roll))return;
+        if((action==="roll"||action==="rings")&&friendDrive.clubGuests().some(p=>p[action]))return;
         keys.clear();BayHotHeels.begin(room,action,recordRack.floor().index);
       }
       return;
@@ -9982,11 +9983,12 @@
     const paint=()=>{picture.setAttribute("aria-label",BaySecondUnit.names[p.lead]+" with "+BayHotHeels.cuts[p.cut]+", "+BaySolsChair.poses[p.pose]);BaySolsChair.printCard(picture,p);};
     paint();if(!atShop)return;
     const choices=document.createElement("div");choices.className="sol-poses";body.append(choices);
-    const poses=BayHotHeels.hasPrizePuck()?BaySolsChair.poses:BaySolsChair.poses.slice(0,3);
-    const buttons=poses.map((name,i)=>{
+    const buttons=[];
+    BaySolsChair.poses.forEach((name,i)=>{
+      if(i===3&&!BayHotHeels.hasPrizePuck()||i===4&&!BayHotHeels.hasCitrusRibbon())return;
       const button=document.createElement("button");button.type="button";button.textContent=name;button.setAttribute("aria-pressed",String(i===0));
-      button.onclick=()=>{p.pose=i;for(const [j,b] of buttons.entries())b.setAttribute("aria-pressed",String(i===j));paint();};
-      choices.append(button);return button;
+      button.onclick=()=>{p.pose=i;for(const b of buttons)b.setAttribute("aria-pressed",String(b===button));paint();};
+      choices.append(button);buttons.push(button);
     });
     body.append(makeButton("Take the picture","June keeps the latest print on the wall at Hot Heels.","Shutter",()=>exchangeSale(()=>{
       if(panel!=="sol-camera"||!atSolCamera()||p.lead!==unit.lead)return;
@@ -18351,7 +18353,8 @@
     pose.outfit=worn();pose.lead=unit.lead;pose.wanted=heat;
     if(room?.kind==="heels"&&!campaign.scene&&!campaign.table&&!streetRisk.down){
       pose.club=BayHotHeels.guestPose({x:room.x,z:room.z,yaw:Math.atan2(Math.sin(room.yaw),Math.cos(room.yaw)),
-        stride:room.bob>.004?Math.sin(room.stride):0,high:room.rollBest||0,roll:room.game?.type==="roll"?room.game:null});
+        stride:room.bob>.004?Math.sin(room.stride):0,high:room.rollBest||0,roll:room.game?.type==="roll"?room.game:null,
+        ringBest:room.ringBest||0,rings:room.game?.type==="rings"?room.game:null});
     }
     if(car&&!transfer&&friendWorld?.live){
       const seat=friendWorld.seat();if(seat?.v===car){pose.vehicleId=seat.key;pose.seat=seat.side;}
@@ -19976,12 +19979,12 @@
     }
     if(friendDrive.phase==="connected"){
       const updateFriendMap=refreshFriendMap&&now>=friendDrive.next;
-      if(now>=friendDrive.next&&room?.game?.type==="roll"){
-        // Two players can reach the brass line between network updates. The room
-        // seat order breaks that tie identically on all clients.
+      if(now>=friendDrive.next&&(room?.game?.type==="roll"||room?.game?.type==="rings")){
+        // When two players claim the same line between packets, every peer uses the same seat order.
+        const table=room.game.type;
         const self=friendDrive.localId||(friendDrive.role==="host"?"host":"guest1");
-        const first=friendDrive.clubGuests(now).find(p=>p.roll&&p.id<self);
-        if(first){room.game=null;room.x=19.5;room.result=first.name+" has the lane";lastHud=-10;}
+        const first=friendDrive.clubGuests(now).find(p=>p[table]&&p.id<self);
+        if(first){room.game=null;room.x=19.65;room.result=first.name+" has the "+(table==="roll"?"lane":"line");lastHud=-10;}
       }
       friendDrive.tick(now,friendPose);
       const other=friendDrive.remote;
@@ -20117,9 +20120,9 @@
     const raw=Math.max(0,(now-last)/1000),dt=clamp(raw,0,.10)*(transit.waitFast&&!panel?4:1);last=now;
     if(play&&!panel){
       const door=BayHotHeels.door;
-      const near=room?.kind==="heels"?Math.abs(room.x)<1.15&&room.z< -3.18:
+      const near=room?.kind==="heels"?Math.abs(room.x)<1.15&&room.z< -2.35:
         Math.abs(hero.z-door.z)<1.05&&Math.abs(hero.x-door.x)<1.4&&onStreetFeet()&&!heat&&!streetAction.slot;
-      BayHotHeels.moveDoor(dt,near);
+      BayHotHeels.moveDoor(dt,near,room?.kind==="heels"?room:null);
     }
     if(seatSearch)stepSeat(dt);
     if(porchVisit)stepPorch(dt);

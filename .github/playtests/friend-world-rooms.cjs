@@ -154,7 +154,7 @@ async function fourSeats(host,guests,{wait,click,menu}){
       BayHotHeels.open=function(){return window.crewClub=open.apply(this,arguments);};
       for(const [method,index] of [["map",4],["draw",7]]){
         const paint=BayHotHeels[method];BayHotHeels[method]=function(){
-          const friends=arguments[index]||[];window.clubScene={view:method,ids:friends.map(f=>f.id),ball:friends.some(f=>f.roll?.phase==="roll")};
+          const friends=arguments[index]||[];window.clubScene={view:method,ids:friends.map(f=>f.id),ball:friends.some(f=>f.roll?.phase==="roll"),ring:friends.some(f=>f.rings?.shot)};
           return paint.apply(this,arguments);};
       }
       Object.assign(crewWalker,BayHotHeels.door);}`);
@@ -185,11 +185,30 @@ async function fourSeats(host,guests,{wait,click,menu}){
   await wait(watcher,"document.querySelector('#context').textContent.includes('best "+high+"')");
   await watcher.tap("KeyF");await wait(player,"document.querySelector('#context').textContent.includes('at the rail')");
   await watcher.tap("KeyE");
+  for(const [i,p] of people.entries()){
+    await p.read("Object.assign(crewClub,{x:"+[19.7,17.35,18,16.5][i]+",z:13.2,yaw:0});true");
+  }
+  await player.tap("KeyF");await wait(player,"s.local.club?.rings?.throws.length===0");
+  await wait(watcher,"document.querySelector('#context').textContent.includes('Ring 1/5')");
+  await watcher.tap("KeyF");assert(!await watcher.read("Boolean(crewClub.game)"));
+  for(let i=0;i<5;i++){
+    await wait(player,"crewClub.game?.throws.length==="+i+"&&!crewClub.game.shot&&crewClub.game.age>.73&&crewClub.game.age<.82");
+    await player.tap("KeyF");
+    if(i===0){
+      await Promise.all([host,watcher,guests[2]].map(p=>wait(p,"clubScene.ring")));
+      await watcher.capture("meetup-palma-rings.jpg");
+    }
+  }
+  await wait(player,"!crewClub.game&&crewClub.ringBest>0");
+  const ringBest=await player.read("crewClub.ringBest");
+  await wait(watcher,"document.querySelector('#context').textContent.includes('best "+ringBest+"/15')");
+  await watcher.tap("KeyF");await wait(player,"document.querySelector('#context').textContent.includes('at the line')");
+  await watcher.tap("KeyE");
   for(const p of people){
     await p.read("Object.assign(crewClub,{x:0,z:-3.92});true");await p.tap("KeyF");
     await wait(p,"s.local?.kind==='foot'&&!s.local.club");
   }
   await wait(host,"s.drawables().length===3&&!s.clubGuests().length");
-  console.log("PASS all four entered Hot Heels, saw the other three inside, watched a five-ball round, passed the lane to the next player and returned to the street. Visiting high score",high);
+  console.log("PASS all four entered Hot Heels, watched the arcade and courtyard in both views, exchanged turns and returned to the street. Visiting scores",high,ringBest);
 }
 module.exports={observe,check,fourSeats};

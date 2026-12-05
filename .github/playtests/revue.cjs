@@ -172,7 +172,16 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await verify("q.club.game?.type==='rings'");
   await verify("q.club.game.age>.71&&q.club.game.age<.81");await tap("Space");
   await verify("q.club.game?.flight>.18");await snap("palma-rings");
-  await verify("q.club.game?.throws.length===1");await tap("KeyE");
+  await verify("q.club.game?.throws.length===1");
+  for(const [i,aim] of [-3,3,0,0].entries()){
+    await verify("q.club.game?.throws.length==="+(i+1)+"&&!q.club.game.shot");
+    const change=aim-await js("q.club.game.aim");
+    for(let n=0;n<Math.abs(change);n++)await tap(change>0?"KeyD":"KeyA");
+    const power=aim?.29:.78;
+    await verify("Math.abs(1-Math.abs(1-q.club.game.age)-"+power+")<.047");
+    await tap("KeyF");
+  }
+  await verify("!q.club.game&&BayHotHeels.hasCitrusRibbon()");
   await walk(15,10);await walk(15,3);
   await walk(15,.15);await walk(14,2);await walk(10,2);
   await walk(9.93,3.94);await verify("document.querySelector('#context').innerText.includes('June')");await tap("KeyF");
@@ -251,6 +260,9 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await approach(85.8,-93.5);
   await approach(87,-94.2);await approach(92.26,-94.2,.42);
   await verify("document.querySelector('#context').textContent.includes('Sol’s camera')");await tap("KeyF");
+  await js("[...document.querySelectorAll('.sol-poses button')].find(b=>b.textContent==='Palma citrus ribbon').click()");
+  await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Palma citrus ribbon')");
+  await snap("palma-ribbon-portrait");
   await js("[...document.querySelectorAll('.sol-poses button')].find(b=>b.textContent==='Vic’s red puck').click()");
   await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Vic’s red puck')");
   await js("[...document.querySelectorAll('#panelBody button')].find(b=>b.innerText.includes('Take the picture')).click()");

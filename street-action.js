@@ -204,7 +204,7 @@
         // Keep airborne momentum in world space as the ground drops away.
         if(ground&&(p.x!==oldX||p.z!==oldZ))f.lift+=ground(oldX,oldZ)-ground(p.x,p.z);
       }
-      f.up-=12*h;f.lift+=f.up*h;
+      f.lift+=(f.up-6*h)*h;f.up-=12*h;
       let impact=0;
       if(f.lift<=0){
         f.lift=0;
@@ -231,8 +231,13 @@
       }
       // Keep the car's impulse through the arc. Clothing scrubs speed on contact with the ground.
       f.travel*=Math.exp(-(f.lift>.005?.24:6)*h);
-      f.spin+=(18*Math.cos(f.pitch)-1.7*f.spin)*h;f.pitch+=f.spin*h;
-      if(f.pitch>=Math.PI/2){f.pitch=Math.PI/2;f.spin=f.spin>1?-f.spin*.21:0;}
+      const flat=Math.PI/2,angle=f.pitch;
+      // In flight the torso can carry past horizontal. Let the landing absorb the
+      // overshoot over several frames, even on a slope or after a second bounce.
+      const grounded=f.lift<.025,over=Math.max(0,angle-flat);
+      f.spin+=(18*Math.cos(angle)-(grounded&&over?12:1.7)*f.spin-over*(grounded?75:14))*h;
+      f.pitch+=f.spin*h;
+      if(grounded&&angle<=flat&&f.pitch>=flat){f.pitch=flat;f.spin=f.spin>1?-f.spin*.21:0;}
       f.twist+=(-22*f.roll-5*f.twist)*h;f.roll+=f.twist*h;
         // The pivot fits at a wall long before the shoulders do. Let the body turn along it.
         if(Number.isFinite(p.yaw)&&f.pitch>.38){

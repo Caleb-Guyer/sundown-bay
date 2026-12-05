@@ -33,15 +33,17 @@
     if(x< -138||x> -98||z<579||z>616)return false;
     const p=nearestOnDrive(packingDrive,x,z);return p.distance<=packingWidth(p.along);
   }
-  function forkSign(road,index,lines){
-    const [a,b]=road[3].slice(index-1,index+1),yaw=Math.atan2(b[0]-a[0],b[1]-a[1]);
+  function forkSign(road,index,lines,reverse=false){
+    const b=road[3][index],a=road[3][index+(reverse?1:-1)],yaw=Math.atan2(b[0]-a[0],b[1]-a[1]);
     const sin=Math.sin(yaw),cos=Math.cos(yaw),shoulder=road[2]+4.35;
     return {x:b[0]-sin*21+cos*shoulder,z:b[1]-cos*21-sin*shoulder,yaw,lines,height:lines.length*.95+.18};
   }
   const signs=[
     forkSign(roads[0],4,[["LOOKOUT",0],["COUNTY LINE",-1],["OLD QUARRY",1]]),
     forkSign(roads[0],8,[["PRISON",0],["COUNTY LINE",-1]]),
-    forkSign(roads[1],15,[["LOOKOUT",1],["PRISON",-1]])
+    forkSign(roads[1],15,[["LOOKOUT",1],["PRISON",-1]]),
+    forkSign(roads[0],4,[["SUNDOWN BAY",0],["OLD QUARRY",-1],["COUNTY LINE",1]],true),
+    forkSign(roads[2],7,[["OLD QUARRY",0],["SUNDOWN BAY",1],["PRISON",-1]])
   ];
   const boardTop=3.95,boardWidth=6.8;
   function postAt(s,side){

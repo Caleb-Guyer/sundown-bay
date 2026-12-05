@@ -402,6 +402,7 @@
           g.yaw=a.yaw+Math.atan2(Math.sin(g.yaw-a.yaw),Math.cos(g.yaw-a.yaw))*f;
         }
         if(g.roll?.phase==="roll"&&!p.paused)g.roll={...g.roll,flight:Math.min(1.5,g.roll.flight+Math.min(.15,Math.max(0,t-p.at)/1000))};
+        if(g.rings?.shot&&!p.paused)g.rings={...g.rings,flight:Math.min(1,g.rings.flight+Math.min(.15,Math.max(0,t-p.at)/1000))};
         guests.push(g);
       }
       return guests;
