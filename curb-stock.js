@@ -2,9 +2,9 @@
 (() => {
   const sites=[[152.1,51,"bin"],[135.7,-112,"bin"],[80.4,-84,"bin"],[-135.9,-54,"case"],[-80.3,-108,"case"],[-101,-8.3,"case"],[135.7,114,"bin"],[8.3,56,"bin"]];
   // The projecting shop windows sit beside the doorways. The shell behind each stays open for visits.
-  sites.push([150.3,28.4,"window"],[150.3,33.8,"window"],[78.7,14.1,"window"],
-    [150.1,25.3,"board"],[78.3,8.2,"board"],[136,102,"board"],[-117.8,-8.4,"board"],
-    [-127,-8.4,"case"],[-129,-8.1,"case"],[150.4,78,"bin"],[-80,-94,"case"]);
+  sites.push([154.6,29.15,"window"],[154.6,33.1,"window"],[80.2,14.1,"window"],
+    [152.1,25.3,"board"],[80.2,8.2,"board"],[136,102,"board"],[-117.8,-8.4,"board"],
+    [-127,-8.4,"case"],[-129,-8.1,"case"],[152.4,81,"bin"],[-80,-94,"case"]);
   class Stock{
     constructor(saved){this.items=sites.map(([x,z,kind])=>({x,z,kind,at:0,dx:0,dz:0}));this.restore(saved);}
     snapshot(){
