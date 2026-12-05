@@ -195,9 +195,13 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
   assert(await js("q.car.upgrades.scanner"));await tap("Backslash");
   await waitFor("!document.querySelector('#countyReceiver').hidden&&!/Rescue 4|Cleo Moss/.test(document.querySelector('#countySource').textContent)");
   await snap("county-patrol");console.log("PASS spent job money on the coupe receiver, heard Rescue 4, reloaded and received the live pursuit",mode);
-  await js(`const nearby=q.cars.concat(q.units||[]),crossing=[[72,38],[-72,36],[72,108],[-72,-36]]
-      .find(([x,z])=>nearby.every(v=>v===q.car||Math.hypot(v.x-x,v.z-z)>13));
-    if(!crossing)throw Error("No clear lane for the broadside drive");
+  await js(`const nearby=q.cars.concat(q.units||[]).filter(v=>v!==q.car&&Number.isFinite(v.x)&&Number.isFinite(v.z));
+    let crossing,clearance=-1;
+    for(const x of [72,-72,0,144])for(let z=-148;z<=148;z+=8){
+      const gap=Math.min(...nearby.map(v=>Math.hypot(v.x-x,v.z-z)));
+      if(gap>clearance){crossing=[x,z];clearance=gap;}
+    }
+    if(clearance<8)throw Error("No clear lane for the broadside drive; greatest clearance "+clearance);
     BayDriving.settle(q.car);q.at(q.car,...crossing);q.car.yaw=0;q.person=q.people.find(p=>p!==q.p&&!p.name&&!p.palmManaged&&!p.down);
     q.poses=new Set();const poseBody=BayStreetAction.poseBody;
     BayStreetAction.poseBody=function(rig,kind,side,brace,joints){
