@@ -12407,7 +12407,7 @@
     }
     let hitPerson=false;
     if(!parking&&!transfer&&!campaign.scene&&Math.abs(v.speed)>=5.6){
-      const hits=streetAction.bumper(v,streetPeople(),footLevel);
+      const hits=streetAction.bumper(v,streetPeople(),footLevel,v);
       if(hits){hitPerson=true;v.vx*=.91;v.vz*=.91;v.speed*=.91;streetIncident(hits,true);}
     }
     if(!parking&&(save.homeTapes.flats.letter?.loaded||save.homeTapes.cottage.letter?.loaded))checkCassetteDrive(v);

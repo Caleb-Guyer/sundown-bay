@@ -76926,7 +76926,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         this.rockets.splice(i,1);this.bursts.push({...r.end,life:.45});impact(r);
       }
     }
-    bumper(v,people,ground){
+    bumper(v,people,ground,motion=v?.impactSlide){
       if(!v||v.jumpFlight||Math.abs(v.speed)<5.6)return 0;
       this.lastFalls.length=0;
       const body=bayCarLayout(v.kind),reach=body.halfLength+1;let hits=0;
@@ -76934,7 +76934,9 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(Math.abs(v.x-p.x)>reach||Math.abs(v.z-p.z)>reach||!eligible(p))continue;
         const q=BayDriving.local(v,p.x,p.z);
         if(Math.abs(q.x)>body.track+.27||Math.abs(q.z)>body.halfLength+.18||Math.abs(ground(p.x,p.z)-ground(v.x,v.z))>1.15)continue;
-        if(this.fall(p,v.yaw+(v.speed<0?Math.PI:0),Math.abs(v.speed)>=14,null,Math.min(7,Math.abs(v.speed)*.32),q.x/body.track))hits++;
+        // Driven cars and loose traffic can slide across their own heading.
+        const yaw=motion&&(motion.vx||motion.vz)?Math.atan2(motion.vx,motion.vz):v.yaw+(v.speed<0?Math.PI:0);
+        if(this.fall(p,yaw,Math.abs(v.speed)>=14,null,Math.min(7,Math.abs(v.speed)*.32),q.x/body.track))hits++;
       }
       if(hits)this.scatter(people,v);return hits;
     }
@@ -97950,7 +97952,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     let hitPerson=false;
     if(!parking&&!transfer&&!campaign.scene&&Math.abs(v.speed)>=5.6){
-      const hits=streetAction.bumper(v,streetPeople(),footLevel);
+      const hits=streetAction.bumper(v,streetPeople(),footLevel,v);
       if(hits){hitPerson=true;v.vx*=.91;v.vz*=.91;v.speed*=.91;streetIncident(hits,true);}
     }
     if(!parking&&(save.homeTapes.flats.letter?.loaded||save.homeTapes.cottage.letter?.loaded))checkCassetteDrive(v);

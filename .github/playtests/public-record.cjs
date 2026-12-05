@@ -502,7 +502,16 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     const cornerStart=await js("recQA.cornerStart");
     await parkAt(cornerStart);
     await waitFor("['left','right'].includes(recQA.radar?.route?.maneuver?.kind)&&Math.hypot(recQA.radar.route.maneuver.point.x-recQA.cornerStart.corner.x,recQA.radar.route.maneuver.point.z-recQA.cornerStart.corner.z)<1");
+    // A junction near the port also triggers Mara's first sight of the crane.
+    // Listen there before accelerating into the spoken-turn check.
+    await waitFor("document.querySelector('#speech').hidden&&Math.abs(recQA.radar.streetCar.speed)<.5");
     console.log("Driving into marked junction",cornerStart,await js("recQA.radar.route.maneuver.text"));
+    await js(`recQA.turnTrace=[];const story=recQA.map.story;story.callCorner=function(car,guide,quiet){
+      const line=Object.getPrototypeOf(this).callCorner.apply(this,arguments);
+      const entry=[!!car,quiet,guide?.maneuver?.text,Math.round(car?.speed||0),!!this.calledCorner?.spoken,line];
+      if(recQA.turnTrace.length<45&&JSON.stringify(entry)!==JSON.stringify(recQA.turnTrace.at(-1)))recQA.turnTrace.push(entry);
+      return line;
+    };`);
     await key("keyDown","KeyW");
     try{
       await waitFor("recQA.map.story?.calledCorner?.spoken&&recQA.map.story.pointTime>0&&recQA.map.story.motion.ride?.coverArm?.weight>.3",13000);
@@ -512,7 +521,8 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
       assert.equal(Math.sign(cue.arm),cue.side==="left"?-1:1);
       await snap("mara-turn");
       console.log("PASS Mara pointed and called",cue.side,"onto",cue.street,"on the marked route in",mode);
-    }finally{await key("keyUp","KeyW");}
+    }catch(err){console.log("Marked turn trace",JSON.stringify(await js("recQA.turnTrace")));throw err;}
+    finally{await key("keyUp","KeyW");await js("delete recQA.map.story.callCorner");}
     // Start both drives in a clear northbound lane beyond the parked club cars, then use
     // the keyboard for the whole recorded minute.
     await waitFor("!!recQA.map?.streetCar");

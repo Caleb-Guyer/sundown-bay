@@ -200,11 +200,23 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
       if(joints&&joints===q.person.down?.fall?.joints)q.poses.add(Math.round(joints[0]*1000));
       return poseBody.apply(this,arguments);
     };
+    const drive=BayDriving.step;BayDriving.step=function(v,dt,gas){
+      if(v===q.car&&gas){Object.assign(v,{speed:14,vx:13,vz:4});BayDriving.step=drive;}
+      return drive.apply(this,arguments);
+    };
     const impact=BayStreetAction.Action.prototype.bumper;BayStreetAction.Action.prototype.bumper=function(v,people,ground){
-      if(!q.placed&&v===q.car&&v.speed>6){q.placed=true;q.at(q.person,v.x,v.z+1.8);}
-      return impact.apply(this,arguments);
+      if(!q.placed&&v===q.car&&v.speed>6){
+        q.placed=true;
+        if(!q.slide){q.slide={heading:v.yaw,travel:Math.atan2(v.vx,v.vz)};q.at(q.person,v.x+.8,v.z+.1);}
+        else q.at(q.person,v.x,v.z+1.8);
+      }
+      const hits=impact.apply(this,arguments);
+      if(v===q.car&&q.slide&&q.slide.launch===undefined&&q.person.down?.fall)q.slide.launch=q.person.down.fall.yaw;
+      return hits;
     };`);
   await key("keyDown","KeyW");try{await waitFor("!!impactQA.person.down",15000);}finally{await key("keyUp","KeyW");}
+  const slide=await js("q.slide");assert(Math.cos(slide.travel-slide.heading)<.65&&Math.cos(slide.launch-slide.travel)>.999);
+  console.log("PASS broadside fall followed the sliding coupe",mode,slide);
   if(mode==="street")await waitFor("q.poses.size>=6");
   await snap("bumper-impact");assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);
   console.log("PASS sidearm and scattergun by keyboard and free mouse, pedestrian falls, visible blood and a moving-car impact; muted and cursor-free",mode);
