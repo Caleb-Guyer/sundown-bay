@@ -904,9 +904,11 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(i%2===0) g.tri(market.at(u,y,13.65),market.at(u+.48,y-.035,13.65),
       market.at(u+.25,y-.60,13.65),["#e6ab7b","#d38477","#87ad98"][(i/2)%3]);
   }
+  const neonHouseStart=g.vertices?.length;
   building(-28,-89,26,12,5.5,N,"house","#b7c4b0","#bd8d75");
   building(29,-111,21,15,6,S,"house","#e5bba1","#8faa9d");
   building(52,-108,18,15,5.3,E,"house","#aac7b5","#c48c78");
+  if(neonHouseStart!==undefined)g.neonHouses=[neonHouseStart,g.vertices.length];
   building(-109,-44,36,28,9,S,"shed","#92aaa9","#648d94","PORT SOL");
   // The open tire bay shares its footprint with the service trigger and map.
   {

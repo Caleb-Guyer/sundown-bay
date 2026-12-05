@@ -2,6 +2,10 @@ const assert=require("node:assert/strict");
 module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await require("./road-finish.cjs")(js);
   const observe=`{const paint=drawBayMap;window.drawBayMap=(c,s)=>{if(s.solsInterior)q.shopMap=[s.cx,s.cz,s.scale];return paint(c,s);};
+    const curb3d=BayView.prototype.draw;BayView.prototype.draw=function(name,x,y,z,yaw,pitch,lean,glow,v){
+      if(v&&v===q.ride&&Math.abs(x-BayHotHeels.roomX(v.z))<.001&&Math.abs(z-BayHotHeels.roomZ(v.x))<.001)q.curbCar=name;
+      return curb3d.apply(this,arguments);};
+    const curb2d=BayMapTraffic.draw;BayMapTraffic.draw=function(c,v,x,y,s){if(v===q.ride&&x===0&&y===0&&s===1)q.curbCar=v.model;return curb2d.apply(this,arguments);};
     const beginView=BayView.prototype.begin;BayView.prototype.begin=function(){const result=beginView.apply(this,arguments);q.view=this;return result;};
     const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h)=>{q.club=r;q.head=h;return draw(r,h);};
     const traverse=BayRooftops.Traversal.prototype.step;BayRooftops.Traversal.prototype.step=function(dt,h){
@@ -87,13 +91,20 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await js("[...document.querySelectorAll('#panelBody button')].find(b=>b.innerText.includes('Take the picture')).click()");
   await verify("document.querySelector('#panel').hidden&&JSON.parse(localStorage.getItem('sundownBay.v1')).barberBook.print?.pose===2");
   await approach(86.65,-94.2,.32);
+  await js("q.ride=q.fleet.find(v=>v.garageKey==='coupe@149.00,-22.80');Object.assign(q.ride,{x:82,z:-94,yaw:0});BayDriving.settle(q.ride);true");
+  await stage("BayDriving.world(q.ride,-1.9,0)");await tap("KeyE");await verify("q.driver===q.ride");
+  await key("keyDown","KeyW");try{await verify("q.ride.z> -90.7");}finally{await key("keyUp","KeyW");}
+  await key("keyDown","Space");try{await verify("Math.abs(q.ride.speed)<.2");}finally{await key("keyUp","Space");}
+  await tap("KeyE");await verify("!q.driver&&!q.seat");
   await stage("({x:84.4,z:BayHotHeels.door.z})");await approach(86.95,-89,.24);
   await verify("BayHotHeels.swing>1.35");await snap("open-club-door");await js("q.rig.reset(q.h,Math.PI/2);true");
-  await key("keyDown","KeyW");try{await verify("BayHotHeels.swing>.35");await verify("!!q.club");}finally{await key("keyUp","KeyW");}
+  await key("keyDown","KeyW");try{await verify("BayHotHeels.swing>.35");await verify("q.club?.z> -2.85");}finally{await key("keyUp","KeyW");}
   async function walk(x,z){
     await js("q.club.yaw=Math.atan2("+x+"-q.club.x,"+z+"-q.club.z)");
     await key("keyDown","KeyW");try{await verify("Math.hypot(q.club.x-("+x+"),q.club.z-("+z+"))<.47",12000);}finally{await key("keyUp","KeyW");}
   }
+  await walk(0,-3.81);await js("q.club.yaw=Math.atan2(BayHotHeels.roomX(q.ride.z)-q.club.x,BayHotHeels.roomZ(q.ride.x)-q.club.z);q.curbCar=null;true");
+  await verify("q.curbCar===q.ride.model&&BayHotHeels.swing>1.3");await snap("neon-curb");
   await walk(-2.45,-3.81);await tap("KeyF");
   await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Copper curls, Wink')");
   await tap("Escape");await verify("document.querySelector('#panel').hidden");
@@ -201,7 +212,7 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await js("q.club.yaw=Math.atan2(q.performer.x-q.club.x,q.performer.z-q.club.z);q.club.pitch=-.20");await snap("stage-landing");
   await verify("!q.performer.down",16000);
   await walk(0,-3.5);await js("q.club.yaw=Math.PI;true");
-  await key("keyDown","KeyW");try{await verify("!document.querySelector('#mode').textContent.includes('Revue')");}finally{await key("keyUp","KeyW");}
+  await key("keyDown","KeyW");try{await verify("!document.querySelector('#mode').textContent.includes('Revue')&&q.h.x<86.5");}finally{await key("keyUp","KeyW");}
   await approach(87,-94.2);await approach(92.26,-94.2,.42);
   await verify("document.querySelector('#context').textContent.includes('Sol’s camera')");await tap("KeyF");
   await js("[...document.querySelectorAll('.sol-poses button')].find(b=>b.textContent==='Vic’s red puck').click()");

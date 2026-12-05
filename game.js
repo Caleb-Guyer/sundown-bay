@@ -48,7 +48,9 @@
   const passReel=new BayCleanThrough.Reel(city.opaqueBuildings),pictureDesk=new BayCleanThrough.PictureDesk();
   const trafficShells=new Set(["coupe","cab","hatch","van","marea","cayo","estate","stepside","solena"]);
   let passFilm=null,freshPlate=0,deskCrop="street";
+  let neonHouseRange;
   function uploadCity(land,water){
+    neonHouseRange=land.neonHouses;
     BayPictureJumpArt.build(land,jumps.sites);view.add("city",land);land.vertices.length=0;
     view.add("bay-water",water);water.vertices.length=0;
   }
@@ -5338,8 +5340,34 @@
     for(const p of r[field])p.venue=r.kind;
     return r;
   }
-  function enterRevue(){
-    room=enterVenue(BayHotHeels.open());keys.clear();resetPointer();lastHud=lastMap=-10;hud();
+  const doorwayKeys=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight","ShiftLeft","ShiftRight"]);
+  function doorwayInput(walking){
+    if(walking){for(const key of keys)if(!doorwayKeys.has(key))keys.delete(key);}
+    else keys.clear();
+    resetPointer();
+  }
+  function enterRevue(walking=false){
+    room=enterVenue(BayHotHeels.open());
+    if(walking){room.x=BayHotHeels.roomX(hero.z);room.z=-3.86;room.yaw=cameraRig.yaw-Math.PI/2;}
+    doorwayInput(walking);lastHud=lastMap=-10;hud();
+  }
+  function drawRevueCurb(context){
+    if(!context){
+      model("heels/neon-curb",BayHotHeels.curbMesh);view.draw("heels/neon-curb");
+      model("heels/neon-houses",g=>BayHotHeels.houses(g,view.cpu?.get("city"),neonHouseRange));view.draw("heels/neon-houses");
+    }
+    for(const fleet of [cars,patrol])for(const v of fleet){
+      if(v.wrecked||v.x<61||v.x>88.42||Math.abs(v.z-BayHotHeels.door.z)>24)continue;
+      const x=BayHotHeels.roomX(v.z),z=BayHotHeels.roomZ(v.x);
+      if(context){
+        context.save();context.translate(x,z);context.scale(1,-1);context.rotate(-Math.PI/2);
+        if(v.countyArmor)BayPursuit.armorMap(context,v,0,0,1);
+        else BayMapTraffic.draw(context,v,0,0,1,streetTime,false);
+        context.restore();
+      }else if(v.model||v.visual){
+        view.draw(closedCarSkin(v),x,footLevel(v.x,v.z)-.084,z,v.yaw-Math.PI/2,v.pitch||0,v.lean||0,0,v);
+      }
+    }
   }
   function roomArmed(){return room&&!room.float&&(room.kind==="civic"||room.kind==="heels"||room.kind==="cinema"&&!room.seated&&!room.reader&&!room.transition)&&!campaign.scene&&!campaign.table&&!streetRisk.down;}
   function roomPeople(){return room.kind==="cinema"?BayCineRoom.occupants(room):room.kind==="heels"?BayHotHeels.occupants(room,streetTime):BayCivicLife.occupants(room);}
@@ -5959,7 +5987,7 @@
     }
     keys.clear();lastHud=lastMap=-10;
   }
-  function leaveRoom(){
+  function leaveRoom(walking=false){
     if(!room)return;
     if(room.kind==="civic"){
       BayHomeSupper.leave(room,streetTime);
@@ -5973,7 +6001,9 @@
       room=null;save.civic.room=null;resumeCivicNavigation();civicSave();Object.assign(hero,BayLockup.door);resetFeet();cameraSnap();keys.clear();resetPointer();resumeDeadAir();lastHud=lastMap=-10;saveCrewPlace();hud();return;
     }
     if(room.kind==="heels"){
-      BayHotHeels.music(false);room=null;Object.assign(hero,BayHotHeels.door);resetFeet();cameraSnap();resetPointer();keys.clear();lastHud=lastMap=-10;saveCrewPlace();hud();return;
+      const yaw=walking?room.yaw+Math.PI/2:BayHotHeels.door.yaw,z=BayHotHeels.door.z-(walking?room.x:0);
+      BayHotHeels.music(false);room=null;Object.assign(hero,BayHotHeels.door,{z});resetFeet();
+      cameraRig.reset(hero,yaw);doorwayInput(walking);lastHud=lastMap=-10;saveCrewPlace();hud();return;
     }
     const cinema=room.kind==="cinema";
     if(!cinema&&wakeBook.inside===unit.lead){wakeBook.inside=null;wakeBook.ring=false;BayMarlinRoom.saveWake(wakeBook);}
@@ -6021,7 +6051,7 @@
     const clear=room.kind==="civic"?(x,z,r)=>BayCivicLife.clear(room,x,z,r):room.kind==="booking"?BayLockup.clear:room.kind==="heels"?BayHotHeels.clear:BayMarlinRoom.clear;
     if(clear(x,room.z,.23))room.x=x;
     if(clear(room.x,z,.23))room.z=z;
-    if(room.kind==="heels"&&room.z< -4.10&&Math.abs(room.x)<.40&&z<oldZ&&BayHotHeels.swing>1.14){leaveRoom();return;}
+    if(room.kind==="heels"&&room.z< -4.10&&Math.abs(room.x)<.40&&z<oldZ&&BayHotHeels.swing>1.14){leaveRoom(true);return;}
     const distance=Math.hypot(room.x-oldX,room.z-oldZ);
     room.stride+=distance*4.9;room.bob=ease(room.bob,distance>0?.025:0,9,dt);
   }
@@ -11950,7 +11980,7 @@
         if(roofs.level)roofs.along(hero,0,stepZ,roofEnv);else if(!roofs.action)tryMove(hero,0,stepZ,.36);
       }else{tryMove(hero,stepX,stepZ,.36);roofs.enter(hero);}
     }
-    if(dx>.15&&BayHotHeels.atSill(hero)&&onStreetFeet()&&!heat&&!streetAction.slot){enterRevue();return;}
+    if(dx>.15&&BayHotHeels.atSill(hero)&&onStreetFeet()&&!heat&&!streetAction.slot){enterRevue(true);return;}
     if(roofs.action){motion.vx=motion.vz=0;return;}
     const movedX=hero.x-oldX,movedZ=hero.z-oldZ,distance=Math.hypot(movedX,movedZ);
     if(movedX===0||(!n&&Math.abs(motion.vx)<.004))motion.vx=0;
@@ -14901,7 +14931,7 @@
           for(const p of guests){
             const look=roomLook(p);p.colors=[look.colors[0],BayCourtPlayers.kitColors[p.outfit]||look.colors[1],look.colors[2],look.hair];
           }
-          BayHotHeels.map(map.getContext("2d"),room,t,[colors[0],theatreShirt(unit.lead),colors[2],cut===2?"#a75b39":cut===1?"#3c3032":null],guests);
+          BayHotHeels.map(map.getContext("2d"),room,t,[colors[0],theatreShirt(unit.lead),colors[2],cut===2?"#a75b39":cut===1?"#3c3032":null],guests,room.z<2&&!room.game?drawRevueCurb:null);
         }
         else if(cinema)BayCineRoom.map(map.getContext("2d"),room,t,hours,show.canvas);
         else BayMarlinRoom.map(map.getContext("2d"),room,hours,{...save.courts,equipped:worn(),owned:save.threads.owned},t);
@@ -14935,6 +14965,7 @@
           view.begin(cam,0,null,null,null,null,true);
           const guests=friendDrive.clubGuests();
           BayHotHeels.draw(view,model,t,room,drawLoungeBody,drawTwoStep,save.barberBook.print,guests);
+          if(!room.game)drawRevueCurb();
           for(const p of guests)view.draw(roomFoot(p,dt),p.x,0,p.z,p.yaw);
         }
         else if(cinema){
