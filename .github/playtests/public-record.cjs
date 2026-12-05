@@ -171,10 +171,26 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await waitFor("document.querySelector('#chapterLine').textContent.includes('coral coupe')",60000);await snap("key");
     await waitFor("document.querySelector('#chapterFilm').hidden&&recQA.hero&&recQA.rig",60000);
     if(privateDriver&&process.argv.includes("--two-core")){
+      // Reach the benchmark on foot before opening Pause, just as a player does.
+      // Moving the character while the menu is up leaves a different city view
+      // cached behind it. The separate paired timing study measures that cold case.
+      const walkHome=await js("({x:recQA.hero.x,z:recQA.hero.z})");
+      await js(`recQA.walkMap=null;const beforeWalkMap=window.drawBayMap;
+        window.drawBayMap=function(c,m){if(m.mode==="radar")recQA.walkMap=m;return beforeWalkMap.apply(this,arguments);};
+        recQA.sidewalkStep=(${require("./sidewalk.cjs").toString()});`);
+      await waitFor("recQA.walkMap?.solids&&recQA.walkMap?.cars");
+      async function walkTo(point){
+        await js("recQA.walkTo="+JSON.stringify(point));
+        for(let i=0;i<75;i++){
+          if(await js("Math.hypot(recQA.hero.x-recQA.walkTo.x,recQA.hero.z-recQA.walkTo.z)<.55"))return;
+          await js("{const p=recQA.sidewalkStep(recQA.hero,recQA.walkTo,.63,recQA.walkMap);recQA.goal=[p.x,p.z]}");
+          await waitFor("!recQA.goal",6000);
+        }
+        throw Error("Could not reach the Boardwalk walking route at "+JSON.stringify(point));
+      }
+      await walkTo({x:162.8,z:-42});
       await tap("Escape");
-      await js(`const walkHome={x:recQA.hero.x,z:recQA.hero.z,yaw:recQA.hero.yaw};
-        Object.assign(recQA.hero,{x:162.8,z:-42});recQA.rig.reset(recQA.hero);
-        recQA.walkDirection=1;recQA.hurdles=0;recQA.previousWalkZ=recQA.hero.z;
+      await js(`recQA.walkDirection=1;recQA.hurdles=0;recQA.previousWalkZ=recQA.hero.z;
         recQA.hurdleZ=BayBeachDash.gates.find(g=>g.type==="rail").z;
         Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click();`);
       const savedWalk="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')['Street walk']";
@@ -189,8 +205,9 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
       }finally{
         await js(`recQA.walkDirection=0;recQA.goal=null;
           for(const code of recQA.held)dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true}));
-          recQA.held.clear();Object.assign(recQA.hero,walkHome);recQA.rig.reset(recQA.hero);`);
+          recQA.held.clear();`);
       }
+      await walkTo(walkHome);await js("window.drawBayMap=beforeWalkMap");
     }
     assert((await js(book)).intro);
     await send("Profiler.enable");await send("Profiler.start");
