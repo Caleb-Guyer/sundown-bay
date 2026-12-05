@@ -181,6 +181,7 @@
   const streetRisk=new BayStreetRisk();
   const models=new Set(), keys=new Set(), cars=[], walkers=BayLocals.makeWalkers(), patrol=[], skids=[];
   let friendWorld=null,roomPassenger=null,roomCar=null,roomRiderSeat="";
+  let privateStreet=null;
   const rearSeat=seat=>seat==="rear-left"||seat==="rear-right";
   const riderSide=seat=>seat==="rear-left"?-1:1;
   function preferredRoomSeat(v){
@@ -484,7 +485,7 @@
     window.requestIdleCallback(buildOne);
   }
   function saveTime(){
-    try{localStorage.setItem(clockKey,String(hours.total));savedAt=hours.total;}catch{}
+    try{localStorage.setItem(clockKey,String(privateStreet?.total??hours.total));savedAt=hours.total;}catch{}
     flushRoadDirt();if(play&&works&&(works.dirty||works.saved.working))writeButtonwood();if(car&&(club.remember(car)||gull?.record(car)||car.stockId&&gull?.saved.loan?.kind===car.kind))persist();
   }
   addEventListener("pagehide",()=>{if(play){saveCrewPlace();saveTime();if(car===spider&&!transfer)parkSpider();if(rememberMotor(car)||save.airmail.bag||save.gull.titles.length||save.gull.loan)persist();}});
@@ -761,7 +762,7 @@
     try{syncProgress(JSON.parse(localStorage.getItem("sundownBay.v1")));}catch{}
     if(gull&&car)gull.remember(car);
     save.airmail.progress=airLine.receiptInProgress();
-    save.curbDamage=curbStock.snapshot();
+    save.curbDamage=privateStreet?.damage??curbStock.snapshot();
     for(const v of cars)BayPalma.storeCar(v,save.palma);
     // Keep large movie stills separate so saves from an older open tab cannot erase the poster.
     try{const {stunt,...progress}=save;localStorage.setItem("sundownBay.v1",JSON.stringify(progress));}catch{/* Session progress is still available. */}
@@ -6539,7 +6540,7 @@
       const row=makeButton(title.name,title.plate+" · "+(can?"Ready for delivery":v===car?"You’re driving this car":"Delivery unavailable"),"Call car",()=>collectMotor(key));
       row.disabled=!can;body.append(row);
     }
-    if(motorRun)body.append(makeButton("Withdraw from "+motorRun.event.name,"Return to free roam","Withdraw",()=>{motorRun=null;closePanel();lastMap=lastHud=-10;}));
+    if(motorRun)body.append(makeButton("Withdraw from "+motorRun.event.name,"Return to free roam","Withdraw",()=>{friendWorld?.city(["race",motorRun.event.id,"out",0]);motorRun=null;closePanel();lastMap=lastHud=-10;}));
   }
   function gridEvent(){
     if(!car||car===roomPassenger||motorRun||active||heat||transfer||room||campaign.scene||green.run?.accepted||!greenFree()||Math.abs(car.speed)>2)return null;
@@ -6550,12 +6551,13 @@
   function stepMotorRace(dt){
     const r=motorRun;if(!r)return;
     if(car!==r.v||heat||active||streetRisk.down||r.v.wrecked||r.time>1200){
-      motorRun=null;lastHud=lastMap=-10;note(r.event.name,"Race abandoned",3);return;
+      friendWorld?.city(["race",r.event.id,"out",0]);motorRun=null;lastHud=lastMap=-10;note(r.event.name,"Race abandoned",3);return;
     }
     if(!r.step(dt))return;
     const e=r.event,won=r.time<=e.par&&(e.type!=="Drift run"||r.slide>=8);
     const old=save.raceBook[e.id],pay=won?e.purse:Math.round(e.purse*.35);
     save.raceBook[e.id]={best:Math.min(r.time,old?.best??Infinity),win:won||!!old?.win};
+    friendWorld?.city(["race",e.id,"finish",Math.round(r.time*100)]);
     motorRun=null;save.wallet+=pay;persist();lastMap=lastHud=-10;
     note(e.name,(won?"Won":"Finished")+" · "+r.time.toFixed(2)+" s · "+cash(pay),6);
   }
@@ -9504,6 +9506,11 @@
     const fleet=shotVehicles();
     const fired=streetAction.fire(shooter,cameraRig.yaw,streetPeople(),ride?fleet.filter(v=>v!==ride):fleet,solids,footLevel,streetAimRise(),shotCabin);
     if(fired){
+      if(friendWorld?.live){
+        const hit=fired.rays[0],v=hit?.vehicle;
+        if(hit)friendWorld.city(["shot",shooter.x,shooter.y+1.2,shooter.z,hit.x,hit.y,hit.z,streetAction.slot,
+          friendWorld.key(v),v?(hit.layer==="glass"?"pane":"body"):"",false]);
+      }
       if(streetAction.slot!==4)for(const ray of fired.rays)curbStock.strikeRay(shooter,ray);
       for(const v of fired.panes)breakVehicleGlass(v);
       for(const seat of fired.seats)if(hitSeatedPerson(seat))fired.hits++;
@@ -13216,6 +13223,9 @@
     streetAction.traces.push({x:eye.x+s*.6,y:eye.y,z:eye.z+c*.6,ex:eye.x+s*distance,
       ey:eye.y+rise*distance,ez:eye.z+c*distance,yaw,life:.15});
     a.returnFlash=.13;armedCall.shots++;sound.cue("street-sidearm");
+    if(friendWorld?.live&&friendWorld.host){
+      const tr=streetAction.traces.at(-1);friendWorld.city(["shot",tr.x,tr.y,tr.z,tr.ex,tr.ey,tr.ez,1,"","",true]);
+    }
     if(damage)trafficDamage(damage+Math.max(0,heat-3)*6,a.bayGuard?"Bay Guard gunfire":a.unit?"Tactical unit gunfire":"Bay Patrol gunfire",true,yaw,1.6,Math.sin(hero.yaw-yaw));
   }
   function stepPatrolFire(dt){
@@ -18311,6 +18321,30 @@
   }
   friendWorld=new BayFriendWorld.World(friendDrive,{
     now:()=>performance.now(),fleet:()=>cars.concat(patrol),exists:v=>cars.includes(v)||patrol.includes(v),police:v=>patrol.includes(v),
+    cityState:()=>[Math.round(hours.total*10),curbStock.snapshot()],
+    readCity(s){
+      if(!Array.isArray(s)||s.length!==2||!Number.isSafeInteger(s[0])||s[0]<0||s[0]>=1e9||!Array.isArray(s[1])||s[1].length>32)return;
+      hours.total=s[0]/10;hours.refresh();curbStock.restore(s[1]);
+    },
+    cityEvent(who,e){
+      if(e[0]==="race"){
+        const event=BayMotorPark.byId(e[1]),driver=friendDrive.names.get(who)||"Room driver";
+        note(event.name,driver+(e[2]==="grid"?" started · Join at the grid":e[2]==="finish"?" finished in "+(e[3]/100).toFixed(2)+" s":" withdrew"),3);
+      }else if(e[0]==="prop"){
+        const s=curbStock.items[e[1]];if(s&&!s.at){s.at=.001;s.dx=Math.sin(e[2]/100);s.dz=Math.cos(e[2]/100);}
+      }else{
+        const [,x,y,z,ex,ey,ez,slot,key,part,patrolShot]=e;
+        if(patrolShot&&who!=="host")return;
+        streetAction.traces.push({x,y,z,ex,ey,ez,yaw:Math.atan2(ex-x,ez-z),life:.15});
+        sound.cue(slot===1?"street-sidearm":"street-scatter",{distance:Math.hypot(pos().x-x,pos().z-z)});
+        if(streetAction.traces.length>96)streetAction.traces.shift();
+        if(slot===4)streetAction.bursts.push({x:ex,y:ey,z:ez,life:.45});
+        const vehicle=friendWorld.vehicles.get(key);
+        if(friendWorld.host&&vehicle&&Math.hypot(vehicle.x-ex,vehicle.z-ez)<8){
+          if(part==="pane")breakVehicleGlass(vehicle);else if(part==="body")hurtVehicle(vehicle,BayStreetAction.weapons[slot].damage);
+        }
+      }
+    },
     stopRequested(stop){if(!panel)note("Passenger’s stop",stop.name+" · J to view",4);refreshFriendMap?.();},
     passengerFree:v=>!cabinActor(v,1),
     damage(v,x,z,closing){
@@ -18338,15 +18372,17 @@
         v.color=color;v.countyArmor=armor||undefined;v.model=armor?BayPursuit.armorModel(model,armor,v):carSkin(v.kind,color);
       }
     },
-    start(){if(!friendWorld.host)savedPatrol.push(...patrol.splice(0));},
+    start(){if(!friendWorld.host){privateStreet={total:hours.total,damage:curbStock.snapshot()};savedPatrol.push(...patrol.splice(0));}},
     detach:leaveRoomSeat,remove:removeRoomVehicle,
     stop(){
+      if(privateStreet){hours.total=privateStreet.total;hours.refresh();savedAt=hours.total;curbStock.restore(privateStreet.damage);privateStreet=null;}
       for(const r of roomCalls.values())for(const v of r.units)removeRoomVehicle(v);
       roomCalls.clear();roomResponse.reset();patrol.push(...savedPatrol.splice(0));roomActors.clear();
     }
   });
   friendDrive.onWorld=(sender,packet)=>friendWorld.receive(sender,packet);
-  friendDrive.onPeerLeave=id=>{if(friendWorld.host)friendWorld.leave(id);roomActors.delete(id);};
+  curbStock.onBreak=(i,angle)=>friendWorld.city(["prop",i,angle]);
+  friendDrive.onPeerLeave=id=>{friendWorld.racing.delete(id);friendWorld.citySeen.delete(id);if(friendWorld.host)friendWorld.leave(id);roomActors.delete(id);};
   friendDrive.onRoomEnd=()=>friendWorld.stop();
   function roomPatrol(dt){
     if(!friendWorld.host)return;
@@ -18624,6 +18660,11 @@
       if(waypoint?.kind==="friend")action("Stop following",()=>{restoreFriendRoute();closePanel();});
       else if(other&&!active&&!heat&&!watchCrew.towing&&!cabs.booking)action("Mark friend on GPS",()=>{if(routeWithFriend(liveFriendPin()))closePanel();});
       const grid=BayFriendDrive.grid;
+      for(const [id,[event,state,time]] of friendWorld.racing){
+        const course=BayMotorPark.byId(event);if(!course||state==="out")continue;
+        b.append(el("p",(f.names.get(id)||"Driver")+" · "+course.name+" · "+(state==="finish"?(time/100).toFixed(2)+" s":"On course")));
+        if(state==="grid")action("Mark "+course.name,()=>clockPin(course.start));
+      }
       b.append(el("h3","Ocean Drive Sprint"));
       if(f.race&&["count","go"].includes(f.race.state)){
         b.append(el("p",f.race.state==="count"?"Both drivers are on the grid.":f.target()?.name||"Finish"));
@@ -19872,7 +19913,7 @@
     if(ev.code==="KeyF"&&atLaundry()){startJob("collection");return;}
     if(ev.code==="KeyF"){const act=chapterAction();if(act){doChapter(act);return;}}
     if(sandKey(ev.code))return;
-    if(ev.code==="KeyH"){const e=gridEvent();if(e){motorRun=new BayMotorPark.Run(e,car);lastMap=lastHud=-10;note(e.name,"Follow the orange posts · Beat "+Math.ceil(e.par)+" seconds",3);return;}}
+    if(ev.code==="KeyH"){const e=gridEvent();if(e){motorRun=new BayMotorPark.Run(e,car);friendWorld?.city(["race",e.id,"grid",0]);lastMap=lastHud=-10;note(e.name,"Follow the orange posts · Beat "+Math.ceil(e.par)+" seconds",3);return;}}
     if(ev.code==="KeyF"&&onStreetFeet()&&!room&&!active&&dist(hero,BayMotorPark.paddock)<4){openPanel("journal");$("pause-tab-motors")?.click();return;}
     if(needleInput(ev.code))return;
     if(ringKey(ev.code))return;

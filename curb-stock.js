@@ -24,7 +24,8 @@
     breakItem(s,dx,dz){
       if(s.at)return false;
       const d=Math.hypot(dx,dz)||1;
-      s.at=.001;s.dx=dx/d;s.dz=dz/d;return true;
+      s.at=.001;s.dx=dx/d;s.dz=dz/d;
+      this.onBreak?.(this.items.indexOf(s),Math.round(Math.atan2(s.dx,s.dz)*100));return true;
     }
     strikeRay(from,end){
       const dx=end.x-from.x,dz=end.z-from.z,span=dx*dx+dz*dz;

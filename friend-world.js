@@ -22,6 +22,15 @@
   const fittings=v=> (v.upgrades?.engine?1:0)|(v.upgrades?.tires?2:0)|(v.upgrades?.subwoofer?4:0)|
     (v.flatSide===-1?8:v.flatSide===1?16:0)|(v.flatAxle>0?32:0);
   const validFittings=n=>Number.isInteger(n)&&n>=0&&n<64;
+  function cityEvent(e){
+    if(!Array.isArray(e))return false;
+    if(e[0]==="shot")return e.length===11&&e.slice(1,7).every(n=>within(n,2048))&&
+      Math.hypot(e[4]-e[1],e[5]-e[2],e[6]-e[3])<=260&&Number.isInteger(e[7])&&e[7]>=1&&e[7]<=4&&
+      (e[8]===""||validId(e[8]))&&["","pane","body"].includes(e[9])&&typeof e[10]==="boolean";
+    if(e[0]==="prop")return e.length===3&&Number.isInteger(e[1])&&e[1]>=0&&e[1]<32&&Number.isInteger(e[2])&&Math.abs(e[2])<=315;
+    return e[0]==="race"&&e.length===4&&typeof e[1]==="string"&&!!BayMotorPark.byId(e[1])&&
+      ["grid","finish","out"].includes(e[2])&&Number.isInteger(e[3])&&e[3]>=0&&e[3]<=120000;
+  }
   function fit(v,n){
     if(fittings(v)===n)return;
     v.upgrades={...v.upgrades,engine:!!(n&1),tires:!!(n&2),subwoofer:!!(n&4)};
@@ -37,6 +46,24 @@
       this.vehicles=new Map();this.ids=new WeakMap();this.seats=new Map();this.samples=new Map();this.original=new Map();
       this.spawned=new Set();this.serial=0;this.next=0;this.epoch=0;this.lastFrame=0;this.pending=null;
       this.contacts=new BayFriendContacts.Contacts(this);
+      this.racing=new Map();this.citySeq=0;this.citySeen=new Map();
+    }
+    city(e){
+      if(!this.live||!cityEvent(e))return;
+      const p={op:"city",who:this.me,serial:++this.citySeq,e};
+      this.acceptCity(this.me,p,true);
+      this.session.sendWorld(p,this.host?undefined:"host");
+    }
+    acceptCity(sender,p,local=false){
+      if(!participant(p.who)||!Number.isSafeInteger(p.serial)||p.serial<1||!cityEvent(p.e))return;
+      if(!local&&(this.host?sender!==p.who||sender==="host":sender!=="host"))return;
+      if((this.citySeen.get(p.who)||0)>=p.serial)return;
+      this.citySeen.set(p.who,p.serial);
+      if(p.e[0]==="race")this.racing.set(p.who,p.e.slice(1));
+      if(!local){
+        this.env.cityEvent?.(p.who,p.e);
+        if(this.host)this.session.sendWorld(p);
+      }
     }
     get host(){return this.session.localId==="host";}
     get me(){return this.session.localId;}
@@ -147,7 +174,8 @@
       const rows=items.slice(0,192).map(([key,v])=>this.row(key,v));
       const benches=[];
       for(const [key,seats] of this.seats)if(seats[2]||seats[3])benches.push([key,seats[2]||"",seats[3]||""]);
-      this.session.sendWorld({op:"fleet",n:++this.epoch,rows,benches,response:this.env.response?.()},target);
+      this.session.sendWorld({op:"fleet",n:++this.epoch,rows,benches,response:this.env.response?.(),
+        city:this.env.cityState?.(),racing:[...this.racing]},target);
     }
     claim(who,key,preferred,bench){
       const v=this.vehicles.get(key),old=this.seat(who);
@@ -188,6 +216,7 @@
     receive(sender,p){
       if(!this.session.isShared||!p||typeof p!=="object")return;
       this.start();
+      if(p.op==="city"){this.acceptCity(sender,p);return;}
       if(p.op==="gps"||p.op==="stop"){this.receiveCabin(sender,p);return;}
       if(this.host){
         if(!participant(sender)||sender==="host")return;
@@ -241,6 +270,8 @@
       if(this.receivedRoute&&!this.passengerRoute(this.vehicles.get(this.receivedRoute.key)))this.receivedRoute=null;
       if(this.stopRequest&&!this.proposedStop(this.vehicles.get(this.stopRequest.key)))this.stopRequest=null;
       this.env.readResponse?.(p.response);
+      this.env.readCity?.(p.city);
+      if(Array.isArray(p.racing)&&p.racing.length<=8&&p.racing.every(r=>Array.isArray(r)&&r.length===2&&participant(r[0])&&Array.isArray(r[1])&&cityEvent(["race",...r[1]])))this.racing=new Map(p.racing);
       const now=this.env.now();
       for(const [key,kind,color,motion,flags,armor,driver,,brakes,equipment,wear,rev] of p.rows){
         let v=this.vehicles.get(key);
@@ -290,6 +321,7 @@
       this.env.stop?.();this.vehicles.clear();this.ids=new WeakMap();this.seats.clear();this.samples.clear();this.spawned.clear();this.original.clear();
       this.pending=null;this.lastFrame=this.epoch=this.next=this.serial=0;
       this.receivedRoute=this.sentRoute=this.stopRequest=null;
+      this.racing.clear();this.citySeen.clear();this.citySeq=0;
       this.contacts.reset();
     }
     tick(now){
