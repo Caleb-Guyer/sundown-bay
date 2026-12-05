@@ -63,17 +63,16 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
     }
     await verify("document.querySelector('#objectiveText').textContent.includes('Gate 2/')");
   }finally{for(const code of held)await key("keyUp",code);}
-  await snap("palma-motor-park");await tap("KeyJ");await js("document.querySelector('#pause-tab-motors').click()");
-  await js("[...document.querySelectorAll('#pause-view button')].find(b=>b.innerText.includes('Withdraw from')).click()");
-  await key("keyDown","Space");try{await verify("Math.abs(q.parkCar.speed)<.25");}finally{await key("keyUp","Space");}
-  await verify("document.querySelector('#motorPosition').hidden&&!q.fleet.some(v=>v.parkDriver)");
+  await snap("palma-motor-park");
+  await require("./palma-pits.cjs")({js,key,tap,verify,stage,snap,mode});
   await js(`{const e=BayMotorPark.byId("clay");Object.assign(q.parkCar,{x:e.start.x,z:e.start.z,yaw:0});BayDriving.settle(q.parkCar);}`);
   await tap("KeyH");await verify(fieldVisible+"&&document.querySelector('#objectiveTag').textContent==='Red Clay Cup'");
   await verify("document.querySelector('#roadTurn').textContent.includes(' m ')&&q.fleet.filter(v=>v.parkDriver&&v.speed>2).length>=2");
-  await snap("palma-clay-field");
+  await verify("q.fleet.filter(v=>v.garageKey===q.trophy.garageKey).length===1&&!q.trophy.parkDriver&&q.fleet.some(v=>v.parkDriver&&v.palmaTeam===14&&v.palmaNumber!==q.trophy.palmaNumber)");
+  await snap("palma-clay-field");await js("q.clayField=q.fleet.filter(v=>v.parkDriver);true");
   await tap("KeyJ");await js("document.querySelector('#pause-tab-motors').click()");
   await js("[...document.querySelectorAll('#pause-view button')].find(b=>b.innerText.includes('Withdraw from')).click()");
-  await verify("document.querySelector('#motorPosition').hidden&&!q.fleet.some(v=>v.parkDriver)");
+  await verify("document.querySelector('#motorPosition').hidden&&q.clayField.every(v=>q.fleet.includes(v))");
   await tap("KeyE");await verify("!q.driver&&!q.seat");
   await js(`q.ride=q.fleet.find(v=>v.garageKey==="coupe@149.00,-22.80");
     Object.assign(q.ride,{x:96,z:521,yaw:-Math.PI/4});BayDriving.settle(q.ride);true`);

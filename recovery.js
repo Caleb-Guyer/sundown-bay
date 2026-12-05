@@ -22,7 +22,7 @@
   function readBody(raw){
     const result=Object.create(null);
     for(const [id,record] of Object.entries(raw&&typeof raw==="object"?raw:{})){
-      if(id!==BayMotelParking.crewBay.key&&!/^(coupe|hatch|cab|van|wrecker|cayo|marea|solena|estate|stepside|cruiser|caleta|ambulance|pumper)@-?\d{1,3}\.\d\d,-?\d{1,3}\.\d\d$/.test(id))continue;
+      if(id!==BayMotelParking.crewBay.key&&!BayMotorPark.fleetNumber(id)&&!/^(coupe|hatch|cab|van|wrecker|cayo|marea|solena|estate|stepside|cruiser|caleta|ambulance|pumper)@-?\d{1,3}\.\d\d,-?\d{1,3}\.\d\d$/.test(id))continue;
       const d=condition(record);
       if(record?.windshield===true)d.windshield=true;
       if(d.windshield||zones.some(k=>d[k]>0))result[id]=d;

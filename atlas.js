@@ -1305,6 +1305,9 @@
     if(street&&opt.barber){
       const chair=BaySolsChair.chair;if(visible(px(chair.x),py(chair.z),9))BaySolsChair.mapChair(ctx,px(chair.x),py(chair.z),s);
     }
+    if(street)for(const p of BayPalmaPaddock.people){
+      if(!p.down&&visible(px(p.x),py(p.z)))personSprite(ctx,p,px(p.x),py(p.z),Math.max(2.3,s*1.42),false,rotation);
+    }
     if(street&&player?.inCabin&&!opt.airLine?.aboard)personSprite(ctx,player,px(player.x),py(player.z),Math.max(3,s*1.8),true,rotation);
     if(street&&opt.cabService)for(const p of opt.cabService.people){
       if(p.down||p.phase==="booth"||p.seat>.55||!visible(px(p.x),py(p.z)))continue;
@@ -1337,7 +1340,7 @@
         if(car.countyArmor)BayPursuit.armorMap(ctx,car,x,y,s);
         else{BayMapTraffic.draw(ctx,car,x,y,s,streetTime,opt.lowDetail);windshieldMap(ctx,car,x,y,s,opt);}
         BayCanalTraffic.mapCargo(ctx,car,x,y,s);
-        if(car.cupNumber||car.parkDriver)BayCoastCupArt.mapCar(ctx,car,x,y,s,car.cupNumber||car.parkDriver.number);
+        if(car.cupNumber||car.palmaNumber)BayCoastCupArt.mapCar(ctx,car,x,y,s,car.palmaNumber||car.cupNumber);
         if(car.beatCar)BayOceanBeatArt.carMap(ctx,car,x,y,s,streetTime,car.beatLights);
         if(car.greenId)BayOnGreenArt.carMap(ctx,px,py,s,car,car.greenGesture||0);
         if(car===opt.luggage?.lid)BayLuggageBootArt.map(ctx,px,py,s,car,opt.luggage.amount,opt.luggage.items);

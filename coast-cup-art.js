@@ -30,10 +30,12 @@
     if(bars[number]){
       for(const [x,z,w,h] of bars[number])flat(-.225+x*.45,-.35+z*.58,w*.45,h*.58,roof+.004,ink);
     }else{
-      const digits={1:["010","110","010","010","111"],2:["111","001","111","100","111"],3:["111","001","111","001","111"],
-        4:["101","101","111","001","001"],6:["111","100","111","101","111"]};
-      for(const [i,char] of Array.from(String(number)).entries()){
-        for(const r of BayMesh.glyphRects(digits[char]))flat(-.35+(4*i+r.x)*.1,.25-(r.y+r.h)*.12,r.w*.1,r.h*.12,roof+.008,ink);
+      const digits={0:["111","101","101","101","111"],1:["010","110","010","010","111"],2:["111","001","111","100","111"],
+        3:["111","001","111","001","111"],4:["101","101","111","001","001"],5:["111","100","111","001","111"],
+        6:["111","100","111","101","111"],7:["111","001","010","010","010"],8:["111","101","111","101","111"],9:["111","101","111","001","111"]};
+      const str=String(number),pixel=.70/(4*str.length-1);
+      for(const [i,char] of Array.from(str).entries()){
+        for(const r of BayMesh.glyphRects(digits[char]))flat(-.35+(4*i+r.x)*pixel,.25-(r.y+r.h)*.12,r.w*pixel,r.h*.12,roof+.008,ink);
       }
     }
     const sections=s.sections;
@@ -103,7 +105,7 @@
   function mapCar(c,v,x,y,s,number=v.cupNumber){
     c.save();c.translate(x,y);c.rotate(v.yaw);
     c.fillStyle=cream;c.fillRect(-.45*s,-.49*s,.9*s,.98*s);c.fillStyle=ink;c.textAlign="center";c.textBaseline="middle";
-    c.font="bold "+Math.max(2,.88*s)+"px sans-serif";c.fillText(String(number),0,0);c.restore();
+    c.font="bold "+Math.max(2,.88*s)+"px sans-serif";c.fillText(String(number),0,0,.84*s);c.restore();
   }
   function map(c,opt,px,py,s,visible){
     const cup=opt.coastCup,{stripe,desk,grid}=BayCoastCup;

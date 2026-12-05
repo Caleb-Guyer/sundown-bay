@@ -24,7 +24,7 @@ jobs:
     needs: distribution
     name: Visit Lantern Ridge and play both Hot Heels rooms in ${{ matrix.view }}
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 11
     strategy:
       fail-fast: false
       matrix:

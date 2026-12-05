@@ -18,7 +18,7 @@
   const foot=t=>({...marker(t),yaw:t.yaw});
   const placard=t=>({x:t.x+.65*Math.cos(t.yaw)+.20*Math.sin(t.yaw),z:t.z-.65*Math.sin(t.yaw)+.20*Math.cos(t.yaw),yaw:t.yaw});
   const integer=n=>Number.isSafeInteger(n)&&n>=0?n:0;
-  const carKey=k=>typeof k==="string"&&/^(coupe|cab)@-?\d{1,3}\.\d\d,-?\d{1,3}\.\d\d$/.test(k);
+  const carKey=k=>typeof k==="string"&&(/^(coupe|cab)@-?\d{1,3}\.\d\d,-?\d{1,3}\.\d\d$/.test(k)||[26,31].includes(BayMotorPark.fleetNumber(k)%100));
   function read(raw){
     const b={rev:integer(raw?.rev),round:integer(raw?.round),bags:{},parks:{}},slots=new Set();
     let carried=false;
@@ -29,7 +29,7 @@
       if(s?.at==="boot"&&carKey(s.car)&&[0,1].includes(s.slot)&&!slots.has(s.car+"/"+s.slot)){
         bag={at:"boot",car:s.car,slot:s.slot};slots.add(s.car+"/"+s.slot);
         const p=raw?.parks?.[s.car];
-        if(p&&[p.x,p.z,p.yaw].every(Number.isFinite)&&Math.abs(p.x)<600&&Math.abs(p.z)<650)b.parks[s.car]={x:p.x,z:p.z,yaw:p.yaw};
+        if(p&&[p.x,p.z,p.yaw].every(Number.isFinite)&&Math.abs(p.x)<1500&&Math.abs(p.z)<1500)b.parks[s.car]={x:p.x,z:p.z,yaw:p.yaw};
       }
       b.bags[id]=bag;
     }
