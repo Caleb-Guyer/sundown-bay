@@ -266,10 +266,7 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
   const progress="JSON.parse(localStorage.getItem('sundownBay.v1'))";
   await waitFor("document.querySelector('#mode').textContent==='County lockup'");
   assert.equal(await js(progress+".civic.bookings"),1);
-  await key("keyDown","KeyW");
-  try{await waitFor("document.querySelector('#context').textContent.includes('Sign the release')");}
-  finally{await key("keyUp","KeyW");}
-  await tap("KeyF");await waitFor(progress+".civic.room===null&&document.querySelector('#mode').textContent!=='County lockup'");
+  await require("./booking-lobby.cjs").release({js,waitFor,tap},snap);
   await waitFor("m.h&&m.lost");assert(await js("Math.hypot(m.lost.x-148.8,m.lost.z-32)<2"));
   assert(await js("Math.hypot(m.h.x-BayLockup.door.x,m.h.z-BayLockup.door.z)<1"));
   assert.equal(await js(progress+".meterCopy.spent"),false);

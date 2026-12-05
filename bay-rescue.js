@@ -17,6 +17,29 @@
     c.wait={...BayDriving.world(c,4.18,-1.85),yaw:c.yaw-Math.PI/2};
     c.pickup={...BayDriving.world(c,2.98,-2.12),yaw:c.yaw};
   }
+  const wardWalk=[{x:-94.0,z:52.30},{x:-91.65,z:52.31},{x:-91.65,z:57.81},{x:-94.60,z:57.81},
+    {x:-94.60,z:60.62},{x:-102.2,z:60.62},{x:-102.2,z:58.2},{x:-102.2,z:44.80}];
+  const wardVoices={
+    dani:{item:"deck",line:"Luz snuck my board upstairs. Every time they wheel a bed past I think it’s her skating in the hall.",rounds:"Dani asked me if the handrail was regulation height. I parked the skateboard under the foot of the bed."},
+    tomas:{item:"crate",line:"My sister packed my things in a bait crate. Still smells like the stall. She says I’m getting it back Monday.",rounds:"Tomás wants to know what the tide is doing. He can usually tell by looking out the window."},
+    pearl:{item:"seedlings",line:"Bea put the marigolds where the morning sun hits. She’s been watering them after her shift.",rounds:"Pearl has claimed this windowsill for her marigolds. I think they’ll do well here."}
+  };
+  function readWard(raw,last){
+    const id=value=>cases.some(c=>c.id===value)?value:null;
+    if(!raw||!Number.isSafeInteger(raw.rev)||raw.rev<1){
+      return id(last)?{rev:1,beds:[last,null],next:1,intake:null,leg:-1}:null;
+    }
+    const intake=id(raw.intake),beds=[id(raw.beds?.[0]),id(raw.beds?.[1])];
+    if(beds[1]===beds[0])beds[1]=null;
+    return {rev:raw.rev,beds:beds.map(b=>b===intake?null:b),next:raw.next===1?1:0,intake,
+      leg:intake&&Number.isInteger(raw.leg)?limit(raw.leg,-1,wardWalk.length-1):-1};
+  }
+  function wardPatients(ward){
+    return (ward?.beds||[null,null]).map(id=>{
+      const c=cases.find(c=>c.id===id);
+      return c?{name:c.name,colors:BayRescueCrew.colors[c.role],careThanks:wardVoices[id].line,rounds:wardVoices[id].rounds,item:wardVoices[id].item}:null;
+    });
+  }
   function read(raw){
     const count={},best={};for(const c of cases){
       count[c.id]=Number.isSafeInteger(raw?.count?.[c.id])?limit(raw.count[c.id],0,99999):0;
@@ -33,9 +56,13 @@
       Number.isFinite(c.wait.yaw)&&Number.isFinite(c.berth.yaw)&&Number.isInteger(c.berth.dir)&&c.berth.dir>=0&&c.berth.dir<=3).map(c=>({
         ticket:Number.isSafeInteger(c.ticket)&&c.ticket>0?c.ticket:1,name:c.name.slice(0,72),place:c.place.slice(0,64),reason:c.reason,stage:c.stage,home:{x:c.home.x,z:c.home.z},
         wait:{x:c.wait.x,z:c.wait.z,yaw:c.wait.yaw},berth:{x:c.berth.x,z:c.berth.z,yaw:c.berth.yaw,dir:c.berth.dir}})):[];
-    return {...(careRev||care.length?{careRev:Math.max(careRev,...care.map(c=>c.ticket))}:{}),...(care.length?{care}:{}),...(streetSlip?{streetSlip}:{}),...(laundry?{laundry}:{}),count,best,next:Number.isInteger(raw?.next)?limit(raw.next,0,cases.length-1):0,last:cases.some(c=>c.id===raw?.last)?raw.last:null};
+    const ward=readWard(raw?.ward,raw?.last);
+    return {...(ward?{ward}:{}),...(careRev||care.length?{careRev:Math.max(careRev,...care.map(c=>c.ticket))}:{}),...(care.length?{care}:{}),...(streetSlip?{streetSlip}:{}),...(laundry?{laundry}:{}),count,best,next:Number.isInteger(raw?.next)?limit(raw.next,0,cases.length-1):0,last:cases.some(c=>c.id===raw?.last)?raw.last:null};
   }
   function syncCare(saved,raw){
+    if(raw?.ward?.rev>(saved.ward?.rev||0)){
+      const ward=readWard(raw.ward);if(ward)saved.ward=ward;
+    }
     if(!(raw?.careRev>(saved.careRev||0)))return;
     const next=read(raw);if(!(next.careRev>(saved.careRev||0)))return;
     saved.careRev=next.careRev;
@@ -188,11 +215,23 @@
       this.v=v;this.site=site;this.saved=memory;this.index=memory.next;this.joined=false;this.holding=false;this.phase="ready";this.age=0;this.wait=10;
       this.medic=actor("medic","Anaïs Park",v);this.driver=actor("driver","Gil Navarro",v);this.dispatcher=actor("dispatcher","Cleo Moss",site.dispatcher);
       this.nurse=actor("dispatcher","Ora Bell",site.nurse);this.nurse.y=.16;this.nurse.action="idle";
-      const last=cases.find(c=>c.id===memory.last);
-      if(last){this.waiting=actor(last.role,last.name,waitingSeat);this.waiting.seatHeight=.51;this.waiting.action="sit";}
+      const intake=cases.find(c=>c.id===memory.ward?.intake);
+      if(intake){
+        const leg=memory.ward.leg,a=actor(intake.role,intake.name,leg<=0?site.cot:wardWalk[leg-1]);
+        a.wardCase=intake.id;a.careThanks=intake.thanks;
+        if(leg<0){a.y=.16;a.seatHeight=site.cot.y-a.y;a.action="sit";this.recovering=a;this.discharge=0;}
+        else {a.y=BayCountyVisits.stairFloor(a.x,a.z)??.16;a.action="walk";this.wardTransfer=a;}
+      }
       this.cot={...loaded(v,()=>.077),fold:1,occupied:false,travel:0};this.baySeats();this.startCase();
     }
-    startCase(call=cases[this.index]){
+    startCase(call){
+      if(!call){
+        if(cases[this.index].id===this.saved.ward?.intake)this.index=(this.index+1)%cases.length;
+        call=cases[this.index];
+        const ward=this.saved.ward,bed=ward?.beds.indexOf(call.id)??-1;
+        if(bed>=0){ward.beds[bed]=null;ward.rev++;this.careChanged?.();}
+        if(this.waiting?.role===call.role)this.waiting=null;
+      }
       this.call=call;this.patient=(!call.source&&this.deferredPerson)||actor(call.role,call.name,call.wait);
       if(!call.source)this.deferredPerson=null;this.patient.action="sit";this.patient.seatHeight=.39;
       this.grade=100;this.previousSpeed=0;this.talked=false;this.cot.patient=this.patient;this.cot.patientRole=this.call.role;this.cot.occupied=false;
@@ -421,7 +460,9 @@
       if(this.phase==="toTruck"){this.beginRail(true,env);return true;}
       if(this.phase==="toPatient"){if(this.call.source?.down)this.call.source.down.inCare=true;this.recordCare(this.call,"aboard");this.go("transfer");this.patient.action="transfer";}
       else{
-        this.go("handoff");this.cot.occupied=false;this.releaseStreet(this.recovering,env);this.recovering=null;
+        this.go("handoff");this.cot.occupied=false;
+        if(this.recovering?.wardCase)this.beginWardWalk(this.recovering);
+        else{this.releaseStreet(this.recovering,env);this.recovering=null;}
         if(this.call.homePost&&this.call.source.down)this.call.source.down.atClinic=true;
         Object.assign(this.patient,this.site.cot,{y:env.ground(this.site.cot.x,this.site.cot.z)});this.patient.seatHeight=this.site.cot.y-this.patient.y;this.patient.action="transfer";
       }return true;
@@ -461,6 +502,9 @@
         if(c.homePost)this.recordCare(c,"bed",receipt);else this.saved.streetSlip=receipt;
         env.admitted(c,participated);
       }else if(participated){
+        this.refreshCare?.();
+        const ward=this.saved.ward||(this.saved.ward={rev:0,beds:[null,null],next:0});
+        ward.intake=c.id;ward.leg=-1;ward.rev++;this.patient.wardCase=c.id;this.patient.careThanks=c.thanks;
         const grade=Math.round(this.grade),pay=c.base+Math.round(grade*.55);
         this.saved.count[c.id]=Math.min(99999,this.saved.count[c.id]+1);this.saved.best[c.id]=Math.max(this.saved.best[c.id],grade);
         this.saved.last=c.id;this.saved.next=(this.index+1)%cases.length;env.paid(c,pay,grade);
@@ -510,6 +554,7 @@
       this.age+=dt;const v=this.v,a=this.cot,p=this.phase;this.placeSeats(dt,env);
       this.placeLoaded(env);
       if(this.recovering)this.dischargePatient(dt,env);
+      if(this.wardTransfer)this.walkToWard(dt,env);
       this.dispatcher.action="desk";this.dispatcher.motion.step(dt,0,0);
       if(this.reclaim){
         if(env.driving()||env.transition())return;
@@ -623,12 +668,31 @@
       const a=this.recovering;this.discharge+=dt;
       if(this.discharge<27){a.motion.step(dt,0,0);return;}
       if(this.discharge<28.2){a.action="rise";a.progress=(this.discharge-27)/1.2;return;}
+      if(a.wardCase){this.beginWardWalk(a);return;}
       if(!a.dischargePath)a.dischargePath=dischargeWalk.slice();
       const stop=a.dischargePath[0];if(!this.walk(a,stop,dt,env,1.2))return;
       a.dischargePath.shift();if(a.dischargePath.length)return;
       if(a.look)this.releaseStreet(a,env);
       else{Object.assign(a,waitingSeat,{seatHeight:.51,action:"sit"});this.releaseStreet(this.waiting,env);this.waiting=a;}
       this.recovering=null;
+    }
+    beginWardWalk(a){
+      this.recovering=null;this.refreshCare?.();
+      const ward=this.saved.ward;if(ward?.intake!==a.wardCase)return;
+      this.wardTransfer=a;a.seatHeight=0;a.action="walk";
+      if(ward.leg<0){ward.leg=0;ward.rev++;this.careChanged?.();}
+    }
+    walkToWard(dt,env){
+      const a=this.wardTransfer,ward=this.saved.ward;
+      if(ward?.intake!==a.wardCase){this.wardTransfer=null;return;}
+      if(!this.walk(a,wardWalk[ward.leg],dt,env,1.25))return;
+      this.refreshCare?.();
+      if(this.saved.ward!==ward)return;
+      if(ward.leg===wardWalk.length-1){
+        const empty=ward.beds.indexOf(null),slot=empty<0?ward.next:empty;
+        ward.beds[slot]=a.wardCase;ward.next=1-slot;ward.intake=null;ward.leg=-1;this.wardTransfer=null;
+      }else ward.leg++;
+      ward.rev++;this.careChanged?.();
     }
     map(c,opt,px,py,s,visible,t){
       const v=this.v,isStreet=opt.mode==="street",cot=this.cot;
@@ -644,10 +708,11 @@
       if(this.bodyVisible)actors.push(this.patient);
       if(this.recovering&&(!this.bodyVisible||this.recovering!==this.patient))actors.push(this.recovering);
       if(this.waiting&&!actors.includes(this.waiting))actors.push(this.waiting);
+      if(this.wardTransfer)actors.push(this.wardTransfer);
       for(const a of actors)if(!a.seatMode&&!BayPalmClinic.occludesActor(a,opt.player)&&visible(px(a.x),py(a.z),3*s))BayRescueCrew.personMap(c,opt,px,py,s,a,t,a.role,a.action,cot,a.action==="transfer"?this.progress:a.progress||0);
       if(this.holding)BayRescueCrew.personMap(c,opt,px,py,s,opt.player,t,"player","push",cot);
     }
     yielding(v,ux,uz,remaining,offset,time){return yieldTo(this.v,"rescueYield",v,ux,uz,remaining,offset,time);}
   }
-  window.BayRescue={Service,streetBerth,followResponse,yieldTo,yieldToPatrol,read,syncCare,cases,apron,track,instructions};
+  window.BayRescue={Service,streetBerth,followResponse,yieldTo,yieldToPatrol,read,syncCare,wardPatients,cases,apron,track,instructions};
 })();

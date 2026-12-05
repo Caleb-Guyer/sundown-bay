@@ -4494,6 +4494,7 @@
     if(unit4.downSeats?.[-1]?.down)return;
     if(rescue.joined&&heat){dropJob();speak("Anaïs Park","We'll take it from here. Leave the unit by the curb.");}
     if(!rescue.driver.down&&!rescue.medic.down&&!rescue.dispatcher.down&&!rescue.nurse.down)rescue.step(dt,rescueEnv);
+    if(room?.place==="ward"&&room.wardRev!==(save.rescue.ward?.rev||0))BayCountyVisits.bindBeds(room,save.rescue.ward);
     if(waypoint?.handoffPatient&&handoffAway()!==waypoint.handoffPatient){waypoint=null;lastGuide=null;lastMap=lastHud=-10;}
     if(waypoint?.kind==="unit-four"){
       if(waypoint.call!==rescue.call||["rest","handoff"].includes(rescue.phase)){
@@ -4515,9 +4516,9 @@
   }
   function rescueContact(){
     if(!onStreetFeet()||room||heat||watchCrew.towing||cabs.booking||transit.engaged)return "";
-    if(active)return rescue.recovering?.source?.down?.atClinic&&dist(hero,rescue.recovering)<2.35?"recovered":"";
+    if(active)return rescue.recovering?.source?.down?.atClinic&&rescueVisitor()===rescue.recovering?"recovered":"";
     if(dist(hero,clinic.desk)<2.35)return "clinic-desk";
-    if([rescue.recovering,rescue.waiting].some(a=>a&&dist(hero,a)<2.35))return "recovered";
+    if(rescueVisitor())return "recovered";
     if(["ready","outbound","scene","rear","sceneRoll","toPatient"].includes(rescue.phase)&&dist(hero,rescue.call.wait)<3.25){
       const closer=nearbyJobContact();
       if(!closer||dist(hero,rescue.call.wait)<=dist(hero,closer))return "rescue-call";
@@ -4709,6 +4710,12 @@
       b.append(makeButton("Work with Rescue 4","Help Anaïs with the stretcher, then take the wheel to Palm County Clinic.","Join the crew",()=>joinRescue(false)));return;
     }
     signedNote(b,"The truck comes back through our north drive. Bring the stretcher straight through the big door. I'll be right here when you come in.","Cleo Moss · Receiving");
+    if(save.rescue.ward){
+      const board=BayRescue.wardPatients(save.rescue.ward).flatMap((p,i)=>p?[p.name+" · Room "+(21+i)]:[]);
+      const next=BayRescue.cases.find(c=>c.id===save.rescue.ward.intake);
+      if(next)board.push(next.name+(save.rescue.ward.leg<0?" · In receiving":" · On the way upstairs"));
+      if(board.length)signedNote(b,board.join("   /   "),"Ward 2 · West stairs");
+    }
     if(l.phase==="ready"||l.phase==="rest")b.append(makeButton("Take the next call","Drive out with Anaïs and bring the patient back to receiving.","Join the crew",()=>joinRescue(true)));
     else b.append(makeButton(l.queued?"Release your place":"Wait for the next shift",l.queued?"Gil will keep the next shift.":"Rescue 4 is working at "+c.place+". Stay near the desk until it gets back.",l.queued?"Cancel":"Wait at the clinic",()=>{l.queued=!l.queued;closePanel();lastHud=-10;}));
     if(linenPatient()||save.rescue.laundry){
@@ -4733,10 +4740,13 @@
     if(l.phase==="return"&&car!==unit4||l.phase==="outbound"&&l.manual&&car!==unit4)return "Take the driver’s seat in Rescue 4";
     return l.instruction||"Anaïs and Gil are preparing the unit";
   }
+  function rescueVisitor(){
+    return [rescue.recovering,rescue.waiting,rescue.wardTransfer].find(a=>a&&Math.abs(hero.y-a.y)<1.8&&dist(hero,a)<2.35);
+  }
   function rescueKeys(code){
     if(!active?.rescue){
       if(code!=="KeyF")return false;const here=rescueContact();if(!here)return false;
-      if(here==="recovered"){const a=[rescue.recovering,rescue.waiting].find(a=>a&&dist(hero,a)<2.35),c=BayRescue.cases.find(p=>p.role===a.role);speak(a.name,a.careThanks||c.thanks);}
+      if(here==="recovered"){const a=rescueVisitor(),c=BayRescue.cases.find(p=>p.role===a.role);if(a)speak(a.name,a.careThanks||c.thanks);}
       else openPanel(here);return true;
     }
     if(code==="KeyH"&&car===unit4&&rescue.traveling){unit4.responseLights=!unit4.responseLights;lastHud=-10;return true;}
@@ -4752,7 +4762,7 @@
     const l=rescue,p=l.phase,contact=rescueContact();
     if(!active?.rescue){
       if(contact==="clinic-desk")contextHint("F",l.queued?"Your next shift · Talk to Cleo":"Receiving · Talk to Cleo");
-      else if(contact==="recovered")contextHint("F","Visit "+[l.recovering,l.waiting].find(a=>a&&dist(hero,a)<2.35).name);
+      else if(contact==="recovered")contextHint("F","Visit "+rescueVisitor().name);
       else if(contact)contextHint("F",l.call.name+" · Wait with them for Rescue 4");
       else if(!active&&!transfer&&car&&unit4.responseLights&&dist(car,unit4)<38){contextHint("","Rescue 4 approaching · Leave a lane open");return true;}
       else return false;return true;
@@ -4780,6 +4790,7 @@
     if(l.bodyVisible)actors.push(patient);
     if(l.recovering&&(!l.bodyVisible||l.recovering!==patient))actors.push(l.recovering);
     if(l.waiting&&!actors.includes(l.waiting))actors.push(l.waiting);
+    if(l.wardTransfer)actors.push(l.wardTransfer);
     const cot=l.cot,visibleCot=(cot.fold<.995||unit4.rearOpen>.01)&&see(cot,49);
     if(!visibleCot&&!actors.some(a=>a&&see(a,59)))return;
     if(!l.artReady){crew.install(model);l.artReady=true;}
@@ -5373,7 +5384,7 @@
   }
   function roomAction(){
     if(room?.kind==="civic"){const s=BayCivicLife.brief(room);return s.near?s.p.label:null;}
-    if(room?.kind==="booking")return room.z>.65?"release":null;
+    if(room?.kind==="booking")return BayLockup.action(room);
     if(room?.kind==="heels")return BayHotHeels.action(room);
     if(room?.kind==="cinema")return BayCineRoom.action(room);
     if(room.callStep!=null||room.ringing&&dist(room,BayMarlinRoom.atPhone)<1.22)return "phone";
@@ -5803,7 +5814,10 @@
     const s=save.civic.room;if(!s)return;
     if(annexBoat)clearAnnexLaunch();
     pendingCivicBooking=false;car=skiff=deckStep=transfer=null;
-    if(s.place==="booking"){room={kind:"booking",x:.65,z:-1.8,yaw:0,pitch:-.08,stride:0,bob:0,...BayLockup.record(s)};Object.assign(hero,BayLockup.door);note("County booking",s.visiting?"Visitors can sign out at the window.":"Walk to the bars and sign for your belongings.",4);}
+    if(s.place==="booking"){
+      room=BayLockup.spawn(s);Object.assign(hero,BayLockup.door);
+      note("County booking",bookingHint(room)[1],4);
+    }
     else{
       room=Object.assign(BayCivicLife.spawn(s.place),s);
       if(s.float)room.float=BayHighWater.read(s.float);
@@ -5815,7 +5829,7 @@
         Object.assign(hero,{x:entrance.x,z:entrance.z,yaw:entrance.yaw});resetFeet();
       }
       if(s.place==="ward"){
-        room.inpatients=[rescue.recovering,rescue.waiting].map(p=>p?{name:p.name,colors:streetAppearance(p.source||p).colors,careThanks:p.careThanks}:null);
+        BayCountyVisits.bindBeds(room,save.rescue.ward);
         if(!s.visit&&!s.settled){
           holdWardEffects();
           const b=save.threads;if(!b.owned.includes("clinicgown"))b.owned.push("clinicgown");
@@ -6115,6 +6129,7 @@
     resetFeet();cameraSnap();resetPointer();keys.clear();lastHud=lastMap=-10;hud();
   }
   function walkRoom(dt){
+    if(room.kind==="booking")BayLockup.step(room,dt);
     if(room.arrivalTime>0){
       room.arrivalTime=Math.max(0,room.arrivalTime-dt);if(!room.arrivalTime)$("arrivalCard").hidden=true;
     }
@@ -6154,10 +6169,10 @@
       BayCineRoom.move(room,dt,f,s,held("ShiftLeft","ShiftRight"));return;
     }
     room.yaw+=swivel;
-    const pace=room.kind==="civic"&&held("ShiftLeft","ShiftRight")?4.7:2.45;
+    const pace=(room.kind==="civic"||room.kind==="booking")&&held("ShiftLeft","ShiftRight")?4.7:2.45;
     const step=pace*dt/Math.max(1,Math.hypot(f,s)),sin=Math.sin(room.yaw),cos=Math.cos(room.yaw);
     const x=room.x+step*(sin*f+cos*s),z=room.z+step*(cos*f-sin*s),oldX=room.x,oldZ=room.z;
-    const clear=room.kind==="civic"?(x,z,r)=>BayCivicLife.clear(room,x,z,r):room.kind==="booking"?BayLockup.clear:room.kind==="heels"?BayHotHeels.walkClear:BayMarlinRoom.clear;
+    const clear=room.kind==="civic"?(x,z,r)=>BayCivicLife.clear(room,x,z,r):room.kind==="booking"?(x,z,r)=>BayLockup.canWalk(room,x,z,r):room.kind==="heels"?BayHotHeels.walkClear:BayMarlinRoom.clear;
     if(clear(x,room.z,.23))room.x=x;
     if(clear(room.x,z,.23))room.z=z;
     if(room.place==="ward"&&(room.x!==oldX||room.z!==oldZ)){
@@ -6167,10 +6182,33 @@
     const distance=Math.hypot(room.x-oldX,room.z-oldZ);
     room.stride+=distance*4.9;room.bob=ease(room.bob,distance>0?.025:0,9,dt);
   }
+  function bookingHint(r){
+    const action=BayLockup.action(r);
+    if(action==="release")return ["F","Answer Officer Moya at the cell gate"];
+    if(action==="desk")return ["F",r.visiting||r.signed?"Ask Officer Moya at reception":"Sign for your belongings"];
+    if(action==="exit")return ["F","Leave through the public entrance"];
+    if(r.visiting)return ["","Visitor reception · Ask at the counter"];
+    if(!r.cleared)return ["","Walk to the cell gate for release"];
+    return ["",r.signed?"Follow the EXIT sign to the street":"Report to the property counter"];
+  }
+  function useBooking(action){
+    if(action==="exit"){leaveRoom();return;}
+    if(action==="release"){
+      room.cleared=true;saveCrewPlace();
+      speak("Officer Moya","Got your name. Come through. Your things are in the tray at my window.");
+    }else if(action==="desk"){
+      if(room.visiting||room.signed){openPanel("booking-desk");return;}
+      room.signed=true;saveCrewPlace();
+      speak("Officer Moya",save.meterCopy&&!save.meterCopy.found&&!save.meterCopy.spent?
+        "Keys and wallet. There's a cab slip from Mina in there, too. Front door's under the exit sign.":
+        "Keys, wallet, and your copy. Take the front door. It opens onto the street.");
+    }
+    lastHud=-10;
+  }
   function useRoom(){
     if(room.kind==="civic"){useCivicRoom();return;}
     const action=roomAction();
-    if(room.kind==="booking"){if(action==="release")leaveRoom();return;}
+    if(room.kind==="booking"){useBooking(action);return;}
     if(room.kind==="heels"){
       if(action==="exit")leaveRoom();
       else if(action==="photo-wall")openPanel("heels-portrait");
@@ -15342,7 +15380,7 @@
             }
           }
         }
-        else if(room.kind==="booking"){view.begin(cam,0);BayLockup.draw(view,model);}
+        else if(room.kind==="booking"){view.begin(cam,0);BayLockup.draw(view,model,room,t);}
         else if(room.kind==="heels"){
           view.begin(cam,0,null,null,null,null,true);
           const guests=friendDrive.clubGuests();
@@ -17141,7 +17179,7 @@
     else if(facilityDoor()){contextHint("F",facilityDoor().name);}
     else if(byWardWindow()){contextHint("F","Ring the belongings window · Nurse Pilar");}
     else if(room?.kind==="booking"){
-      $("objective").hidden=true;$("mode").textContent="County lockup";$("speed").textContent="";contextHint(roomAction()?"F":"",roomAction()?"Sign the release and collect your belongings":"Walk to the booking window");
+      $("objective").hidden=true;$("mode").textContent="County lockup";$("speed").textContent="";contextHint(...bookingHint(room));
     }else if(room?.kind==="heels"){
       $("objective").hidden=true;$("mode").textContent="Hot Heels Revue";$("speed").textContent="";
       contextHint(...BayHotHeels.prompt(room,recordRack.floor(),friendDrive.clubGuests(),save.green.cards));
@@ -19311,6 +19349,13 @@
       title="Port Sol Belt";kicker=spurDesk?.name||"Freight waybills";spurPanel(b);
     }else if(next==="coast-club"){
       title="Coastline Circuit";kicker="Sol Motor Club / Ocean Drive";cupPanel(b);
+    }else if(next==="booking-desk"&&room?.kind==="booking"){
+      title="Visitor reception";kicker="Palm County / Booking desk";
+      signedNote(b,"County visits are up on Lantern Ridge. For the island, you want the visitors’ landing. Hand me a map and I’ll mark the right door.","Inez Moya · Desk officer");
+      for(const site of [BayNorthCounty.prison,BayNorthCounty.island]){
+        b.append(makeButton(site.name,site===BayNorthCounty.prison?"Lantern Ridge Road":"Across the bay","Mark entrance",()=>clockPin(site)));
+      }
+      if(save.meterCopy&&!save.meterCopy.found&&!save.meterCopy.spent)b.append(makeButton("Mina’s cab slip","Marlin cab stand","Mark stand",()=>{closePanel();pointToMeterRank();}));
     }else if(next==="patrol-copy"&&save.releaseCopy){
       const copy=save.releaseCopy;title="Release copy";kicker=copy.street+" / Bay Patrol";
       const c=document.createElement("canvas");c.width=600;c.height=306;c.className="take-print ocean-copy";

@@ -31,11 +31,7 @@ module.exports=async({js,tap,send,waitFor,mode})=>{
     const officer=c.units.find(v=>v.role!=="roadblock"&&!v.beatCar&&!v.footUnit&&!v.wrecked);
     Object.assign(officer,{x:c.mine.x,z:c.mine.z-6.4,yaw:0,speed:0});true`);
   await waitFor("document.querySelector('#mode').textContent==='County lockup'",60000);
-  const w={key:"w",code:"KeyW",windowsVirtualKeyCode:87};
-  await send("Input.dispatchKeyEvent",{...w,type:"keyDown"});
-  try{await waitFor("document.querySelector('#context').textContent.includes('Sign the release')");}
-  finally{await send("Input.dispatchKeyEvent",{...w,type:"keyUp"});}
-  await tap("KeyF");await waitFor(save+".civic.room===null&&document.querySelector('#mode').textContent!=='County lockup'");
+  await require("./booking-lobby.cjs").release({js,waitFor,tap});
   await js("c.byDoor(c.mine);true");await tap("KeyE");await waitFor("c.car===c.mine&&c.mine.doorAngle<.05");
   await js("Object.assign(c.mine,{x:-109,z:-17,yaw:0});BayDriving.settle(c.mine);true");
   await waitFor("document.querySelector('#context').textContent.includes('Upgrades & paint')");await tap("KeyF");

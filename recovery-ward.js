@@ -287,6 +287,7 @@
   }
   function greet(r,n){
     n.talking=3.2;
+    if(r.x>20&&r.inpatients?.[r.z>12?1:0]?.rounds)return r.inpatients[r.z>12?1:0].rounds;
     if(r.z>12&&r.x>20)return "If Luís turns that radio up, we’ll hear the ballgame from the desk.";
     if(r.x>20)return "Odessa likes the blind up. Says she can tell the shift change by the ice truck.";
     return "Pilar has your things at the green desk. Follow the stripe past the blue chairs for discharge.";
@@ -315,6 +316,12 @@
       const key="ward/bed-"+b.number;model(key,g=>bedside(g,b,i));view.draw(key);
       if(i){
         const a=people[i],skin="ward/patient/"+a.colors.join("");
+        const item=r.inpatients?.[i-1]?.item;
+        if(item){
+          const prop=BayRescueCrew.patientItem(model,item);
+          if(item==="seedlings")view.draw(prop,27.16,1.24,b.z-.08,Math.PI/2);
+          else view.draw(prop,b.x-.38,.022,b.z+1.03,item==="deck"?1.2:.16);
+        }
         model(skin,g=>patient(g,a.colors));
         if(!a.down){
           view.draw(skin,a.x,.009*Math.sin(t*1.52+i),a.z);

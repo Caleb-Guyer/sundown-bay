@@ -529,9 +529,11 @@
     box(g,0,.262,.752,.184,.151,.080,look?.cap||look?.hair||(role==="skater"?"#a97160":role==="fishmonger"?"#b88668":"#5b4940"));
     if(role==="gardener"){g.cyl(.012,.361,-.361,.190,.190,.013,8,"#bba172");g.cyl(.012,.397,-.361,.073,.099,.060,8,"#c8aa75");}
   }
+  const patientItems={deck:skateboard,crate:g=>basket(g,false),seedlings:g=>basket(g,true)};
+  function patientItem(model,id){const name=key(id);model(name,patientItems[id]);return name;}
   function install(model){
     for(const [n,make] of Object.entries({frame:cotFrame,brace:g=>brace(g,false),link:g=>brace(g,true),pins,
-      trucks,tires,cover,clipboard,bag:canvasBag,deck:skateboard,crate:g=>basket(g,false),seedlings:g=>basket(g,true),
+      trucks,tires,cover,clipboard,bag:canvasBag,...patientItems,
       "low-open":g=>lowCot(g,0),"low-folded":g=>lowCot(g,1)}))model(key(n),make);
     for(const role of patientRoles){model(key("patient-"+role),g=>modelPatient(g,role));model(key("rider-"+role),g=>lowRider(g,role));}
   }
@@ -707,5 +709,5 @@
     ctx.restore();
   }
   window.BayRescueCrew=Object.freeze({install,spec,point,handler,handles,colors,palette:role=>colors[role]||colors.player,
-    dress,pose,props,streetCot,cotWorld,cotMap,personMap});
+    dress,pose,props,patientItem,streetCot,cotWorld,cotMap,personMap});
 })();

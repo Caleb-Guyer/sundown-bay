@@ -20,6 +20,15 @@
     return {x:bed.x,z:bed.z,y:0,yaw:-Math.PI/2,name:patient?.name||bed.name,colors:patient?.colors||bed.colors,
       role:"local",id:"ward-"+bed.id,line:patient?.careThanks||bed.line,streetPost:true};
   }
+  function bindBeds(r,ward){
+    const previous=r.inpatients;r.inpatients=BayRescue.wardPatients(ward);r.wardRev=ward?.rev||0;
+    if(!r.actors)return;
+    for(const [i,bed] of beds.entries()){
+      const patient=r.inpatients[i];if(patient?.name===previous?.[i]?.name)continue;
+      const berth=BayRecoveryWard.bays[i+1];
+      r.actors[i+1]={...incoming(patient,bed),bed,x:berth.x,z:berth.z-.46};
+    }
+  }
   function turn(r,time,book){
     if(r.place==="county"){
       if(!r.ball){r.ball={at:time,hits:0};return "Wait for the return. Press F as the ball reaches the chalk line.";}
@@ -187,5 +196,5 @@
       view.draw(lamp,p.x+.91,1.64,p.z+.64);
     }
   }
-  window.BayCountyVisits={stairs,landing,beds,stairFloor,atExit,activity,turn,selection,hint,fixtures,ball,exterior,incoming,shows,readCall,cue,act,callArt,finalKey};
+  window.BayCountyVisits={stairs,landing,beds,stairFloor,atExit,activity,turn,selection,hint,fixtures,ball,exterior,incoming,bindBeds,shows,readCall,cue,act,callArt,finalKey};
 })();
