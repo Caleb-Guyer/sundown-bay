@@ -244,7 +244,7 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Copper curls, Vic’s red puck')");
   await snap("red-puck-portrait");await tap("Escape");await quiet();
   await walk(0,-3.8);await verify("document.querySelector('#context').innerText.includes('Step back outside')");
-  await tap("KeyF");await verify("!document.querySelector('#mode').textContent.includes('Revue')&&q.h.x<86.5");
+  await tap("KeyF");await verify("!document.querySelector('#mode').textContent.includes('Revue')&&document.querySelector('#context').innerText.includes('Come in for the late show')");
   console.log("PASS",mode,"ridge delivery, Sol’s haircut, June’s dance with a reload, saved bank shot, Vic’s six-puck match and recovery, return to Sol’s for the prize portrait and the club wall.");
   await boot("",observe+`{const round=BayOceanBeat.Round.prototype.step;
     BayOceanBeat.Round.prototype.step=function(dt,e){q.dispatch=e.call;return round.apply(this,arguments);};
