@@ -18,19 +18,21 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 9eb3a29914fab9ae8e045f3f526b96de46f3345d
+          ref: 7ba0a119eba840200400b2c7732e0d32fb8bc959
           path: release
           persist-credentials: false
-      - name: Compare starting the same measured walk on foot and from a staged position
+      - name: Compare pausing with and without the frozen dashboard
         run: |
           lscpu | grep 'Model name'
           cp .github/playtests/{public-record,campaign-frame-trace}.cjs release/.github/playtests/
           cd release
-          touch .github/playtests/walk-study
-          modes="staged walk-in"
-          if [ "${{ matrix.worker }}" = 2 ]; then modes="walk-in staged"; fi
+          touch .github/playtests/walk-study .github/playtests/walk-to-start
+          modes="original dashboard"
+          if [ "${{ matrix.worker }}" = 2 ]; then modes="dashboard original"; fi
           for mode in $modes; do
-            if [ "$mode" = walk-in ]; then touch .github/playtests/walk-to-start; else rm -f .github/playtests/walk-to-start; fi
+            git show HEAD:game.js > game.js
+            if [ "$mode" = dashboard ]; then python3 ../.github/benchmarks/pause-dashboard.py; fi
+            python3 build_bundle.py
             echo "DISPLAY RUN $mode"
             python3 .github/benchmarks/chromebook-runner.py private-campaign
           done
