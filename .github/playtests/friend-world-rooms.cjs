@@ -2,6 +2,18 @@ const assert=require("node:assert/strict");
 const observe="if(window.BayFriendWorld&&!window.worldObserved){window.worldObserved=true;const original=BayFriendWorld.World.prototype.tick;BayFriendWorld.World.prototype.tick=function(t){window.sharedFleet=this;return original.call(this,t);};}";
 const car=id=>"sharedFleet.vehicles.get("+JSON.stringify(id)+")";
 const distance=(value,p)=>"Math.hypot("+value+".x-("+p.x+"),"+value+".z-("+p.z+"))";
+// Run in the driver's browser against the real strip and the current traffic.
+function stripApproach(vehicle,b,traffic){
+  const mat=b.strip,body=bayCarLayout(vehicle.kind),front=Math.max(...body.axles);
+  for(const edge of [b.side,-b.side])for(const forward of [1,-1]){
+    const across=edge*(mat.halfWidth+body.track*.5),yaw=mat.yaw+(forward===1?0:Math.PI);
+    const pose=along=>({...BayDriving.world(mat,across,forward*(along-front)),yaw,kind:vehicle.kind});
+    const start=pose(-.86),end=pose(.12);
+    if(traffic.some(v=>v!==vehicle&&(BayDriving.contact(start,v)||BayDriving.contact(end,v))))continue;
+    return {start,side:-edge*forward,axle:front};
+  }
+  return null;
+}
 async function check({host,mover,spectator,wait,click,menu}){
   for(const p of [host,mover,spectator])await click(p,"Return to city");
   try{
@@ -107,13 +119,25 @@ async function check({host,mover,spectator,wait,click,menu}){
       for(const p of [host,mover,spectator])await wait(p,block+"?.strip",12000);
       const blockade=await host.read(block+".roomId");
       for(const p of [mover,spectator])assert.equal(await p.read(block+".roomId"),blockade);
-      // Start the other human driver at the outer edge of this crew's strip and cross under power.
-      await mover.read(`{const b=${block},vehicle=${v},start=BayDriving.world(b.strip,-b.side*2,-5.1);
-        BayDriving.settle(vehicle);Object.assign(vehicle,start,{yaw:b.yaw,speed:16,vx:16*b.dx,vz:16*b.dz});}`);
+      // Stage at rest, with one front wheel just short of a clear end of the mat.
+      // W supplies all the motion across it. Local city traffic keeps running.
+      await wait(mover,`(()=>{const car=${v},b=${block};
+        if(!b?.strip||b.roomId!==${blockade})return false;
+        if(car.flatSide||car.wrecked)throw Error("Strip test needs a running car with inflated tires");
+        const p=(${stripApproach})(car,b,sharedFleet.env.fleet());if(!p)return false;
+        BayDriving.settle(car);Object.assign(car,{x:p.start.x,z:p.start.z,yaw:p.start.yaw});
+        window.stripRun=p;return true;})()`,6000);
+      const approach=await mover.read("window.stripRun");
       await mover.key("keyDown","KeyW");
-      try{await wait(mover,v+".flatSide",7000);}finally{await mover.key("keyUp","KeyW");}
-      const side=await mover.read(v+".flatSide");
-      for(const p of [host,spectator])await wait(p,v+".flatSide==="+side+"&&"+block+"?.strip",6000);
+      try{
+        await wait(mover,v+".flatSide==="+approach.side+"&&"+v+".flatAxle==="+approach.axle,7000);
+      }catch(error){
+        const result=await mover.read(`(()=>{const car=${v},b=${block};
+          return {block:b?.roomId,strip:b?.strip,position:[car.x,car.z,car.yaw],speed:car.speed,
+            tire:[car.flatSide,car.flatAxle],contacts:sharedFleet.env.fleet().filter(v=>v!==car&&BayDriving.contact(car,v)).map(v=>sharedFleet.key(v))};})()`);
+        throw Error(error.message+" Strip approach "+JSON.stringify({approach,result}));
+      }finally{await mover.key("keyUp","KeyW");}
+      for(const p of [host,spectator])await wait(p,v+".flatSide==="+approach.side+"&&"+v+".flatAxle==="+approach.axle+"&&"+block+"?.roomId==="+blockade+"&&"+block+"?.strip",6000);
       console.log("PASS three drivers saw the same checkpoint on their minimaps. Another driver's tire went flat crossing its live strip.");
     }finally{await spectator.read("s.send=restoreWantedSend;true");}
     console.log("PASS real RTC traffic, both front doors, two human-driven cars collided, police and helicopter",JSON.stringify({ambient:ambient.id,key,second,damage,moverId,riderId}));
