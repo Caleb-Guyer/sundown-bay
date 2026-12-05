@@ -23,8 +23,13 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 400342d16be5fe54e662a01517a3ac41fbc9d0aa
+          ref: 425f1439dd2c9f1e2a01484402f3adab6d58c3e8
           path: prior-release
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 63e74d27689062ab491dc18017f4bb32dbc34447
+          path: candidate
           persist-credentials: false
       - name: Profile a live Street pursuit on two CPUs and 4 GiB
         run: |
@@ -33,13 +38,10 @@ jobs:
           cp baseline-release/.github/benchmarks/street-budget.cjs .github/benchmarks/chromebook.cjs
           cp baseline-release/.github/benchmarks/drive.cjs .github/benchmarks/
           cp baseline-release/.github/playtests/coast-driver.cjs .github/playtests/
-          mkdir candidate
-          cp baseline-release/style.css candidate/
-          cp prior-release/index.html prior-release/sundown.js baseline-release/
           builds="prior-release candidate"
           if [ "${{ matrix.worker }}" = "2" ]; then builds="candidate prior-release"; fi
           for build in $builds; do
-            cp "$build/style.css" baseline-release/
+            cp "$build/style.css" "$build/index.html" "$build/sundown.js" baseline-release/
             echo "Paired release drive: $build"
             python3 .github/benchmarks/chromebook-runner.py street public
           done
