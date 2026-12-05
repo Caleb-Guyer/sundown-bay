@@ -2496,6 +2496,151 @@
 })();
 
 ;
+/* motor-park.js */
+/* The old quarry haul road is the entrance to Palma Motor Park. All distances are metres. */
+(() => {
+  "use strict";
+  const point=([x,z])=>({x,z}),lerp=(a,b,t)=>({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});
+  const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  function rounded(corners){
+    const p=corners.map(point),line=[];
+    for(let i=0;i<p.length;i++){
+      const a=p[(i+p.length-1)%p.length],b=p[i],c=p[(i+1)%p.length];
+      const start=lerp(b,a,.22),end=lerp(b,c,.22);
+      for(let j=0;j<=6;j++){const t=j/6;line.push(lerp(lerp(start,b,t),lerp(b,end,t),t));}
+    }
+    return [...line,line[0]];
+  }
+  const asphalt=rounded([[45,677],[62,702],[50,740],[15,749],[-8,728],[-34,748],[-68,732],[-70,699],[-46,679]]);
+  const clay=rounded([[16,695],[32,711],[21,728],[0,715],[-19,726],[-43,717],[-46,699],[-15,694]]);
+  const access=[[100,654],[83,660],[67,669],[56,678],[47,682]].map(point);
+  const paddock={x:59,z:678,name:"Palma Motor Park · paddock",kind:"motor-paddock",id:"palma-paddock"};
+  function course(id,name,type,line,laps,purse,pace){
+    const points=line.map(p=>({...p})),start=points[0];
+    let length=0;for(let i=1;i<points.length;i++)length+=gap(points[i-1],points[i]);
+    return {id,name,type,points,laps,purse,par:length*laps/pace+4,start:{...start,id,name,kind:"motor-event"}};
+  }
+  function lap(line,back=false){
+    const p=line.slice(0,-1).filter((_,i)=>i%7===3);if(back)p.reverse();return [...p,p[0]];
+  }
+  const events=[
+    course("club","Palma Club Circuit","Road circuit",lap(asphalt),2,260,10),
+    course("reverse","Last Light GP","Reverse circuit",lap(asphalt,true),3,420,19),
+    course("clay","Red Clay Cup","Dirt race",lap(clay),2,235,8.8),
+    course("clay-back","Orchard Scramble","Reverse dirt",lap(clay,true),3,335,13),
+    course("harbor","Dock Shift Dash","Street sprint",[[-69,-124],[-69,-72],[-72,-3],[-138,-3],[-141,62]].map(point),1,185,15),
+    course("neon","Marquee Mile","Street race",[[3,-43],[3,0],[71,3],[75,72],[137,75],[141,136]].map(point),1,230,16),
+    course("quarry","Over the Scales","Hillclimb",[[105,568],[149,593],[170,614],[157,632],[119,638],[100,654],[114,670],[159,682]].map(point),1,280,15),
+    course("slide","Quarry Sideways","Drift run",[[180,703],[163,723],[112,739],[78,761],[62,792],[45,818]].map(point),1,310,12)
+  ];
+  const byId=id=>events.find(e=>e.id===id);
+  function band(line,width,ink){return {line,width,ink,segments:line.slice(1).map((b,i)=>{
+    const a=line[i],d=gap(a,b);return {a,b,d,dx:(b.x-a.x)/d,dz:(b.z-a.z)/d};
+  })};}
+  const bands=[band(access,3.7,"#ac9479"),band(asphalt,4.4,"#57595a"),band(clay,3.7,"#ad7956")];
+  const cells=new Map(),cellKey=(x,z)=>Math.floor(z/16)*64+Math.floor(x/16);
+  for(const b of bands)for(const s of b.segments){
+    const margin=b.width+6;
+    for(let j=Math.floor((Math.min(s.a.z,s.b.z)-margin)/16);j<=Math.floor((Math.max(s.a.z,s.b.z)+margin)/16);j++)
+      for(let i=Math.floor((Math.min(s.a.x,s.b.x)-margin)/16);i<=Math.floor((Math.max(s.a.x,s.b.x)+margin)/16);i++){
+        const key=j*64+i;if(!cells.has(key))cells.set(key,[]);cells.get(key).push({b,s});
+      }
+  }
+  const near=p=>p.x>=-80&&p.x<=105&&p.z>=649&&p.z<=758;
+  function surface(x,z,extra=0){
+    if(!near({x,z}))return null;
+    if(x>=53-extra&&x<=69+extra&&z>=672-extra&&z<=685+extra)return bands[0];
+    const candidates=cells.get(cellKey(x,z));if(!candidates)return null;
+    for(const {b,s} of candidates){
+      const rx=x-s.a.x,rz=z-s.a.z,t=Math.min(s.d,Math.max(0,rx*s.dx+rz*s.dz));
+      if((rx-t*s.dx)**2+(rz-t*s.dz)**2<=(b.width+extra)**2)return b;
+    }
+    return null;
+  }
+  function world(g,h){
+    function mark(x,z){return [x,h(x,z)+.10,z];}
+    for(const b of bands){
+      const edges=b.line.map((p,i)=>{
+        const closed=b!==bands[0],last=b.segments.length-1;
+        const a=b.segments[i===0?(closed?last:0):i-1],n=b.segments[i>last?(closed?0:last):i];
+        const dot=1+a.dx*n.dx+a.dz*n.dz;
+        const nx=(a.dz+n.dz)/dot,nz=-(a.dx+n.dx)/dot;
+        return [-1,0,1].map(k=>({x:p.x+k*b.width*nx,z:p.z+k*b.width*nz}));
+      });
+      for(let i=1;i<edges.length;i++){
+        const cuts=Math.ceil(b.segments[i-1].d/2.8);
+        for(let j=0;j<cuts;j++)for(let lane=0;lane<2;lane++){
+          const at=(k,t)=>{const p=lerp(edges[i-1][k],edges[i][k],t/cuts);return mark(p.x,p.z);};
+          g.quad(at(lane,j),at(lane,j+1),at(lane+1,j+1),at(lane+1,j),b.ink);
+        }
+      }
+      if(b===bands[0])continue;
+      if(b===bands[1])for(let i=0;i<b.segments.length;i++){
+        if(i%7>=6)continue;
+        const s=b.segments[i],edge=(t,d)=>mark(s.a.x+t*s.dx+d*s.dz,s.a.z+t*s.dz-d*s.dx);
+        const next=b.segments[(i+1)%b.segments.length],side=Math.sign(s.dz*next.dx-s.dx*next.dz)||1;
+        const paint=(t,d)=>{const p=edge(t,side*d);p[1]+=.06;return p;};
+        g.quad(paint(0,3.82),paint(s.d,3.82),paint(s.d,4.42),paint(0,4.42),i%2?"#e8d8bd":"#a44f41");
+      }
+      for(const [i,s] of b.segments.entries())if(i%7===3){
+        const x=s.a.x+s.dz*b.width,z=s.a.z-s.dx*b.width;
+        g.box(x,h(x,z)+.34,z,.25,.66,.25,b===bands[1]?"#eaca94":"#e38e4d");
+      }
+    }
+    for(let x=53;x<69;x+=2)for(let z=672;z<685;z+=1)g.quad(mark(x,z),mark(x,z+1),mark(x+2,z+1),mark(x+2,z),"#ad9a7f");
+    for(const e of [events[0],events[2]]){
+      const s=e.start,n=e.points[1],d=gap(s,n),nx=(n.z-s.z)/d,nz=(s.x-n.x)/d;
+      for(let i=-4;i<4;i++)for(let j=0;j<2;j++){
+        const tile=(k,t)=>{const p=mark(s.x+nx*k-nz*t,s.z+nz*k+nx*t);p[1]+=.045;return p;};
+        g.quad(tile(i,j*.53),tile(i,j*.53+.53),tile(i+1,j*.53+.53),tile(i+1,j*.53),(i+j)%2?"#eee5ca":"#303637");
+      }
+    }
+    const y=h(64,681);for(const x of [61,67])for(const z of [679,683])g.box(x,(h(x,z)+y+3)/2,z,.14,y+3-h(x,z),.14,"#746352");
+    g.box(64,y+3.05,681,6.8,.25,5.2,"#b76544");g.box(64,y+2.66,678.48,6.62,.55,.12,"#384d4c");
+    BayCutArt.signText(g,"PALMA",.07,"#f5d8a1",(u,v)=>[64-u,y+2.66+v,678.407]);
+    g.box(64,y+.44,682,3.3,.14,.75,"#957451");for(const x of [62.6,65.4])g.box(x,y+.22,682,.14,.44,.57,"#655541");
+    const grid=events[0].start,n=events[0].points[1],yaw=Math.atan2(n.x-grid.x,n.z-grid.z);
+    const sx=Math.cos(yaw),sz=-Math.sin(yaw),roof=Math.max(h(grid.x+5*sx,grid.z+5*sz),h(grid.x-5*sx,grid.z-5*sz))+4.4;
+    for(const side of [-1,1]){
+      const x=grid.x+side*5*sx,z=grid.z+side*5*sz,y=h(x,z);
+      g.box(x,(y+roof)/2,z,.18,roof-y,.18,"#d9c8a6",yaw);
+    }
+    g.box(grid.x,roof,grid.z,10.3,.64,.28,"#42524c",yaw);
+    BayCutArt.signText(g,"PALMA MOTOR CLUB",.058,"#ffe4b7",(u,v)=>[grid.x+u*sx-.16*Math.sin(yaw),roof+v,grid.z+u*sz-.16*Math.cos(yaw)]);
+  }
+  function chart(c,frame){
+    if(frame&&(Math.abs(frame.x-10)>frame.rx+96||Math.abs(frame.z-700)>frame.rz+56))return;
+    c.save();c.lineJoin="round";for(const b of bands){c.beginPath();b.line.forEach((p,i)=>i?c.lineTo(p.x,p.z):c.moveTo(p.x,p.z));c.lineWidth=b.width*2;c.strokeStyle=b.ink;c.stroke();}
+    c.fillStyle="#ba845d";c.fillRect(61,679,6,4);c.restore();
+  }
+  class Run{
+    constructor(event,v){this.event=event;this.v=v;this.time=-3;this.lap=1;this.gate=1;this.slide=0;this.prev={x:v.x,z:v.z};}
+    get target(){return this.event.points[this.gate];}
+    step(dt){
+      this.time+=dt;const v=this.v,p=this.prev,q=this.target;
+      this.prev={x:v.x,z:v.z};if(this.time<0)return false;
+      if(this.event.type==="Drift run"&&Math.abs(v.speed)>5)this.slide+=dt*Math.min(1,Math.abs(v.slip||0))*Math.abs(v.speed);
+      const before=this.event.points[this.gate-1],dx=q.x-before.x,dz=q.z-before.z,len=Math.hypot(dx,dz);
+      const a=(p.x-q.x)*dx+(p.z-q.z)*dz,b=(v.x-q.x)*dx+(v.z-q.z)*dz;
+      if(a>0||b<0||a===b)return false;
+      const t=-a/(b-a),cross=(p.x+(v.x-p.x)*t-q.x)*dz-(p.z+(v.z-p.z)*t-q.z)*dx;
+      if(Math.abs(cross)>len*7.5)return false;
+      if(++this.gate===this.event.points.length){
+        if(this.lap===this.event.laps)return true;
+        this.lap++;this.gate=1;
+      }
+      return false;
+    }
+  }
+  function records(raw){
+    const book={};for(const e of events){const r=raw?.[e.id];
+      if(r&&Number.isFinite(r.best)&&r.best>0&&r.best<7200)book[e.id]={best:r.best,win:r.win===true};}
+    return book;
+  }
+  window.BayMotorPark={events,byId,paddock,access,near,surface,world,chart,Run,records};
+})();
+
+;
 /* north-county.js */
 /* Survey stations along Lantern Ridge. Road signs, ground, chart and vehicle tyres use the same heights. */
 (() => {
@@ -2651,7 +2796,7 @@
     }
     return lane;
   }
-  const roadPins=[prison,lookout,quarry],places=[...roadPins,jail,island,fruit,station,packing];
+  const roadPins=[prison,lookout,quarry],places=[...roadPins,jail,island,fruit,station,packing,BayMotorPark.paddock];
   const grades=rows.map((p,i)=>{
     if(!i||i===rows.length-1)return 0;
     const a=rows[i-1],b=rows[i+1],incoming=(p[3]-a[3])/(p[0]-a[0]),outgoing=(b[3]-p[3])/(b[0]-p[0]);
@@ -2709,7 +2854,7 @@
     for(let i=0;i<18;i++){
       const x=patch[0]+(next()-.5)*patch[2]*2,z=patch[1]+(next()-.5)*patch[3]*2;
       const h=4+next()*5,r=1.1+h*.16;
-      if(!roadsideClear(x,z,r+1.2)||!land(x,z,3)||Math.hypot(x-quarry.x,z-quarry.z)<15||pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+r+1))||signs.some(s=>Math.hypot(x-s.x,z-s.z)<r+3.5))continue;
+      if(!roadsideClear(x,z,r+1.2)||!land(x,z,3)||BayMotorPark.surface(x,z,r+1)||Math.hypot(x-quarry.x,z-quarry.z)<15||pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+r+1))||signs.some(s=>Math.hypot(x-s.x,z-s.z)<r+3.5))continue;
       result.push({x,z,y:height(x,z),h});
     }
     return treesByGrove[index]=result;
@@ -3127,7 +3272,7 @@
   function floor(x,z){
     const cx=Math.floor(x/20),cz=Math.floor(z/20),key=cz*64+cx;
     if(!surveyedCells.has(key)){surveyCell(cx,cz);surveyedCells.add(key);}
-    let y=height(x,z);
+    let y=height(x,z)+(BayMotorPark.near({x,z})&&BayMotorPark.surface(x,z)? .10:0);
     const faces=surfaceCells.get(key);if(!faces)return y;
     for(const f of faces){const dx=x-f.x,dz=z-f.z,u=f.ux*dx+f.uz*dz,v=f.vx*dx+f.vz*dz;
       if(u>=-.00001&&v>=-.00001&&u+v<=1.00001)y=Math.max(y,f.y+u*f.uy+v*f.vy);}
@@ -3282,6 +3427,7 @@
     watchtower(g,449,islandFloor(449,66),66);
   }
   function world(list,model,see,clock,t=0,van=null){
+    if(see({x:5,z:705},100)){model("motor-park/course",g=>BayMotorPark.world(g,height));list.push(["motor-park/course",0,0,0]);}
     if(see(island,145)){model("ridge/annex",islandModel);list.push(["ridge/annex",0,0,0]);}
     if(!see({x:0,z:710},490))return;
     if(see(packing,108)){
@@ -3411,6 +3557,7 @@
         c.fillStyle="#dfcda7";for(const side of [-1,1])c.fillRect(-114.3,visitorBay.z+side*1.55,6.6,.11);
       }
     }
+    BayMotorPark.chart(c,frame);
     for(const [i,p] of [fruit,station].entries()){
       c.fillStyle=i?"#697f80":"#af6c55";c.fillRect(p.x-3.3,p.z+1,6.6,4.3);
       c.fillStyle="#d4b28b";c.fillRect(p.x-3.3,p.z+3.03,6.6,.19);c.fillRect(p.x-2.8,p.z+.70,5.6,.28);
@@ -14538,7 +14685,8 @@ window.buildBayCity = function buildBayCity(g,water) {
   function engineRpm(v,gear=v.gear){
     const spec=v.handling||cars[v.kind]||cars.coupe;
     const roadSpeed=Math.abs((v.vx||0)*Math.sin(v.yaw)+(v.vz||0)*Math.cos(v.yaw));
-    const wheelRatio=roadSpeed/(spec.top*(v.upgrades?.engine?1.18:1)*gearEnd[clamp(gear||1,1,5)-1]);
+    const fifth=gear===5?1+.18*clamp((roadSpeed/spec.top-.70)/.30,0,1):1;
+    const wheelRatio=roadSpeed/(spec.top*fifth*(v.upgrades?.engine?1.18:1)*gearEnd[clamp(gear||1,1,5)-1]);
     return clamp(850+Math.max(wheelRatio*5330,(v.burn||0)*5050)+(v.throttle||0)*350,850,6970);
   }
   function selectGear(v,dir){
@@ -14580,7 +14728,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     const forward=v.vx*sn+v.vz*cs,lateral=v.vx*cs-v.vz*sn,speed=Math.hypot(v.vx,v.vz);
     const d=v.damage,engine=Math.max(0,((d?.front||0)-.19)/.81)*.49,load=v.towLoad?1:v.trailerLoad||0;
     const boost=v.factoryTurbo||v.upgrades?.turbo?clamp((forward-8)/10,0,1):0;
-    const gain=(tuned?1.18:1)*(1+boost*.30)*(1-engine)*(1-load*.30),top=spec.top*(tuned?1.18:1)*(1+boost*.20)*(1-engine*.87)*(1-load*.24)*(.55+.45*surface),ratio=Math.max(0,forward)/top;
+    const stretch=1+.18*clamp((forward-spec.top*.70)/(spec.top*.30),0,1);
+    const gain=(tuned?1.18:1)*(1+boost*.30)*(1-engine)*(1-load*.30),top=spec.top*stretch*(tuned?1.18:1)*(1+boost*.20)*(1-engine*.87)*(1-load*.24)*(.55+.45*surface),ratio=Math.max(0,forward)/top;
     // The front brakes hold the contact patches while engine torque spins the rear axle.
     // Above walking pace the same two pedals brake normally before the tires can break loose.
     const spin=gas&&back&&!hand&&!parking&&!load&&!v.flatSide&&!v.jumpFlight&&
@@ -14648,7 +14797,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     const inertia=.27*wheelbase*wheelbase;
     const waterTorque=(water?.pull||0)*planing*Math.sign(forward)*.86;
     const torque=(frontArm*frontForce*turnCos-rearArm*rearForce)/inertia+waterTorque;
-    let nextYawRate=(v.yawRate+torque*dt)*Math.exp(-(.84-.46*v.handbrake)*dt);
+    const fastStability=clamp((speed-22)/18,0,1)*(1-v.handbrake)*(v.clubBuild?.drift?.12:.58);
+    let nextYawRate=(v.yawRate+torque*dt)*Math.exp(-(.84-.46*v.handbrake+fastStability)*dt);
     const low=clamp(1-speed/4.5,0,1);
     nextYawRate=damp(nextYawRate,forward*Math.tan(v.steer)/wheelbase,low*10,dt);
     nextYawRate=clamp(nextYawRate,-2.35,2.35);
@@ -79356,6 +79506,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     [160,284,"PELICAN CUT"],[99,365,"OYSTER KEY"],[154,414,"LANTERN KEY"],[335,56,"BREAKWATER BAY"],[347,-49,"GULL KEY"],[94,-242,"CANAL MUNICIPAL"],
     [-47,698,"LANTERN RIDGE"],[151,617,"OLD QUARRY"],[437,86,"ALCATRAZ"]
   ];
+  colors.raceOpen="#f5b968";colors.raceDone="#86d2ab";
   function streets(c,data){
     const path=(points)=>{c.beginPath();points.forEach(([x,z],i)=>i?c.lineTo(x,z):c.moveTo(x,z));};
     const stroke=(points,color,width)=>{path(points);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
@@ -79440,7 +79591,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
     }
     const properties=data.marks.filter(m=>m.type==="listing"||m.type==="home");
-    const countyPlaces=data.marks.filter(m=>["institution","clinic-stairs","drift-yard","lookout","ridge-stop","visitor-pier","packing-house"].includes(m.pin.kind));
+    const countyPlaces=data.marks.filter(m=>["institution","clinic-stairs","drift-yard","lookout","ridge-stop","visitor-pier","packing-house","motor-paddock"].includes(m.pin.kind));
     if(countyPlaces.length&&!data.activity){
       const row=legendKey("place","County places"),select=el("select","atlas-county");
       select.setAttribute("aria-label","Route to a county destination");
@@ -79561,6 +79712,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         const x=X(p.x)+doorOffset(p),y=Y(p.z);ctx.save();ctx.translate(x,y);ctx.fillStyle=colors[type];ctx.strokeStyle="#0c1015";ctx.lineWidth=2;ctx.beginPath();
         if(type==="player"){ctx.rotate(position.yaw||0);ctx.moveTo(0,-10);ctx.lineTo(8,8);ctx.lineTo(0,4);ctx.lineTo(-8,8);}
         else if(type==="waypoint"||type==="story"){const r=type==="waypoint"?10:7;ctx.moveTo(0,-r);ctx.lineTo(r,0);ctx.lineTo(0,r);ctx.lineTo(-r,0);}
+        else if(type==="raceOpen"||type==="raceDone"){ctx.moveTo(-5,7);ctx.lineTo(-5,-8);ctx.lineTo(8,-6);ctx.lineTo(4,0);ctx.lineTo(-3,-1);ctx.lineTo(-3,7);}
         else if(type==="place"&&p.kind==="bus-stop"){ctx.roundRect(-5.5,-6,11,12,2);}
         else if(type==="place"&&p.kind==="runway-end"){ctx.roundRect(-9,-6,18,12,2);}
         else if(type==="job"||type==="away"){ctx.roundRect(-7,-6,14,12,2);}
@@ -79750,7 +79902,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const stats=el("div","pause-stats");stats.append(el("span","",data.area+" · "+data.time),el("strong","",data.balance));
     bar.append(tabs,stats);shell.append(bar,view);body.append(shell);
     let releaseMap=null;
-    const ids=["map","story","achievements","settings"],buttons=[];
+    const ids=["map","story","motors","achievements","settings"],buttons=[];
     function select(id,focus=false){
       const showJobs=id==="jobs";if(showJobs)id="map";
       releaseMap?.();releaseMap=null;
@@ -79768,12 +79920,13 @@ window.buildBayCity = function buildBayCity(g,water) {
         tray.append(toggle,cards);view.append(tray);
       }
       if(id==="story")storyPage();
+      if(id==="motors")actions.motors(view);
       if(id==="achievements")awardsPage();
       if(id==="settings")settingsPage();
       if(focus)buttons[ids.indexOf(id)].focus({preventScroll:true});
     }
     for(const [i,id] of ids.entries()){
-      const b=button(id==="map"?"Map & jobs":id[0].toUpperCase()+id.slice(1),"pause-tab",()=>select(id,true));
+      const b=button(id==="map"?"Map & jobs":id==="motors"?"Motor club":id[0].toUpperCase()+id.slice(1),"pause-tab",()=>select(id,true));
       b.id="pause-tab-"+id;b.setAttribute("role","tab");b.setAttribute("aria-controls",view.id);
       b.addEventListener("keydown",e=>{
         let to=i;
@@ -84904,6 +85057,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(clock)data.nav={...clock.post};
       else if(nav.kind==="timing-clock")data.nav=null;
     }
+    if(data.nav&&nav.kind==="motor-event")data.nav=BayMotorPark.byId(nav.id)?.start||null;
     if(data.nav&&nav.kind==="green-start"){
       const route=BayOnGreen.route(nav.id);
       data.nav=route?{...route.grid,kind:"green-start",name:route.street+" · On Green start"}:null;
@@ -86219,6 +86373,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     try{const record=JSON.parse(localStorage.getItem(posterKey)||"null");return BayTakePoster.valid(record)?record:null;}
     catch{return null;}
   }
+  let motorRun=null,footCamera=false;
   function readSave(){
     const civic=BayCivicLife.read(null);
     const result=blankSave();result.engineSeven=BayEngineSeven.read(null);result.starlite=BayStarlite.read(null);result.stunt=storedPoster();result.bikes=BayPedal.read(null);result.boardwalk=BayBoardwalk.read(null);result.courts=BayPickup.read(null);result.valet=BayMotorCourt.read(null);
@@ -86237,7 +86392,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     result.freight=BayPortSpur.saved(null);result.bayIceRegular=false;result.bottles=BayBlueBottles.read(null);
     result.oceanBeat=BayOceanBeat.read(null);result.releaseCopy=null;result.meterCopy=null;result.driftCards={};result.quarrySlip=result.palmQuarryCopy=null;
     result.pictureJumps=jumps.read(null);result.copies=carbon.read(null);result.motorBook=BayMotorBook.read(null);
+    result.raceBook={};
     try{const raw=JSON.parse(localStorage.getItem("sundownBay.v1")||"null");if(!raw||typeof raw!=="object")return result;
+      result.raceBook=BayMotorPark.records(raw.raceBook);
       if(raw.barberBook)result.barberBook=BaySolsChair.read(raw.barberBook);
       result.keyRunBest=Number.isFinite(raw.keyRunBest)&&raw.keyRunBest>0?raw.keyRunBest:0;
       result.driftCards=BayDriftCard.read(raw.driftCards);
@@ -86519,6 +86676,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     lastHud=lastMap=-10;
   }
   function syncProgress(latest){
+    if(latest?.raceBook)for(const [id,r] of Object.entries(BayMotorPark.records(latest.raceBook))){
+      const old=save.raceBook[id];save.raceBook[id]={best:Math.min(r.best,old?.best??Infinity),win:r.win||!!old?.win};
+    }
     BayHomeTapes.merge(save.homeTapes,latest?.homeTapes);
     BayRescue.syncCare(save.rescue,latest?.rescue);
     if(latest?.deadAir?.rev>save.deadAir.rev){
@@ -86782,10 +86942,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     const prefs=cameraPrefs;
     if(Number.isFinite(prefs.zoom))cameraRig.zoom=clamp(prefs.zoom,.68,1.65);
     if([.72,1,1.38].includes(prefs.sensitivity))cameraRig.sensitivity=prefs.sensitivity;
-    cameraRig.assist=prefs.assist===true;manualTop=prefs.overhead===true;driverSeat.enabled=prefs.seat===true;
+    cameraRig.assist=prefs.assist===true;manualTop=prefs.overhead===true;driverSeat.enabled=prefs.seat===true;footCamera=prefs.foot===true;
     if(["auto","on","off"].includes(prefs.wipers))driverSeat.mode=prefs.wipers;
   }catch{/* The session can still use all camera controls. */}
-  function saveCamera(){try{localStorage.setItem("sundownBay.camera",JSON.stringify({zoom:cameraRig.zoom,sensitivity:cameraRig.sensitivity,assist:cameraRig.assist,overhead:manualTop,seat:driverSeat.enabled,wipers:driverSeat.mode}));}catch{}}
+  function saveCamera(){try{localStorage.setItem("sundownBay.camera",JSON.stringify({zoom:cameraRig.zoom,sensitivity:cameraRig.sensitivity,assist:cameraRig.assist,overhead:manualTop,seat:driverSeat.enabled,foot:footCamera,wipers:driverSeat.mode}));}catch{}}
   function buildModel(name,build){const mesh=new BayMesh();build(mesh);view.add(name,mesh);}
   function model(name,build){
     if(rideScenery.collecting)rideScenery.remember(name,build);
@@ -87049,6 +87209,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   const gullStock=Object.fromEntries(BayGullSales.kinds.map(k=>{const p=gullSite.display[k];return [k,addCar(k,BayGullSales.specs[k].color,p.x,p.z,p.yaw)];}));
   gull=new BayGullSales.Lot(gullSite,gullStock,save.gull);if(!personalCar)restoreParking();
   const plum=addCar("solena","#805980",brisasSite.pad.x,brisasSite.pad.z,brisasSite.pad.yaw);
+  const clubStarter=addCar("hatch","#4a8178",63,675.5,Math.PI/2);
   const gold=addCar("solena","#c59c5b",brisasSite.second.x,brisasSite.second.z,brisasSite.second.yaw);
   plum.plate="PLUM 64";gold.plate="BRISA 64";gold.brisasLead=gold.serviceCar=true;
   const club=new BayBrisasClub.Club(brisasSite,plum,gold,BayBrisas.cast(),save.brisas);
@@ -91447,7 +91608,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function savedCityPin(pin){
     const record={x:pin.x,z:pin.z,name:pin.postName||pin.name||"Map pin"};
-    if(["job-post","house","bus-stop","lookout-crate","timing-clock","green-start"].includes(pin.kind)){record.kind=pin.kind;record.id=pin.id;}
+    if(["job-post","house","bus-stop","lookout-crate","timing-clock","green-start","motor-event"].includes(pin.kind)){record.kind=pin.kind;record.id=pin.id;}
     else if(pin.id&&BayNorthCounty.places.some(p=>p.id===pin.id)){record.kind="county-place";record.id=pin.id;}
     if(pin.kind==="registered-car"){record.kind=pin.kind;record.key=pin.key;}
     return record;
@@ -91457,7 +91618,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(place?.kind==="friend"){routeWithFriend(liveFriendPin());return;}
     const casePin=place?.kind==="rent-case";
     waypoint=casePin?civicLead():place?{...place}:null;manualCityPin=waypoint;
-    if(casePin||visitorPort(place)||place?.id&&BayNorthCounty.places.some(p=>p.id===place.id)||["registered-car","job-post","house","bus-stop","timing-clock","green-start"].includes(place?.kind)||save.civic.soundingFile==="letter"||save.civic.chapter&&civicLead()){
+    if(casePin||visitorPort(place)||place?.id&&BayNorthCounty.places.some(p=>p.id===place.id)||["registered-car","job-post","house","bus-stop","timing-clock","green-start","motor-event"].includes(place?.kind)||save.civic.soundingFile==="letter"||save.civic.chapter&&civicLead()){
       save.civic.nav=casePin?"case":waypoint?savedCityPin(waypoint):"off";
       civicSave();
     }else if(save.civic.nav){save.civic.nav=null;civicSave();}
@@ -91493,7 +91654,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       waypoint=manualCityPin=BayTransit.stops.find(s=>s.id===nav.id);
     }else if(nav?.kind==="timing-clock"){
       waypoint=manualCityPin=BayOnGreen.route(nav.id)?.post;
-    }else if(nav?.kind==="green-start"){
+    }else if(nav?.kind==="green-start"||nav?.kind==="motor-event"){
       waypoint=manualCityPin={...nav};
     }else if(nav&&typeof nav==="object"&&(nav.kind==="lookout-crate"||!nav.kind&&nav.name===BayNorthCounty.delivery.name&&nav.x===BayNorthCounty.delivery.x&&nav.z===BayNorthCounty.delivery.z&&BayNorthCounty.carrying)){
       if(BayNorthCounty.carrying)waypoint=manualCityPin=BayNorthCounty.delivery;
@@ -92485,6 +92646,60 @@ window.buildBayCity = function buildBayCity(g,water) {
   function placeVoiceTag(x,y){
     const el=$("neighborTag");el.hidden=!(x>38&&x<innerWidth-38&&y>30&&y<innerHeight-44);
     if(!el.hidden){el.style.left=Math.round(x)+"px";el.style.top=Math.round(y)+"px";}
+  }
+  function firstPersonFeet(){
+    return play&&onStreetFeet()&&!room&&!campaign.scene&&!campaign.table&&!streetRisk.down&&!unit.eye&&!unit.transition&&!aprons.round;
+  }
+  function nearbyDeliverySpot(v){
+    for(const radius of [6,10,15,21])for(const turn of [0,.25,-.25,.5,-.5,.75,-.75,1]){
+      const a=hero.yaw+turn*Math.PI,p={x:hero.x+radius*Math.sin(a),z:hero.z+radius*Math.cos(a),yaw:hero.yaw};
+      if(clearMotorSpot(v,p))return p;
+    }
+    return null;
+  }
+  function showMotorClub(body){
+    body.append(makeButton("Palma Motor Park","Quarry Switchbacks · paved circuit, clay infield and paddock","Mark paddock",()=>clockPin(BayMotorPark.paddock)));
+    for(const e of BayMotorPark.events){
+      const r=save.raceBook[e.id],status=r?(r.win?"Won":"Finished")+" · Best "+r.best.toFixed(2)+" s":"Uncompleted";
+      body.append(makeButton(e.name,e.type+" · "+e.laps+(e.laps===1?" lap":" laps")+" · "+cash(e.purse)+" · "+status,"Mark grid",()=>clockPin(e.start)));
+    }
+    body.append(makeButton("Car collection","Portside Tire registers cars for $60. Della delivers them to a clear space near you.","Locate Portside",()=>clockPin(garage)));
+    if(!save.motorBook.titles[clubStarter.garageKey])body.append(makeButton("Your first set of keys",formatVehicle(clubStarter)+" · Club membership includes the first registration.","Claim car",()=>{
+      if(panel!=="journal"||save.motorBook.titles[clubStarter.garageKey])return;
+      save.motorBook.titles[clubStarter.garageKey]={name:formatVehicle(clubStarter),plate:BayStreetCars.plateFor(clubStarter)};
+      BayMotorBook.record(save.motorBook.titles[clubStarter.garageKey],clubStarter);persist();body.replaceChildren();showMotorClub(body);
+    }));
+    for(const [key,title] of Object.entries(save.motorBook.titles)){
+      const v=cars.find(o=>o.garageKey===key),can=onStreetFeet()&&!room&&!active&&!heat&&!motorRun&&!campaign.scene&&
+        (v?privateMotor(v)&&!motorInUse(v):!!title.unit);
+      const row=makeButton(title.name,title.plate+" · "+(can?"Ready for delivery":v===car?"You’re driving this car":"Delivery unavailable"),"Call car",()=>collectMotor(key));
+      row.disabled=!can;body.append(row);
+    }
+    if(motorRun)body.append(makeButton("Withdraw from "+motorRun.event.name,"Return to free roam","Withdraw",()=>{motorRun=null;closePanel();lastMap=lastHud=-10;}));
+  }
+  function gridEvent(){
+    if(!car||car===roomPassenger||motorRun||active||heat||transfer||room||campaign.scene||green.run?.accepted||!greenFree()||Math.abs(car.speed)>2)return null;
+    const chosen=BayMotorPark.byId(waypoint?.id||save.civic.nav?.id);
+    if(chosen&&dist(car,chosen.start)<8)return chosen;
+    return BayMotorPark.events.find(e=>dist(car,e.start)<6);
+  }
+  function stepMotorRace(dt){
+    const r=motorRun;if(!r)return;
+    if(car!==r.v||heat||active||streetRisk.down||r.v.wrecked||r.time>1200){
+      motorRun=null;lastHud=lastMap=-10;note(r.event.name,"Race abandoned",3);return;
+    }
+    if(!r.step(dt))return;
+    const e=r.event,won=r.time<=e.par&&(e.type!=="Drift run"||r.slide>=8);
+    const old=save.raceBook[e.id],pay=won?e.purse:Math.round(e.purse*.35);
+    save.raceBook[e.id]={best:Math.min(r.time,old?.best??Infinity),win:won||!!old?.win};
+    motorRun=null;save.wallet+=pay;persist();lastMap=lastHud=-10;
+    note(e.name,(won?"Won":"Finished")+" · "+r.time.toFixed(2)+" s · "+cash(pay),6);
+  }
+  function motorRaceHint(){
+    const r=motorRun;
+    if(!r){const e=gridEvent();return e?["H","Start "+e.name+" · "+e.type]:null;}
+    const g=r.gate,total=r.event.points.length-1,goal=r.event.type==="Drift run"?" · Slide "+Math.floor(r.slide)+"/8 m":"";
+    return ["",r.time<0?"Grid · "+Math.ceil(-r.time):r.event.name+" · Lap "+r.lap+"/"+r.event.laps+" · Gate "+g+"/"+total+" · "+r.time.toFixed(1)+" / "+Math.ceil(r.event.par)+" s"+goal];
   }
   function greenFree(){
     return !!car&&unitRoadCar(car)&&!active&&!heat&&!transfer&&!room&&!unit.transition&&!unit.eye&&!cabs.booking&&!transit.engaged&&
@@ -96492,6 +96707,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   const freeTowTarget={...recoveryYard.drop,kind:"recovery-drop",name:"Portside handoff lane"};
   const localTarget=()=>active?.drift?active.drift.gates[active.drift.i]:active?.haul?active.haul.target(freightDriver(),yardPickup):active?.homeWalk?homeTarget():active?.featurePrint?.ride.aboard&&car!==active.featurePrint.ride.car?{...active.featurePrint.ride.car,name:"Romy and the film can"}:active?.laundry?BayClinicLaundry.targets[save.rescue.laundry.stage]:active?.county?BayCountyRelay.sites[save.countyRelay.next]:active?.payroll?.aboard&&car!==active.vehicle?{x:active.vehicle.x,z:active.vehicle.z,name:"Jules and the payroll car"}:active?.freight&&spur.trip?(spur.trip.phase==="board"?spur.trip.start.desk:spur.trip.target.desk):active?.cup?cupTarget():active?.engineSeven?engineTarget():green.trade&&!active?green.trade.s.route.target:green.run?.accepted&&!active?green.run.s.route.target:mantaRide.run&&skiff===manta?mantaRide.target(clubBoat):active?.campana?campana.target(car===iceVan):!active&&waypoint?.kind==="campana-track"?{...campana.counter,name:"La Campana"}:windowRide?windowTarget():active?.buttonwood?works.target(car,skiff===pip):active?.brisas?(club.reserve&&!BayBrisasClub.switches(car)?{...plum,name:"Plum Solena 64"}:club.target):active?.palm?(palm.match?null:palm.target):active?.gull?gullTarget():active?.moto?motos.target():active?.rescue?rescue.target(rescueEnv):airTarget()||(active?.skate?skateTarget():transit.flag?transit.flag.s:transit.aboard?transit.target:active?.neon?neonTarget():active?.bridge?bridgeSite:active?.wash?wash.marker():active?.band?band.destination(car):active?.valet?valet.target(car):active?.relay?cycles.target(hero):watchCrew.towing?watchCrew.target():active?.recovery?recovery.target(car):cabs.booking||active?.cabFare?cabs.target(car):active?.field?active.field.target():active?.plate?active.plate.customer:active?.take?BayTake.runway:active?.meet?meet.target():active?.ferry?active.ferry.target(car,skiff):active?.regatta?active.regatta.target():active?.story?active.story.target(car):active?active.stops[active.index]:car===wrecker&&tow.target&&(BayRecovery.worst(tow.target)||tow.target.flatSide)?freeTowTarget:waypoint);
   function currentTarget(){
+    if(motorRun)return {...motorRun.target,kind:"race-gate",name:motorRun.event.name+" · gate "+motorRun.gate};
     if(soundings)return soundings.target();
     if(annexBoat)return BayAnnexLaunch.phase(save.civic.launch)==="bell"&&!save.civic.launch.rang?BayAnnexLaunch.bell:BayAnnexLaunch.berth;
     if(active?.rideCar&&car!==active.rideCar)return {x:active.rideCar.x,z:active.rideCar.z,kind:"waiting-ride",name:"Passenger’s car"};
@@ -96677,6 +96893,16 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function roadGuide(target){
     if(!target)return null;
+    if(target.kind==="race-gate"&&motorRun)return visitorLeg([car,target],"Gate "+motorRun.gate+" · Follow the orange posts");
+    if((target.kind==="motor-event"||target.kind==="motor-paddock")&&BayMotorPark.near(target)){
+      const p=pos(),drive=BayMotorPark.access;
+      if(dist(p,target)<10)return visitorLeg([p,target],target.kind==="motor-event"?"Stop on the grid · H to enter":"Palma paddock · Enter on foot");
+      if(!BayMotorPark.near(p)){
+        const approach=streetDirections(p,drive[0],true);
+        if(approach)return {...visitorLeg([...approach.points,...drive.slice(1),target],approach.turn||"Take the quarry entrance"),maneuver:approach.maneuver};
+      }
+      return visitorLeg([p,target],"Palma Motor Park · Follow the circuit to the grid");
+    }
     if(target.kind==="green-start"&&!active&&(car||onStreetFeet())){
       const site=BayOnGreen.route(target.id),p=car||hero;
       if(site){
@@ -98330,6 +98556,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
   }
   function drive(dt,parking=false){
+    if(motorRun?.time<0)parking=true;
     if(car&&car===roomPassenger){
       BayCarAccess.pose(car,riderSide(roomRiderSeat),1,hero,motion,footLevel,dt,true,rearSeat(roomRiderSeat));return;
     }
@@ -98340,7 +98567,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     const pad=v.x>154&&v.x<175&&v.z>-102&&v.z<-83&&BayPalmaWash.floorLevel(v.x,v.z)!=null;
     const sand=v.x>166.45&&!slipPaving&&!pad&&!v.jumpFlight?sandBeach.surface(v,streetTime,footLevel(v.x,v.z),hours.wet):null;
     v.sandSoft=sand?.soft||0;
-    const surface=sand?sand.grip:slipPaving?.93*(1-.18*hours.wet):pad?.96*(1-.13*hours.wet):v.z>181&&BayCut.area(v)?BayCut.surface(v.x,v.z)*(1-.13*hours.wet):v.x>166.45?.8:(nearStreet(v.x,v.z)?1:.84)*(1-.13*hours.wet);
+    const track=BayMotorPark.near(v)&&BayMotorPark.surface(v.x,v.z);
+    const surface=track?(track.ink==="#ad7956"?.70:track.ink==="#57595a"?1:.81)*(1-.13*hours.wet):sand?sand.grip:slipPaving?.93*(1-.18*hours.wet):pad?.96*(1-.13*hours.wet):v.z>181&&BayCut.area(v)?BayCut.surface(v.x,v.z)*(1-.13*hours.wet):v.x>166.45?.8:(nearStreet(v.x,v.z)?1:.84)*(1-.13*hours.wet);
     if(v===iceVan&&campana.phase==="open"||afternoon.inDoor&&afternoon.vehicle===v)parking=true;
     if(active?.cup&&cup.phase==="count")parking=true;
     if(v.canalTicket?.berth>=0)parking=true;
@@ -100074,6 +100302,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(keyOrbit)cameraRig.orbit(keyOrbit*dt*525,0,elapsed);
     if(pointer.edgeX)cameraRig.orbit(pointer.edgeX*dt*445,0,elapsed);
     const subject=cameraSubject();
+    if(footCamera&&firstPersonFeet()&&subject===hero&&!isTop()){
+      const f=-Math.expm1(-24*dt);
+      cameraRig.yaw+=angle(cameraRig.yaw,cameraRig.wantedYaw)*f;
+      cameraRig.elevation+=(cameraRig.wantedElevation-cameraRig.elevation)*f;
+      Object.assign(cam,{x:hero.x,y:hero.y+1.57+motion.lift,z:hero.z,yaw:cameraRig.yaw,pitch:.255-cameraRig.elevation,focal:1.15});
+      cameraRig.hideActor=true;return;
+    }
     cameraRig.update(cam,subject,spur.aboard?spur.engine:airLine.player&&!airLine.transfer?airLine.plane:transit.aboard?transit.bus:cabs.playerHeld?taxi:windowRide?.held?windowRide.vehicle:deckStep?.v||skiff||transfer?.v||car||motos.bike||cycles.riding||skate.rider,dt,elapsed,{flight:!!(airLine.player||parachute),skate:!!skate.rider,rear:!motos.bike&&!airLine.aboard&&!skate.rider&&!transit.aboard&&!pickup&&held("KeyV"),court:!!pickup,swim,lift:pickup?pickup.human.lift:motion.lift,ground:airLine.aboard?(airLine.transfer?hero.y:airLine.plane.y):skiff?0:skate.rider?skate.rider.y+skate.rider.air*.42:parachute||boardwalk.player||roofs.raised?hero.y:cycles.riding?footLevel(subject.x,subject.z)+cycles.riding.air*.65:footLevel(subject.x,subject.z),
       indoor:subject===hero&&BaySolsChair.inside(hero),terrain:subject.z>403?footLevel:null,seat:windowRide?.held?windowRide.seat:cycles.riding ? .53*cycles.riding.mount : cabs.playerHeld?cabs.booking.seat:transfer||deckStep?(motion.ride?.seat||0):undefined});
     if(aprons.round&&!isTop()){BayApronGoal.frame(cam,hero,cameraRig);return;}
@@ -101358,6 +101593,11 @@ window.buildBayCity = function buildBayCity(g,water) {
       BayCutArt.world(cutTerrainView,see,hours,t);BayCutWildlife.world(visible,see,hours,t);drawCrossing(visible,see,t);
     }
     if(eye.z>270||eye.x>240||airLine.aboard||parachute)BayNorthCounty.world(visible,model,see,hours,t,packingVan);
+    if(motorRun&&see(motorRun.target,150)){
+      const q=motorRun.target,b=motorRun.event.points[motorRun.gate-1],a=Math.atan2(q.x-b.x,q.z-b.z);
+      model("motor-park/gate",g=>{g.cyl(0,.65,0,.12,.25,1.3,6,"#de8748");g.cyl(0,1,0,.15,.17,.14,6,"#fff0be");g.box(0,2.04,0,.13,1.42,.13,"#dec99b");g.box(.46,2.49,0,.86,.45,.045,"#ed9e4d");});
+      for(const side of [-1,1]){const x=q.x+side*7.5*Math.cos(a),z=q.z-side*7.5*Math.sin(a);visible.push(["motor-park/gate",x,footLevel(x,z),z,a+(side>0?Math.PI:0)]);}
+    }
     drawMarlinRoof(visible,see,t);
     drawTransit(visible,see,t);drawSkate(visible,see,t);
     if(see(BayMarlinRoom.outside,105)){
@@ -102506,7 +102746,11 @@ window.buildBayCity = function buildBayCity(g,water) {
     const drain=curbDrain(),corner=cornerAction();
     const luggageHint=bellHint();
     const clock=nearbyClock();
-    const localRun=greenHud();
+    const localRun=motorRaceHint()||greenHud();
+    if(motorRun){
+      $("objective").hidden=false;$("objectiveTag").textContent=motorRun.event.name;
+      $("objectiveText").textContent=localRun[1];$("roadTurn").textContent="Orange gates · "+Math.round(dist(car,motorRun.target))+" m";
+    }
     const curbObject=curbsideAction(),curbPrompt=curbObject&&curbsideHint(curbObject);
     const angler=active?.angling,rail=corkNear(true);
     const railHint=rail?.id==="marlin"&&BayRedCorkArt.cal.down?["","Cal’s measuring bench is closed"]:
@@ -102719,6 +102963,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     else if(canReadRoadMap())contextHint("Shift + N","Unfold Mara’s street map"+(canAskMara()?" · G  Ask which way":""));
     else if(beachHint)contextHint(...beachHint);
     else if(phoneHint)contextHint(...phoneHint);
+    else if(!room&&!active&&onStreetFeet()&&dist(hero,BayMotorPark.paddock)<4)contextHint("F","Palma Motor Park · Race entries and car collection");
     else if(nearNeedle())contextHint("F","Play Needle Drop · Tideway Arcade");
     else if(canUseSeat()&&!heat&&BayJunctionTurns.waitingDriver(car,cars))contextHint("L","Flash the waiting driver through");
     else if(car&&!active&&!heat&&BayBoulevardLanes.candidate(car,cars,streetTime))contextHint("H","Ask the driver behind to let you in");
@@ -103536,7 +103781,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function privateMotor(v){
     if(!v||v===pressVan||v.freightRun||v.serviceCar||v.meetCar||v.guestId||v.washGuest||v.recoveryOwner||v.greenId)return false;
-    return !!(v.takenUnit||streetFleet.has(v)||v.clubBuild||v.factoryTurbo||v===spider||v.cityLanes||gull.record(v));
+    return !!(v.takenUnit||streetFleet.has(v)||v.clubBuild||v.factoryTurbo||v===clubStarter||v===spider||v.cityLanes||gull.record(v));
   }
   function restoreTitledPatrol(key,title,curb=null){
     if(!title?.unit||cars.some(v=>v.garageKey===key))return;
@@ -103635,10 +103880,11 @@ window.buildBayCity = function buildBayCity(g,water) {
       !BayRecovery.parked(v)||!!cabinActor(v,-1)||!!cabinActor(v,1)||works.trailer.hitched===v;
   }
   function collectMotor(key){
-    const id=keyDesk(),title=save.motorBook.titles[key];let v=cars.find(c=>c.garageKey===key);
-    if(!id||panel!=="motor-keys"||!title)return false;
+    const mobile=panel==="journal"&&onStreetFeet()&&!room&&!heat&&!active&&!motorRun&&!campaign.scene;
+    const id=mobile?"dispatch":keyDesk(),title=save.motorBook.titles[key];let v=cars.find(c=>c.garageKey===key);
+    if(!id||!mobile&&panel!=="motor-keys"||!title)return false;
     if(v?(!privateMotor(v)||motorInUse(v)):!title.unit)return false;
-    const p=BayMotorBook.space(v||{kind:"cruiser"},id,clearMotorSpot);
+    const p=mobile?nearbyDeliverySpot(v||{kind:"cruiser"}):BayMotorBook.space(v||{kind:"cruiser"},id,clearMotorSpot);
     if(!p){note("Portside Recovery","The spaces outside are full. Give the truck room and try again.",4);return false;}
     if(!v){
       v=restoreTitledPatrol(key,title,p);
@@ -103654,7 +103900,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     // Leaving a purchased home resumes its story GPS. Set the car destination after stepping outside.
     if(room)leaveRoom();
     if(!active)rememberCityPin(motorPin(v));
-    speak("Della Moss",id==="yard"?"There you go. Your plate, your keys. She’s in the tow lane.":"Parked by your place. I left the keys on the hook.");
+    speak("Della Moss",mobile?"Your car’s here. I put the plate on your map.":id==="yard"?"There you go. Your plate, your keys. She’s in the tow lane.":"Parked by your place. I left the keys on the hook.");
     lastMap=lastHud=-10;return true;
   }
   function showMotorKeys(body){
@@ -104044,6 +104290,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const assist=makeButton("Driving camera",cameraRig.assist?"Eases toward the road after you look around.":"Holds your mouse direction. Press X to face the road.",cameraRig.assist?"Follow":"Free look",()=>{cameraRig.assist=!cameraRig.assist;saveCamera();refresh();});
     const sensitivity=makeButton("Mouse sensitivity","Adjust horizontal and vertical look speed.",cameraRig.sensitivity<1?"Low":cameraRig.sensitivity>1?"High":"Normal",()=>{cameraRig.sensitivity=cameraRig.sensitivity===1?1.38:(cameraRig.sensitivity>1 ? .72 : 1);saveCamera();refresh();});
     b.append(gfx,assist,sensitivity);
+    b.append(makeButton("Walking camera","Z switches perspective in Street view. In a car, Z switches to the driver’s seat.",footCamera?"First person":"Third person",()=>{footCamera=!footCamera;saveCamera();refresh();}));
     if(lookSurface().requestPointerLock&&!palm.match)b.append(makeButton("Capture mouse","Click the game to turn continuously. Esc releases the mouse.","Capture & resume",()=>{
       closePanel();captureMouse(lookSurface());
     }));
@@ -104510,6 +104757,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       BayCanalTraffic.pickup(car),!!save.collection.last,noticePin,!!save.civic.chapter);
     const marks=[];
     const add=(pin,type)=>{if(pin&&Number.isFinite(pin.x)&&Number.isFinite(pin.z))marks.push({pin,type});};
+    for(const e of BayMotorPark.events){
+      const record=save.raceBook[e.id];add({...e.start,name:e.name+" · "+(record?record.win?"Won":"Finished":"Uncompleted")},record?"raceDone":"raceOpen");
+    }
     if(save.soundcheck.met&&!tailgateSet&&!jobContactAway("soundcheck")&&!leads.some(lead=>lead.id==="soundcheck"))add(soundcheckPin,"place");
     for(const s of BayCivicLife.sites){
       if(s.kind==="house"){
@@ -104563,6 +104813,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         share:pin=>friendDrive.shareMeetup(pin),
         listen:fn=>{refreshFriendMap=fn;return ()=>{if(refreshFriendMap===fn)refreshFriendMap=null;};}
       },
+      motors:showMotorClub,
       directory:list=>drawJobDirectory(list,()=>{disposePauseMenu?.();body.replaceChildren();showJournal(body,"jobs");},noticePin),
       resolve:(x,z)=>{
         const point={x,z};
@@ -105717,6 +105968,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(ev.code==="KeyF"&&atLaundry()){startJob("collection");return;}
     if(ev.code==="KeyF"){const act=chapterAction();if(act){doChapter(act);return;}}
     if(sandKey(ev.code))return;
+    if(ev.code==="KeyH"){const e=gridEvent();if(e){motorRun=new BayMotorPark.Run(e,car);lastMap=lastHud=-10;note(e.name,"Follow the orange posts · Beat "+Math.ceil(e.par)+" seconds",3);return;}}
+    if(ev.code==="KeyF"&&onStreetFeet()&&!room&&!active&&dist(hero,BayMotorPark.paddock)<4){openPanel("journal");$("pause-tab-motors")?.click();return;}
     if(needleInput(ev.code))return;
     if(ringKey(ev.code))return;
     if(ev.code==="Slash"&&askAboutSong())return;
@@ -105768,6 +106021,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       driverSeat.enabled=!driverSeat.enabled;driverSeat.center();driverSeat.mirrorAt=-Infinity;
       cameraRig.reset(car);saveCamera();lastHud=-10;
       note(formatVehicle(car),driverSeat.enabled?"Driver’s seat  ·  Hold Shift + , or . to check either lane":"Chase camera",3.5);return;
+    }
+    if(ev.code==="KeyZ"&&firstPersonFeet()&&!isTop()){
+      footCamera=!footCamera;cameraRig.reset(hero,hero.yaw);saveCamera();lastHud=-10;
+      note("Street view",footCamera?"First person · Z to step back":"Third person · Z for first person",2.4);return;
     }
     if(ev.code==="KeyI"&&canUseSeat()){const mode=driverSeat.changeWipers();saveCamera();note("Windshield wipers",mode==="auto"?"Rain sensing":mode==="on"?"Continuous":"Parked",1.7);return;}
     if(ev.code==="KeyL"&&canUseSeat()){
@@ -106171,7 +106428,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         else if(swim)swimStep(d);
         else if(car){if(!active?.story?.field&&!ridingWithJules()&&!(active?.meet&&meet.phase==="countdown"))drive(d,!!unit.transition);}
         else if(!unit.transition&&!unit.eye&&!afternoon.photo&&!windowRide?.held&&!broadcastDesk.mix&&!palm.match&&!palm.playerSeat&&!gull.exchange&&!motos.player&&!motos.job?.swapping&&!rescue.holding&&!airLine.aboard&&!skate.rider&&!transit.engaged&&!band.take&&!pickup&&!onBoardwalk&&!cabs.playerHeld&&!skiff&&!listening()&&!exchangingKey())walk(d);
-        stepWater(d);if(streetStep)traffic(streetStep);beat.step(d,beatEnv);cupStep(d);greenStep(d);bandSteps(d);cabs.step(d,cabEnvironment,cabEvent);
+        stepWater(d);if(streetStep)traffic(streetStep);beat.step(d,beatEnv);cupStep(d);greenStep(d);stepMotorRace(d);bandSteps(d);cabs.step(d,cabEnvironment,cabEvent);
         if(windowRide)windowRide.step(d,windowEnv,windowRideEvent);recovery.step(d,recoveryEnv,recoveryEvent);pursuit(d);stepMeet(d);advanceJob(d);if(printAftermath)stepPrintPassenger(d);serviceGarage(d);stepBeach(d);
         pavement.physics(d,cars,pavementEnv);
       }

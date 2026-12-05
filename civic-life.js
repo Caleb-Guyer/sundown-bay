@@ -58,6 +58,7 @@
       if(clock)data.nav={...clock.post};
       else if(nav.kind==="timing-clock")data.nav=null;
     }
+    if(data.nav&&nav.kind==="motor-event")data.nav=BayMotorPark.byId(nav.id)?.start||null;
     if(data.nav&&nav.kind==="green-start"){
       const route=BayOnGreen.route(nav.id);
       data.nav=route?{...route.grid,kind:"green-start",name:route.street+" · On Green start"}:null;

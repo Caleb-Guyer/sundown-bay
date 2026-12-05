@@ -59,7 +59,7 @@
     const stats=el("div","pause-stats");stats.append(el("span","",data.area+" · "+data.time),el("strong","",data.balance));
     bar.append(tabs,stats);shell.append(bar,view);body.append(shell);
     let releaseMap=null;
-    const ids=["map","story","achievements","settings"],buttons=[];
+    const ids=["map","story","motors","achievements","settings"],buttons=[];
     function select(id,focus=false){
       const showJobs=id==="jobs";if(showJobs)id="map";
       releaseMap?.();releaseMap=null;
@@ -77,12 +77,13 @@
         tray.append(toggle,cards);view.append(tray);
       }
       if(id==="story")storyPage();
+      if(id==="motors")actions.motors(view);
       if(id==="achievements")awardsPage();
       if(id==="settings")settingsPage();
       if(focus)buttons[ids.indexOf(id)].focus({preventScroll:true});
     }
     for(const [i,id] of ids.entries()){
-      const b=button(id==="map"?"Map & jobs":id[0].toUpperCase()+id.slice(1),"pause-tab",()=>select(id,true));
+      const b=button(id==="map"?"Map & jobs":id==="motors"?"Motor club":id[0].toUpperCase()+id.slice(1),"pause-tab",()=>select(id,true));
       b.id="pause-tab-"+id;b.setAttribute("role","tab");b.setAttribute("aria-controls",view.id);
       b.addEventListener("keydown",e=>{
         let to=i;

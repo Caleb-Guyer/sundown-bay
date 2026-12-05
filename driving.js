@@ -26,7 +26,8 @@
   function engineRpm(v,gear=v.gear){
     const spec=v.handling||cars[v.kind]||cars.coupe;
     const roadSpeed=Math.abs((v.vx||0)*Math.sin(v.yaw)+(v.vz||0)*Math.cos(v.yaw));
-    const wheelRatio=roadSpeed/(spec.top*(v.upgrades?.engine?1.18:1)*gearEnd[clamp(gear||1,1,5)-1]);
+    const fifth=gear===5?1+.18*clamp((roadSpeed/spec.top-.70)/.30,0,1):1;
+    const wheelRatio=roadSpeed/(spec.top*fifth*(v.upgrades?.engine?1.18:1)*gearEnd[clamp(gear||1,1,5)-1]);
     return clamp(850+Math.max(wheelRatio*5330,(v.burn||0)*5050)+(v.throttle||0)*350,850,6970);
   }
   function selectGear(v,dir){
@@ -68,7 +69,8 @@
     const forward=v.vx*sn+v.vz*cs,lateral=v.vx*cs-v.vz*sn,speed=Math.hypot(v.vx,v.vz);
     const d=v.damage,engine=Math.max(0,((d?.front||0)-.19)/.81)*.49,load=v.towLoad?1:v.trailerLoad||0;
     const boost=v.factoryTurbo||v.upgrades?.turbo?clamp((forward-8)/10,0,1):0;
-    const gain=(tuned?1.18:1)*(1+boost*.30)*(1-engine)*(1-load*.30),top=spec.top*(tuned?1.18:1)*(1+boost*.20)*(1-engine*.87)*(1-load*.24)*(.55+.45*surface),ratio=Math.max(0,forward)/top;
+    const stretch=1+.18*clamp((forward-spec.top*.70)/(spec.top*.30),0,1);
+    const gain=(tuned?1.18:1)*(1+boost*.30)*(1-engine)*(1-load*.30),top=spec.top*stretch*(tuned?1.18:1)*(1+boost*.20)*(1-engine*.87)*(1-load*.24)*(.55+.45*surface),ratio=Math.max(0,forward)/top;
     // The front brakes hold the contact patches while engine torque spins the rear axle.
     // Above walking pace the same two pedals brake normally before the tires can break loose.
     const spin=gas&&back&&!hand&&!parking&&!load&&!v.flatSide&&!v.jumpFlight&&
@@ -136,7 +138,8 @@
     const inertia=.27*wheelbase*wheelbase;
     const waterTorque=(water?.pull||0)*planing*Math.sign(forward)*.86;
     const torque=(frontArm*frontForce*turnCos-rearArm*rearForce)/inertia+waterTorque;
-    let nextYawRate=(v.yawRate+torque*dt)*Math.exp(-(.84-.46*v.handbrake)*dt);
+    const fastStability=clamp((speed-22)/18,0,1)*(1-v.handbrake)*(v.clubBuild?.drift?.12:.58);
+    let nextYawRate=(v.yawRate+torque*dt)*Math.exp(-(.84-.46*v.handbrake+fastStability)*dt);
     const low=clamp(1-speed/4.5,0,1);
     nextYawRate=damp(nextYawRate,forward*Math.tan(v.steer)/wheelbase,low*10,dt);
     nextYawRate=clamp(nextYawRate,-2.35,2.35);

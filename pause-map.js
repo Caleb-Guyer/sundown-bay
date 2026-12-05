@@ -9,6 +9,7 @@
     [160,284,"PELICAN CUT"],[99,365,"OYSTER KEY"],[154,414,"LANTERN KEY"],[335,56,"BREAKWATER BAY"],[347,-49,"GULL KEY"],[94,-242,"CANAL MUNICIPAL"],
     [-47,698,"LANTERN RIDGE"],[151,617,"OLD QUARRY"],[437,86,"ALCATRAZ"]
   ];
+  colors.raceOpen="#f5b968";colors.raceDone="#86d2ab";
   function streets(c,data){
     const path=(points)=>{c.beginPath();points.forEach(([x,z],i)=>i?c.lineTo(x,z):c.moveTo(x,z));};
     const stroke=(points,color,width)=>{path(points);c.strokeStyle=color;c.lineWidth=width;c.stroke();};
@@ -93,7 +94,7 @@
       }
     }
     const properties=data.marks.filter(m=>m.type==="listing"||m.type==="home");
-    const countyPlaces=data.marks.filter(m=>["institution","clinic-stairs","drift-yard","lookout","ridge-stop","visitor-pier","packing-house"].includes(m.pin.kind));
+    const countyPlaces=data.marks.filter(m=>["institution","clinic-stairs","drift-yard","lookout","ridge-stop","visitor-pier","packing-house","motor-paddock"].includes(m.pin.kind));
     if(countyPlaces.length&&!data.activity){
       const row=legendKey("place","County places"),select=el("select","atlas-county");
       select.setAttribute("aria-label","Route to a county destination");
@@ -214,6 +215,7 @@
         const x=X(p.x)+doorOffset(p),y=Y(p.z);ctx.save();ctx.translate(x,y);ctx.fillStyle=colors[type];ctx.strokeStyle="#0c1015";ctx.lineWidth=2;ctx.beginPath();
         if(type==="player"){ctx.rotate(position.yaw||0);ctx.moveTo(0,-10);ctx.lineTo(8,8);ctx.lineTo(0,4);ctx.lineTo(-8,8);}
         else if(type==="waypoint"||type==="story"){const r=type==="waypoint"?10:7;ctx.moveTo(0,-r);ctx.lineTo(r,0);ctx.lineTo(0,r);ctx.lineTo(-r,0);}
+        else if(type==="raceOpen"||type==="raceDone"){ctx.moveTo(-5,7);ctx.lineTo(-5,-8);ctx.lineTo(8,-6);ctx.lineTo(4,0);ctx.lineTo(-3,-1);ctx.lineTo(-3,7);}
         else if(type==="place"&&p.kind==="bus-stop"){ctx.roundRect(-5.5,-6,11,12,2);}
         else if(type==="place"&&p.kind==="runway-end"){ctx.roundRect(-9,-6,18,12,2);}
         else if(type==="job"||type==="away"){ctx.roundRect(-7,-6,14,12,2);}

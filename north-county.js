@@ -152,7 +152,7 @@
     }
     return lane;
   }
-  const roadPins=[prison,lookout,quarry],places=[...roadPins,jail,island,fruit,station,packing];
+  const roadPins=[prison,lookout,quarry],places=[...roadPins,jail,island,fruit,station,packing,BayMotorPark.paddock];
   const grades=rows.map((p,i)=>{
     if(!i||i===rows.length-1)return 0;
     const a=rows[i-1],b=rows[i+1],incoming=(p[3]-a[3])/(p[0]-a[0]),outgoing=(b[3]-p[3])/(b[0]-p[0]);
@@ -210,7 +210,7 @@
     for(let i=0;i<18;i++){
       const x=patch[0]+(next()-.5)*patch[2]*2,z=patch[1]+(next()-.5)*patch[3]*2;
       const h=4+next()*5,r=1.1+h*.16;
-      if(!roadsideClear(x,z,r+1.2)||!land(x,z,3)||Math.hypot(x-quarry.x,z-quarry.z)<15||pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+r+1))||signs.some(s=>Math.hypot(x-s.x,z-s.z)<r+3.5))continue;
+      if(!roadsideClear(x,z,r+1.2)||!land(x,z,3)||BayMotorPark.surface(x,z,r+1)||Math.hypot(x-quarry.x,z-quarry.z)<15||pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+r+1))||signs.some(s=>Math.hypot(x-s.x,z-s.z)<r+3.5))continue;
       result.push({x,z,y:height(x,z),h});
     }
     return treesByGrove[index]=result;
@@ -628,7 +628,7 @@
   function floor(x,z){
     const cx=Math.floor(x/20),cz=Math.floor(z/20),key=cz*64+cx;
     if(!surveyedCells.has(key)){surveyCell(cx,cz);surveyedCells.add(key);}
-    let y=height(x,z);
+    let y=height(x,z)+(BayMotorPark.near({x,z})&&BayMotorPark.surface(x,z)? .10:0);
     const faces=surfaceCells.get(key);if(!faces)return y;
     for(const f of faces){const dx=x-f.x,dz=z-f.z,u=f.ux*dx+f.uz*dz,v=f.vx*dx+f.vz*dz;
       if(u>=-.00001&&v>=-.00001&&u+v<=1.00001)y=Math.max(y,f.y+u*f.uy+v*f.vy);}
@@ -783,6 +783,7 @@
     watchtower(g,449,islandFloor(449,66),66);
   }
   function world(list,model,see,clock,t=0,van=null){
+    if(see({x:5,z:705},100)){model("motor-park/course",g=>BayMotorPark.world(g,height));list.push(["motor-park/course",0,0,0]);}
     if(see(island,145)){model("ridge/annex",islandModel);list.push(["ridge/annex",0,0,0]);}
     if(!see({x:0,z:710},490))return;
     if(see(packing,108)){
@@ -912,6 +913,7 @@
         c.fillStyle="#dfcda7";for(const side of [-1,1])c.fillRect(-114.3,visitorBay.z+side*1.55,6.6,.11);
       }
     }
+    BayMotorPark.chart(c,frame);
     for(const [i,p] of [fruit,station].entries()){
       c.fillStyle=i?"#697f80":"#af6c55";c.fillRect(p.x-3.3,p.z+1,6.6,4.3);
       c.fillStyle="#d4b28b";c.fillRect(p.x-3.3,p.z+3.03,6.6,.19);c.fillRect(p.x-2.8,p.z+.70,5.6,.28);

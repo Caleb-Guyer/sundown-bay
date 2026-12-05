@@ -27,6 +27,23 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await boot(`{const s=JSON.parse(localStorage.getItem("sundownBay.v1")||"{}");s.wallet=100;localStorage.setItem("sundownBay.v1",JSON.stringify(s));}`,observe);
   await verify("q.h&&q.fleet");
   const stage=async expr=>js(`{const p=${expr};Object.assign(q.h,{x:p.x,z:p.z,y:q.ground(p.x,p.z),yaw:p.yaw||0});}`);
+  await js(`{const event=BayMotorPark.byId("club"),p=event.start,n=event.points[1];
+    q.parkCar=q.fleet.find(v=>v.garageKey==="coupe@149.00,-22.80");
+    Object.assign(q.parkCar,{x:p.x,z:p.z,yaw:Math.atan2(n.x-p.x,n.z-p.z)});BayDriving.settle(q.parkCar);}`);
+  await stage("BayDriving.world(q.parkCar,-1.9,0)");
+  await tap("KeyJ");await js("document.querySelector('#pause-tab-motors').click()");
+  await verify("document.querySelector('#pause-view').innerText.includes('Quarry Sideways')&&document.querySelector('#pause-view').innerText.includes('Car collection')");
+  await js("[...document.querySelectorAll('#pause-view button')].find(b=>b.innerText.includes('Palma Club Circuit')).click()");
+  if(mode==="street"){await tap("KeyZ");await verify("JSON.parse(localStorage.getItem('sundownBay.camera')).foot===true");await tap("KeyZ");}
+  await tap("KeyE");await verify("q.driver===q.parkCar&&!q.seatTransfer");
+  await verify("document.querySelector('#context').innerText.includes('Start Palma Club Circuit')");
+  await tap("KeyH");await verify("document.querySelector('#objectiveTag').textContent==='Palma Club Circuit'");
+  await verify("document.querySelector('#objectiveText').textContent.includes('Gate 1/')");
+  await key("keyDown","KeyW");try{await verify("document.querySelector('#objectiveText').textContent.includes('Gate 2/')");}finally{await key("keyUp","KeyW");}
+  await snap("palma-motor-park");await tap("KeyJ");await js("document.querySelector('#pause-tab-motors').click()");
+  await js("[...document.querySelectorAll('#pause-view button')].find(b=>b.innerText.includes('Withdraw from')).click()");
+  await key("keyDown","Space");try{await verify("Math.abs(q.parkCar.speed)<.25");}finally{await key("keyUp","Space");}
+  await tap("KeyE");await verify("!q.driver&&!q.seat");
   await js(`q.ride=q.fleet.find(v=>v.garageKey==="coupe@149.00,-22.80");
     Object.assign(q.ride,{x:96,z:521,yaw:-Math.PI/4});BayDriving.settle(q.ride);true`);
   await stage("BayDriving.world(q.ride,-1.9,0)");await tap("KeyE");await verify("q.driver===q.ride");
