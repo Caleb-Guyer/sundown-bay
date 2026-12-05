@@ -128,17 +128,28 @@
         this.rockets.splice(i,1);this.bursts.push({...r.end,life:.45});impact(r);
       }
     }
+    movingBumper(v,motion=v?.impactSlide,threshold=5.6){
+      if(!v||v.jumpFlight)return false;
+      const speed=Math.abs(v.speed||0);
+      if(speed>=threshold)return true;
+      const spin=Math.abs(motion?.spin??motion?.yawRate??0);
+      if(!spin)return false;
+      const body=bayCarLayout(v.kind);
+      return speed+spin*Math.hypot(body.halfLength+.18,body.track+.27)>=threshold;
+    }
     bumper(v,people,ground,motion=v?.impactSlide){
-      if(!v||v.jumpFlight||Math.abs(v.speed)<5.6)return 0;
+      if(!this.movingBumper(v,motion))return 0;
       this.lastFalls.length=0;
       const body=bayCarLayout(v.kind),reach=body.halfLength+1;let hits=0;
+      const moving=motion&&(motion.vx||motion.vz),spin=motion?.spin??motion?.yawRate??0;
+      const vx=moving?motion.vx:Math.sin(v.yaw)*v.speed,vz=moving?motion.vz:Math.cos(v.yaw)*v.speed;
       for(const p of people){
         if(Math.abs(v.x-p.x)>reach||Math.abs(v.z-p.z)>reach||!eligible(p))continue;
         const q=BayDriving.local(v,p.x,p.z);
         if(Math.abs(q.x)>body.track+.27||Math.abs(q.z)>body.halfLength+.18||Math.abs(ground(p.x,p.z)-ground(v.x,v.z))>1.15)continue;
-        // Driven cars and loose traffic can slide across their own heading.
-        const yaw=motion&&(motion.vx||motion.vz)?Math.atan2(motion.vx,motion.vz):v.yaw+(v.speed<0?Math.PI:0);
-        if(this.fall(p,yaw,Math.abs(v.speed)>=14,null,Math.min(7,Math.abs(v.speed)*.32),q.x/body.track))hits++;
+        // In a fishtail the tail and the nose sweep in opposite directions.
+        const x=vx+spin*(p.z-v.z),z=vz-spin*(p.x-v.x),speed=Math.hypot(x,z);
+        if(speed>=5.6&&this.fall(p,Math.atan2(x,z),speed>=14,null,Math.min(7,speed*.32),q.x/body.track))hits++;
       }
       if(hits)this.scatter(people,v);return hits;
     }

@@ -105,6 +105,7 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
   await send("Page.reload");await waitFor("!window.fightQA&&document.readyState==='complete'&&typeof BayStreetAction==='object'");
   await js("document.querySelector('#play').click()");
   await js(`window.impactQA={};const q=impactQA;
+    const scan=BayPursuit.prototype.observe;BayPursuit.prototype.observe=function(units){q.units=units;return scan.apply(this,arguments);};
     const rescue=BayRescue.Service.prototype.step;BayRescue.Service.prototype.step=function(dt,e){q.h=e.hero;q.floor=e.ground;return rescue.apply(this,arguments);};
     const cam=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;return cam.apply(this,arguments);};
     const walk=BayLocals.animatePeople;BayLocals.animatePeople=function(people,dt,driver,cars){q.people=people;q.car=driver;q.cars=cars;return walk.apply(this,arguments);};
@@ -194,7 +195,10 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
   assert(await js("q.car.upgrades.scanner"));await tap("Backslash");
   await waitFor("!document.querySelector('#countyReceiver').hidden&&!/Rescue 4|Cleo Moss/.test(document.querySelector('#countySource').textContent)");
   await snap("county-patrol");console.log("PASS spent job money on the coupe receiver, heard Rescue 4, reloaded and received the live pursuit",mode);
-  await js(`BayDriving.settle(q.car);q.at(q.car,72,38);q.car.yaw=0;q.person=q.people.find(p=>p!==q.p&&!p.name&&!p.palmManaged&&!p.down);
+  await js(`const nearby=q.cars.concat(q.units||[]),crossing=[[72,38],[-72,36],[72,108],[-72,-36]]
+      .find(([x,z])=>nearby.every(v=>v===q.car||Math.hypot(v.x-x,v.z-z)>13));
+    if(!crossing)throw Error("No clear lane for the broadside drive");
+    BayDriving.settle(q.car);q.at(q.car,...crossing);q.car.yaw=0;q.person=q.people.find(p=>p!==q.p&&!p.name&&!p.palmManaged&&!p.down);
     q.poses=new Set();const poseBody=BayStreetAction.poseBody;
     BayStreetAction.poseBody=function(rig,kind,side,brace,joints){
       if(joints&&joints===q.person.down?.fall?.joints)q.poses.add(Math.round(joints[0]*1000));
@@ -209,7 +213,9 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
         q.placed=true;
         if(!q.slide){
           q.person=people.find(p=>q.people.includes(p)&&p!==q.p&&!p.down&&!p.name&&!p.onTour&&!p.palmManaged&&!p.palmPassenger);
-          q.slide={heading:v.yaw,travel:Math.atan2(v.vx,v.vz)};q.at(q.person,v.x+.8,v.z+.1);
+          q.at(q.person,v.x+.8,v.z+.1);
+          q.slide={heading:v.yaw,travel:Math.atan2(v.vx,v.vz),
+            contact:Math.atan2(v.vx+v.yawRate*(q.person.z-v.z),v.vz-v.yawRate*(q.person.x-v.x))};
         }
         else q.at(q.person,v.x,v.z+1.8);
       }
@@ -217,8 +223,9 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
       if(v===q.car&&q.slide&&q.slide.launch===undefined&&hits&&this.lastFalls.includes(q.person))q.slide.launch=q.person.down.fall.yaw;
       return hits;
     };`);
-  await key("keyDown","KeyW");try{await waitFor("Number.isFinite(impactQA.slide?.launch)",15000);}finally{await key("keyUp","KeyW");}
-  const slide=await js("q.slide");assert(Math.cos(slide.travel-slide.heading)<.65&&Math.cos(slide.launch-slide.travel)>.999,JSON.stringify(slide));
+  await key("keyDown","Space");await key("keyDown","KeyW");
+  try{await waitFor("Number.isFinite(impactQA.slide?.launch)",15000);}finally{await key("keyUp","KeyW");await key("keyUp","Space");}
+  const slide=await js("q.slide");assert(Math.cos(slide.travel-slide.heading)<.65&&Math.cos(slide.launch-slide.contact)>.999,JSON.stringify(slide));
   console.log("PASS broadside fall followed the sliding coupe",mode,slide);
   if(mode==="street")await waitFor("q.poses.size>=6");
   await snap("bumper-impact");assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);

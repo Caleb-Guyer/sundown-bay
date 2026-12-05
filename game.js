@@ -10147,7 +10147,7 @@
   function ambientBumpers(){
     const near=pos();let people;
     for(const v of cars){
-      if(v===car||v.wrecked||Math.abs(v.speed)<6||Math.abs(v.x-near.x)>26||Math.abs(v.z-near.z)>26)continue;
+      if(v===car||v.wrecked||Math.abs(v.x-near.x)>26||Math.abs(v.z-near.z)>26||!streetAction.movingBumper(v,v.impactSlide,6))continue;
       if(!streetAction.bumper(v,people||(people=streetPeople()),footLevel))continue;
       for(const p of streetAction.lastFalls){
         if(p.neighbor)dropWallet(p);
@@ -12461,7 +12461,7 @@
       if(v.signalTurned&&Math.abs(v.steer)<.075){v.indicator=0;v.signalFrom=null;v.signalTurned=false;}
     }
     let hitPerson=false;
-    if(!parking&&!transfer&&!campaign.scene&&Math.abs(v.speed)>=5.6){
+    if(!parking&&!transfer&&!campaign.scene&&streetAction.movingBumper(v,v)){
       const hits=streetAction.bumper(v,streetPeople(),footLevel,v);
       if(hits){hitPerson=true;v.vx*=.91;v.vz*=.91;v.speed*=.91;streetIncident(hits,true);}
     }
