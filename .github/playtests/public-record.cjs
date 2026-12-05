@@ -171,10 +171,24 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await waitFor("document.querySelector('#chapterLine').textContent.includes('coral coupe')",60000);await snap("key");
     await waitFor("document.querySelector('#chapterFilm').hidden&&recQA.hero&&recQA.rig",60000);
     if(privateDriver&&process.argv.includes("--two-core")){
+      const walkIn=fs.existsSync(path.join(__dirname,"walk-to-start"));
+      if(walkIn){
+        await js(`recQA.studyMap=null;const drawStudyMap=window.drawBayMap;window.drawBayMap=function(c,m){
+          if(m.mode==="radar")recQA.studyMap=m;return drawStudyMap.apply(this,arguments);
+        };recQA.studyStep=(${require("./sidewalk.cjs").toString()});`);
+        await waitFor("recQA.studyMap?.solids&&recQA.studyMap?.cars");
+        for(let i=0;i<50;i++){
+          if(await js("Math.hypot(recQA.hero.x-162.8,recQA.hero.z+42)<.55"))break;
+          await js("{const step=recQA.studyStep(recQA.hero,{x:162.8,z:-42},.63,recQA.studyMap);recQA.goal=[step.x,step.z]}");
+          await waitFor("!recQA.goal",6000);
+        }
+        assert(await js("Math.hypot(recQA.hero.x-162.8,recQA.hero.z+42)<.55"));
+        await js("window.drawBayMap=drawStudyMap");
+      }
       await tap("Escape");
       await js("("+require("./campaign-frame-trace.cjs").toString()+")()");
       await js(`const walkHome={x:recQA.hero.x,z:recQA.hero.z,yaw:recQA.hero.yaw};
-        Object.assign(recQA.hero,{x:162.8,z:-42});recQA.rig.reset(recQA.hero);
+        if(!${walkIn}){Object.assign(recQA.hero,{x:162.8,z:-42});recQA.rig.reset(recQA.hero);}
         recQA.walkDirection=1;recQA.hurdles=0;recQA.previousWalkZ=recQA.hero.z;
         recQA.hurdleZ=BayBeachDash.gates.find(g=>g.type==="rail").z;
         performance.mark('walk-start');Array.from(document.querySelectorAll('#panelBody button')).find(b=>b.innerText.includes('One-minute frame check')).click();`);
