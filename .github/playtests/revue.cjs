@@ -226,7 +226,7 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await verify("!q.performer.down",16000);
   await walk(0,-3.5);await js("q.club.yaw=Math.PI;true");
   await key("keyDown","KeyW");try{await verify("!document.querySelector('#mode').textContent.includes('Revue')&&q.h.x<86.5");}finally{await key("keyUp","KeyW");}
-  await verify("BayDriving.clearance(q.ride,q.h)>.16");
+  await verify("!!(q.ride=q.fleet.find(v=>v.garageKey==='coupe@149.00,-22.80'))&&Math.hypot(q.ride.x-BayHotHeels.door.x,q.ride.z-BayHotHeels.door.z)<7&&BayDriving.clearance(q.ride,q.h)>.16");
   await approach(85.8,-93.5);
   await approach(87,-94.2);await approach(92.26,-94.2,.42);
   await verify("document.querySelector('#context').textContent.includes('Sol’s camera')");await tap("KeyF");

@@ -201,21 +201,24 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
       return poseBody.apply(this,arguments);
     };
     const drive=BayDriving.step;BayDriving.step=function(v,dt,gas){
-      if(v===q.car&&gas){Object.assign(v,{speed:14,vx:13,vz:4});BayDriving.step=drive;}
+      if(v===q.car&&gas){Object.assign(v,{speed:14,vx:13,vz:4});q.sliding=true;BayDriving.step=drive;}
       return drive.apply(this,arguments);
     };
     const impact=BayStreetAction.Action.prototype.bumper;BayStreetAction.Action.prototype.bumper=function(v,people,ground){
-      if(!q.placed&&v===q.car&&v.speed>6){
+      if(!q.placed&&q.sliding&&v===q.car&&v.speed>6){
         q.placed=true;
-        if(!q.slide){q.slide={heading:v.yaw,travel:Math.atan2(v.vx,v.vz)};q.at(q.person,v.x+.8,v.z+.1);}
+        if(!q.slide){
+          q.person=people.find(p=>q.people.includes(p)&&p!==q.p&&!p.down&&!p.name&&!p.onTour&&!p.palmManaged&&!p.palmPassenger);
+          q.slide={heading:v.yaw,travel:Math.atan2(v.vx,v.vz)};q.at(q.person,v.x+.8,v.z+.1);
+        }
         else q.at(q.person,v.x,v.z+1.8);
       }
       const hits=impact.apply(this,arguments);
-      if(v===q.car&&q.slide&&q.slide.launch===undefined&&q.person.down?.fall)q.slide.launch=q.person.down.fall.yaw;
+      if(v===q.car&&q.slide&&q.slide.launch===undefined&&hits&&this.lastFalls.includes(q.person))q.slide.launch=q.person.down.fall.yaw;
       return hits;
     };`);
-  await key("keyDown","KeyW");try{await waitFor("!!impactQA.person.down",15000);}finally{await key("keyUp","KeyW");}
-  const slide=await js("q.slide");assert(Math.cos(slide.travel-slide.heading)<.65&&Math.cos(slide.launch-slide.travel)>.999);
+  await key("keyDown","KeyW");try{await waitFor("Number.isFinite(impactQA.slide?.launch)",15000);}finally{await key("keyUp","KeyW");}
+  const slide=await js("q.slide");assert(Math.cos(slide.travel-slide.heading)<.65&&Math.cos(slide.launch-slide.travel)>.999,JSON.stringify(slide));
   console.log("PASS broadside fall followed the sliding coupe",mode,slide);
   if(mode==="street")await waitFor("q.poses.size>=6");
   await snap("bumper-impact");assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);
