@@ -246,6 +246,7 @@
     result.raceBook={};
     try{const raw=JSON.parse(localStorage.getItem("sundownBay.v1")||"null");if(!raw||typeof raw!=="object")return result;
       result.raceBook=BayMotorPark.records(raw.raceBook);
+      if(Array.isArray(raw.curbDamage))result.curbDamage=raw.curbDamage.slice(0,32);
       if(raw.barberBook)result.barberBook=BaySolsChair.read(raw.barberBook);
       result.keyRunBest=Number.isFinite(raw.keyRunBest)&&raw.keyRunBest>0?raw.keyRunBest:0;
       result.driftCards=BayDriftCard.read(raw.driftCards);
@@ -320,6 +321,7 @@
     }catch{return result;}
   }
   const save=readSave(),houseLights=new BayHouseLights.Book();
+  const curbStock=new BayCurbStock(save.curbDamage);
   let flyingCopy=null,copyReaction=null;
   const campaign=new BayPublicRecord.Story();
   const halfMoon=new BayHalfMoon.Search();
@@ -759,6 +761,7 @@
     try{syncProgress(JSON.parse(localStorage.getItem("sundownBay.v1")));}catch{}
     if(gull&&car)gull.remember(car);
     save.airmail.progress=airLine.receiptInProgress();
+    save.curbDamage=curbStock.snapshot();
     for(const v of cars)BayPalma.storeCar(v,save.palma);
     // Keep large movie stills separate so saves from an older open tab cannot erase the poster.
     try{const {stunt,...progress}=save;localStorage.setItem("sundownBay.v1",JSON.stringify(progress));}catch{/* Session progress is still available. */}
@@ -9495,15 +9498,33 @@
     return vehicles;
   }
   function streetFire(){
-    if(!streetAction.slot||!actionFeet())return false;
-    const fired=streetAction.fire(hero,cameraRig.yaw,streetPeople(),shotVehicles(),solids,footLevel,streetAimRise(),shotCabin);
+    const ride=shootingSeat();
+    if(!streetAction.slot||!(ride||actionFeet()))return false;
+    const shooter=ride?seatAim(ride):hero;
+    const fleet=shotVehicles();
+    const fired=streetAction.fire(shooter,cameraRig.yaw,streetPeople(),ride?fleet.filter(v=>v!==ride):fleet,solids,footLevel,streetAimRise(),shotCabin);
     if(fired){
+      if(streetAction.slot!==4)for(const ray of fired.rays)curbStock.strikeRay(shooter,ray);
       for(const v of fired.panes)breakVehicleGlass(v);
       for(const seat of fired.seats)if(hitSeatedPerson(seat))fired.hits++;
       for(const v of fired.vehicles)hurtVehicle(v,BayStreetAction.weapons[streetAction.slot].damage);
-      hero.yaw=cameraRig.yaw;sound.cue(streetAction.slot===1?"street-sidearm":"street-scatter");streetIncident(fired.hits,false);lastHud=-10;
+      if(!ride)hero.yaw=cameraRig.yaw;
+      sound.cue(streetAction.slot===1?"street-sidearm":"street-scatter");streetIncident(fired.hits,false);lastHud=-10;
     }
     return true;
+  }
+  function shootingSeat(){
+    if(!play||panel||transfer||room||campaign.scene||unit.transition||unit.eye||streetRisk.down)return null;
+    if(car&&!car.wrecked&&!active?.take&&!band.take)return car;
+    if(transit.player?.stage==="ride")return transit.bus;
+    return null;
+  }
+  function seatAim(v){
+    const seat=friendWorld?.seat(),rear=seat?.side?.startsWith("rear"),passenger=car===roomPassenger||v===transit.bus&&transit.player?.role==="rider";
+    const side=rear?(seat.side==="rear-left"?-1:1):passenger?1:-1;
+    const offset=BayDriving.world(v,side*bayCarLayout(v.kind).track,rear?-.55:.48);
+    const seatHeight = v === transit.bus || v === engine7 ? .83 : .12;
+    return {...offset,y:footLevel(v.x,v.z)+seatHeight};
   }
   function chooseStreetWeapon(slot){
     if(panel==="weapon-wheel")closePanel();
@@ -9511,7 +9532,7 @@
       if(!room.weapon){room.weapon=new BayStreetAction.Action();room.weapon.rounds=streetAction.rounds;}
       room.weapon.equip(slot);lastHud=-10;return;
     }
-    if(!actionFeet())return;
+    if(!actionFeet()&&!shootingSeat())return;
     streetAction.equip(slot);if(!slot){armedCall.until=0;lowerPatrolGun();}
     lastHud=-10;
   }
@@ -9554,6 +9575,7 @@
   }
   function rocketImpact(rocket){
     const spot=rocket.end,eye={...spot,y:spot.y+.15};
+    for(const s of curbStock.items)if(Math.hypot(s.x-spot.x,s.z-spot.z,footLevel(s.x,s.z)+.8-spot.y)<4)curbStock.breakItem(s,s.x-spot.x,s.z-spot.z);
     streetAction.lastFalls.length=0;let hits=0;
     for(const p of streetPeople()){
       if(p.down)continue;
@@ -9607,6 +9629,7 @@
       motion.handTarget={paperToss:true,x:.18+clamp(reach.x,-.34,.34)*w,y:1.14+.33*w,z:.18+.36*w,weight:w};return;
     }
     if(motion.handTarget?.paperToss)motion.handTarget=null;
+    if(streetAction.slot&&shootingSeat()){if(motion.handTarget?.streetGun)motion.handTarget=null;return;}
     const armed=streetAction.slot&&actionFeet();
     if(!armed){
       if(streetAction.slot)streetAction.equip(0);
@@ -9791,7 +9814,7 @@
     const p=active?.handoffs?.[active.index];
     return p&&!p.id?p:null;
   }
-  const streetCasualties=new Set(),wrecks=new Map(),robbedUntil=new WeakMap(),curbStock=new BayCurbStock();
+  const streetCasualties=new Set(),wrecks=new Map(),robbedUntil=new WeakMap();
   const tactical=[],yieldingContacts=new Set(),occupiedCasualties=new Set();
   let nextAmbientImpact=0;
   const streetRoster=[],namedStreet={mara:{name:"Mara Vega",style:2,role:"local",streetPost:true},
@@ -10260,7 +10283,7 @@
         if(!cars.some(o=>o!==v&&dist(o,berth)<8&&BayDriving.contact(berth,o)))returnFleet(v,claim);
       }
     }
-    curbStock.step(car,dt);
+    curbStock.step(car||(transit.driving?transit.bus:null),dt);
     for(const p of yieldingContacts){
       const home=p.streetPost,dx=home.x-p.x,dz=home.z-p.z,length=Math.hypot(dx,dz);
       p.postWalking=false;
@@ -16232,14 +16255,14 @@
     }
     const footwell=$("wageEnvelopes");footwell.hidden=!envelopes||envelopes.count===3;
     if(!footwell.hidden)BayPayroll.footwell(footwell,envelopes);
-    const indoor=roomArmed(),hand=indoor?room.weapon:streetAction,w=BayStreetAction.weapons[hand?.slot],armed=!!w&&(indoor||actionFeet());
+    const indoor=roomArmed(),seat=shootingSeat(),hand=indoor?room.weapon:streetAction,w=BayStreetAction.weapons[hand?.slot],armed=!!w&&(indoor||actionFeet()||seat);
     $("streetWeapon").hidden=!armed;
-    if(armed)$("streetWeapon").textContent=w.name+"   "+(hand.loading?"Reloading":hand.rounds[hand.slot]+" / "+w.size)+"   ·   "+(awaitingMouse()?"Click to capture · Space to fire":"Click or Space to fire")+(indoor?"   ·   0 holster":"   ·   F demand wallet · 0 holster");
+    if(armed)$("streetWeapon").textContent=w.name+"   "+(hand.loading?"Reloading":hand.rounds[hand.slot]+" / "+w.size)+"   ·   "+(seat?"Click or B to fire · 0 holster":(awaitingMouse()?"Click to capture · Space to fire":"Click or Space to fire")+(indoor?"   ·   0 holster":"   ·   F demand wallet · 0 holster"));
     $("streetSight").hidden=!armed||isTop();
     $("streetSight").classList.toggle("scoped",armed&&hand.slot===3);
     if(armed&&indoor&&!isTop()){$("streetSight").style.left="50%";$("streetSight").style.top="50%";}
     if(armed&&!indoor&&!isTop()){
-      const aim=streetAction.trace(hero,cameraRig.yaw,streetPeople(),shotVehicles(),solids,footLevel,streetAimRise(),shotCabin,10);
+      const aim=streetAction.trace(seat?seatAim(seat):hero,cameraRig.yaw,streetPeople(),seat?shotVehicles().filter(v=>v!==seat):shotVehicles(),solids,footLevel,streetAimRise(),shotCabin,10);
       const q=view.project(aim.x,aim.y,aim.z);
       if(q){$("streetSight").style.left=q.x+"px";$("streetSight").style.top=q.y+"px";}else $("streetSight").hidden=true;
     }
@@ -18033,6 +18056,11 @@
   }
   function airLedgerButton(){return makeButton("Pelican Air · Signed mail","Delivery slips, recorded routes and water landings.","Open ledger",()=>openPanel("air-book"));}
   function drawJobDirectory(b,refresh,noticePin){
+    if(!active&&!watchCrew.towing){
+      const nearest=BayTransit.stops.reduce((a,s)=>dist(pos(),s)<dist(pos(),a)?s:a);
+      b.append(makeButton("Bay Transit · Relief driver","Meet the next Route 6 bus at "+nearest.short+". Open the timetable at the stop and take Marta’s wheel.","Mark stop",()=>clockPin({...nearest,kind:"bus-stop"})),
+        makeButton("Station Seven · Fire calls","Choose a call at the Gantry Street board. Drive the engine, work the hose and bring the crew home.","Mark station",()=>clockPin(BayEngineSeven.desk)));
+    }
     if(noticePin){
       const row=makeButton("Sixty-Day Notice",noticePin.objective+" · "+noticePin.name,"Set waypoint",trackCivicLead);
       row.setAttribute("data-journal","notice-directory");b.append(row);
@@ -19688,9 +19716,10 @@
     if(roomArmed()&&/^(Digit|Numpad)[0-4]$/.test(ev.code)){ev.preventDefault();if(!ev.repeat)chooseStreetWeapon(Number(ev.code.at(-1)));return;}
     if(ev.code==="Space"&&roomArmed()&&room.weapon?.slot){ev.preventDefault();if(!ev.repeat)roomFire();return;}
     if(ev.code==="KeyB"&&roomArmed()&&!room.weapon?.slot){ev.preventDefault();if(!ev.repeat)roomPunch();return;}
-    if(ev.code==="Tab"&&(roomArmed()||actionFeet())){ev.preventDefault();if(!ev.repeat)openPanel("weapon-wheel");return;}
+    if(ev.code==="Tab"&&(roomArmed()||actionFeet()||shootingSeat())){ev.preventDefault();if(!ev.repeat)openPanel("weapon-wheel");return;}
     if(ev.code==="KeyB"&&car?.countyArmor==="tank"&&!transfer){ev.preventDefault();if(!ev.repeat)fireTank(car);return;}
-    if(/^(Digit|Numpad)[0-4]$/.test(ev.code)&&actionFeet()){
+    if(ev.code==="KeyB"&&streetAction.slot&&shootingSeat()){ev.preventDefault();if(!ev.repeat)streetFire();return;}
+    if(/^(Digit|Numpad)[0-4]$/.test(ev.code)&&(actionFeet()||shootingSeat()&&streetAction.slot&&!neighbors.chat&&!car?.hydraulic&&!active&&!transit.player)){
       ev.preventDefault();
       if(!ev.repeat)chooseStreetWeapon(Number(ev.code.at(-1)));
       return;

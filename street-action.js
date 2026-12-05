@@ -100,10 +100,11 @@
       this.lastFalls.length=0;
       this.cool=w.cycle;this.flash=.16;this.rounds[this.slot]--;
       if(!this.rounds[this.slot])this.loading=w.reload;
-      let hits=0;const vehicles=[],panes=[],seats=[];
+      let hits=0;const vehicles=[],panes=[],seats=[],rays=[];
       for(const offset of w.angles){
         const a=yaw+offset,ray=this.trace(hero,a,people,cars,obstacles,ground,rise,cabin);
         const {hit,vehicle,layer,seat}=ray;
+        rays.push(ray);
         if(this.slot===4){
           this.launch({x:hero.x,y:hero.y+1.2,z:hero.z},ray,a,vehicle);continue;
         }
@@ -115,7 +116,7 @@
         }
         this.traces.push({x:hero.x+Math.sin(a)*.55,z:hero.z+Math.cos(a)*.55,y:hero.y+1.2,ex:ray.x,ez:ray.z,ey:ray.y,yaw:a,life:.15});
       }
-      this.scatter(people,hero);return {hits,vehicles,panes,seats};
+      this.scatter(people,hero);return {hits,vehicles,panes,seats,rays};
     }
     launch(start,end,yaw,vehicle,guard=false){
       const distance=Math.hypot(end.x-start.x,end.y-start.y,end.z-start.z);
