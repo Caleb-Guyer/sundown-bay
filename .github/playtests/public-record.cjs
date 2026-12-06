@@ -468,13 +468,34 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await waitFor(mapOpen);await tap("ArrowRight");await tap("Escape");await waitFor("document.querySelector('#chapterFilm').hidden");
     assert.equal(await js(book+".photoRoad"),pick);
     console.log("PASS read Mara's map, marked",pick,"and folded a preview away without redirecting the car");
-    await js("recQA.frames=[];recQA.samples=true;recQA.start=[recQA.subject.x,recQA.subject.z]");
-    await key("keyDown","KeyW");
+    // Hold a slow roll past the motel. A fixed frame count at full throttle takes slow renderers into the next intersection.
+    await js(`{
+      const car=recQA.coachRide;
+      recQA.frames=[];recQA.start=[car.x,car.z];recQA.driveStopped=false;
+      let pedal="",braking=false,frame;
+      function press(code){
+        if(code===pedal)return;
+        if(pedal)dispatchEvent(new KeyboardEvent("keyup",{code:pedal,bubbles:true}));
+        if(code)dispatchEvent(new KeyboardEvent("keydown",{code,bubbles:true}));
+        pedal=code;
+      }
+      recQA.endDrive=()=>{cancelAnimationFrame(frame);press("");recQA.samples=false;};
+      function roll(){
+        const metres=Math.hypot(car.x-recQA.start[0],car.z-recQA.start[1]);
+        if(recQA.frames.length>=36&&metres>4)braking=true;
+        recQA.samples=!braking&&car.speed>1;
+        if(braking&&Math.abs(car.speed)<.1){recQA.endDrive();recQA.driveStopped=true;return;}
+        press(braking?"Space":car.speed<2.4?"KeyW":"");
+        frame=requestAnimationFrame(roll);
+      }
+      roll();
+    }`);
     try{
-      await waitFor("recQA.frames.length>=36&&Math.hypot(recQA.subject.x-recQA.start[0],recQA.subject.z-recQA.start[1])>4",45000);
-    }finally{await key("keyUp","KeyW");}
-    await js("recQA.samples=false");
-    console.log("PERF drive",mode,await js("(()=>{const a=recQA.frames.sort((a,b)=>a-b);return {median:a[Math.floor(a.length*.5)],p95:a[Math.floor(a.length*.95)],samples:a.length,metres:Math.round(Math.hypot(recQA.subject.x-recQA.start[0],recQA.subject.z-recQA.start[1]))};})()"));
+      await waitFor("recQA.driveStopped",45000);
+    }finally{await js("recQA.endDrive()");}
+    const driveSample=await js("(()=>{const a=recQA.frames.sort((a,b)=>a-b),v=recQA.coachRide;return {median:a[Math.floor(a.length*.5)],p95:a[Math.floor(a.length*.95)],samples:a.length,metres:Math.hypot(v.x-recQA.start[0],v.z-recQA.start[1])};})()");
+    console.log("PERF drive",mode,driveSample);
+    assert(driveSample.samples>=36&&driveSample.metres>4&&driveSample.metres<16,"Motel drive should finish in the same block");
     await js(`const drawMap=window.drawBayMap;window.drawBayMap=function(context,state){
       if('streetCar' in state)recQA.map=state;if(state.mode==='radar')recQA.radar=state;return drawMap(context,state);
     };`);
