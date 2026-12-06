@@ -1,0 +1,108 @@
+name: Compare Palma Street frame pacing
+on:
+  push:
+    branches: [perf/palma-street-fit]
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Street ANGLE · ${{ matrix.order }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        order: ['baseline candidate', 'candidate baseline']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c12f49fdc4dc18dd041d13a23230a3fdeff05fd6
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: eb81b432a1e448a16f5acf648e271a090f025ccc
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: candidate
+          persist-credentials: false
+      - name: Verify both releases and install one timing harness
+        run: |
+          mkdir -p "$RUNNER_TEMP/paired"
+          { lscpu | grep 'Model name'; google-chrome --version; } | tee "$RUNNER_TEMP/paired/host.txt"
+          test "$(git -C candidate rev-parse HEAD)" = "$GITHUB_SHA"
+          for build in baseline candidate; do
+            git -C "$build" rev-parse HEAD
+            python3 "$build/build_bundle.py"
+            git -C "$build" diff --exit-code -- index.html style.css sundown.js
+            SUNDOWN_QA_DIST="$PWD/$build" node baseline/.github/benchmarks/street-raster-check.cjs
+          done
+          cp baseline/.github/benchmarks/chromebook.cjs .github/benchmarks/street-route.cjs
+          cp baseline/.github/playtests/{frame-check,coast-driver}.cjs .github/playtests/
+          cp baseline/.github/benchmarks/{drive,street-budget}.cjs .github/benchmarks/
+          cp candidate/.github/benchmarks/paired-street.cjs .github/benchmarks/chromebook.cjs
+          grep -Fq '"--headless", "--mute-audio"' .github/playtests/live.cjs
+          python3 - <<'PY'
+          from pathlib import Path
+          def insert(filename, anchor, suffix):
+              file = Path(filename)
+              text = file.read_text()
+              assert text.count(anchor) == 1, filename
+              file.write_text(text.replace(anchor, anchor + suffix))
+          # Count media starts from the first page navigation, alongside existing Web Audio/pointer checks.
+          insert(".github/playtests/live.cjs", "window.audioStarts = window.cursorRequests = 0;",
+                 "\n      window.pairedMediaStarts=0; HTMLMediaElement.prototype.play=function(){++pairedMediaStarts;throw Error('Unexpected media playback');};")
+          # Count presentation state in exactly the pursuit intervals that the fixed driving trace records.
+          insert(".github/benchmarks/street-route.cjs", "pursuit.times.push(t-pursuit.last);", "countPairedFrame('pursuit');")
+          PY
+          node --check .github/playtests/live.cjs
+          node --check .github/benchmarks/street-route.cjs
+      - name: Measure both builds with two CPUs and 4 GiB
+        env:
+          ORDER: ${{ matrix.order }}
+        run: |
+          set -o pipefail
+          failed=0
+          for build in $ORDER; do
+            output="$RUNNER_TEMP/paired/$build"
+            mkdir -p "$output"
+            ln -sfn "$PWD/$build" baseline-release
+            # In this pinned runner 'public' selects the baseline-release directory on localhost.
+            if ! python3 .github/benchmarks/chromebook-runner.py street public 2>&1 | tee "$output/frames.log"; then failed=1; fi
+            for image in street-budget.jpg street-drive.jpg; do
+              if [[ -s "$image" ]]; then mv "$image" "$output/"; else failed=1; fi
+            done
+          done
+          exit "$failed"
+      - name: Summarize frame times and slowest seconds
+        if: always()
+        env:
+          ORDER: ${{ matrix.order }}
+        run: |
+          set -o pipefail
+          python3 candidate/.github/benchmarks/paired-street-summary.py $ORDER | tee "$RUNNER_TEMP/paired/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Street ANGLE - ${{ matrix.order }}
+          path: ${{ runner.temp }}/paired
+          retention-days: 7
+
+  display:
+    name: Drive with the candidate Street dashboard
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs street --street-fit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: street-display
+          path: .github/playtests/curb-wire-proof/street-display-*.jpg
+          retention-days: 7
