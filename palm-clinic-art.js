@@ -10,6 +10,8 @@
     nurse:point(-97.08,50.54,.16,Math.PI/2),
     triage:point(-95.55,46.05,.16,Math.PI),triageChair:point(-95.55,45.10,.62)};
   const path=(pairs)=>pairs.map(([x,z])=>point(x,z));
+  const intakeStripe=[[-94.65,-92.15,57.68,57.84],[-92.31,-92.15,52.12,57.68],[-97.1,-92.31,52.12,52.28]];
+  const intakeBlue="#507c92";
   site.walkIn=[site.curb,site.door,site.desk];
   site.toBay=path([[-74.50,68.0],[-74.50,65.0],[-75.30,62.85],[-77.22,61.12],[-80.38,59.42],[-82.84,57.75],[-84.46,55.58],[-85.10,53.04],[-85.10,48.20]]);
   site.fromBay=path([[-85.10,48.20],[-85.10,46.30],[-84.47,44.13],[-82.70,42.48],[-79.74,41.80],[-77.00,41.01],[-75.11,39.28],[-74.20,36.95],[-74.20,33.60],[-74.50,29.00]]);
@@ -83,11 +85,18 @@
   }
   const registries=new WeakSet();
   function install(model){if(!registries.has(model)){buildModels(model);registries.add(model);}}
-  function world(list,see,t=0,hours,patientPresent=false,records=0){
+  function world(list,see,t=0,hours,patientPresent=false,records=0,triage=null){
     if(!see(site.center,170))return;
     const near=see(site.center,65);list.push([near?"palm-clinic":"palm-clinic-far",0,0,0,0]);
     if(!near)return;
-    if(see(site.triage,18))list.push(["palm-clinic-triage",0,0,0,0]);
+    if(see(site.triage,18)){
+      list.push(["palm-clinic-triage",0,0,0,0]);
+      if(triage?.phase==="ready")list.push(["palm-clinic-readout",0,0,0,0]);
+      else if(triage?.phase==="reading"&&triage.time>0){
+        list.push(["palm-clinic-trace",0,0,0,0]);
+        if(triage.time%.83<.17)list.push(["palm-clinic-pulse",0,0,0,0]);
+      }
+    }
     if((hours?.night||0)>.06)list.push(["palm-clinic-lights",0,0,0,0,0,0,.81*hours.night]);
     if(recordCount(records)>0)list.push(["palm-clinic-cards",0,0,0,0]);
     if(patientPresent)list.push(["palm-clinic-linen",0,0,0,0]);
@@ -101,6 +110,19 @@
   function buildModels(model){
     model("palm-clinic",g=>building(g,true));model("palm-clinic-far",g=>building(g,false));
     model("palm-clinic-triage",g=>triageBay(g,false));
+    const display=north(-96.68,45.011);
+    model("palm-clinic-trace",g=>{
+      const wave=[[-.218,1.385],[-.128,1.385],[-.088,1.410],[-.052,1.362],[-.019,1.465],[.014,1.347],[.054,1.398],[.098,1.385],[.206,1.385]];
+      for(let i=1;i<wave.length;i++)line(g,display,...wave[i-1],...wave[i],.020,"#b4f0bf");
+    });
+    model("palm-clinic-pulse",g=>panel(g,display,.192,1.482,.046,.032,"#e9efbd"));
+    model("palm-clinic-readout",g=>{
+      word(g,display,"72",.065,1.393,.152,"#c5efbc");
+      line(g,display,-.224,1.386,-.168,1.386,.015,"#a3dcaf");
+      line(g,display,-.168,1.386,-.141,1.432,.015,"#a3dcaf");
+      line(g,display,-.141,1.432,-.111,1.361,.015,"#a3dcaf");
+      line(g,display,-.111,1.361,-.077,1.386,.015,"#a3dcaf");
+    });
     model("palm-clinic-lights",lights);model("palm-clinic-cards",cards);model("palm-clinic-linen",linen);
   }
   function ribbonWindow(g,x,z,len,alongX,detail){
@@ -234,7 +256,7 @@
     g.box(x,.645,z,2.98,.90,.44,color.teal);g.box(x,.265,z+.224,2.96,.15,.035,color.steel);
     g.box(x,1.135,z,3.14,.09,.53,color.shell);g.box(x,1.193,z,3.18,.031,.55,color.paper);
     for(const xx of [-95.84,-95.57,-95.30])g.box(xx,.69,z+.230,.034,.58,.036,color.green);
-    g.box(-94.48,.75,z+.251,1.12,.30,.041,color.cream);word(g,north(-94.48,z+.275),"DISPATCH",0,.75,.124,color.ink);
+    g.box(-94.48,.75,z+.251,1.45,.30,.041,color.cream);word(g,north(-94.48,z+.275),"RECEPTION",0,.75,.133,color.ink);
     // An angled dispatch radio, spiral-bound log, call bell and brass number clip.
     g.box(-93.55,1.27,z,.35,.114,.23,color.ink);g.box(-93.55,1.344,z,.30,.035,.175,color.navy);
     for(let i=0;i<3;i++)g.box(-93.65+.082*i,1.365,z+.048,.047,.016,.033,i===0?color.pink:color.mint);
@@ -276,6 +298,12 @@
     word(g,upstairs,"WARD 2",-.17,2.73,.20,color.cream);
     line(g,upstairs,.64,2.73,.99,2.73,.036,color.cream);
     line(g,upstairs,.86,2.84,.99,2.73,.036,color.cream);line(g,upstairs,.99,2.73,.86,2.62,.036,color.cream);
+    // Visitors and walk-in patients split here. This lower board matches the blue floor stripe.
+    g.box(-95.14,2.37,54.89,2.32,.29,.09,"#406981");
+    const intake=north(-95.14,54.946);
+    word(g,intake,"WALK IN",.18,2.37,.15,color.cream);
+    line(g,intake,-.65,2.37,-.98,2.37,.036,color.cream);
+    line(g,intake,-.85,2.47,-.98,2.37,.036,color.cream);line(g,intake,-.98,2.37,-.85,2.27,.036,color.cream);
     // Card rail faces the waiting room. Its postcards arrive after a completed shift.
     g.box(-95.54,1.28,54.795,.75,.035,.058,color.terra);
   }
@@ -376,12 +404,9 @@
     g.pole([tx+.18,.999,tz+.14],[tx+.28,.61,tz+.15],.012,edge,4);
     g.pole([tx+.28,.61,tz+.15],[tx+.25,.51,tz+.10],.012,edge,4);
     g.box(tx,1.12,tz-.06,.057,.35,.056,color.steel);
-    g.box(tx,1.385,tz-.07,.49,.33,.095,color.cream);
-    const display=north(tx,tz-.008);
-    panel(g,north(tx,tz-.015),0,1.386,.416,.246,color.ink);
-    const wave=[[-.176,1.391],[-.101,1.391],[-.076,1.409],[-.046,1.372],[-.021,1.454],[.007,1.36],[.043,1.40],[.078,1.39],[.175,1.39]];
-    for(let i=1;i<wave.length;i++)line(g,display,...wave[i-1],...wave[i],.010,"#adedbe");
-    panel(g,display,-.120,1.303,.095,.011,"#e6c28a");panel(g,display,.132,1.303,.061,.011,"#91bfa8");
+    g.box(tx,1.385,tz-.07,.59,.35,.095,color.cream);
+    panel(g,north(tx,tz-.015),0,1.386,.516,.260,color.ink);
+    panel(g,north(tx,tz-.009),-.18,1.296,.055,.013,"#91bfa8");
     if(!cut){
       // Three metre eye chart faces the recliner on the inside of the screen.
       const chart=south(-95.50,z-.094);
@@ -451,6 +476,8 @@
     for(const xx of [-98.12,-95.88,-93.64,-91.40])flat(g,xx-.012,xx+.012,39.79,59.17,.165,"#b4ac9b");
     for(let zz=40.84;zz<59.20;zz+=2.24)flat(g,-99.42,-89.81,zz-.012,zz+.012,.165,"#b4ac9b");
     flat(g,-97.06,-89.78,51.47,51.52,.168,color.teal);flat(g,-97.06,-89.78,53.18,53.23,.168,color.teal);
+    // Inlaid vinyl follows the open aisle around reception and ends at Ora's receiving bay.
+    for(const [x0,x1,z0,z1] of intakeStripe)flat(g,x0,x1,z0,z1,.180,intakeBlue);
     if(!cut)for(const zz of [41.89,46.45,51.10,56.48]){
       g.box(-95.51,3.47,zz,1.96,.09,.48,color.zinc);g.box(-95.51,3.41,zz,1.81,.045,.36,color.paper);
     }
@@ -548,6 +575,7 @@
       rect(site.cot.x,site.cot.z,2.17,.94,color.steel);rect(site.cot.x,site.cot.z,2.03,.86,color.cream);
       rect(-94.97,50.55,1.29,.87,color.blanket);rect(-95.94,50.55,.40,.69,color.paper);
       rect(-94.99,51.50,4.17,.056,color.teal);rect(-94.99,53.20,4.17,.056,color.teal);
+      for(const [x0,x1,z0,z1] of intakeStripe)rect((x0+x1)/2,(z0+z1)/2,x1-x0,z1-z0,intakeBlue);
       rect(-98.98,44.40,.84,4.80,color.cream);rect(-98.93,45.41,.48,.61,color.steel);rect(-96.36,40.13,3.65,.83,color.green);
       const seat=site.triageChair;
       rect(-95.23,45.17,6.10,6.10,"#b9c5b6");rect(-96.48,48.15,3.60,.17,color.teal);

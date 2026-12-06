@@ -56534,6 +56534,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     nurse:point(-97.08,50.54,.16,Math.PI/2),
     triage:point(-95.55,46.05,.16,Math.PI),triageChair:point(-95.55,45.10,.62)};
   const path=(pairs)=>pairs.map(([x,z])=>point(x,z));
+  const intakeStripe=[[-94.65,-92.15,57.68,57.84],[-92.31,-92.15,52.12,57.68],[-97.1,-92.31,52.12,52.28]];
+  const intakeBlue="#507c92";
   site.walkIn=[site.curb,site.door,site.desk];
   site.toBay=path([[-74.50,68.0],[-74.50,65.0],[-75.30,62.85],[-77.22,61.12],[-80.38,59.42],[-82.84,57.75],[-84.46,55.58],[-85.10,53.04],[-85.10,48.20]]);
   site.fromBay=path([[-85.10,48.20],[-85.10,46.30],[-84.47,44.13],[-82.70,42.48],[-79.74,41.80],[-77.00,41.01],[-75.11,39.28],[-74.20,36.95],[-74.20,33.60],[-74.50,29.00]]);
@@ -56607,11 +56609,18 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   const registries=new WeakSet();
   function install(model){if(!registries.has(model)){buildModels(model);registries.add(model);}}
-  function world(list,see,t=0,hours,patientPresent=false,records=0){
+  function world(list,see,t=0,hours,patientPresent=false,records=0,triage=null){
     if(!see(site.center,170))return;
     const near=see(site.center,65);list.push([near?"palm-clinic":"palm-clinic-far",0,0,0,0]);
     if(!near)return;
-    if(see(site.triage,18))list.push(["palm-clinic-triage",0,0,0,0]);
+    if(see(site.triage,18)){
+      list.push(["palm-clinic-triage",0,0,0,0]);
+      if(triage?.phase==="ready")list.push(["palm-clinic-readout",0,0,0,0]);
+      else if(triage?.phase==="reading"&&triage.time>0){
+        list.push(["palm-clinic-trace",0,0,0,0]);
+        if(triage.time%.83<.17)list.push(["palm-clinic-pulse",0,0,0,0]);
+      }
+    }
     if((hours?.night||0)>.06)list.push(["palm-clinic-lights",0,0,0,0,0,0,.81*hours.night]);
     if(recordCount(records)>0)list.push(["palm-clinic-cards",0,0,0,0]);
     if(patientPresent)list.push(["palm-clinic-linen",0,0,0,0]);
@@ -56625,6 +56634,19 @@ window.buildBayCity = function buildBayCity(g,water) {
   function buildModels(model){
     model("palm-clinic",g=>building(g,true));model("palm-clinic-far",g=>building(g,false));
     model("palm-clinic-triage",g=>triageBay(g,false));
+    const display=north(-96.68,45.011);
+    model("palm-clinic-trace",g=>{
+      const wave=[[-.218,1.385],[-.128,1.385],[-.088,1.410],[-.052,1.362],[-.019,1.465],[.014,1.347],[.054,1.398],[.098,1.385],[.206,1.385]];
+      for(let i=1;i<wave.length;i++)line(g,display,...wave[i-1],...wave[i],.020,"#b4f0bf");
+    });
+    model("palm-clinic-pulse",g=>panel(g,display,.192,1.482,.046,.032,"#e9efbd"));
+    model("palm-clinic-readout",g=>{
+      word(g,display,"72",.065,1.393,.152,"#c5efbc");
+      line(g,display,-.224,1.386,-.168,1.386,.015,"#a3dcaf");
+      line(g,display,-.168,1.386,-.141,1.432,.015,"#a3dcaf");
+      line(g,display,-.141,1.432,-.111,1.361,.015,"#a3dcaf");
+      line(g,display,-.111,1.361,-.077,1.386,.015,"#a3dcaf");
+    });
     model("palm-clinic-lights",lights);model("palm-clinic-cards",cards);model("palm-clinic-linen",linen);
   }
   function ribbonWindow(g,x,z,len,alongX,detail){
@@ -56758,7 +56780,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     g.box(x,.645,z,2.98,.90,.44,color.teal);g.box(x,.265,z+.224,2.96,.15,.035,color.steel);
     g.box(x,1.135,z,3.14,.09,.53,color.shell);g.box(x,1.193,z,3.18,.031,.55,color.paper);
     for(const xx of [-95.84,-95.57,-95.30])g.box(xx,.69,z+.230,.034,.58,.036,color.green);
-    g.box(-94.48,.75,z+.251,1.12,.30,.041,color.cream);word(g,north(-94.48,z+.275),"DISPATCH",0,.75,.124,color.ink);
+    g.box(-94.48,.75,z+.251,1.45,.30,.041,color.cream);word(g,north(-94.48,z+.275),"RECEPTION",0,.75,.133,color.ink);
     // An angled dispatch radio, spiral-bound log, call bell and brass number clip.
     g.box(-93.55,1.27,z,.35,.114,.23,color.ink);g.box(-93.55,1.344,z,.30,.035,.175,color.navy);
     for(let i=0;i<3;i++)g.box(-93.65+.082*i,1.365,z+.048,.047,.016,.033,i===0?color.pink:color.mint);
@@ -56800,6 +56822,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     word(g,upstairs,"WARD 2",-.17,2.73,.20,color.cream);
     line(g,upstairs,.64,2.73,.99,2.73,.036,color.cream);
     line(g,upstairs,.86,2.84,.99,2.73,.036,color.cream);line(g,upstairs,.99,2.73,.86,2.62,.036,color.cream);
+    // Visitors and walk-in patients split here. This lower board matches the blue floor stripe.
+    g.box(-95.14,2.37,54.89,2.32,.29,.09,"#406981");
+    const intake=north(-95.14,54.946);
+    word(g,intake,"WALK IN",.18,2.37,.15,color.cream);
+    line(g,intake,-.65,2.37,-.98,2.37,.036,color.cream);
+    line(g,intake,-.85,2.47,-.98,2.37,.036,color.cream);line(g,intake,-.98,2.37,-.85,2.27,.036,color.cream);
     // Card rail faces the waiting room. Its postcards arrive after a completed shift.
     g.box(-95.54,1.28,54.795,.75,.035,.058,color.terra);
   }
@@ -56900,12 +56928,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     g.pole([tx+.18,.999,tz+.14],[tx+.28,.61,tz+.15],.012,edge,4);
     g.pole([tx+.28,.61,tz+.15],[tx+.25,.51,tz+.10],.012,edge,4);
     g.box(tx,1.12,tz-.06,.057,.35,.056,color.steel);
-    g.box(tx,1.385,tz-.07,.49,.33,.095,color.cream);
-    const display=north(tx,tz-.008);
-    panel(g,north(tx,tz-.015),0,1.386,.416,.246,color.ink);
-    const wave=[[-.176,1.391],[-.101,1.391],[-.076,1.409],[-.046,1.372],[-.021,1.454],[.007,1.36],[.043,1.40],[.078,1.39],[.175,1.39]];
-    for(let i=1;i<wave.length;i++)line(g,display,...wave[i-1],...wave[i],.010,"#adedbe");
-    panel(g,display,-.120,1.303,.095,.011,"#e6c28a");panel(g,display,.132,1.303,.061,.011,"#91bfa8");
+    g.box(tx,1.385,tz-.07,.59,.35,.095,color.cream);
+    panel(g,north(tx,tz-.015),0,1.386,.516,.260,color.ink);
+    panel(g,north(tx,tz-.009),-.18,1.296,.055,.013,"#91bfa8");
     if(!cut){
       // Three metre eye chart faces the recliner on the inside of the screen.
       const chart=south(-95.50,z-.094);
@@ -56975,6 +57000,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     for(const xx of [-98.12,-95.88,-93.64,-91.40])flat(g,xx-.012,xx+.012,39.79,59.17,.165,"#b4ac9b");
     for(let zz=40.84;zz<59.20;zz+=2.24)flat(g,-99.42,-89.81,zz-.012,zz+.012,.165,"#b4ac9b");
     flat(g,-97.06,-89.78,51.47,51.52,.168,color.teal);flat(g,-97.06,-89.78,53.18,53.23,.168,color.teal);
+    // Inlaid vinyl follows the open aisle around reception and ends at Ora's receiving bay.
+    for(const [x0,x1,z0,z1] of intakeStripe)flat(g,x0,x1,z0,z1,.180,intakeBlue);
     if(!cut)for(const zz of [41.89,46.45,51.10,56.48]){
       g.box(-95.51,3.47,zz,1.96,.09,.48,color.zinc);g.box(-95.51,3.41,zz,1.81,.045,.36,color.paper);
     }
@@ -57072,6 +57099,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       rect(site.cot.x,site.cot.z,2.17,.94,color.steel);rect(site.cot.x,site.cot.z,2.03,.86,color.cream);
       rect(-94.97,50.55,1.29,.87,color.blanket);rect(-95.94,50.55,.40,.69,color.paper);
       rect(-94.99,51.50,4.17,.056,color.teal);rect(-94.99,53.20,4.17,.056,color.teal);
+      for(const [x0,x1,z0,z1] of intakeStripe)rect((x0+x1)/2,(z0+z1)/2,x1-x0,z1-z0,intakeBlue);
       rect(-98.98,44.40,.84,4.80,color.cream);rect(-98.93,45.41,.48,.61,color.steel);rect(-96.36,40.13,3.65,.83,color.green);
       const seat=site.triageChair;
       rect(-95.23,45.17,6.10,6.10,"#b9c5b6");rect(-96.48,48.15,3.60,.17,color.teal);
@@ -78346,7 +78374,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       for(const p of people){
         if(Math.abs(v.x-p.x)>reach||Math.abs(v.z-p.z)>reach||!eligible(p))continue;
         const q=BayDriving.local(v,p.x,p.z);
-        if(Math.abs(q.x)>body.track+.27||Math.abs(q.z)>body.halfLength+.18||Math.abs(ground(p.x,p.z)-ground(v.x,v.z))>1.15)continue;
+        if(Math.abs(q.x)>body.track+.27||Math.abs(q.z)>body.halfLength+.18)continue;
+        const feet=Number.isFinite(p.y)?p.y:ground(p.x,p.z);
+        if(Math.abs(feet-ground(v.x,v.z))>1.15)continue;
         // In a fishtail the tail and the nose sweep in opposite directions.
         const x=vx+spin*(p.z-v.z),z=vz-spin*(p.x-v.x),speed=Math.hypot(x,z);
         if(speed>=5.6&&this.fall(p,Math.atan2(x,z),speed>=14,null,Math.min(7,speed*.32),q.x/body.track))hits++;
@@ -81072,14 +81102,19 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     function settingsPage(){
       view.append(heading("","Settings"));
-      const list=el("div","pause-options");view.append(list);
+      const layout=el("div","settings-layout"),camera=el("section","settings-group"),sidebar=el("div","settings-sidebar"),sound=el("section","settings-group");
+      const list=el("div","pause-options"),audio=el("div","pause-audio");
+      camera.append(el("h4","","Camera"),list);sound.append(el("h4","","Sound"),audio);
+      sidebar.append(sound);layout.append(camera,sidebar);view.append(layout);
       const refresh=()=>{
-        const focusIndex=Array.from(list.children).indexOf(document.activeElement);
-        list.replaceChildren();actions.settings(list,refresh);if(focusIndex>=0)list.children[focusIndex]?.focus({preventScroll:true});
+        const group=[list,audio].find(g=>Array.from(g.children).includes(document.activeElement));
+        const index=group?Array.from(group.children).indexOf(document.activeElement):-1;
+        list.replaceChildren();audio.replaceChildren();actions.settings(list,audio,refresh);
+        if(group)group.children[index]?.focus({preventScroll:true});
       };
-      actions.settings(list,refresh);
-      const controls=el("details","pause-bindings");controls.append(el("summary","","Keyboard & mouse"));actions.controls(controls);view.append(controls);
-      actions.performance?.(view);
+      actions.settings(list,audio,refresh);
+      const controls=el("details","pause-bindings");controls.append(el("summary","","Keyboard & mouse"));actions.controls(controls);sidebar.append(controls);
+      actions.performance?.(sidebar);
     }
     select(initial);return ()=>{releaseMap?.();releaseMap=null;};
   }
@@ -85540,6 +85575,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   const vitals={x:4.38,z:7.73,w:.53,d:.56,top:1.63};
   const wheelStand={x:3.43,z:16.85,w:1.02,d:.83,top:1.12};
   const visitingChairs=[{x:23.04,z:3.28},{x:23.04,z:16.75}];
+  const washRooms=[[2.50,2.50,1],[17.50,12.50,-1]];
   const walls=[
     {x:16.6,z:10.6,w:1.60,d:2.66,top:1.12},
     {x:18.9,z:16.85,w:2.10,d:.72,top:1.05},
@@ -85595,7 +85631,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(z<10){pane(27.28,1.72,.6,.10,.36,"#ede2bc");pane(27.26,1.91,.6,.14,.08,"#aa6c59");}
     for(const v of [-1.22,0,1.22])pane(27.23,1.9,v,.06,1.34,white);
     pane(27.21,1.74,0,2.55,.05,white);
-    for(const y of [2.39,2.48,2.57])pane(27.20,y,0,2.62,.055,"#b8beb0");
+    const blindBase=z<10?2.39:2.03;
+    for(let y=blindBase;y<2.61;y+=.09)pane(27.20,y,0,2.62,.055,"#b8beb0");
+    pane(27.18,2.10,1.22,.018,.91,"#988e73");pane(27.17,1.62,1.22,.042,.08,"#ad8962");
     g.box(27.20,1.19,z,.34,.09,2.81,white);
   }
   function backWindow(g,x,z,side){
@@ -85799,6 +85837,64 @@ window.buildBayCity = function buildBayCity(g,water) {
     plate(.44,1.14,.17,.22,"#f0e7cb",.128);plate(.44,1.15,.073,.067,"#b76954",.162);
     if(i)plate(.64,1.72,.10,.075,"#849b90",.114);
   }
+  function patientAlcove(g,b,i){
+    const x=b.x,z=b.z;
+    const box=(u,y,v,w,h,d,c)=>g.box(x+u,y,z+v,w,h,d,c);
+    // A cantilever meal table stays between the established rails, outside the nurse's aisle.
+    box(.49,.16,.44,.08,.12,.53,steel);box(.49,.67,.43,.06,.96,.08,steel);
+    box(-.02,1.145,.39,1.06,.063,.47,"#80694f");box(-.02,1.181,.39,1.06,.026,.47,"#c5a879");
+    if(i===1){
+      // Odessa has tea and a standing card drawn by the sister at the bus stop.
+      g.cyl(x-.28,1.271,z+.40,.082,.066,.152,8,white);
+      g.cyl(x-.28,1.348,z+.40,.065,.065,.007,8,"#8e5f3d");
+      g.pole([x-.205,1.31,z+.40],[x-.154,1.29,z+.40],.018,white,4);
+      g.pole([x-.154,1.29,z+.40],[x-.208,1.23,z+.40],.018,white,4);
+      const card=(u,h,n=0)=>[x+.18+u,h,z+.34+(1.41-h)*.27+n];
+      g.quad(card(-.107,1.195),card(.107,1.195),card(.107,1.43),card(-.107,1.43),"#eee2bb");
+      g.quad(card(-.086,1.23,.004),card(.087,1.23,.004),card(.087,1.34,.004),card(-.086,1.34,.004),"#7aa6a2");
+      g.tri(card(-.07,1.255,.008),card(.018,1.35,.008),card(.075,1.255,.008),"#bc785d");
+    }else{
+      // The bedside radio faces Luís. Its folded scorecard lies open on the tray.
+      box(-.06,1.204,.41,.39,.014,.30,"#eee3c5");box(-.06,1.217,.41,.015,.008,.30,"#b5ac95");
+      for(const u of [-.18,-.12,.02,.08])box(u,1.216,.42,.009,.009,.22,"#9faaa0");
+      box(.19,1.219,.36,.018,.023,.30,"#b5744f");
+    }
+    // An angled bedside luminaire washes the head-end wall. The light is baked into the mesh.
+    const wallZ=i===1?2.61:12.60,lx=i===1?26.22:26.95;
+    const span=i===1?.72:.40;
+    const wash=(y0,y1,low,high,color,n)=>g.quad([lx-low,y0,wallZ+n],[lx+low,y0,wallZ+n],
+      [lx+high,y1,wallZ+n],[lx-high,y1,wallZ+n],color);
+    wash(1.22,2.44,span,.21,"#efe4c9",.015);wash(1.66,2.41,span*.74,.19,"#f3e8c9",.018);
+    g.box(lx,2.46,wallZ+.10,.45,.103,.21,"#889792");g.box(lx,2.407,wallZ+.13,.37,.018,.17,"#fff0c4");
+  }
+  function washAlcove(g,z,side,equipment=false){
+    // Recess the full vanity outside the playable wall line, down to the basin and its spout.
+    const x=21.81;
+    const p=(u,y,n)=>[x+u,y,z+n*side];
+    const box=(u,y,n,w,h,d,c)=>g.box(...p(u,y,n),w,h,d,c);
+    if(!equipment){
+      box(0,1.60,-.54,2.02,3.20,.08,"#acbfb6");
+      for(const u of [-.995,.995])box(u,1.60,-.23,.065,3.20,.54,"#d4d5c5");
+      box(0,2.85,-.21,2.05,.69,.56,"#e8e3cf");box(0,.06,-.24,2.02,.12,.57,"#6f8882");
+      box(0,.52,-.26,1.92,.79,.48,"#769790");box(0,.97,-.24,2.02,.12,.59,"#dedecb");
+      return;
+    }
+    for(const u of [-.47,.47]){
+      box(u,.57,-.007,.90,.65,.027,"#8daaa0");box(u,.79,.013,.24,.030,.031,steel);
+    }
+    box(-.37,1.035,-.22,.77,.018,.37,"#718984");
+    box(-.37,1.047,-.21,.60,.014,.27,"#acb9ac");box(-.37,1.055,-.21,.074,.008,.063,"#65817e");
+    g.pole(p(-.37,1.04,-.42),p(-.37,1.30,-.42),.023,steel,5);
+    g.pole(p(-.37,1.30,-.42),p(-.37,1.30,-.20),.023,steel,5);
+    g.pole(p(-.37,1.30,-.20),p(-.37,1.25,-.20),.021,steel,5);
+    box(-.43,1.86,-.46,.84,.79,.045,"#718b87");box(-.43,1.86,-.432,.76,.70,.025,"#b0c9c7");
+    g.quad(p(-.78,1.54,-.412),p(-.58,1.54,-.412),p(-.19,2.18,-.412),p(-.39,2.18,-.412),"#c4d7d0");
+    box(.14,1.54,-.425,.18,.35,.13,white);box(.14,1.52,-.352,.085,.16,.025,teal);
+    box(.61,1.84,-.28,.63,.077,.36,"#77948d");
+    for(let j=0;j<3;j++)box(.60,1.91+j*.074,-.30,.49,.067,.28,j===1?"#c1d2c4":"#f4edd7");
+    box(.60,2.24,-.28,.63,.073,.36,"#77948d");
+    box(0,2.47,-.24,1.70,.065,.16,"#96a8a1");box(0,2.432,-.21,1.54,.018,.10,"#fff0c7");
+  }
   function receptionDetails(g){
     emergencyCart(g);vitalsCart(g);
     BayPalmClinic.wheelchair(g,wheelStand.x,0,wheelStand.z);
@@ -85832,8 +85928,12 @@ window.buildBayCity = function buildBayCity(g,water) {
       boxes(x,.12,z,w+.06,.24,d+.06,"#768e89");
       boxes(x,1.03,z,w+.09,.083,d+.09,"#71938d");
     }
-    wall(2.50,10,.14,15.1);wall(27.50,5.60,.14,6.20);wall(27.50,14.40,.14,6.20);wall(15,2.50,25,.14);
-    wall(5,17.5,5,.14);wall(20,17.5,15,.14);
+    wall(2.50,10,.14,15.1);wall(27.50,5.60,.14,6.20);wall(27.50,14.40,.14,6.20);
+    for(const [z,left,side] of washRooms){
+      wall((left+20.81)/2,z,20.81-left,.14);wall(25.155,z,4.69,.14);
+      washAlcove(g,z,side);
+    }
+    wall(5,17.5,5,.14);
     wall(7.50,20,.14,5);wall(12.50,20,.14,5);wall(8.10,22.5,1.20,.14);wall(11.90,22.5,1.20,.14);
     for(const x of [10,20]){
       wall(x,12.5,5,.14);wall(x+2.5,10,.14,5);
@@ -85894,6 +85994,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const x=b.x,z=b.z;
     const box=(u,y,v,w,h,d,c)=>g.box(x+u,y,z+v,w,h,d,c);
     headwall(g,b,i);
+    if(i)patientAlcove(g,b,i);
     // Wheeled chassis, raised side rails, pillow and a turned-down blanket.
     box(0,.28,0,.77,.12,1.70,steel);box(0,.46,0,.30,.37,1.24,"#718784");
     for(const u of [-.43,.43])for(const v of [-.77,.77])box(u,.13,v,.14,.22,.20,ink);
@@ -86053,6 +86154,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     const before=r.wardClock||0,now=r.wardClock=before+dt;
     for(let i=1;i<bays.length;i++){
       const a=people[i],period=i===1?1.08:1.16;
+      if(!a.down){
+        const nurse=people.at(-1),headZ=a.z-.19;
+        const close=Math.hypot(r.x-a.x,r.z-headZ)<3.2?r:Math.hypot(nurse.x-a.x,nurse.z-headZ)<2.7?nurse:null;
+        const target=close?Math.max(-1.12,Math.min(1.12,Math.atan2(close.x-a.x,close.z-headZ))):i===1?.48:.18;
+        a.wardLook=(a.wardLook??.22)+(target-(a.wardLook??.22))*Math.min(1,dt*3.8);
+      }
       if(!cue||a.down||Math.floor(now/period)===Math.floor(before/period))continue;
       const b=bays[i],d=Math.hypot(r.x-b.x,r.z-b.z);
       if(d<4.5)cue("ward-monitor",{distance:d});
@@ -86067,20 +86174,40 @@ window.buildBayCity = function buildBayCity(g,water) {
     return "Pilar has your things at the green desk. Follow the stripe past the blue chairs for discharge.";
   }
   function patient(g,colors){
-    const [skin,shirt]=colors,hair="#59453d";
+    const [skin,shirt]=colors;
     // A patient propped on pillows with their hands resting over the top sheet.
     g.box(0,.94,.15,.56,.21,.57,shirt);
     g.box(0,1.10,-.09,.50,.27,.29,shirt);g.box(0,1.25,-.14,.15,.13,.14,skin);
-    g.box(0,1.42,-.19,.26,.29,.25,skin);g.box(0,1.57,-.20,.27,.09,.25,hair);
-    g.box(0,1.46,-.315,.25,.16,.065,hair);g.box(0,1.43,-.05,.065,.055,.045,skin);
+    g.tri([-.114,1.236,.053],[.113,1.236,.053],[0,1.14,.065],"#dbe5d8");
     for(const s of [-1,1]){
-      g.box(s*.067,1.47,-.057,.033,.019,.018,"#493e39");
       g.pole([s*.22,1.14,-.08],[s*.28,1.00,.07],.071,shirt,5);
       g.pole([s*.28,1.00,.07],[s*.14,.99,.23],.049,skin,5);
     }
+    g.pole([-.182,.994,.185],[-.160,.99,.208],.052,white,6);
+  }
+  function patientHead(g,skin,name){
+    const odessa=name==="Odessa King",luis=name==="Luís Mena",hair=odessa?"#52423a":luis?"#82746a":"#57473d";
+    g.box(0,0,0,.25,.268,.221,skin);g.box(0,-.135,.012,.20,.063,.195,skin);
+    g.box(0,.143,-.009,.258,.084,.228,hair);g.box(0,.046,-.112,.247,.157,.052,hair);
+    if(odessa)g.box(0,.038,-.160,.155,.124,.095,hair);
+    for(const side of [-1,1]){
+      g.box(side*.122,.058,-.038,.036,.133,.13,hair);
+      g.box(side*.133,-.01,.006,.036,.061,.046,skin);
+      g.box(side*.060,.028,.114,.042,.017,.013,"#423c35");
+      if(odessa){
+        g.box(side*.064,.058,.127,.086,.013,.012,"#735f4d");
+        g.box(side*.105,.034,.125,.012,.054,.012,"#735f4d");g.box(side*.065,.01,.125,.081,.012,.012,"#735f4d");
+      }
+    }
+    g.box(0,-.004,.120,.048,.060,.049,skin);
+    g.box(0,-.071,.114,.085,.013,.013,"#956858");
+    if(luis)g.box(0,-.048,.120,.106,.022,.015,"#77665c");
   }
   function draw(view,model,r,t,people){
     model("ward/shell",shell);view.draw("ward/shell");
+    for(const [z,,side] of washRooms)if(Math.abs(r.x-21.81)<12&&Math.abs(r.z-z)<9){
+      const key="ward/wash/"+side;model(key,g=>washAlcove(g,z,side,true));view.draw(key);
+    }
     for(const [i,door] of doors.entries())for(const side of [-1,1]){
       const key="ward/door-"+side,offset=side*(.64+1.12*(r.doors?.[i]||0));
       model(key,g=>doorLeaf(g,side));
@@ -86099,7 +86226,9 @@ window.buildBayCity = function buildBayCity(g,water) {
         }
         model(skin,g=>patient(g,a.colors));
         if(!a.down){
-          view.draw(skin,a.x,.009*Math.sin(t*1.52+i),a.z);
+          const rise=.009*Math.sin(t*1.52+i),head=skin+"/head/"+a.name;
+          model(head,g=>patientHead(g,a.colors[0],a.name));
+          view.draw(skin,a.x,rise,a.z);view.draw(head,a.x,1.42+rise,a.z-.19,a.wardLook??.22);
           if((r.wardClock||0)%(i===1?1.08:1.16)<.14){
             model("ward/pulse",g=>g.box(0,0,0,.055,.055,.021,"#c4f3a3"));
             view.draw("ward/pulse",b.x-.13,1.67,b.z-1.02);
@@ -86137,6 +86266,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       quad(a,b,c,d,ink,light){if(Math.max(a[1],b[1],c[1],d[1])<cut)g.quad(a,b,c,d,ink,light);}
     };
     shell(mesh);
+    for(const [z,,side] of washRooms)washAlcove(mesh,z,side,true);
     for(const [i,b] of bays.entries())bedside(mesh,b,i);
   }
   function planPeople(c,r){
@@ -93694,7 +93824,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       signedNote(b,c.ask,c.name);
       b.append(makeButton("Work with Rescue 4","Help Anaïs with the stretcher, then take the wheel to Palm County Clinic.","Join the crew",()=>joinRescue(false)));return;
     }
-    signedNote(b,"Walk-ins go around the end of my desk. Ask Ora for the blue chair. If you're driving Four, bring the stretcher through the big door.","Cleo Moss · Receiving");
+    signedNote(b,"Walk-in? Follow the blue stripe around my desk to Ora. West stairs for visitors. If you're with Four, take the stretcher through the bay doors.","Cleo Moss · Receiving");
     if(save.rescue.ward){
       const board=BayRescue.wardPatients(save.rescue.ward).flatMap((p,i)=>p?[p.name+" · Room "+(21+i)]:[]);
       const next=BayRescue.cases.find(c=>c.id===save.rescue.ward.intake);
@@ -93767,7 +93897,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   const rescueMeshes=new Map();let clinicArtReady=false,unitArtReady=false,rescueZoom=0;
   function drawRescue(list,see,t){
     if(save.rescue.laundry?.stage==="filed")BayKeyPrint.world(model,list,see,save.rescue.laundry.prints);
-    if(see(clinic.center,170)){if(!clinicArtReady){BayPalmClinic.install(model);clinicArtReady=true;}BayPalmClinic.world(list,see,t,hours,!!rescue.recovering,save.rescue);BayCountyVisits.exterior(list,model,see);}
+    if(see(clinic.center,170)){if(!clinicArtReady){BayPalmClinic.install(model);clinicArtReady=true;}BayPalmClinic.world(list,see,t,hours,!!rescue.recovering,save.rescue,walkInTriage);BayCountyVisits.exterior(list,model,see);}
     if(!unitArtReady&&see(unit4,165)){BayAmbulanceArt.install(model);unitArtReady=true;}
     const parcel=linenParcel();
     if(parcel&&see(parcel,54)){model("clinic-laundry-parcel",BayClinicLaundry.parcel);list.push(["clinic-laundry-parcel",parcel.x,parcel.y,parcel.z,parcel.yaw]);}
@@ -107863,7 +107993,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     allControls.push(["E → Space","Bail out of an aircraft and open your parachute"],["A / D · W / S","Turn the canopy, glide and flare"]);
     for(const [key,text] of allControls){const span=document.createElement("span"),k=document.createElement("kbd");k.textContent=key;span.append(k,document.createTextNode(text));keysList.append(span);}advanced.append(keysList);b.append(advanced);
   }
-  function drawSettings(b,refresh){
+  function drawSettings(b,audio,refresh){
     const cameraDetail=!hasStreetView()?"Lightweight overhead rendering is active.":
       !isTop()&&view.budgetStreet?"Street is using reduced 3D detail.":"Third-person street view or the overhead map.";
     const gfx=makeButton("Camera view",cameraDetail,isTop()?"Overhead":"Street",()=>{manualTop=!manualTop;if(manualTop)motos.cockpit=false;saveCamera();refresh();});gfx.disabled=!hasStreetView();
@@ -107874,21 +108004,27 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(lookSurface().requestPointerLock&&!palm.match)b.append(makeButton("Capture mouse","Click the game to turn continuously. Esc releases the mouse.","Capture & resume",()=>{
       closePanel();captureMouse(lookSurface());
     }));
-    b.append(radioButton(refresh));
+    audio.append(radioButton(refresh));
     if(car&&!transfer&&!broadcastDesk.mix){
       const song=BayHotHeels.records[recordDeckFor(car).index];
-      b.append(makeButton("Glovebox records",song.name+" · "+song.artist,car.archiveRecord?"Return to FM":"Play record",()=>{toggleGloveboxTape();refresh();}));
-      if(car.archiveRecord)b.append(makeButton("Next record","Drop the needle on the next side.","Skip",()=>{
+      audio.append(makeButton("Glovebox records",song.name+" · "+song.artist,car.archiveRecord?"Return to FM":"Play record",()=>{toggleGloveboxTape();refresh();}));
+      if(car.archiveRecord)audio.append(makeButton("Next record","Drop the needle on the next side.","Skip",()=>{
         selectGloveboxRecord((recordDeckFor(car).index+1)%BayHotHeels.records.length);refresh();
       }));
     }
     const credits=document.createElement("details"),head=document.createElement("summary");head.textContent="Music credits";
     credits.append(head);const text=document.createElement("p");text.textContent="Funkorama and Funky Chunk by Kevin MacLeod (incompetech.com). Original recordings, used under CC BY 4.0. Maple Leaf Rag by Scott Joplin, performed by the U.S. Marine Band in 1906.";
-    const license=document.createElement("a");license.href="https://creativecommons.org/licenses/by/4.0/";license.textContent="Creative Commons Attribution 4.0";license.target="_blank";license.rel="noopener";credits.append(text,license);b.append(credits);
+    const license=document.createElement("a");license.href="https://creativecommons.org/licenses/by/4.0/";license.textContent="Creative Commons Attribution 4.0";license.target="_blank";license.rel="noopener";credits.append(text,license);audio.append(credits);
   }
   function drawFrameCheck(b){
-    const id=frameCheckId(),fold=document.createElement("details"),title=document.createElement("summary");
+    const fold=document.createElement("details"),title=document.createElement("summary");
     fold.className="frame-tools";fold.id="performance-tools";title.textContent="Performance";fold.append(title);b.append(fold);
+    const load=()=>{if(fold.children.length===1)fillFrameCheck(fold);};
+    title.addEventListener("click",load,{once:true});
+    fold.addEventListener("toggle",()=>{if(fold.open)load();});
+  }
+  function fillFrameCheck(fold){
+    const id=frameCheckId();
     const running=frameCheck.run;
     const control=makeButton("One-minute frame check",running?Math.ceil((60000-running.ms)/1000)+" seconds left · "+running.id:
       id?"Play for a minute in "+id.toLowerCase()+" mode.":"Step outside on foot or get into a car to start.",
@@ -108467,18 +108603,26 @@ window.buildBayCity = function buildBayCity(g,water) {
     group=b;
     action(f.phase==="connected"?"Leave drive":"Cancel invitation",()=>f.close());
   }
-  function drawPausePage(body,activity){
+  function drawPausePage(body,activity,pin){
     const scene=document.createElement("section"),location=document.createElement("h3"),meta=document.createElement("p");
     const resume=document.createElement("button"),key=document.createElement("kbd"),p=pos();
     const [place,part]=playerArea(p).split(" · ");
     const street=room||skiff||swim||airLine.aboard?"":BayStreetNames.through(p,car?.yaw??hero.yaw);
     const detail=room?.place==="ward"?"Recovery ward":part||(street!==place?street:"");
     scene.className="pause-location";location.textContent=place;
-    meta.className="pause-place-meta";meta.textContent=[detail,BayHours.time(hours.minute)].filter(Boolean).join("   /   ");
+    meta.className="pause-place-meta";meta.textContent=[detail,BayHours.time(hours.minute)].filter(Boolean).join("  ·  ");
     scene.append(meta,location);
-    if(activity){
-      const job=document.createElement("p");
-      job.className="pause-assignment";job.textContent=activity.name;scene.append(job);
+    if(activity||(!room&&pin?.name)){
+      const next=document.createElement("p"),label=document.createElement("strong"),destination=document.createElement("span");
+      next.className="pause-assignment";
+      if(activity){
+        label.textContent=activity.name;
+        destination.textContent=active?.story?activity.target:pin?.name&&pin.name!==activity.name?pin.name:"";
+      }else{
+        next.setAttribute("data-route","waypoint");label.textContent="Waypoint";
+        const metres=dist(p,pin);destination.textContent=Number.isFinite(metres)?pin.name+" · "+Math.round(metres)+" m":pin.name;
+      }
+      next.append(label);if(destination.textContent)next.append(destination);scene.append(next);
     }
     resume.type="button";resume.className="resume-game";resume.textContent="Resume game";key.textContent="Esc";
     resume.append(key);resume.addEventListener("click",closePanel);scene.append(resume);body.append(scene);
@@ -108586,7 +108730,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         $("panel").setAttribute("data-screen",panel);$("shade").className=id==="pause"?"rest-shade":"journal-shade";
       },
       multiplayer:mount=>{friendTabBody=mount;drawFriendPanel(mount);},
-      pause:mount=>drawPausePage(mount,activity),replays:drawChapterReplays,
+      pause:mount=>drawPausePage(mount,activity,pin),replays:drawChapterReplays,
       motors:showMotorClub,
       directory:list=>drawJobDirectory(list,()=>{disposePauseMenu?.();body.replaceChildren();showJournal(body,"jobs");},noticePin),
       resolve:(x,z)=>{

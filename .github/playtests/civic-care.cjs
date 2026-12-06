@@ -89,20 +89,23 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
   }
   async function triage(){
     const hint=text=>"document.querySelector('#context:not([hidden])')?.textContent.includes("+JSON.stringify(text)+")";
-    // Begin at Ora's receiving desk. From there, walk round the glass under keyboard control.
+    // Enter from the public pavement and walk the blue floor stripe to receiving.
     await verify("q.h&&q.rig");
-    await js("Object.assign(q.h,{x:BayPalmClinic.site.nurse.x,z:52.05,y:q.ground(BayPalmClinic.site.nurse.x,52.05)});true");
-    await verify(hint("Ask Ora about walk-in triage"));await tap("KeyF");
-    await verify(hint("Walk around the glass"));
-    const approach=[[-91.67,52.31],[-91.67,48.9],[-93.05,48.15],[-93.05,46.90],[-95.55,46.90],[-95.55,46.05]];
-    for(const [index,[x,z]] of approach.entries()){
-      const arrived=index===approach.length-1?hint("Sit in the blue triage chair"):"Math.hypot(dx,dz)<.32";
+    await js("Object.assign(q.h,BayPalmClinic.site.curb);true");
+    async function walkToward(x,z,arrived="Math.hypot(dx,dz)<.23"){
       const steer=`(()=>{const dx=${x}-q.h.x,dz=${z}-q.h.z;
         q.rig.yaw=q.rig.wantedYaw=Math.atan2(dx,dz);return ${arrived};})()`;
       await js(steer);
       await key("keyDown","KeyW");
       try{await verify(steer,10000);}finally{await key("keyUp","KeyW");}
     }
+    await walkToward(-94.60,58.00);
+    await verify(hint("Talk to Cleo"));await snap("reception");
+    await walkToward(-92.23,57.76);await walkToward(-92.23,52.21);
+    await walkToward(-97.08,52.05,hint("Ask Ora about walk-in triage"));await tap("KeyF");
+    await verify(hint("Walk around the glass"));
+    for(const [x,z] of [[-91.67,52.31],[-91.67,48.9],[-93.05,48.15],[-93.05,46.90],[-95.55,46.90]])await walkToward(x,z);
+    await walkToward(-95.55,46.05,hint("Sit in the blue triage chair"));
     await verify(hint("Sit in the blue triage chair"));await tap("KeyF");
     const seated="Math.hypot(q.h.x-BayPalmClinic.site.triageChair.x,q.h.z-BayPalmClinic.site.triageChair.z)<.12";
     await verify(seated+"&&"+hint("Ora is taking your vitals"));

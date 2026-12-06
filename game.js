@@ -4801,7 +4801,7 @@
       signedNote(b,c.ask,c.name);
       b.append(makeButton("Work with Rescue 4","Help Anaïs with the stretcher, then take the wheel to Palm County Clinic.","Join the crew",()=>joinRescue(false)));return;
     }
-    signedNote(b,"Walk-ins go around the end of my desk. Ask Ora for the blue chair. If you're driving Four, bring the stretcher through the big door.","Cleo Moss · Receiving");
+    signedNote(b,"Walk-in? Follow the blue stripe around my desk to Ora. West stairs for visitors. If you're with Four, take the stretcher through the bay doors.","Cleo Moss · Receiving");
     if(save.rescue.ward){
       const board=BayRescue.wardPatients(save.rescue.ward).flatMap((p,i)=>p?[p.name+" · Room "+(21+i)]:[]);
       const next=BayRescue.cases.find(c=>c.id===save.rescue.ward.intake);
@@ -4874,7 +4874,7 @@
   const rescueMeshes=new Map();let clinicArtReady=false,unitArtReady=false,rescueZoom=0;
   function drawRescue(list,see,t){
     if(save.rescue.laundry?.stage==="filed")BayKeyPrint.world(model,list,see,save.rescue.laundry.prints);
-    if(see(clinic.center,170)){if(!clinicArtReady){BayPalmClinic.install(model);clinicArtReady=true;}BayPalmClinic.world(list,see,t,hours,!!rescue.recovering,save.rescue);BayCountyVisits.exterior(list,model,see);}
+    if(see(clinic.center,170)){if(!clinicArtReady){BayPalmClinic.install(model);clinicArtReady=true;}BayPalmClinic.world(list,see,t,hours,!!rescue.recovering,save.rescue,walkInTriage);BayCountyVisits.exterior(list,model,see);}
     if(!unitArtReady&&see(unit4,165)){BayAmbulanceArt.install(model);unitArtReady=true;}
     const parcel=linenParcel();
     if(parcel&&see(parcel,54)){model("clinic-laundry-parcel",BayClinicLaundry.parcel);list.push(["clinic-laundry-parcel",parcel.x,parcel.y,parcel.z,parcel.yaw]);}
@@ -18970,7 +18970,7 @@
     allControls.push(["E → Space","Bail out of an aircraft and open your parachute"],["A / D · W / S","Turn the canopy, glide and flare"]);
     for(const [key,text] of allControls){const span=document.createElement("span"),k=document.createElement("kbd");k.textContent=key;span.append(k,document.createTextNode(text));keysList.append(span);}advanced.append(keysList);b.append(advanced);
   }
-  function drawSettings(b,refresh){
+  function drawSettings(b,audio,refresh){
     const cameraDetail=!hasStreetView()?"Lightweight overhead rendering is active.":
       !isTop()&&view.budgetStreet?"Street is using reduced 3D detail.":"Third-person street view or the overhead map.";
     const gfx=makeButton("Camera view",cameraDetail,isTop()?"Overhead":"Street",()=>{manualTop=!manualTop;if(manualTop)motos.cockpit=false;saveCamera();refresh();});gfx.disabled=!hasStreetView();
@@ -18981,21 +18981,27 @@
     if(lookSurface().requestPointerLock&&!palm.match)b.append(makeButton("Capture mouse","Click the game to turn continuously. Esc releases the mouse.","Capture & resume",()=>{
       closePanel();captureMouse(lookSurface());
     }));
-    b.append(radioButton(refresh));
+    audio.append(radioButton(refresh));
     if(car&&!transfer&&!broadcastDesk.mix){
       const song=BayHotHeels.records[recordDeckFor(car).index];
-      b.append(makeButton("Glovebox records",song.name+" · "+song.artist,car.archiveRecord?"Return to FM":"Play record",()=>{toggleGloveboxTape();refresh();}));
-      if(car.archiveRecord)b.append(makeButton("Next record","Drop the needle on the next side.","Skip",()=>{
+      audio.append(makeButton("Glovebox records",song.name+" · "+song.artist,car.archiveRecord?"Return to FM":"Play record",()=>{toggleGloveboxTape();refresh();}));
+      if(car.archiveRecord)audio.append(makeButton("Next record","Drop the needle on the next side.","Skip",()=>{
         selectGloveboxRecord((recordDeckFor(car).index+1)%BayHotHeels.records.length);refresh();
       }));
     }
     const credits=document.createElement("details"),head=document.createElement("summary");head.textContent="Music credits";
     credits.append(head);const text=document.createElement("p");text.textContent="Funkorama and Funky Chunk by Kevin MacLeod (incompetech.com). Original recordings, used under CC BY 4.0. Maple Leaf Rag by Scott Joplin, performed by the U.S. Marine Band in 1906.";
-    const license=document.createElement("a");license.href="https://creativecommons.org/licenses/by/4.0/";license.textContent="Creative Commons Attribution 4.0";license.target="_blank";license.rel="noopener";credits.append(text,license);b.append(credits);
+    const license=document.createElement("a");license.href="https://creativecommons.org/licenses/by/4.0/";license.textContent="Creative Commons Attribution 4.0";license.target="_blank";license.rel="noopener";credits.append(text,license);audio.append(credits);
   }
   function drawFrameCheck(b){
-    const id=frameCheckId(),fold=document.createElement("details"),title=document.createElement("summary");
+    const fold=document.createElement("details"),title=document.createElement("summary");
     fold.className="frame-tools";fold.id="performance-tools";title.textContent="Performance";fold.append(title);b.append(fold);
+    const load=()=>{if(fold.children.length===1)fillFrameCheck(fold);};
+    title.addEventListener("click",load,{once:true});
+    fold.addEventListener("toggle",()=>{if(fold.open)load();});
+  }
+  function fillFrameCheck(fold){
+    const id=frameCheckId();
     const running=frameCheck.run;
     const control=makeButton("One-minute frame check",running?Math.ceil((60000-running.ms)/1000)+" seconds left · "+running.id:
       id?"Play for a minute in "+id.toLowerCase()+" mode.":"Step outside on foot or get into a car to start.",
@@ -19574,18 +19580,26 @@
     group=b;
     action(f.phase==="connected"?"Leave drive":"Cancel invitation",()=>f.close());
   }
-  function drawPausePage(body,activity){
+  function drawPausePage(body,activity,pin){
     const scene=document.createElement("section"),location=document.createElement("h3"),meta=document.createElement("p");
     const resume=document.createElement("button"),key=document.createElement("kbd"),p=pos();
     const [place,part]=playerArea(p).split(" · ");
     const street=room||skiff||swim||airLine.aboard?"":BayStreetNames.through(p,car?.yaw??hero.yaw);
     const detail=room?.place==="ward"?"Recovery ward":part||(street!==place?street:"");
     scene.className="pause-location";location.textContent=place;
-    meta.className="pause-place-meta";meta.textContent=[detail,BayHours.time(hours.minute)].filter(Boolean).join("   /   ");
+    meta.className="pause-place-meta";meta.textContent=[detail,BayHours.time(hours.minute)].filter(Boolean).join("  ·  ");
     scene.append(meta,location);
-    if(activity){
-      const job=document.createElement("p");
-      job.className="pause-assignment";job.textContent=activity.name;scene.append(job);
+    if(activity||(!room&&pin?.name)){
+      const next=document.createElement("p"),label=document.createElement("strong"),destination=document.createElement("span");
+      next.className="pause-assignment";
+      if(activity){
+        label.textContent=activity.name;
+        destination.textContent=active?.story?activity.target:pin?.name&&pin.name!==activity.name?pin.name:"";
+      }else{
+        next.setAttribute("data-route","waypoint");label.textContent="Waypoint";
+        const metres=dist(p,pin);destination.textContent=Number.isFinite(metres)?pin.name+" · "+Math.round(metres)+" m":pin.name;
+      }
+      next.append(label);if(destination.textContent)next.append(destination);scene.append(next);
     }
     resume.type="button";resume.className="resume-game";resume.textContent="Resume game";key.textContent="Esc";
     resume.append(key);resume.addEventListener("click",closePanel);scene.append(resume);body.append(scene);
@@ -19693,7 +19707,7 @@
         $("panel").setAttribute("data-screen",panel);$("shade").className=id==="pause"?"rest-shade":"journal-shade";
       },
       multiplayer:mount=>{friendTabBody=mount;drawFriendPanel(mount);},
-      pause:mount=>drawPausePage(mount,activity),replays:drawChapterReplays,
+      pause:mount=>drawPausePage(mount,activity,pin),replays:drawChapterReplays,
       motors:showMotorClub,
       directory:list=>drawJobDirectory(list,()=>{disposePauseMenu?.();body.replaceChildren();showJournal(body,"jobs");},noticePin),
       resolve:(x,z)=>{

@@ -147,7 +147,9 @@
       for(const p of people){
         if(Math.abs(v.x-p.x)>reach||Math.abs(v.z-p.z)>reach||!eligible(p))continue;
         const q=BayDriving.local(v,p.x,p.z);
-        if(Math.abs(q.x)>body.track+.27||Math.abs(q.z)>body.halfLength+.18||Math.abs(ground(p.x,p.z)-ground(v.x,v.z))>1.15)continue;
+        if(Math.abs(q.x)>body.track+.27||Math.abs(q.z)>body.halfLength+.18)continue;
+        const feet=Number.isFinite(p.y)?p.y:ground(p.x,p.z);
+        if(Math.abs(feet-ground(v.x,v.z))>1.15)continue;
         // In a fishtail the tail and the nose sweep in opposite directions.
         const x=vx+spin*(p.z-v.z),z=vz-spin*(p.x-v.x),speed=Math.hypot(x,z);
         if(speed>=5.6&&this.fall(p,Math.atan2(x,z),speed>=14,null,Math.min(7,speed*.32),q.x/body.track))hits++;

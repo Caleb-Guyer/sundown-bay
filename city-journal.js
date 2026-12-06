@@ -169,14 +169,19 @@
     }
     function settingsPage(){
       view.append(heading("","Settings"));
-      const list=el("div","pause-options");view.append(list);
+      const layout=el("div","settings-layout"),camera=el("section","settings-group"),sidebar=el("div","settings-sidebar"),sound=el("section","settings-group");
+      const list=el("div","pause-options"),audio=el("div","pause-audio");
+      camera.append(el("h4","","Camera"),list);sound.append(el("h4","","Sound"),audio);
+      sidebar.append(sound);layout.append(camera,sidebar);view.append(layout);
       const refresh=()=>{
-        const focusIndex=Array.from(list.children).indexOf(document.activeElement);
-        list.replaceChildren();actions.settings(list,refresh);if(focusIndex>=0)list.children[focusIndex]?.focus({preventScroll:true});
+        const group=[list,audio].find(g=>Array.from(g.children).includes(document.activeElement));
+        const index=group?Array.from(group.children).indexOf(document.activeElement):-1;
+        list.replaceChildren();audio.replaceChildren();actions.settings(list,audio,refresh);
+        if(group)group.children[index]?.focus({preventScroll:true});
       };
-      actions.settings(list,refresh);
-      const controls=el("details","pause-bindings");controls.append(el("summary","","Keyboard & mouse"));actions.controls(controls);view.append(controls);
-      actions.performance?.(view);
+      actions.settings(list,audio,refresh);
+      const controls=el("details","pause-bindings");controls.append(el("summary","","Keyboard & mouse"));actions.controls(controls);sidebar.append(controls);
+      actions.performance?.(sidebar);
     }
     select(initial);return ()=>{releaseMap?.();releaseMap=null;};
   }
