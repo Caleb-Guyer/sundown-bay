@@ -77,7 +77,7 @@
     else{v.doorAngle=angle;v.doorSide=side;}
   }
   function pose(v,side,p,hero,m,ground,dt,passenger=false,rear=false){
-    const layout=bayCarLayout(v.kind),s=rear?layout.rearDoor:layout,bodyY=ground(v.x,v.z)+.008;
+    const layout=bayCarLayout(v.kind),s=rear?layout.rearDoor:layout,bodyY=ground(v.x,v.z,0)+.008;
     const r=m.ride||(m.ride={handle:[0,0,0]});
     r.side=side;r.seatY=s.seatY;r.floor=s.floorY;r.steer=v.steer;r.passenger=passenger;
     if(p===1){
@@ -108,7 +108,7 @@
     x=mix(x,insideHandle.x-side*.39,pull)-2*s.seatX*across;
     z=mix(z,insideHandle.z-.27,pull);
     const pt=world(v,x,z),twist=-side*.63*(1-smooth(.26,.75,p))+side*.64*smooth(.27,.48,p)*(1-smooth(.53,.82,p));
-    hero.x=pt.x;hero.z=pt.z;hero.y=mix(ground(pt.x,pt.z),bodyY,seat);
+    hero.x=pt.x;hero.z=pt.z;hero.y=mix(ground(pt.x,pt.z,bodyY),bodyY,seat);
     hero.yaw=v.yaw+twist;
     setDoor(v,side,door,passenger,rear);
     r.seat=seat;
@@ -134,7 +134,7 @@
       const turn=Math.atan2(dx,dz)-old;
       actor.yaw=old+Math.atan2(Math.sin(turn),Math.cos(turn))*-Math.expm1(-15*dt);
     }
-    actor.y=ground(actor.x,actor.z);motion.step(dt,step,dt?(actor.yaw-old)/dt:0);
+    actor.y=ground(actor.x,actor.z,actor.y);motion.step(dt,step,dt?(actor.yaw-old)/dt:0);
     if(len<=step+.001)path.shift();return !path.length;
   }
   window.BayCarAccess={plan,pose,setDoor,outside,walkPath};

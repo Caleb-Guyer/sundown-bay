@@ -22,11 +22,13 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
         console.log("Ward landing",phase,"DOM placeholder [colors, top three colors %]",
           JSON.stringify(frames.filter(f=>f.placeholder).map(f=>[f.placeholder.colors,Math.round(100*f.placeholder.dominant)])));
         const displayed=frames.at(-1).placeholder;
-        assert(displayed.colors>=8&&displayed.dominant<.92,"The visible canvas should present the open stair landing");
+        assert(displayed.colors>=8&&displayed.dominant<.92,"The visible canvas should present the stair landing");
       }
       const blocked=frames.find(f=>f.colors<8||f.dominant>=.92);
       if(blocked)await snap(shot+"-first-blocked",await js("q.wardCamera.blockedImage"));
-      assert(!blocked,phase+" showed a wall or canopy across the frame: "+JSON.stringify(blocked));
+      assert(!blocked,phase+" lost its view of the stairwell: "+JSON.stringify(blocked));
+      if(phase==="end"&&frames.some(frame=>frame.raster))assert(frames.some(frame=>frame.endWall?.every(band=>band.seen>=5&&band.hits>=band.seen*.45)),
+        "The rendered upper, middle and lower panels must meet the solid end wall");
       if(phase==="door"){
         const seen=frames.findIndex(f=>f.facingDoor&&f.signInFrame&&f.signContrast>36);
         assert(seen>=0&&seen<=4&&frames[seen].ms-first<=200,"Looking east should promptly frame the WARD 2 lettering");
@@ -62,7 +64,11 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   await boot("",cameras+cameraProbe("reload"));
   await verify(`q.h&&q.rig&&!q.r&&q.h.y>3.85&&Math.hypot(q.h.x-(${landing.x}),q.h.z-(${landing.z}))<.42`);
   await reviewLanding("reload","west-stair-reload");
-  // Approach the street-facing rail from the ward landing, then jump against it.
+  if(mode==="street"&&await js("!!BayCountyVisits.landingEndWall")){
+    await js("q.rig.yaw=q.rig.wantedYaw=Math.PI;q.wardCamera.frames=[];q.wardCamera.phase='end';");
+    await reviewLanding("end","west-stair-end-wall");
+  }
+  // Approach the front of the landing with normal input, then jump at the wall.
   await js(`{q.rig.yaw=q.rig.wantedYaw=Math.PI;
     const probe=q.railTest={time:0,minZ:q.h.z,minY:q.h.y,peakLift:0};
     const previous=BayRescue.Service.prototype.step;
@@ -85,8 +91,8 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
     await js("q.endRailTest()");
   }
   const rail=await js("q.railTest");
-  assert(rail.minZ>43.14&&rail.minZ<43.92&&rail.minY>3.9,"The visitor should reach the guardrail and stay on the landing: "+JSON.stringify(rail));
-  await snap("west-stair-rail");
+  assert(rail.minZ>43.14&&rail.minZ<43.92&&rail.minY>3.9,"The visitor should reach the landing edge and stay upstairs: "+JSON.stringify(rail));
+  await snap("west-stair-wall");
   await walkOutside(-102.2,44.9);
   await js("q.rig.yaw=q.rig.wantedYaw=Math.PI/2;if(q.wardCamera){q.wardCamera.frames=[];q.wardCamera.phase='door';}");
   await reviewLanding("door","west-stair-door");
@@ -124,7 +130,7 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   await walkOutside(-102.2,60.62);
   await walkOutside(-94.6,60.62);
 
-  // Reopen a pre-guardrail save with the visitor's shoulder inside the clinic wall below the landing.
+  // Reopen an old fall save with the visitor's shoulder inside the clinic wall below the landing.
   await boot(`{const key="sundownBay.secondUnit.v1",save=JSON.parse(localStorage.getItem(key));
     save[save.lead]={x:-100.04,z:44.8,yaw:Math.PI,ride:"",underWard:true};
     localStorage.setItem(key,JSON.stringify(save));}`,cameras);
@@ -132,6 +138,13 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   await walkOutside(-102.2,44.8);
   await walkOutside(-102.2,41.7);
   assert(await js("q.h.y<.3&&!("+civic+".room)"),"A returning visitor can walk out underneath the landing");
+  await walkOutside(-104.13,41.7);
+  await walkOutside(-104.13,60.62);
+  await walkOutside(-102.2,60.62);
+  await walkOutside(-102.2,58.5);
+  await walkOutside(-102.2,44.9);
+  assert(await js("q.h.y>3.9"),"The visitor from the old fall save can get back upstairs");
+  await walkOutside(-102.2,58.5);
 
   // Approach the public jail door as a civilian. No booking should be created.
   const bookings=await js(civic+".bookings");
@@ -151,5 +164,5 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   await booking.walk(controls,[[4,5.5]]);await tap("KeyF");
   await verify(civic+".room===null&&"+civic+".nav?.id===BayNorthCounty.prison.id&&q.h&&Math.hypot(q.h.x-BayLockup.door.x,q.h.z-BayLockup.door.z)<1");
   assert.equal(await js(civic+".bookings"),bookings);
-  await quiet();console.log("PASS",mode,"walked the west stair, jumped against its guardrail, visited both patient rooms, reloaded at Dani's bed, walked back downstairs and collected a county prison route from the public jail lobby.");
+  await quiet();console.log("PASS",mode,"walked the west stair, jumped at the upper landing, visited both patient rooms, reloaded at Dani's bed, returned upstairs from an old fall save and collected a county prison route from the public jail lobby.");
 };

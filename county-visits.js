@@ -8,9 +8,12 @@
   const wardDoor=BayPalmClinic.site.wardDoor;
   const westRail=stairs.x-1.15,eastRail=stairs.x+1.16,railFoot=57.74;
   const railHeight=1.1,railRadius=.055,doorClearance=.47;
+  const landingEndWall={
+    x:(westRail+wardDoor.x)/2,z:streetLip+.09,w:wardDoor.x-westRail+.20,d:.18,
+    bottom:platform.top,top:7.07
+  };
   const rails=[
     [westRail,streetLip+.07,westRail,stairLip-.06,landing.y,landing.y],
-    [westRail,streetLip+.07,wardDoor.x,streetLip+.07,landing.y,landing.y],
     [eastRail,stairLip-.06,wardDoor.x,stairLip-.06,landing.y,landing.y],
     ...[westRail,eastRail].map(x=>[x,stairLip-.06,x,railFoot,landing.y,stairFloor(stairs.x,railFoot)])
   ];
@@ -18,10 +21,11 @@
     {x:-103.51,z:58.43,w:.15,d:2.06,bottom:.13,top:3.49},
     ...[streetLip+.07,stairLip-.06].map(z=>({x:westRail,z,w:.13,d:.13,bottom:landing.y,top:7.04}))
   ];
+  const stairWalls=[...westWalls,landingEndWall];
   const stairCamera=[
     platform,
     {x:-94.65,z:49.45,w:9.86,d:18.5,bottom:3.94,top:7.30},
-    ...westWalls,
+    ...stairWalls,
     {x:westRail,z:platform.z,w:railRadius*2,d:stairLip-streetLip-.13,bottom:landing.y,top:landing.y+railHeight},
     {x:-101.55,z:44.94,w:4,d:3.35,bottom:6.97,top:7.17},
     {x:-101.51,z:58.53,w:3.96,d:2.1,bottom:3.61,top:3.83}
@@ -43,30 +47,58 @@
     if(Math.abs(x-stairs.x)>1.2||z<43.5||z>59.1)return null;
     return .16+3.92*Math.max(0,Math.min(1,(58.5-z)/11.9));
   }
-  function stairClear(x,z,r,y){
+  // Signed distance is still useful after a knockback leaves a player's center inside a solid.
+  function boxGap(dx,dz){
+    if(dx<=0||dz<=0)return Math.max(dx,dz);
+    return Math.hypot(dx,dz);
+  }
+  function concreteGap(x,z,r,y){
+    const stairZ=Math.max(46.6,Math.min(z,58.5));
+    const rise=stairFloor(stairs.x,stairZ)-y-.40;
+    if(rise<=0)return Infinity;
+    const horizontal=boxGap(Math.abs(x-stairs.x)-1.2,Math.max(46.6-z,z-58.5))-r;
+    return Math.max(horizontal,-rise);
+  }
+  function guardGap(rail,x,z,r,y){
+    const [ax,az,bx,bz,ay,by]=rail;
+    const t=Math.max(0,Math.min(1,ax===bx?(z-az)/(bz-az):(x-ax)/(bx-ax)));
+    const base=ay+(by-ay)*t;
+    if(y+1.70<base||y>base+railHeight)return Infinity;
+    return Math.hypot(x-(ax+(bx-ax)*t),z-(az+(bz-az)*t))-r-railRadius;
+  }
+  function jambGap(x,z,r){
+    if(z<=streetLip-r||z>=stairLip+r)return Infinity;
+    return boxGap(wardDoor.x-.06-x,.83-Math.abs(z-wardDoor.z))-r;
+  }
+  function stairClear(x,z,r,y,from){
     if(x<=-104.2||x>=-99.1||z<=42.5||z>=60)return true;
-    for(const wall of westWalls){
+    let touching=false,improving=false;
+    function blocked(gap,previous){
+      if(gap<0){
+        touching=true;
+        if(!from||previous>=0||gap<previous-.000001)return true;
+      }
+      if(previous<0&&gap>previous+.000001)improving=true;
+      return false;
+    }
+    for(const wall of stairWalls){
       if(y+1.70<=wall.bottom||y>=wall.top)continue;
-      const dx=Math.max(0,Math.abs(x-wall.x)-wall.w/2),dz=Math.max(0,Math.abs(z-wall.z)-wall.d/2);
-      if(Math.hypot(dx,dz)<r)return false;
+      const landside=wall===landingEndWall&&from&&y>=landing.y-.40&&from.z>=streetLip&&from.z<=stairLip&&
+        from.x>=westRail&&from.x<=wardDoor.x;
+      const gap=(px,pz)=>boxGap(Math.abs(px-wall.x)-wall.w/2,
+        (landside?pz-wall.z:Math.abs(pz-wall.z))-wall.d/2)-r;
+      if(blocked(gap(x,z),from?gap(from.x,from.z):Infinity))return false;
     }
     // At sidewalk level the flight is solid concrete, including its back face under the landing.
-    const stairZ=Math.max(46.6,Math.min(z,58.5)),sideGap=Math.max(0,Math.abs(x-stairs.x)-1.2);
-    if(Math.hypot(sideGap,z-stairZ)<r&&stairFloor(stairs.x,stairZ)-y>.40)return false;
-    for(const [ax,az,bx,bz,ay,by] of rails){
-      const t=Math.max(0,Math.min(1,ax===bx?(z-az)/(bz-az):(x-ax)/(bx-ax)));
-      const base=ay+(by-ay)*t;
-      if(y+1.70<base||y>base+railHeight)continue;
-      if(Math.hypot(x-(ax+(bx-ax)*t),z-(az+(bz-az)*t))<r+railRadius)return false;
+    if(blocked(concreteGap(x,z,r,y),from?concreteGap(from.x,from.z,r,y):Infinity))return false;
+    for(const rail of rails){
+      if(blocked(guardGap(rail,x,z,r,y),from?guardGap(rail,from.x,from.z,r,y):Infinity))return false;
     }
-    if(y>landing.y-1.70&&y<7.10&&z>streetLip-r&&z<stairLip+r){
-      const jambGap=Math.max(0,.83-Math.abs(z-wardDoor.z));
-      if(Math.hypot(Math.max(0,wardDoor.x-.06-x),jambGap)<r)return false;
-    }
-    return true;
+    if(y>landing.y-1.70&&y<7.10&&blocked(jambGap(x,z,r),from?jambGap(from.x,from.z,r):Infinity))return false;
+    return !touching||improving;
   }
   function stairStand(x,z,y){
-    // Older saves can place the visitor against a railing that was added later.
+    // Keep visitors saved against an older edge on the walkable side of its replacement.
     if(stairClear(x,z,.36,y))return {x,z,y};
     const inset=.43;
     x=Math.max(westRail+inset,x);
@@ -74,7 +106,7 @@
       if(z<=stairLip&&x>eastRail-inset)z=stairLip-.06-inset;
       else x=Math.min(x,eastRail-inset);
     }
-    z=Math.max(z,streetLip+.07+inset);
+    z=Math.max(z,landingEndWall.z+landingEndWall.d/2+.37);
     if(Math.abs(z-wardDoor.z)>doorClearance)x=Math.min(x,wardDoor.x-.06-.37);
     return {x,z,y:stairFloor(x,z)};
   }
@@ -85,6 +117,8 @@
     c.beginPath();
     for(const [ax,az,bx,bz] of rails){c.moveTo(ax,az);c.lineTo(bx,bz);}
     c.strokeStyle="#416c68";c.lineWidth=railRadius*2;c.stroke();
+    const wall=landingEndWall;
+    c.fillStyle="#416c68";c.fillRect(wall.x-wall.w/2,wall.z-wall.d/2,wall.w,wall.d);
   }
   function atExit(r){return r.visiting&&Math.hypot(r.x-5,r.z-5)<1.65;}
   function activity(r){
@@ -297,6 +331,23 @@
       for(const [i,wall] of westWalls.entries()){
         g.box(wall.x,(wall.bottom+wall.top)/2,wall.z,wall.w,wall.top-wall.bottom,wall.d,i?"#416c68":"#789e95");
       }
+      // Solid painted end wall with two high frosted lights, finished on both faces.
+      const wall=landingEndWall,left=wall.x-wall.w/2,right=wall.x+wall.w/2;
+      const sill=wall.bottom+1.62,head=wall.top-.33,jamb=.20,mullion=.07;
+      const panel=(x0,x1,y0,y1,color,depth=wall.d)=>{
+        g.box((x0+x1)/2,(y0+y1)/2,wall.z,x1-x0,y1-y0,depth,color);
+      };
+      panel(left,right,wall.bottom,sill,"#bdcdc1");
+      panel(left,right,wall.bottom,wall.bottom+.16,"#6e8b82",wall.d+.01);
+      panel(left,right,wall.bottom+.88,wall.bottom+.99,"#73958c",wall.d+.026);
+      panel(left,right,sill,sill+.07,"#52736d");
+      panel(left,right,head-.07,head,"#52736d");
+      panel(left,right,head,wall.top,"#bdcdc1");
+      for(const [a,b,color] of [
+        [left,left+jamb,"#a9bdb1"],[left+jamb,wall.x-mullion/2,"#adc7c1"],
+        [wall.x-mullion/2,wall.x+mullion/2,"#52736d"],
+        [wall.x+mullion/2,right-jamb,"#adc7c1"],[right-jamb,right,"#a9bdb1"]
+      ])panel(a,b,sill+.07,head-.07,color);
       g.box(westRail,6.94,platform.z,.13,.15,stairLip-streetLip-.05,"#416c68");
       for(const [z,dir] of [[streetLip+.07,1],[stairLip-.06,-1]]){
         g.pole([westRail,6.40,z],[westRail,6.91,z+dir*.49],.045,"#548078",5);
@@ -433,5 +484,5 @@
       view.draw(lamp,p.x+.91,1.64,p.z+.64);
     }
   }
-  window.BayCountyVisits={stairs,landing,wardDoor,stairCamera,beds,stairFloor,stairClear,stairStand,mapStairRails,underLanding,atWardDoor,atExit,activity,turn,selection,hint,fixtures,activityDraw,activityCamera,activityCloseup,activityMap,exterior,incoming,bindBeds,shows,readCall,cue,act,callArt,finalKey};
+  window.BayCountyVisits={stairs,landing,wardDoor,landingEndWall,stairCamera,beds,stairFloor,stairClear,stairStand,mapStairRails,underLanding,atWardDoor,atExit,activity,turn,selection,hint,fixtures,activityDraw,activityCamera,activityCloseup,activityMap,exterior,incoming,bindBeds,shows,readCall,cue,act,callArt,finalKey};
 })();
