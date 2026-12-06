@@ -226,8 +226,8 @@
         return {a,b,seat,side:s,mount:0,stage:"approach",path:path||[],human};
       }return null;
     }
-    board(hero,env){
-      if(this.player||this.job?.stage==="lab")return false;const j=this.job,b=j?.b||this.nearest(hero);
+    board(hero,env,b=this.nearest(hero)){
+      if(this.player||this.job?.stage==="lab")return false;const j=this.job;
       if(this.returning?.b===b||gap(hero,b)>3.0||Math.abs(b.speed)>1.5)return false;
       const seat=j?.role||"pilot",side=j?(seat==="pilot"?-1:1):BayDriving.local(b,hero.x,hero.z).x<0?-1:1;
       const p=this.mount(hero,b,seat,side,env,true);if(!p)return false;this.player=p;this.actor=hero;this.cockpit=false;env.change();return true;
@@ -335,12 +335,14 @@
       }
       this.ines.path=null;this.returning={b:j.b,route:null};env.change();
     }
-    drawMap(ctx,opt,px,py,s,visible,t){
-      for(const b of this.all){if(visible(px(b.x),py(b.z),2*s))BayMotorcyclesArt.map(ctx,opt,px,py,s,b,t);}
+    drawMap(ctx,opt,px,py,s,visible,t,hiddenByFloor){
+      for(const b of this.all){if(visible(px(b.x),py(b.z),2*s)&&!hiddenByFloor?.(b))BayMotorcyclesArt.map(ctx,opt,px,py,s,b,t);}
       if(opt.mode!=="street")return;
       const draw=(a,p)=>{
         if(!a||a.down||!visible(px(a.x),py(a.z),2*s)||BayCoastCamera.occludesActor(a,opt.player))return;
-        const riding=p&&p.stage!=="approach",opts=riding?this.pose(p):{helmet:false};
+        const riding=p&&p.stage!=="approach";
+        if(riding&&hiddenByFloor?.(p.b))return;
+        const opts=riding?this.pose(p):{helmet:false};
         BayMotoRiders.map(ctx,opt,px,py,s,a,riding?p.b:null,p?.seat||"pilot",t,opts);
       };
       draw(this.ines,this.partner);draw(this.remy,this.remySeat);if(this.player)draw(this.player.a,this.player);

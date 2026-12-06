@@ -45,6 +45,15 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
     }else await snap(shot);
   }
   const {forwardUntil,walkOutside}=require("./clinic-stairs.cjs")({js,key,waitFor:verify});
+  const sideDoor={x:-99.60,z:58.17};
+  async function crossSideDoor(toReceiving){
+    await walkOutside(sideDoor.x,sideDoor.z);
+    const z=await js("q.h.z");
+    assert(Math.abs(z-sideDoor.z)<.17,"Walk through the middle of the side doorway; crossed at z="+z);
+    await walkOutside(toReceiving?-94.60:-100.35,sideDoor.z);
+    assert.equal(await js("BayPalmClinic.receiving(q.h)"),toReceiving);
+    assert(await js("q.h.y<.4&&"+civic+".room===null"),"The side door should stay on the clinic ground floor");
+  }
   await boot(seed,cameras+`const careStep=BayRescue.Service.prototype.step;
     BayRescue.Service.prototype.step=function(){
       const result=careStep.apply(this,arguments),patient=this.wardTransfer;
@@ -56,7 +65,9 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
     };`);
   await verify("q.h&&q.rig&&q.patient");
   await js("Object.assign(q.h,{x:-94.6,z:60.62,y:q.ground(-94.6,60.62),yaw:-Math.PI/2});q.rig.reset(q.h,-Math.PI/2);true");
-  await walkOutside(-102.2,60.62);
+  await walkOutside(-94.60,sideDoor.z);
+  await crossSideDoor(false);
+  await walkOutside(-100.35,58.58);
   await walkOutside(-102.2,58.58);
   await verify("q.firstPatient.z-q.patient.z>3&&q.patient.y-q.firstPatient.y>.65",20000);
   await snap("west-stair-transfer");
@@ -151,12 +162,12 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   assert(await js("q.h.y<.3&&!("+civic+".room)"),"A returning visitor can walk out underneath the landing");
   // The protected side of the flight has a separate public passage on the ground floor.
   await walkOutside(-100.35,41.7);
-  for(const z of [44.8,53.05,58.75]){
+  for(const z of [44.8,53.05,sideDoor.z]){
     await walkOutside(-100.35,z);
     assert(await js("q.h.y<.3&&!("+civic+".room)"),"Walking below the landing and beside the stairs must stay on the pavement");
   }
-  await walkOutside(-94.60,58.75);
-  assert(await js("BayPalmClinic.receiving(q.h)"),"The side passage should lead into Receiving");
+  await crossSideDoor(true);
+  console.log("PASS",mode,"walked the center of the ground-floor side door from Receiving to the stairs and back from the passage beneath Ward 2.");
   await walkOutside(-94.60,60.62);
   await walkOutside(-102.2,60.62);
   await walkOutside(-102.2,58.5);

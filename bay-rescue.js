@@ -71,8 +71,9 @@
   }
   const track=BayCab.track;
   const actor=(role,name,p)=>Object.assign(BayMotorCourt.actor(role,p,"out"),{role,name,y:p.y??.077,action:"idle",seat:0,seatMode:null});
-  const waitingSeat={x:-98.65,z:57.72,y:.16,yaw:Math.PI/2};
-  const dischargeWalk=[{x:-94.0,z:52.30},{x:-91.65,z:52.31},{x:-91.65,z:57.81},{x:-97.63,z:57.78},waitingSeat];
+  const waitingSeat={...BayPalmClinic.site.dischargeSeat,y:.16};
+  const dischargeWalk=[{x:-94.0,z:52.30},{x:-91.65,z:52.31},{x:-91.65,z:57.81},{x:-97.63,z:57.78},
+    {x:-97.63,z:waitingSeat.z},waitingSeat];
   const loaded=(v,ground)=>({...BayAmbulanceArt.point(v,-.14,.975,-1.43,ground(v.x,v.z)),yaw:v.yaw});
   function apron(v,ground){const p=BayDriving.world(v,-.14,-4.55);return {...p,y:ground(p.x,p.z)+.94,yaw:v.yaw};}
   const roadside=["ready","release","outbound","scene","rear","sceneRoll","toPatient","transfer","toTruck","loading","board"];
@@ -673,7 +674,7 @@
       const stop=a.dischargePath[0];if(!this.walk(a,stop,dt,env,1.2))return;
       a.dischargePath.shift();if(a.dischargePath.length)return;
       if(a.look)this.releaseStreet(a,env);
-      else{Object.assign(a,waitingSeat,{seatHeight:.51,action:"sit"});this.releaseStreet(this.waiting,env);this.waiting=a;}
+      else{Object.assign(a,waitingSeat,{seatHeight:BayPalmClinic.site.dischargeSeat.y-waitingSeat.y,action:"sit"});this.releaseStreet(this.waiting,env);this.waiting=a;}
       this.recovering=null;
     }
     beginWardWalk(a){

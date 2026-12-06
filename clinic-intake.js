@@ -54,7 +54,7 @@
     constructor(site,book){
       this.site=site;
       this.visitor=visitorAt(site.waitVisitor);
-      this.toOra=[site.waitVisitor,point(-97.90,56.30),point(-97.38,57.78),point(-92.23,57.78),
+      this.toOra=[site.waitVisitor,point(site.waitVisitor.x+.84,site.waitVisitor.z+.06),point(-97.38,57.78),point(-92.23,57.78),
         point(-92.23,52.24),point(-97.08,52.18)];
       this.toStairs=[this.toOra.at(-1),point(-94.30,52.24),point(-91.65,52.31),point(-91.65,57.81),
         point(-94.60,57.81),point(-94.60,60.62),point(-102.2,60.62),BayCountyVisits.stairs,BayCountyVisits.landing,BayCountyVisits.wardDoor];

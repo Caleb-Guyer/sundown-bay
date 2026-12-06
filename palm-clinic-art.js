@@ -2,14 +2,19 @@
 (() => {
   "use strict";
   const point=(x,z,y=.16,yaw=0)=>({x,y,z,yaw});
+  // The three seats fit between the receiving partition and the west stair doorway.
+  const waitingBank={x:-98.84,z:55.94};
+  const benchSeat=i=>point(waitingBank.x+.10,waitingBank.z+i*.74,.6775,Math.PI/2);
+  const waitingSeats=[benchSeat(-1),benchSeat(0),benchSeat(1)];
+  const parkedChair=point(-96.52,55.41);
   const site={id:"palm-clinic",kind:"clinic",name:"Palm County Clinic",x:-94.60,z:57.74,
     center:point(-90.20,50.85),desk:point(-94.60,57.74,.16,Math.PI),dispatcher:point(-94.60,55.97),
     bay:point(-85.10,48.20,.12,Math.PI),threshold:point(-89.65,52.31,.16,-Math.PI/2),
     bed:point(-95.25,52.31,.16,-Math.PI/2),cot:point(-95.25,50.55,.84,-Math.PI/2),
     door:point(-94.60,59.30),wardDoor:point(-99.65,44.9,4.08,-Math.PI/2),curb:point(-94.60,64.40,.105),rear:point(-84.96,50.96,.12),unload:point(-84.96,52.31,.12),
     nurse:point(-97.08,50.54,.16,Math.PI/2),
-    waitSeat:point(-98.74,56.98,.6775,Math.PI/2),waitVisitor:point(-98.74,56.24,.6775,Math.PI/2),
-    waitApproach:point(-97.82,56.98,.16,-Math.PI/2),
+    waitVisitor:waitingSeats[0],waitSeat:waitingSeats[1],dischargeSeat:waitingSeats[2],
+    waitApproach:point(waitingBank.x+1.02,waitingBank.z,.16,-Math.PI/2),
     triage:point(-95.55,46.05,.16,Math.PI),triageChair:point(-95.55,45.10,.62)};
   const path=(pairs)=>pairs.map(([x,z])=>point(x,z));
   const intakeStripe=[[-94.65,-92.15,57.68,57.84],[-92.31,-92.15,52.12,57.68],[-97.1,-92.31,52.12,52.28]];
@@ -30,8 +35,8 @@
     [-89.65,45.005,.22,10.81],[-89.65,56.75,.22,5.10],[-96.52,54.70,6.16,.14]];
   const [westWall]=walls.map(([x,z,w,d])=>block(x,z,w,d,.15,3.53));
   block(-94.60,56.83,3.14,.53,.16,1.18);
-  block(-98.86,56.98,.73,2.13,.16,1.09);
-  block(-97.64,55.41,1.02,.83,.16,1.28);
+  block(waitingBank.x-.02,waitingBank.z,.73,2.13,.16,1.09);
+  block(parkedChair.x,parkedChair.z,1.02,.83,.16,1.28);
   block(site.cot.x,site.cot.z,2.17,.94,.16,1.14);
   block(-98.98,44.40,.79,4.75,.16,1.21);
   block(-96.36,40.13,3.65,.83,.16,2.04);
@@ -350,11 +355,11 @@
     g.box(-95.05,1.241,z+.07,.023,.019,.16,"#dca259",.41);
     ticketSpool(g,-95.88,1.212,z+.026);
     // Vinyl waiting seats hang off one steel rail fixed into the terrazzo.
-    g.box(-98.84,.52,56.98,.13,.13,2.1,color.steel);
-    for(const zz of [56.16,57.81])g.box(-98.83,.345,zz,.48,.32,.072,color.steel);
-    for(const zz of [56.24,56.98,57.72]){
-      g.box(-98.75,.62,zz,.58,.115,.60,color.teal);g.box(-99.01,.88,zz,.105,.48,.59,color.green);
-      g.box(-99.01,1.13,zz,.10,.056,.57,color.mint);
+    g.box(waitingBank.x,.52,waitingBank.z,.13,.13,2.1,color.steel);
+    for(const offset of [-.82,.83])g.box(waitingBank.x+.01,.345,waitingBank.z+offset,.48,.32,.072,color.steel);
+    for(const seat of waitingSeats){
+      g.box(seat.x-.01,.62,seat.z,.58,.115,.60,color.teal);g.box(seat.x-.27,.88,seat.z,.105,.48,.59,color.green);
+      g.box(seat.x-.27,1.13,seat.z,.10,.056,.57,color.mint);
     }
   }
   function ticketSpool(g,x,y,z){
@@ -607,7 +612,7 @@
     b(-.27,.715,0,.072,.39,.55,"#426e7a");b(-.02,.523,0,.50,.074,.55,"#557e87");
   }
   function arrivals(g,cut){
-    wheelchair(g,-97.64,.16,55.41);
+    wheelchair(g,parkedChair.x,parkedChair.y,parkedChair.z);
     if(cut)return;
     // The old dispatch counter also takes walk-ins. The hanging board faces the front doors.
     const x=-92.22,z=56.60;
@@ -722,7 +727,7 @@
       for(const [x,z,w,d] of walls){rect(x,z,w+.085,d+.085,color.teal);rect(x,z,w,d,color.cream);}
       rect(-94.60,56.83,3.15,.55,color.teal);rect(-94.53,56.83,.41,.28,"#e8bb6e");rect(-94.53,56.82,.36,.22,color.paper);
       rect(-93.55,56.83,.34,.23,color.ink);rect(-95.88,56.87,.25,.28,"#b36145");rect(-95.88,57.04,.09,.09,"#edc66b");
-      rect(-98.86,56.98,.55,2.10,color.steel);for(const z of [56.24,56.98,57.72])rect(-98.78,z,.62,.58,color.green);
+      rect(waitingBank.x-.02,waitingBank.z,.55,2.10,color.steel);for(const seat of waitingSeats)rect(seat.x-.04,seat.z,.62,.58,color.green);
       rect(site.cot.x,site.cot.z,2.17,.94,color.steel);rect(site.cot.x,site.cot.z,2.03,.86,color.cream);
       rect(-94.97,50.55,1.29,.87,color.blanket);rect(-95.94,50.55,.40,.69,color.paper);
       rect(-94.99,51.50,4.17,.056,color.teal);rect(-94.99,53.20,4.17,.056,color.teal);

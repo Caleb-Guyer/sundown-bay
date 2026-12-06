@@ -906,6 +906,8 @@
     const p=street?palette.street:palette.chart,t=opt.elapsed||0;
     const streetTime=Number.isFinite(opt.time)?opt.time:t;
     const solids=opt.solids||empty, cars=opt.cars||empty, player=opt.player;
+    const belowWardDeck=street&&BayCountyVisits.onUpperLanding(player)
+      ? ride=>BayCountyVisits.underLanding(ride.x,ride.z,(ride.y??0)+(ride.air||0)):null;
     const px=x=>w/2+(x-opt.cx)*s,py=z=>h/2-(z-opt.cz)*s;
     const rotation=atlas?0:(opt.rotation||0),cs=Math.cos(rotation),sn=Math.sin(rotation);
     const screenX=(x,y)=>w/2+cs*(x-w/2)+sn*(y-h/2);
@@ -1462,7 +1464,7 @@
     if(opt.wheel)BayCoastWheelArt.map(ctx,opt,px,py,s,visible);
     if(opt.boardwalk)BayBoardwalkArt.map(ctx,opt,px,py,s,visible);
     if(opt.cycles)for(const b of [...opt.cycles.bikes,opt.cycles.javi]){
-      const x=px(b.x),y=py(b.z);if(!visible(x,y,2*s+5*ui))continue;
+      const x=px(b.x),y=py(b.z);if(!visible(x,y,2*s+5*ui)||belowWardDeck?.(b))continue;
       if(street){BayPedalArt.mapBike(ctx,b,x,y,s,streetTime);continue;}
       if(opt.marina?.bayChart||b.rider)continue;
       ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.scale(ui,ui);
@@ -1719,7 +1721,7 @@
     if(street&&opt.brisas)BayBrisas.mapActors(ctx,opt,px,py,s,visible,streetTime);
     if(street&&opt.palmHouse)BayPalmRoom.map(ctx,opt,px,py,s,visible,streetTime);
     if(opt.dealerCrew&&(!atlas||!opt.marina?.bayChart))BayGullSales.mapPeople(ctx,opt,px,py,s,visible,streetTime);
-    if(opt.motos&&(!atlas||!opt.marina?.bayChart&&!opt.countyChart))opt.motos.drawMap(ctx,opt,px,py,s,visible,streetTime);
+    if(opt.motos&&(!atlas||!opt.marina?.bayChart&&!opt.countyChart))opt.motos.drawMap(ctx,opt,px,py,s,visible,streetTime,belowWardDeck);
     if(street&&opt.engineCompany){
       const e=opt.engineCompany,hand=e.holding?e.hand:e.phase==="working"?{...BayDriving.world(e.mate,.15,.38),y:1.12}:null;
       if(hand&&visible(px(hand.x),py(hand.z),s*24))BayEngineSceneArt.hoseMap(ctx,px,py,s,e.socket,hand,streetTime);
