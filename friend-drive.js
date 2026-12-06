@@ -338,11 +338,12 @@
         const meetups=m.meetups===true;
         const pose={id,x:m.x,y:m.y,z:m.z,yaw:m.yaw,kind:m.kind,paint:m.paint,paused:m.paused,at:t,meetups};
         if(m.kind==="away"&&m.club)pose.club=BayHotHeels.guestPose(m.club);
-        if(typeof m.vehicleId==="string"&&/^[A-Za-z0-9@,:._-]{1,80}$/.test(m.vehicleId)&&["driver","passenger","rear-left","rear-right"].includes(m.seat)){
+        if(m.vehicleId&&BayFriendWorld.validVehicleId(m.vehicleId)&&["driver","passenger","rear-left","rear-right"].includes(m.seat)){
           pose.vehicleId=m.vehicleId;pose.seat=m.seat;
+          if(cars.includes(m.kind))BayMotorPark.identifyCar(pose,m.vehicleId);
         }
         const door=m.boarding;
-        if(m.kind==="foot"&&door&&typeof door.key==="string"&&/^[A-Za-z0-9@,:._-]{1,80}$/.test(door.key)&&
+        if(m.kind==="foot"&&door&&BayFriendWorld.validVehicleId(door.key)&&
           ["rear-left","rear-right"].includes(door.seat)&&Number.isFinite(door.angle)&&door.angle>=0&&door.angle<=1.14)
           pose.boarding={key:door.key,seat:door.seat,angle:door.angle};
         if(typeof m.outfit==="string"&&/^[a-z0-9-]{1,30}$/.test(m.outfit))pose.outfit=m.outfit;
@@ -357,6 +358,7 @@
           if(m.bass===true&&m.kind==="stepside")pose.upgrades={subwoofer:true};
         }
         this.priorPoses.set(id,prev);this.peers.set(id,pose);this.syncPrimary();
+        if(this.role==="host"&&pose.seat==="driver"&&pose.vehicleId&&cars.includes(pose.kind))this.onDriverPose?.(id,pose.vehicleId);
         if(this.role==="host"&&sender&&this.links.size>1){
           const forward={...m,from:sender},wire=JSON.stringify(forward);
           for(const [who,ch] of this.links)if(who!==sender&&this.sharedPeers.has(who))this.transmit(ch,forward,wire);

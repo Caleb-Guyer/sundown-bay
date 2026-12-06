@@ -390,5 +390,5 @@
       }
     }
   }
-  globalThis.BayFriendWorld={World};
+  globalThis.BayFriendWorld={World,validVehicleId:validId};
 })();

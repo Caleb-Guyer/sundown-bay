@@ -1557,6 +1557,7 @@
           if(v.countyArmor)BayPursuit.armorMap(ctx,v,x,y,s);
           else{carSprite(ctx,v,x,y,s,streetTime);windshieldMap(ctx,v,x,y,s,opt);}
           BayCanalTraffic.mapCargo(ctx,opt.streetCar||v,x,y,s);
+          if(v.palmaNumber||v.cupNumber)BayCoastCupArt.mapCar(ctx,v,x,y,s,v.palmaNumber||v.cupNumber);
           if(opt.streetCar){BayStreetCars.map(ctx,v,x,y,s,streetTime,v.mainBeam);BayRoadGlass.map(ctx,v,x,y,s,streetTime,opt.lowDetail);if(v===opt.campana?.vehicle)BayCampanaArt.overhead(ctx,px,py,s,v,opt.campana.open,opt.campana.bell,streetTime);}
           ctx.restore();
         }
@@ -1739,6 +1740,7 @@
         if(street&&!p.sharedCar&&p.countyArmor)BayPursuit.armorMap(ctx,p,x,y,s);
         else if(street&&!p.sharedCar&&BayFriendDrive.cars.includes(p.kind)){
           carSprite(ctx,p,x,y,s,streetTime);BayStreetCars.map(ctx,p,x,y,s,streetTime);
+          if(p.palmaNumber)BayCoastCupArt.mapCar(ctx,p,x,y,s,p.palmaNumber);
         }
         else if(street&&BayMarlinField.remoteGate(p))BayMarlinField.planeMap(ctx,x,y,s,{...BayMarlinField.remoteGate(p),...p,prop:streetTime*40},false,true);
         else if(street&&p.kind==="chute"){

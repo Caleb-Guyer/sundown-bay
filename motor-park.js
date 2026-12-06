@@ -59,6 +59,12 @@
     const number=match?Number(match[1]):0;
     return drivers.some(d=>d.number===number%100)?number:0;
   }
+  function identifyCar(v,key){
+    const number=fleetNumber(key),team=number%100;
+    if(!number||!drivers.some(d=>d.number===team&&d.kind===v.kind))return;
+    v.palmaNumber=number;v.palmaTeam=team;
+    v.plate=(number<100?"PALMA ":number<1000?"PALM ":"P ")+number;
+  }
   const besideBay=bay=>({x:bay.x-1.65,z:bay.z+.52,yaw:2.05});
   const pitStand=number=>besideBay(pitBay(number));
   const placings=["","1st","2nd","3rd","4th"];
@@ -471,5 +477,5 @@
       if(r&&Number.isFinite(r.best)&&r.best>0&&r.best<7200)book[e.id]={best:r.best,win:r.win===true};}
     return book;
   }
-  window.BayMotorPark={events,invitations,drivers,pitBay,pitStand,fleetNumber,byId,paddock,access,dirtAccess,near,surface,world,chart,Run,records,standing,placings};
+  window.BayMotorPark={events,invitations,drivers,pitBay,pitStand,fleetNumber,identifyCar,byId,paddock,access,dirtAccess,near,surface,world,chart,Run,records,standing,placings};
 })();

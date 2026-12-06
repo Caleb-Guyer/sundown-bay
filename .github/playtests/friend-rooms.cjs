@@ -2,6 +2,7 @@ const assert=require("node:assert/strict");
 const {randomBytes,createHash}=require("node:crypto");
 const fs=require("node:fs"),path=require("node:path");
 const sharedWorld=require("./friend-world-rooms.cjs");
+const palma=require("./friend-palma.cjs");
 
 // Nine isolated storage profiles on the CI host. All room discovery and traffic use
 // production PeerJS signaling and distinct real WebRTC channels. Only the test's
@@ -121,8 +122,10 @@ module.exports=async function friendRooms({js,send,tap,site}){
         [801+i,i+1,"meet"]);
     }
     assert.equal(await js("audioStarts+cursorRequests"),0);
+    const pitSeed=await palma.seedAfterRace(host,send);
     await js("window.priorRoomsPage=true");await send("Page.reload");
     await wait(host,'!window.priorRoomsPage&&document.readyState==="complete"&&typeof BayFriendDirectory==="object"');
+    await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:pitSeed.identifier});
     await js(attach);await js('document.querySelector("#play").click()');await menu(host);
     await click(host,"Reopen room "+code);await wait(host,'s.directory?.listed&&s.roomName==="Dawn patrol"');
     await click(joiner,"Browse public rooms");await wait(joiner,'s.rows?.some(r=>r.name==="Dawn patrol"&&r.count===1&&r.code==='+JSON.stringify(code)+')');
@@ -137,8 +140,10 @@ module.exports=async function friendRooms({js,send,tap,site}){
     await wait(host,'s.phase==="lobby"&&s.names.size===1&&s.links.size===0');
     assert.equal(await host.read("s.lobbyId"),privateCode);
     await click(host,"Return to city");
+    await palma.borrow(host,wait);
     for(const p of crew)await click(p,"Rejoin room "+privateCode);
     for(const p of [host,...crew])await settled(p,4);
+    await palma.check(host,crew[0],crew[1],{wait,click,menu});
     await sharedWorld.fourSeats(host,crew,{wait,click,menu});
     for(const p of crew)assert.equal(await p.read("unwanted"),0);
     await menu(host);await click(host,"Leave drive");

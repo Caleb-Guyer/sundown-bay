@@ -23,6 +23,9 @@
     g.box(0,1.79,0,1.20,.08,.17,red);
   }
   const bars={4:[[0,.50,1,.15],[.66,0,.17,1],[0,.50,.16,.5]],7:[[0,.85,1,.15],[.70,0,.17,.88]]};
+  const digits={0:["111","101","101","101","111"],1:["010","110","010","010","111"],2:["111","001","111","100","111"],
+    3:["111","001","111","001","111"],4:["101","101","111","001","001"],5:["111","100","111","001","111"],
+    6:["111","100","111","101","111"],7:["111","001","010","010","010"],8:["111","101","111","101","111"],9:["111","101","111","001","111"]};
   function livery(g,v,number=v.cupNumber){
     const s=bayCarLayout(v.kind),roof=s.glass[5]+.015;
     const flat=(x,z,w,h,y,color)=>g.quad([x,y,z],[x+w,y,z],[x+w,y,z+h],[x,y,z+h],color);
@@ -30,12 +33,17 @@
     if(bars[number]){
       for(const [x,z,w,h] of bars[number])flat(-.225+x*.45,-.35+z*.58,w*.45,h*.58,roof+.004,ink);
     }else{
-      const digits={0:["111","101","101","101","111"],1:["010","110","010","010","111"],2:["111","001","111","100","111"],
-        3:["111","001","111","001","111"],4:["101","101","111","001","001"],5:["111","100","111","001","111"],
-        6:["111","100","111","101","111"],7:["111","001","010","010","010"],8:["111","101","111","101","111"],9:["111","101","111","001","111"]};
       const str=String(number),pixel=.70/(4*str.length-1);
+      const [rear,roofRear,,,sill,top]=s.glass;
+      // The paddock uses cut vinyl on the rear glass so the next driver can read the number at road level.
+      const pane=(x,height)=>[x,sill+(top-sill)*height,rear+(roofRear-rear)*height-.023];
       for(const [i,char] of Array.from(str).entries()){
-        for(const r of BayMesh.glyphRects(digits[char]))flat(-.35+(4*i+r.x)*pixel,.25-(r.y+r.h)*.12,r.w*pixel,r.h*.12,roof+.008,ink);
+        for(const r of BayMesh.glyphRects(digits[char])){
+          const x=(4*i+r.x)*pixel;
+          flat(-.35+x,.25-(r.y+r.h)*.12,r.w*pixel,r.h*.12,roof+.008,ink);
+          const left=x-.50,right=left+r.w*pixel,high=.80-r.y*.12,low=high-r.h*.12;
+          g.quad(pane(left,low),pane(right,low),pane(right,high),pane(left,high),cream);
+        }
       }
     }
     const sections=s.sections;
