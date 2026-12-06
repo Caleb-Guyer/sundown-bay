@@ -87,7 +87,7 @@
     p.x+=lane*Math.cos(p.yaw);p.z-=lane*Math.sin(p.yaw);return p;
   }
   function crossedGate(p,v,before,q){
-    const dx=q.x-before.x,dz=q.z-before.z,len=Math.hypot(dx,dz);
+    const dx=q.normal?.x??q.x-before.x,dz=q.normal?.z??q.z-before.z,len=Math.hypot(dx,dz);
     const a=(p.x-q.x)*dx+(p.z-q.z)*dz,b=(v.x-q.x)*dx+(v.z-q.z)*dz;
     if(a>0||b<0||a===b)return null;
     const t=-a/(b-a),side=(p.x+(v.x-p.x)*t-q.x)*dz-(p.z+(v.z-p.z)*t-q.z)*dx;
@@ -230,6 +230,13 @@
   };
   const mileEvent=byId("neon"),mileSplits=[0];
   for(let i=1;i<mileEvent.points.length;i++)mileSplits.push(mileSplits[i-1]+gap(mileEvent.points[i-1],mileEvent.points[i]));
+  // A street corner's gate spans the turn. A legal right turn can already be
+  // on the outgoing lane without ever crossing the incoming street's center.
+  for(let i=1;i<mileEvent.points.length-1;i++){
+    const a=mileEvent.points[i-1],b=mileEvent.points[i],c=mileEvent.points[i+1];
+    const incoming=gap(a,b),outgoing=gap(b,c);
+    b.normal={x:(b.x-a.x)/incoming+(c.x-b.x)/outgoing,z:(b.z-a.z)/incoming+(c.z-b.z)/outgoing};
+  }
   function mileProgress(p,gate){
     if(gate>=mileSplits.length)return mileSplits.at(-1);
     const a=mileEvent.points[gate-1],b=mileEvent.points[gate],length=mileSplits[gate]-mileSplits[gate-1];
@@ -238,10 +245,10 @@
   let mileRoad;
   function mileLine(){
     if(mileRoad)return mileRoad;
-    // Follow the right-hand lanes between intersections. Briefly hold the apex
-    // at Tideway and Marquee to pass through the same five flag gates as the player.
-    const corners=[[5.15,-43],[2.6,-28],[2.6,1.8],[9.5,1.8],[20,-2.5],[54,-2.5],[74.5,.6],
-      [74.5,73.2],[82,73.8],[91,69.6],[118,69.6],[146.4,72.8],[146.4,111],[143.9,131],[143.9,146.5],
+    // Both right turns feed the eastbound lane. Crossing its centerline would
+    // leave Paz facing an oncoming cab on the far side of the intersection.
+    const corners=[[5.15,-43],[2.6,-28],[2.6,-2.5],[20,-2.5],[54,-2.5],[74.5,.6],
+      [74.5,69.6],[91,69.6],[118,69.6],[146.4,72.8],[146.4,111],[143.9,131],[143.9,146.5],
       [136,146.5],[129,149.1],[104,149.1]].map(point);
     const pts=[corners[0]];
     for(let i=1;i<corners.length-1;i++){
@@ -299,8 +306,8 @@
       if(!this.returning&&this.finish!==null&&left<15&&this.stop+7.5<this.path.length&&
         !this.clear(v,this.pose(this.stop,0)))this.stop+=8;
       this.scan=.17;
-      const distances=[1,3,6,10,15,21],center=distances.map(d=>this.pose(this.cursor+d,0));
-      const heading=yawChange(center[0].yaw,center[3].yaw);
+      const distances=[.25,1,3,6,10,15,21],center=distances.map(d=>this.pose(this.cursor+d,0));
+      const heading=yawChange(center[1].yaw,center[4].yaw);
       this.cruise=Math.min(this.finish===null&&!this.homeRequested?18.8:11,Math.sqrt(7.5/Math.max(.01,Math.abs(heading)/9)));
       let best=-Infinity;
       for(const lane of [0,-2.85,2.65,-4.9]){
@@ -334,7 +341,7 @@
       const speed=v.speed+limit(target-v.speed,-12*dt,5.9*dt);
       let advance=limit(speed*dt,-this.cursor,left);
       const preferred=this.targetLane*limit(left/6,0,1);
-      const lane=this.lane+limit(preferred-this.lane,-3.1*dt,3.1*dt);
+      let lane=this.lane+limit(preferred-this.lane,-3.1*dt,3.1*dt);
       let next=this.pose(this.cursor+advance,lane);
       // The outside of a bend is longer than the center line it is sampled
       // from. Keep a car going around a stopped van inside its speed budget.
@@ -344,7 +351,17 @@
         const distance=gap(v,next);
         if(distance>budget)Object.assign(next,lerp(v,next,budget/distance));
       }
-      if(!this.clear(v,next)){
+      let clear=this.clear(v,next);
+      if(!clear&&advance>0){
+        // A car can clear the nose of a parked van before the rear has room to
+        // swing into the turn. Roll past first, then finish turning or merging.
+        const straight=this.pose(this.cursor+advance,this.lane);
+        straight.yaw=v.yaw;
+        if(gap(v,straight)<=budget+.015&&this.clear(v,straight)){
+          next=straight;lane=this.lane;clear=true;
+        }
+      }
+      if(!clear){
         next=this.pose(this.cursor,lane);
         if(this.clear(v,next)&&gap(v,next)<=budget+.015){v.x=next.x;v.z=next.z;this.lane=lane;}
         this.lastX=v.x;this.lastZ=v.z;

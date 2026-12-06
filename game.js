@@ -7062,8 +7062,8 @@
     if(e.entry)save.wallet-=e.entry;
     if(r.track||e.entry)persist();
     palmaInLap=null;motorRun=r;friendWorld?.city(["race",e.id,"grid",0]);lastMap=lastHud=-10;
-    if(r.mileRival)speak(marqueeDriver.name,"Three turns from my booth to the pier. Catch my taillights if you miss one.");
-    note(e.name,r.mileRival?"You and Paz · First to Pier Road wins":r.track?"Four cars on the grid · First across the line wins":"Follow the orange posts · Beat "+Math.ceil(e.par)+" seconds",3);
+    if(r.mileRival)note(marqueeDriver.name,"First to Pier Road. Watch my taillights if you miss a turn.",3);
+    else note(e.name,r.track?"Four cars on the grid · First across the line wins":"Follow the orange posts · Beat "+Math.ceil(e.par)+" seconds",3);
   }
   function parkRaceEntry(event,v,state){
     if(motorRun&&motorRun.roomId==null&&(motorRun.track||motorRun.mileRival))return "The starter is finishing a solo race. Try the grid after the finish.";
@@ -16361,7 +16361,7 @@
       }
     }
     if(motorRun&&see(motorRun.target,150)){
-      const q=motorRun.target,b=motorRun.event.points[motorRun.gate-1],a=Math.atan2(q.x-b.x,q.z-b.z);
+      const q=motorRun.target,b=motorRun.event.points[motorRun.gate-1],a=Math.atan2(q.normal?.x??q.x-b.x,q.normal?.z??q.z-b.z);
       model("motor-park/gate",g=>{g.cyl(0,.65,0,.12,.25,1.3,6,"#de8748");g.cyl(0,1,0,.15,.17,.14,6,"#fff0be");g.box(0,2.04,0,.13,1.42,.13,"#dec99b");g.box(.46,2.49,0,.86,.45,.045,"#ed9e4d");});
       for(const side of [-1,1]){const x=q.x+side*7.5*Math.cos(a),z=q.z-side*7.5*Math.sin(a);visible.push(["motor-park/gate",x,footLevel(x,z),z,a+(side>0?Math.PI:0)]);}
     }
