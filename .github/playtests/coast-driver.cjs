@@ -1,7 +1,7 @@
 /* Keyboard-only race driver used on the hosted playtest. Reads the map's real
    positions and uses the same gas, brake and steering keys as a player. */
-function coastKeys(map,driver){
-  const v=map.streetCar,road=BayCoastCup,track=road.track;
+function coastKeys(map,driver,road=BayCoastCup){
+  const v=map.streetCar,track=road.track;
   if(!v||map.coastCup.phase!=="race")return [];
   const at=track.closest(v).at,wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),clock=map.coastCup.clock;
   const speed=Math.abs(v.speed),ahead=Math.max(5.5,Math.min(10,4.5+speed*.24));

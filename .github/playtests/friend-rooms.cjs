@@ -145,6 +145,7 @@ module.exports=async function friendRooms({js,send,tap,site}){
     for(const p of [host,...crew])await settled(p,4);
     await palma.check(host,crew[0],crew[1],{wait,click,menu});
     await sharedWorld.fourSeats(host,crew,{wait,click,menu});
+    await require("./friend-circuit.cjs")(host,crew[0],crew[1],{wait,click});
     for(const p of crew)assert.equal(await p.read("unwanted"),0);
     await menu(host);await click(host,"Leave drive");
     for(const p of crew)await wait(p,'s.phase==="idle"&&!s.peers.size');

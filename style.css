@@ -785,6 +785,15 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
 .club-race-card canvas{width:calc(100% + 24px);height:65px;margin:0 -12px 3px;background:#192426;border-bottom:1px solid #425050;object-fit:contain}
 .club-race-card strong,.club-race-card small{display:block}.club-race-card small{margin-top:4px;color:#c4cccc}.club-race-card em{color:#e8bd82;font-size:.76rem}
 .club-race-card:hover,.club-race-card:focus-visible{background:#374449;border-color:#b8c9c4}
+#palma-timing-sheet{max-width:43rem;margin:0 0 1.2rem;background:#ece4ce;color:#243632;border-top:4px solid #bc6847;padding:.65rem 1rem .75rem}
+#palma-timing-sheet header{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;border-bottom:2px solid #344942;padding-bottom:.4rem}
+#palma-timing-sheet header h3{margin:0;font:italic 700 clamp(1.2rem,3vw,1.65rem)/1.1 Georgia,serif;color:#243632}
+#palma-timing-sheet header span,#palma-timing-sheet th{font:bold .7rem/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.04em}
+#palma-timing-sheet table{width:100%;border-collapse:collapse;line-height:1.4}
+#palma-timing-sheet th,#palma-timing-sheet td{text-align:left;padding:.22rem .35rem;border-bottom:1px solid #cbc5ae}
+#palma-timing-sheet td:first-child{width:3ch;font-variant-numeric:tabular-nums}
+#palma-timing-sheet th:last-child,#palma-timing-sheet td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#palma-timing-sheet .palma-own-time{background:#d3dfcc;font-weight:bold}
 .lobby-tab{display:grid;gap:.65rem;max-width:44rem}
 .lobby-tab label,.lobby-tab textarea,.lobby-tab details>*:not(summary){display:block;width:100%;box-sizing:border-box}
 .lobby-tab details,.pause-shell details{padding:.6rem .8rem;background:#262f34;color:#e8edeb}

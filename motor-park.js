@@ -67,7 +67,7 @@
   }
   const besideBay=bay=>({x:bay.x-1.65,z:bay.z+.52,yaw:2.05});
   const pitStand=number=>besideBay(pitBay(number));
-  const placings=["","1st","2nd","3rd","4th"];
+  const placings=["","1st","2nd","3rd","4th","5th","6th","7th","8th","9th","10th","11th"];
   function raceLine(event){
     const circuit=event.circuit;
     if(circuit.track)return circuit.track;
@@ -243,7 +243,13 @@
     get place(){
       return 1+this.runners.filter(r=>r.finish!==null?this.finish===null||r.finish<this.finish:this.finish===null&&r.at>this.progress).length;
     }
-    playerSlot(){return {...onLine(this.track,0,1.52),kind:this.v.kind};}
+    playerSlot(slot=0){
+      // The three regulars keep their own staggered boxes. Room drivers join
+      // behind the front row, leaving enough clearance for a full-length car.
+      const lane=slot<2||slot%2===1?1.52:-1.52;
+      const at=slot===0?0:slot===1?-7:-7*(1+Math.floor(slot/2));
+      return {...onLine(this.track,at,lane),kind:this.v.kind,gridAt:at};
+    }
     grid(){
       return drivers.map(d=>({...onLine(this.track,d.grid,d.lane),kind:d.kind,driver:d}));
     }
