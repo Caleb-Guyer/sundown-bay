@@ -91586,6 +91586,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(waypoint?.kind==="meter-rank"||waypoint?.kind==="meter-car"){
       note("Mina’s driver’s copy",save.meterCopy.spent?"Your car is marked on the map.":"Take your slip to the Marlin cab stand. Mina saved you a ride.",4.3);return;
     }
+    if(!car&&BayPalmClinic.receiving(hero))return;
     if(unit.met){note(BaySecondUnit.names[unit.lead],district(pos())+" · Y switch characters"+(unit.lead==="frankie"?" · P location camera":""),3.8);return;}
     if(unit.solo){note(car?formatVehicle(car):district(hero),car?"Parked on "+(BayStreetNames.through(car,car.yaw)||district(car)):"Back on foot · "+(BayStreetNames.through(hero,hero.yaw)||"Sundown Bay"),3);return;}
     note("Marlin Motel","Room 14 is yours. "+(personalCar?"Your "+formatVehicle(personalCar)+" is marked on the map.":cars[0].color===paints[0]?"Coral coupe out front. On foot, 1 or 2 draws a weapon.":"Your "+formatVehicle(cars[0])+" is out front.")+mouseGuide(),6);
@@ -94533,7 +94534,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   function rescueHud(){
     const l=rescue,p=l.phase,contact=rescueContact();
     if(!active?.rescue){
-      if(contact==="clinic-desk")contextHint("F",l.queued?"Your next shift · Talk to Cleo":"Receiving · Talk to Cleo");
+      if(contact==="clinic-desk")contextHint("F",l.queued?"Your next shift · Talk to Cleo":hasClinicTicket()?"Your place in line · Talk to Cleo":"Receiving · Talk to Cleo");
       else if(contact==="triage-nurse")contextHint("F","Ask Ora about walk-in triage");
       else if(contact==="recovered")contextHint("F","Visit "+rescueVisitor().name);
       else if(contact)contextHint("F",l.call.name+" · Wait with them for Rescue 4");

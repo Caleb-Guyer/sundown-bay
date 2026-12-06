@@ -37,6 +37,7 @@ module.exports=async function streetFit({js,send,tap,waitFor}){
       new MutationObserver(()=>{const current=(${fit});if(fitEvidence.at(-1).fit!==current)fitEvidence.push({at:performance.now(),fit:current});})
         .observe(game,{attributes:true,attributeFilter:["style"]});document.querySelector("#play").click();`);
     await waitFor(isStreet+"&&document.querySelector('#context').textContent.includes('Talk to Cleo')");
+    assert(!await js("/Back on foot/.test(document.querySelector('#toast:not([hidden])')?.textContent||'')"),"Indoor save restored in receiving");
     const compact=await layout();close(compact.fit,.61,"Recalled fit",.001);checkLayout(compact);
     // A real click at the radar's centre is outside the compact picture.
     const x=compact.radar.left+compact.radar.width/2,y=compact.radar.top+compact.radar.height/2;
