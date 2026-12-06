@@ -1,0 +1,44 @@
+name: Street resume scheduler measurement
+on:
+  push:
+    branches: [perf/pause-scheduler-proof]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c12f49fdc4dc18dd041d13a23230a3fdeff05fd6
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: baseline-release
+          persist-credentials: false
+      - name: Trace two fresh profiles on the same constrained worker
+        run: |
+          lscpu | grep 'Model name'
+          google-chrome --version
+          cp baseline-release/.github/benchmarks/chromebook.cjs .github/benchmarks/street-route.cjs
+          cp baseline-release/.github/benchmarks/scheduler-resume.cjs .github/benchmarks/chromebook.cjs
+          cp baseline-release/.github/benchmarks/drive.cjs .github/benchmarks/
+          cp baseline-release/.github/playtests/{frame-check,coast-driver}.cjs .github/playtests/
+          sed -i '/pending.get(message.id)/i\      if(message.method==="Tracing.tracingComplete")global.traceStream=message.params.stream;' .github/playtests/live.cjs
+          for trial in 1 2; do
+            mkdir -p "results/$trial"
+            python3 .github/benchmarks/chromebook-runner.py street public
+            python3 baseline-release/.github/benchmarks/scheduler-summary.py | tee "results/$trial/summary.txt"
+            mv resume-trace.json scheduler.json alignment.json "results/$trial/"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resume-scheduler
+          path: |
+            results
+            scheduler.json
+            resume-trace.json
+            alignment.json
+          retention-days: 7
