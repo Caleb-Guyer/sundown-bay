@@ -191,7 +191,10 @@
   function storyGoal(r){
     if(r.place==="store")return BayTurnstileFloor.goal(r);
     if(r.visiting)return {x:5,z:5,label:"Leave the visitors’ entrance"};
-    if(r.place==="ward"&&r.stairs)return {x:25,z:10,stairs:true,label:"Take the stairs to the street"};
+    if(r.place==="ward"&&r.stairs){
+      const bay=BayRecoveryWard.bays[r.z>10?2:1];
+      return {x:bay.x-1.6,z:bay.z,wardGuide:true,label:"Patient room "+bay.number};
+    }
     const plan=plans[r.place];
     if(r.place==="county"&&r.step>=3)return BayFloodWatch.goal(r);
     if(plan.stops.length){const step=plan.stops[r.step];return {...point(step),label:step[2]};}
@@ -244,7 +247,8 @@
       if(button)return {p:button,near:!button.status,metres:0};
       const patient=people.find(a=>a.bed&&!a.down&&(gap(a,r)<1.85||gap(a.bed,r)<1.85));
       if(patient)return {p:{patient,label:"Visit "+patient.name},near:true,metres:0};
-      if(Math.hypot(r.x-25,r.z-10)<2)return {p:{stairs:true,label:"Take the stairs to the street"},near:true,metres:0};
+      const stairs=BayRecoveryWard.stairDoor,stairDistance=gap(r,stairs);
+      if(stairDistance<1.5&&Math.sin(r.yaw)>.3)return {p:{...stairs,stairs:true,label:"Exit to the stair landing"},near:true,metres:0};
       const discharge=ward.stops[0],exit=point(discharge);
       if(gap(r,exit)<2)return {p:{...exit,discharge:true,label:discharge[2]},near:true,metres:0};
       const nurse=people.at(-1);
@@ -262,7 +266,7 @@
     if(p===BayWardEffects.counter)contact=occupants(r)[0];
     if(p.supper)contact=r.supper.guest;
     const waiting=distance<2&&contact?.down?contact.name:"";
-    return {p,near:distance<2&&!waiting,waiting,metres:Math.round(distance)};
+    return {p,near:distance<2&&!waiting&&!p.wardGuide,waiting,metres:Math.round(distance)};
   }
   function route(r){
     const plan=plans[r.place].plan,g=goal(r),sx=grid(r.x),sz=grid(r.z),gx=grid(g.x),gz=grid(g.z),key=[sx,sz,g.x,g.z].join("/");

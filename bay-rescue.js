@@ -18,7 +18,7 @@
     c.pickup={...BayDriving.world(c,2.98,-2.12),yaw:c.yaw};
   }
   const wardWalk=[{x:-94.0,z:52.30},{x:-91.65,z:52.31},{x:-91.65,z:57.81},{x:-94.60,z:57.81},
-    {x:-94.60,z:60.62},{x:-102.2,z:60.62},{x:-102.2,z:58.2},{x:-102.2,z:44.80}];
+    {x:-94.60,z:60.62},{x:-102.2,z:60.62},{x:-102.2,z:58.2},{x:-102.2,z:44.80},BayPalmClinic.site.wardDoor];
   const wardVoices={
     dani:{item:"deck",line:"Luz snuck my board upstairs. Every time they wheel a bed past I think it’s her skating in the hall.",rounds:"Dani asked me if the handrail was regulation height. I parked the skateboard under the foot of the bed."},
     tomas:{item:"crate",line:"My sister packed my things in a bait crate. Still smells like the stall. She says I’m getting it back Monday.",rounds:"Tomás wants to know what the tide is doing. He can usually tell by looking out the window."},

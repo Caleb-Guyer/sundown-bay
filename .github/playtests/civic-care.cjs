@@ -197,6 +197,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     const settingsTab=await js(bounds("#pause-tab-settings"));
     assert(onscreen(settingsTab)&&onscreen(await js(bounds(".resume-game"))));
     await snap("ward-pause");
+    await require("./pause-shell.cjs")({js,tap,send,verify,snap});
     await js("document.querySelector('#pause-tab-settings').click()");
     await verify("document.querySelector('#performance-tools')&&!document.querySelector('#performance-tools').open");
     const after=await js(bounds("#pause-tab-settings"));

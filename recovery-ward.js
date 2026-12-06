@@ -87,9 +87,10 @@
     pane(0,1.93,.18,.063,1.43,.09,white);pane(0,1.79,.19,2.51,.048,.085,white);
     for(let i=0;i<3;i++)pane(0,2.37+i*.105,.235,2.55,.068,.125,"#c9c5ab");
   }
+  const stairDoor={x:27.42,z:10,yaw:-Math.PI/2,label:"STAIRS"};
   const doors=[
     {x:10,z:22.42,yaw:Math.PI,label:"DISCHARGE"},
-    {x:27.42,z:10,yaw:-Math.PI/2,label:"STAIRS"}
+    stairDoor
   ];
   function doorway(g,door){
     const {x,z,yaw,label}=door,cs=Math.cos(yaw),sn=Math.sin(yaw);
@@ -123,10 +124,10 @@
     g.box(0,.93,.065,1.06,.068,.06,white);g.box(0,.27,.064,1.18,.39,.032,"#aab9b1");
     g.box(-side*.57,1.16,.04,.04,2.33,.04,ink);
   }
-  function exitAt(r){
+  function exitAt(r,dx,dz){
     const slide=r.doors;
-    if(slide?.[0]>.65&&r.z>21.93&&Math.abs(r.x-10)<.94)return "discharge";
-    if(slide?.[1]>.65&&r.x>26.95&&Math.abs(r.z-10)<.94)return "stairs";
+    if(dz>0&&slide?.[0]>.65&&r.z>21.93&&Math.abs(r.x-10)<.94)return "discharge";
+    if(dx>0&&slide?.[1]>.65&&r.x>stairDoor.x-.47&&Math.abs(r.z-stairDoor.z)<.94)return "stairs";
     return "";
   }
   function chair(g,p){
@@ -757,5 +758,5 @@
     label("RECOVERY",7.9,4.1);label("NURSES",20,9.26,.51);label("21",24.4,4.04);label("22",24.4,16.1);
     label("STAIRS",25,11.55,.46);label("DISCHARGE",10,21.6,.48);c.restore();
   }
-  window.BayRecoveryWard={bays,walls,clear,nurse,step,greet,exitAt,draw,map,callAt,ring};
+  window.BayRecoveryWard={bays,walls,stairDoor,clear,nurse,step,greet,exitAt,draw,map,callAt,ring};
 })();

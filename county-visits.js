@@ -3,13 +3,28 @@
   "use strict";
   const stairs={id:"clinic-stairs",kind:"clinic-stairs",name:"Palm County Clinic · ward stairs",x:-102.2,z:58.2};
   const landing={x:-102.2,z:44.8,y:4.08,yaw:0};
+  const wardDoor=BayPalmClinic.site.wardDoor;
+  const stairCamera=[
+    {x:-94.65,z:49.45,w:9.86,d:18.5,bottom:3.94,top:7.30},
+    {x:-103.49,z:44.90,w:.14,d:3.35,bottom:4.08,top:7.1},
+    {x:-101.55,z:44.94,w:4,d:3.35,bottom:6.97,top:7.17},
+    {x:-101.51,z:58.53,w:3.96,d:2.1,bottom:3.61,top:3.83}
+  ];
+  for(let i=0;i<6;i++){
+    const z=57.82-(i+.5)*(11.32/6),roof=3.70+(i+.5)*3.38/6;
+    stairCamera.push({x:-101.59,z,w:3.97,d:11.32/6,bottom:roof-.28,top:roof+.28},
+      {x:-103.48,z,w:.15,d:11.32/6,bottom:stairFloor(stairs.x,z),top:stairFloor(stairs.x,z)+.88});
+  }
   const beds=[{x:23.6,z:5,id:"window",name:"Odessa King",colors:["#8b604e","#c4d8cc","#648082"],line:"They told me to rest. I can still hear that ice truck from the second floor."},
     {x:23.6,z:15,id:"court",name:"Luís Mena",colors:["#b38360","#8cb5b1","#536d78"],line:"From this window you can tell which way the ferry's going by the gulls."}];
   const yard={x:14.2,z:5,name:"Wall ball",yardGame:true},table={x:12,z:5,name:"Annex dominoes",yardGame:true};
-  const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
   function stairFloor(x,z){
+    if(x>=-103.36&&x<=wardDoor.x-.05&&z>=43.39&&z<=46.64)return landing.y;
     if(Math.abs(x-stairs.x)>1.2||z<43.5||z>59.1)return null;
-    return .16+3.92*clamp((58.5-z)/11.9,0,1);
+    return .16+3.92*Math.max(0,Math.min(1,(58.5-z)/11.9));
+  }
+  function atWardDoor(p,reach){
+    return Math.abs(p.y-wardDoor.y)<.4&&p.x>=wardDoor.x-reach&&p.x<=wardDoor.x&&Math.abs(p.z-wardDoor.z)<.78;
   }
   function atExit(r){return r.visiting&&Math.hypot(r.x-5,r.z-5)<1.65;}
   function activity(r){
@@ -235,9 +250,17 @@
       g.box(-101.4,3.94,44.9,4.0,.28,3.5,"#adb0a0");
       for(const x of [-103.35,-101.04]){g.pole([x,1.05,58.45],[x,5.0,46.55],.055,"#477c75",5);
         for(let i=0;i<=4;i++){const z=58.4-i*2.93;g.box(x,stairFloor(-102.2,z)+.44,z,.08,.88,.08,"#477c75");}}
-      g.box(-94.65,5.53,49.45,9.86,3.18,18.5,"#c0cebb");g.box(-94.65,7.2,49.45,10.26,.19,18.9,"#709088");
+      // A recessed opening faces the landing. The propped door leaves the passage clear.
+      for(const [z,d] of [[42.07,3.74],[52.23,12.94]])g.box(-94.65,5.53,z,9.86,3.18,d,"#c0cebb");
+      g.box(-93.71,5.53,44.85,7.98,3.18,2.05,"#91a8a1");
+      g.box(-98.66,6.84,44.85,1.85,.56,1.94,"#c0cebb");
+      g.box(-98.66,4.01,44.85,1.85,.14,1.94,"#afbcb2");
+      g.box(-94.65,7.2,49.45,10.26,.19,18.9,"#709088");
       for(const z of [43,48.2,53.4,56.8]){g.box(-99.64,5.75,z,.09,1.28,2.05,"#80a3a0");g.box(-89.66,5.75,z,.09,1.28,2.05,"#80a3a0");}
-      g.box(-99.65,5.18,44.9,.09,2.45,1.35,"#497572");g.box(-99.74,6.74,44.9,.09,.42,1.64,"#396a68");
+      for(const side of [-1,1])g.box(wardDoor.x,5.30,wardDoor.z+side*.88,.12,2.44,.10,"#497572");
+      g.box(-98.99,5.30,45.72,1.28,2.42,.08,"#497572");
+      g.box(-98.99,5.73,45.67,.88,.75,.035,"#a2c0b7");
+      g.box(-99.74,6.74,44.9,.09,.42,1.64,"#396a68");
       BayCutArt.signText(g,"WARD 2",.050,"#f4e8cc",(u,v)=>[-99.795,6.74+v,44.9-u]);
     });list.push(["clinic/upper-ward",0,0,0]);
   }
@@ -330,5 +353,5 @@
       view.draw(lamp,p.x+.91,1.64,p.z+.64);
     }
   }
-  window.BayCountyVisits={stairs,landing,beds,stairFloor,atExit,activity,turn,selection,hint,fixtures,activityDraw,activityCamera,activityCloseup,activityMap,exterior,incoming,bindBeds,shows,readCall,cue,act,callArt,finalKey};
+  window.BayCountyVisits={stairs,landing,wardDoor,stairCamera,beds,stairFloor,atWardDoor,atExit,activity,turn,selection,hint,fixtures,activityDraw,activityCamera,activityCloseup,activityMap,exterior,incoming,bindBeds,shows,readCall,cue,act,callArt,finalKey};
 })();

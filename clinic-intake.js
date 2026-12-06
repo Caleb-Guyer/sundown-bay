@@ -57,7 +57,7 @@
       this.toOra=[site.waitVisitor,point(-97.90,56.30),point(-97.38,57.78),point(-92.23,57.78),
         point(-92.23,52.24),point(-97.08,52.18)];
       this.toStairs=[this.toOra.at(-1),point(-94.30,52.24),point(-91.65,52.31),point(-91.65,57.81),
-        point(-94.60,57.81),point(-94.60,60.62),point(-102.2,60.62),BayCountyVisits.stairs,BayCountyVisits.landing];
+        point(-94.60,57.81),point(-94.60,60.62),point(-102.2,60.62),BayCountyVisits.stairs,BayCountyVisits.landing,BayCountyVisits.wardDoor];
       this.restore(book||read(),true);
     }
     get visible(){return this.book.visitor!=="upstairs";}
@@ -79,7 +79,7 @@
       }else if(b.visitor==="withOra"){
         p=this.toOra.at(-1);yaw=Math.PI;action="idle";
       }else if(b.visitor==="upstairs"){
-        p=BayCountyVisits.landing;yaw=p.yaw;action="idle";
+        p=BayCountyVisits.wardDoor;yaw=p.yaw;action="idle";
       }
       Object.assign(a,{x:p.x,z:p.z,y:floor(p.x,p.z),yaw,action,progress:action==="rise"?b.time/riseTime:0,path:[]});
       a.seatHeight=this.site.waitVisitor.y-floor(this.site.waitVisitor.x,this.site.waitVisitor.z);

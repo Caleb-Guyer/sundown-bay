@@ -214,7 +214,7 @@
   const idlePose=new BayPlayerMotion();
   if(playerMesh){kits.set("street",playerMesh);view.add("player",playerMesh,true);}
   const cam={x:153,y:3.2,z:-33,yaw:-.18,pitch:-.16};
-  const cameraRig=new BayCamera(solids.concat(city.cameraObstacles||[],BayCutArt.camera,BayValetPlaces.cameraBlocks,BaySoundShell.cameraBlocks,BayPalmaWash.cameraBlocks,BayDrawbridgeArt.camera,BayMarlinRoofArt.camera,roofDesk,BayBusStopArt.cameraBlocks(BayTransit.stops),BayGullKey.cameraBlocks,BayPalmClinic.cameraBlocks,BayCoastCamera.cameraBlocks,BayGullMotors.cameraBlocks,BayPalmDiner.cameraBlocks,BayBrisas.cameraBlocks,BayButtonwoodYard.cameraBlocks),true);
+  const cameraRig=new BayCamera(solids.concat(city.cameraObstacles||[],BayCutArt.camera,BayValetPlaces.cameraBlocks,BaySoundShell.cameraBlocks,BayPalmaWash.cameraBlocks,BayDrawbridgeArt.camera,BayMarlinRoofArt.camera,roofDesk,BayBusStopArt.cameraBlocks(BayTransit.stops),BayGullKey.cameraBlocks,BayPalmClinic.cameraBlocks,BayCountyVisits.stairCamera,BayCoastCamera.cameraBlocks,BayGullMotors.cameraBlocks,BayPalmDiner.cameraBlocks,BayBrisas.cameraBlocks,BayButtonwoodYard.cameraBlocks),true);
   const driverSeat=new BayDriversView(),roadside=new BayCamera.Roadside(cameraRig);
   const skyPainter=new BaySky($("sky"));
   const meet=new BayNightMeet.Meet(),julesMotion=new BayPlayerMotion(),julesBody={};
@@ -1255,7 +1255,7 @@
   }
   const formatVehicle=v=>v.badge|| (v===homeWagon?"Marisol’s staff wagon":v===iceVan?"La Campana":genres[v.kind].name);
   function footLevel(x,z){
-    if(x< -100.9&&x> -103.5&&z>43.4&&z<59.2){const h=BayCountyVisits.stairFloor(x,z);if(h!=null)return h;}
+    if(x> -103.5&&x< -99.6&&z>43.3&&z<59.2){const h=BayCountyVisits.stairFloor(x,z);if(h!=null)return h;}
     if(z>=414&&BayNorthCounty.land(x,z,-1))return BayNorthCounty.floor(x,z);
     if(x>395&&BayNorthCounty.islandLand(x,z))return BayNorthCounty.islandFloor(x,z);
     if(z< -182&&BayMarlinField.land(x,z))return .14;
@@ -2101,6 +2101,8 @@
     }
   }
   function unitFeet(p,id){
+    const stairY=BayCountyVisits.stairFloor(p.x,p.z);
+    if(stairY>.55)return {x:p.x,z:p.z,y:stairY,yaw:p.yaw};
     for(const radius of [0,1.4,2.7,4])for(let i=0;i<(radius?8:1);i++){
       const x=p.x+Math.sin(i*Math.PI/4)*radius,z=p.z+Math.cos(i*Math.PI/4)*radius;
       if((valid(x,z,.38)||bay.landing(x,z,.38))&&!cars.some(v=>dist(v,{x,z})<1.45))return {x,z,y:footLevel(x,z),yaw:p.yaw};
@@ -6031,19 +6033,25 @@
   }
   function facilityDoor(){
     if(!onStreetFeet()||heat||streetAction.slot)return null;
-    if(hero.y>3.55&&dist(hero,BayCountyVisits.landing)<1.65)return {place:"ward",name:"Enter the upstairs patient ward"};
+    if(BayCountyVisits.atWardDoor(hero,1.45)&&Math.sin(cameraRig.yaw)>.3)return {place:"ward",name:"Enter the upstairs patient ward"};
     if(active)return null;
     return [BayNorthCounty.jail,BayNorthCounty.prison,BayNorthCounty.island].find(s=>dist(hero,s)<2.1);
   }
-  function enterFacility(s){
+  function enterFacility(s,walking=false){
+    const entryPitch=walking&&footCamera?clamp(.255-cameraRig.elevation,-.95,.81):null;
     if(s.place==="booking")save.civic.room={place:"booking",visiting:true};
     else{
       const r=BayCivicLife.spawn(s.place);
-      if(r.place==="ward")Object.assign(r,{visit:true,settled:true,age:2.1,stairs:true,x:25,z:10,yaw:Math.PI});
+      if(r.place==="ward"){
+        const inside=BayRecoveryWard.stairDoor,outside=BayCountyVisits.wardDoor;
+        Object.assign(r,{visit:true,settled:true,age:2.1,stairs:true,x:inside.x-.7,
+          z:inside.z-(walking?hero.z-outside.z:0),yaw:walking?cameraRig.yaw+Math.PI:inside.yaw});
+      }
       else r.visiting=true;
       save.civic.room=BayCivicLife.record(r);
     }
-    civicSave();restoreCivicRoom();
+    civicSave();restoreCivicRoom(walking);
+    if(entryPitch!==null)room.pitch=entryPitch;
   }
   function visitPilar(){
     if(!byWardWindow())return;
@@ -6127,7 +6135,7 @@
     room.arrivalTime=2.65;
     for(const animation of card.getAnimations?.()||[])animation.currentTime=0;
   }
-  function restoreCivicRoom(){
+  function restoreCivicRoom(walking=false){
     const s=save.civic.room;if(!s)return;
     if(annexBoat)clearAnnexLaunch();
     pendingCivicBooking=false;car=skiff=deckStep=transfer=null;
@@ -6172,7 +6180,7 @@
         s.place==="county"?"Ada · Water’s coming under the doors. Meet me by the bench.":s.place==="island"?"Dalia · They crossed our stop off the ferry schedule. I saved the old book.":
         room.supper?.phase==="invite"?"Someone slipped a supper invitation under the door.":room.supper?.phase==="morning"?"Somebody left something by the door.":"Car keys hang by the front door. The bed and clothes rail are by the windows.",5);
     }
-    showArrival(s);keys.clear();resetPointer();cameraSnap();lastHud=lastMap=-10;
+    showArrival(s);doorwayInput(walking);cameraSnap();lastHud=lastMap=-10;
   }
   function openCivicRoom(place){save.civic.room=BayCivicLife.record(BayCivicLife.spawn(place));civicSave();restoreCivicRoom();}
   function startAnnexLaunch(trip){
@@ -6443,11 +6451,18 @@
     $("arrivalCard").hidden=true;
     if(room.kind==="civic"){
       BayHomeSupper.leave(room,streetTime);
-      const place=room.place,rodeFlood=!!room.float,visiting=room.visiting,viaStairs=room.stairs;room=null;save.civic.room=null;
+      const place=room.place,rodeFlood=!!room.float,visiting=room.visiting,viaStairs=room.stairs;
+      const stairOffset=viaStairs&&walking?room.z-BayRecoveryWard.stairDoor.z:0;
+      const stairView=viaStairs&&walking?room.yaw+Math.PI:BayCountyVisits.wardDoor.yaw;
+      const stairTilt=viaStairs&&walking&&footCamera?clamp(.255-room.pitch,-.13,1.03):null;
+      room=null;save.civic.room=null;
       $("game").style.setProperty("--clinic-blink","0");$("game").classList.toggle("clinic-wake",false);
-      const door=viaStairs?BayCountyVisits.landing:visiting?(place==="island"?BayNorthCounty.island:BayNorthCounty.prison):rodeFlood?BayDrawbridge.iceStep:place==="ward"?clinicDoor():place==="county"?(BayFloodWatch.curbs[save.civic.floodStop]||BayLockup.door):place==="island"?threads.counter:civicBranch(place);
+      const door=viaStairs?BayCountyVisits.wardDoor:visiting?(place==="island"?BayNorthCounty.island:BayNorthCounty.prison):rodeFlood?BayDrawbridge.iceStep:place==="ward"?clinicDoor():place==="county"?(BayFloodWatch.curbs[save.civic.floodStop]||BayLockup.door):place==="island"?threads.counter:civicBranch(place);
       hero.x=door.x;hero.z=door.z;if(Number.isFinite(door.yaw))hero.yaw=door.yaw;
-      resetFeet();cameraSnap();doorwayInput(walking);resumeCivicNavigation();resumeDeadAir();civicSave();saveCrewPlace();hud();return;
+      if(viaStairs){hero.x-=.55;hero.z-=stairOffset;}
+      resetFeet();if(viaStairs)cameraRig.reset(hero,stairView);else cameraSnap();
+      if(stairTilt!==null)cameraRig.elevation=cameraRig.wantedElevation=stairTilt;
+      doorwayInput(walking);resumeCivicNavigation();resumeDeadAir();civicSave();saveCrewPlace();hud();return;
     }
     if(room.kind==="booking"){
       room=null;save.civic.room=null;resumeCivicNavigation();civicSave();Object.assign(hero,BayLockup.door);resetFeet();cameraSnap();keys.clear();resetPointer();resumeDeadAir();lastHud=lastMap=-10;saveCrewPlace();hud();return;
@@ -6532,8 +6547,8 @@
     const clear=room.kind==="civic"?(x,z,r)=>BayCivicLife.clear(room,x,z,r):room.kind==="booking"?(x,z,r)=>BayLockup.canWalk(room,x,z,r):room.kind==="heels"?BayHotHeels.walkClear:BayMarlinRoom.clear;
     if(clear(x,room.z,.23))room.x=x;
     if(clear(room.x,z,.23))room.z=z;
-    if(room.place==="ward"&&(room.x!==oldX||room.z!==oldZ)){
-      const door=BayRecoveryWard.exitAt(room);if(door){leaveRecoveryWard(door==="stairs",true);return;}
+    if(room.place==="ward"&&(f||s)){
+      const door=BayRecoveryWard.exitAt(room,x-oldX,z-oldZ);if(door){leaveRecoveryWard(door==="stairs",true);return;}
     }
     if(room.kind==="heels"&&room.z< -4.10&&z<oldZ&&BayHotHeels.openPassage(room.x)){leaveRoom(true);return;}
     const distance=Math.hypot(room.x-oldX,room.z-oldZ);
@@ -12974,12 +12989,12 @@
   }
   const held=(...codes)=>codes.some(k=>keys.has(k));
   function footClear(x,z,r){
-    if(hero.x< -100.7&&hero.x> -103.7&&hero.z>43&&hero.z<59.8){
+    if(hero.x< -99.4&&hero.x> -103.7&&hero.z>43&&hero.z<59.8){
       const h=BayCountyVisits.stairFloor(x,z),old=BayCountyVisits.stairFloor(hero.x,hero.z);
       if(old!=null&&old>.55&&h==null)return false;
       if(h!=null&&old!=null)return true;
     }
-    if(x< -100.9&&x> -103.5&&z>43.4&&z<59.2){
+    if(x< -99.6&&x> -103.5&&z>43.3&&z<59.2){
       const h=BayCountyVisits.stairFloor(x,z);if(h!=null&&h-hero.y>.40)return false;
     }
     const atHeight=hero.y+motion.lift,planeGap=BayMarlinField.footGap(airFleet,x,z,atHeight);
@@ -13132,6 +13147,7 @@
       }else{tryMove(hero,stepX,stepZ,.36);roofs.enter(hero);}
     }
     if(dx>.15&&BayHotHeels.atSill(hero)&&onStreetFeet()&&!heat&&!streetAction.slot){enterRevue(true);return;}
+    if(dx>0&&BayCountyVisits.atWardDoor(hero,.4)&&onStreetFeet()&&!heat&&!streetAction.slot){enterFacility({place:"ward"},true);return;}
     if(roofs.action){motion.vx=motion.vz=0;return;}
     const movedX=hero.x-oldX,movedZ=hero.z-oldZ,distance=Math.hypot(movedX,movedZ);
     if(movedX===0||(!n&&Math.abs(motion.vx)<.004))motion.vx=0;
@@ -18282,7 +18298,7 @@
     friendTabBody=null;menuTab="";
     jacketBench=jacketView=null;
     if(porchVisit)leavePorch();
-    disposePauseMenu?.();disposePauseMenu=null;
+    pauseMenu?.dispose?.();pauseMenu=null;
     keyLamp=null;
     if(seatSearch)closeSeat();
     frameCheck.suspend();
@@ -19449,7 +19465,7 @@
       tools.append(copy,status,box);result.append(heading,metrics,tools);fold.append(result);
     }
   }
-  let pickingRidePin=false,disposePauseMenu=null,menuTab="",friendTabBody=null;
+  let pickingRidePin=false,pauseMenu=null,menuTab="",friendTabBody=null;
   let friendReturnPin=null,refreshFriendMap=null;
   function friendWaypoint(){return waypoint?.kind==="friend"||waypoint?.kind==="friend-meetup";}
   function routeWithFriend(pin){
@@ -20001,7 +20017,7 @@
   }
   function drawPausePage(body,activity,pin){
     const scene=document.createElement("section"),location=document.createElement("h3"),meta=document.createElement("p");
-    const resume=document.createElement("button"),key=document.createElement("kbd"),p=pos();
+    const p=pos();
     const [place,part]=playerArea(p).split(" · ");
     const street=room||skiff||swim||airLine.aboard?"":BayStreetNames.through(p,car?.yaw??hero.yaw);
     const detail=room?.place==="ward"?"Recovery ward":part||(street!==place?street:"");
@@ -20020,8 +20036,7 @@
       }
       next.append(label);if(destination.textContent)next.append(destination);scene.append(next);
     }
-    resume.type="button";resume.className="resume-game";resume.textContent="Resume game";key.textContent="Esc";
-    resume.append(key);resume.addEventListener("click",closePanel);scene.append(resume);body.append(scene);
+    body.append(scene);
   }
   function drawChapterReplays(body){
     const archive=document.createElement("details"),summary=document.createElement("summary"),b=document.createElement("div");
@@ -20094,7 +20109,7 @@
     add(noticePin,"story");
     const pin=working?target:waypoint?.kind==="job-post"?{...updateJobPost(waypoint)}:waypoint?{...waypoint}:null;
     if(working&&!flight)add(pin,"waypoint");
-    disposePauseMenu=BayCityJournal.paint(body,{position:p,solids,marks,pin,area:district(p),time:BayHours.time(hours.minute),
+    pauseMenu=BayCityJournal.paint(body,{position:p,solids,marks,pin,area:district(p),time:BayHours.time(hours.minute),
       balance:cash(save.wallet),story,storyAction,noticePin,activity,leads,flight,runwayPilot,jobGPS:!!(working&&target&&!flight),
       awards:()=>BayMotorBook.achievements.map(a=>({...a,ready:a.earned(save,story),claimed:!!save.motorBook.claims[a.id]})),
       titles:Object.entries(save.motorBook.titles)},{
@@ -20123,12 +20138,12 @@
       selected:id=>{
         menuTab=id;friendTabBody=null;
         panel=id==="multiplayer"?"friend-drive":id==="pause"?"pause":"journal";
-        $("panel").setAttribute("data-screen",panel);$("shade").className=id==="pause"?"rest-shade":"journal-shade";
+        $("panel").setAttribute("data-screen",panel);
       },
       multiplayer:mount=>{friendTabBody=mount;drawFriendPanel(mount);},
       pause:mount=>drawPausePage(mount,activity,pin),replays:drawChapterReplays,
       motors:showMotorClub,
-      directory:list=>drawJobDirectory(list,()=>{disposePauseMenu?.();body.replaceChildren();showJournal(body,"jobs");},noticePin),
+      directory:list=>drawJobDirectory(list,()=>openPanel("journal",true,"jobs"),noticePin),
       resolve:(x,z)=>{
         const point={x,z};
         if(BayGullKey.landFloor(x,z)!=null||bay.landing(x,z)||bay.navigable(x,z)||valid(x,z,.36))return {x,z,name:BayStreetNames.mapLabel(point)||district(point)};
@@ -20155,6 +20170,10 @@
     if(next==="journal-map"){next="journal";tab="map";}
     const menu=next==="journal"||next==="pause"||next==="friend-drive";
     if(menu&&!tab)tab=next==="friend-drive"?"multiplayer":next==="pause"?"pause":"jobs";
+    if(menu&&pauseMenu?.select&&!redraw){
+      if(tab===menuTab)closePanel();else pauseMenu.select(tab,true);
+      return;
+    }
     if(next==="ridge-wind"&&!atWindDial())return;
     if(next==="turnstile-rail"&&!atStoreStation("rack"))return;
     if(next==="civic-store"&&room?.place==="store"&&!atStoreStation("counter"))return;
@@ -20222,13 +20241,13 @@
     if(listening()){active.field.slice=null;active.field.armed=true;}
     if(active?.angling?.phase==="wind"){active.angling.phase="ready";active.angling.power=0;}
     if(pickup?.human.shot?.stage==="wind"){const p=pickup.human;p.shot=null;p.wind=0;p.action="dribble";courtMeter();}
-    onAir=null;paintPreview=null;pauseBackdrop=null;$("shade").className=shop?"paint-shade":menu?"journal-shade":"";
+    onAir=null;paintPreview=null;pauseBackdrop=null;$("shade").className=shop?"paint-shade":menu?"rest-shade":"";
     if(seatSearch&&next!=="under-seat")closeSeat();
     if(porchVisit&&next!=="pelican-porch")leavePorch();
     if(next!=="pelican-jacket")jacketBench=jacketView=null;
     streetResolution.suspendPresentation();
     keyLamp=null;releaseMouse();panel=next;keys.clear();resetPointer();sound.pause(true);$("hud").hidden=true;$("shade").hidden=false;$("panel").hidden=false;$("panel").setAttribute("data-screen",shop?"garage":next);$("panel").classList.toggle("city-menu",menu);
-    disposePauseMenu?.();disposePauseMenu=null;friendTabBody=null;menuTab=menu?tab:"";
+    pauseMenu?.dispose?.();pauseMenu=null;friendTabBody=null;menuTab=menu?tab:"";
     const b=$("panelBody");b.replaceChildren();$("panel").scrollTop=0;$("closePanel").focus({preventScroll:true});
     let title="",kicker="";
     if(skate.rider){skate.rider.charging=false;skate.rider.charge=0;}
@@ -20878,7 +20897,7 @@
     }
     $("panelTitle").textContent=title;$("panelKicker").textContent=kicker;
     $("panelCloseText").textContent=menu?"Resume":"Close";
-    if(menu&&tab==="pause")b.querySelector(".resume-game")?.focus({preventScroll:true});
+    if(menu)b.querySelector(tab==="pause"?".resume-game":"#pause-tab-"+tab)?.focus({preventScroll:true});
   }
   $("play").addEventListener("click",playStart);$("closePanel").addEventListener("click",closePanel);$("shade").addEventListener("click",closePanel);
   $("jobKey").onclick=()=>openPanel("journal");$("miniButton").onclick=()=>openPanel("journal-map");$("pauseKey").onclick=()=>openPanel("pause");

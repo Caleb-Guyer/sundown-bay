@@ -6,7 +6,7 @@
     center:point(-90.20,50.85),desk:point(-94.60,57.74,.16,Math.PI),dispatcher:point(-94.60,55.97),
     bay:point(-85.10,48.20,.12,Math.PI),threshold:point(-89.65,52.31,.16,-Math.PI/2),
     bed:point(-95.25,52.31,.16,-Math.PI/2),cot:point(-95.25,50.55,.84,-Math.PI/2),
-    door:point(-94.60,59.30),curb:point(-94.60,64.40,.105),rear:point(-84.96,50.96,.12),unload:point(-84.96,52.31,.12),
+    door:point(-94.60,59.30),wardDoor:point(-99.65,44.9,4.08,-Math.PI/2),curb:point(-94.60,64.40,.105),rear:point(-84.96,50.96,.12),unload:point(-84.96,52.31,.12),
     nurse:point(-97.08,50.54,.16,Math.PI/2),
     waitSeat:point(-98.74,56.98,.6775,Math.PI/2),waitVisitor:point(-98.74,56.24,.6775,Math.PI/2),
     waitApproach:point(-97.82,56.98,.16,-Math.PI/2),

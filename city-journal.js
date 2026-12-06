@@ -56,8 +56,11 @@
     const shell=el("div","pause-shell"),bar=el("div","pause-bar"),tabs=el("div","pause-tabs"),view=el("section","pause-view");
     tabs.setAttribute("role","tablist");tabs.setAttribute("aria-label","Pause menu");
     view.id="pause-view";view.setAttribute("role","tabpanel");
-    const stats=el("div","pause-stats");stats.append(el("span","",data.area+" · "+data.time),el("strong","",data.balance));
-    bar.append(tabs,stats);shell.append(bar,view);body.append(shell);
+    const commands=el("div","pause-commands"),stats=el("div","pause-stats"),balance=el("strong","",data.balance);
+    stats.setAttribute("aria-label","Wallet");stats.append(balance);
+    const resume=button("Resume game","resume-game",actions.resume);
+    resume.setAttribute("aria-keyshortcuts","Escape");resume.append(el("kbd","","Esc"));
+    commands.append(stats,resume);bar.append(tabs);shell.append(commands,bar,view);body.append(shell);
     let releaseMap=null;
     const ids=["pause","map","jobs","story","motors","multiplayer","achievements","settings"],buttons=[];
     function select(id,focus=false){
@@ -156,8 +159,8 @@
       view.append(heading("","Achievements"));const list=el("div","award-list");
       for(const a of data.awards()){
         const row=el("article","award-line");row.append(el("strong","",a.name),el("small","",a.hint));
-        if(a.ready&&!a.claimed)row.append(button("Claim $"+a.pay,"pause-action",()=>actions.claim(a.id,balance=>{
-          stats.children[1].textContent=balance;
+        if(a.ready&&!a.claimed)row.append(button("Claim $"+a.pay,"pause-action",()=>actions.claim(a.id,updatedBalance=>{
+          balance.textContent=updatedBalance;
           if(Array.from(view.children).includes(list))select("achievements");
         })));else row.append(el("span","award-state",a.claimed?"Paid":"$"+a.pay+" · Locked"));
         list.append(row);
@@ -185,12 +188,13 @@
       const performance=Array.from(sidebar.children).find(child=>child.id==="performance-tools");
       if(performance){
         const jump=button("Performance","settings-performance-link",()=>{
-          performance.open=true;performance.children[0].focus({preventScroll:true});performance.scrollIntoView?.({block:"nearest"});
+          performance.open=true;const summary=performance.children[0];summary.focus({preventScroll:true});summary.scrollIntoView?.({block:"nearest"});
         });
         jump.setAttribute("aria-controls",performance.id);title.append(jump);
       }
     }
-    select(initial);return ()=>{releaseMap?.();releaseMap=null;};
+    select(initial);
+    return {select,dispose(){releaseMap?.();releaseMap=null;}};
   }
   function directory(body){
     const rows=Array.from(body.children).filter(x=>x.tagName==="BUTTON");
