@@ -102924,6 +102924,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       const zone=countyCrew.site;
       const working=zone&&Math.abs(zone.rack.x-v.x)<23&&Math.abs(zone.rack.z-v.z)<23&&!BayLastCone.done(zone);
       if(working)ahead(countyCrew.worker,1.62,halfLength+1.35);
+      // Malik walks around the loan car to change seats when he collects it.
+      if((gull.reclaim||gull.drive?.phase==="board")&&gull.assessor.seat<1&&!gull.assessor.down)
+        ahead(gull.assessor,1.65,halfLength+1.25);
       if(active?.story?.field)ahead(active.story.mara,1.5,3);
       if(transfer){
         const a=transfer,s=bayCarLayout(a.v.kind);
