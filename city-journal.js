@@ -176,10 +176,10 @@
       const refresh=()=>{
         const group=[list,audio].find(g=>Array.from(g.children).includes(document.activeElement));
         const index=group?Array.from(group.children).indexOf(document.activeElement):-1;
-        list.replaceChildren();audio.replaceChildren();actions.settings(list,audio,refresh);
+        list.replaceChildren();audio.replaceChildren();actions.settings(list,refresh,audio);
         if(group)group.children[index]?.focus({preventScroll:true});
       };
-      actions.settings(list,audio,refresh);
+      actions.settings(list,refresh,audio);
       const controls=el("details","pause-bindings");controls.append(el("summary","","Keyboard & mouse"));actions.controls(controls);sidebar.append(controls);
       actions.performance?.(sidebar);
     }

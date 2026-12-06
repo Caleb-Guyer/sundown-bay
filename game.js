@@ -18970,7 +18970,7 @@
     allControls.push(["E → Space","Bail out of an aircraft and open your parachute"],["A / D · W / S","Turn the canopy, glide and flare"]);
     for(const [key,text] of allControls){const span=document.createElement("span"),k=document.createElement("kbd");k.textContent=key;span.append(k,document.createTextNode(text));keysList.append(span);}advanced.append(keysList);b.append(advanced);
   }
-  function drawSettings(b,audio,refresh){
+  function drawSettings(b,refresh,audio=b){
     const cameraDetail=!hasStreetView()?"Lightweight overhead rendering is active.":
       !isTop()&&view.budgetStreet?"Street is using reduced 3D detail.":"Third-person street view or the overhead map.";
     const gfx=makeButton("Camera view",cameraDetail,isTop()?"Overhead":"Street",()=>{manualTop=!manualTop;if(manualTop)motos.cockpit=false;saveCamera();refresh();});gfx.disabled=!hasStreetView();

@@ -81109,10 +81109,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       const refresh=()=>{
         const group=[list,audio].find(g=>Array.from(g.children).includes(document.activeElement));
         const index=group?Array.from(group.children).indexOf(document.activeElement):-1;
-        list.replaceChildren();audio.replaceChildren();actions.settings(list,audio,refresh);
+        list.replaceChildren();audio.replaceChildren();actions.settings(list,refresh,audio);
         if(group)group.children[index]?.focus({preventScroll:true});
       };
-      actions.settings(list,audio,refresh);
+      actions.settings(list,refresh,audio);
       const controls=el("details","pause-bindings");controls.append(el("summary","","Keyboard & mouse"));actions.controls(controls);sidebar.append(controls);
       actions.performance?.(sidebar);
     }
@@ -107993,7 +107993,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     allControls.push(["E → Space","Bail out of an aircraft and open your parachute"],["A / D · W / S","Turn the canopy, glide and flare"]);
     for(const [key,text] of allControls){const span=document.createElement("span"),k=document.createElement("kbd");k.textContent=key;span.append(k,document.createTextNode(text));keysList.append(span);}advanced.append(keysList);b.append(advanced);
   }
-  function drawSettings(b,audio,refresh){
+  function drawSettings(b,refresh,audio=b){
     const cameraDetail=!hasStreetView()?"Lightweight overhead rendering is active.":
       !isTop()&&view.budgetStreet?"Street is using reduced 3D detail.":"Third-person street view or the overhead map.";
     const gfx=makeButton("Camera view",cameraDetail,isTop()?"Overhead":"Street",()=>{manualTop=!manualTop;if(manualTop)motos.cockpit=false;saveCamera();refresh();});gfx.disabled=!hasStreetView();
