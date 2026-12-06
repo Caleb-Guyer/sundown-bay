@@ -108073,7 +108073,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const drain=curbDrain(),corner=cornerAction();
     const luggageHint=bellHint();
     const clock=nearbyClock();
-    const localRun=motorRaceHint()||greenHud();
+    const motorHint=motorRaceHint(),localRun=motorHint||greenHud();
     if(motorRun){
       $("objective").hidden=false;$("objectiveTag").textContent=motorRun.event.name;
       $("objectiveText").textContent=localRun[1];
@@ -108316,6 +108316,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     else if(phoneHint)contextHint(...phoneHint);
     else if(!room&&!active&&onStreetFeet()&&dist(hero,BayMotorPark.paddock)<4)contextHint("F","Palma Motor Park · Race entries and car collection");
     else if(nearNeedle())contextHint("F","Play Needle Drop · Tideway Arcade");
+    else if(motorHint?.[0]==="H")contextHint(...motorHint);
     else if(canUseSeat()&&!heat&&BayJunctionTurns.waitingDriver(car,cars))contextHint("L","Flash the waiting driver through");
     else if(car&&!active&&!heat&&BayBoulevardLanes.candidate(car,cars,streetTime))contextHint("H","Ask the driver behind to let you in");
     else if(carRadios.offer&&windowListener()){
