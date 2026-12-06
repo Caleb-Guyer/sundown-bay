@@ -1,0 +1,65 @@
+const assert=require("node:assert/strict");
+const coastKeys=require("./coast-driver.cjs");
+
+// The recorded route follows pavement through the five posted intersections.
+// Extend past the last flag so the pilot keeps rolling through the finish line.
+function mileRoad(){
+  const coordinates=[[1,-50],[1,-5],[1,.8],[6,1],[18,0],[65,0],[70,.6],[72.2,2],[73.2,5],
+    [73.2,66],[73.6,71.2],[76.3,73.1],[83,72.4],[133,72.5],[139,73.1],[142,74.4],
+    [143.8,77.5],[144.4,83],[143,132],[143,146],[143,153]];
+  const track=BayCab.track(coordinates.map(([x,z])=>({x,z})));
+  return {track,sample(at,lane=0){
+    const p=track.sample(at);
+    p.x+=Math.cos(p.yaw)*lane;p.z-=Math.sin(p.yaw)*lane;return p;
+  }};
+}
+
+async function marqueeMile({js,key,tap,verify,snap,mode}){
+  const saved="JSON.parse(localStorage.getItem('sundownBay.v1'))";
+  const initial=await js(saved+".marqueeFinish?.at||0");
+  await js(`{const p=BayMotorPark.mile.playerGrid;
+    Object.assign(q.parkCar,p);BayDriving.settle(q.parkCar);
+    const step=BayMotorPark.Run.prototype.step;
+    BayMotorPark.Run.prototype.step=function(){if(this.event.id==="neon")q.mile=this;return step.apply(this,arguments);};
+    const road=(${mileRoad})();const pilot={cruise:true};
+    q.mileKeys=()=>(${coastKeys})({...q.radar,streetCar:q.parkCar,cars:q.fleet,
+      coastCup:{phase:"race",clock:q.mile.time}},pilot,road);
+  }`);
+  await verify("q.driver===q.parkCar&&document.querySelector('#context').innerText.includes('Marquee Mile')");
+  await tap("KeyH");await verify("q.mile?.mileRival?.v?.garageKey==='marquee-mile/paz'&&document.querySelector('#objectiveTag').textContent==='Marquee Mile'");
+  await verify("!document.querySelector('#motorPosition').hidden&&document.querySelector('#motorPosition').textContent.endsWith(' / 2')");
+  await snap("marquee-mile-grid");
+  const held=new Set(),deadline=Date.now()+155000,gates=new Set();let photographed=false;
+  try{
+    while(Date.now()<deadline){
+      const step=await js(`({gate:q.mile.gate,done:q.mile.finish!==null,keys:q.mile.time<0?[]:q.mileKeys(),active:document.querySelector('#objectiveTag').textContent,
+        rival:q.mile.mileRival.at,player:q.mile.progress,x:q.parkCar.x,z:q.parkCar.z})`);
+      gates.add(step.gate);
+      if(step.done)break;
+      assert.equal(step.active,"Marquee Mile","Race ended early: "+JSON.stringify(step));
+      if(step.gate>=3&&!photographed){
+        await verify("document.querySelector('#roadTurn').textContent.includes('Paz Luján')");
+        await snap("marquee-mile-field");photographed=true;
+      }
+      for(const code of held)if(!step.keys.includes(code)){await key("keyUp",code);held.delete(code);}
+      for(const code of step.keys)if(!held.has(code)){await key("keyDown",code);held.add(code);}
+      await new Promise(resolve=>setTimeout(resolve,65));
+    }
+  }finally{for(const code of held)await key("keyUp",code);}
+  assert(gates.size>=5,"Player must pass each Marquee street gate: "+[...gates]);
+  await verify(saved+".marqueeFinish?.at>"+initial+"&&document.querySelector('#motorPosition').hidden");
+  const receipt=await js(saved+".marqueeFinish");
+  assert.equal(receipt.total,2);assert([1,2].includes(receipt.place)&&receipt.seconds>0);
+  // Clear the stripe and leave the Marlin stopped for the next free-roam exit.
+  await key("keyDown","KeyW");
+  try{await verify("q.parkCar.z>142.5",8000);}finally{await key("keyUp","KeyW");}
+  await key("keyDown","Space");
+  try{await verify("Math.abs(q.parkCar.speed)<.32",9000);}finally{await key("keyUp","Space");}
+  await verify("q.mile.mileRival.finish>0&&q.mile.mileRival.v?.plate==='REEL 35'",65000);
+  await tap("KeyJ");await js("document.querySelector('#pause-tab-motors').click()");
+  await verify("[...document.querySelectorAll('#pause-view button')].some(b=>b.textContent.includes('Marquee Mile')&&b.textContent.includes('Last finish')&&b.textContent.includes("+JSON.stringify(receipt.seconds.toFixed(2))+"))");
+  await snap("marquee-mile-receipt");await tap("Escape");await verify("document.querySelector('#panel').hidden");
+  console.log("PASS",mode,"Marquee Mile by keyboard from H to the Pier Road finish. Paz and the player's classified finish are on the motor card.",receipt);
+}
+module.exports=marqueeMile;
+module.exports.road=mileRoad;

@@ -200,9 +200,20 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
 #context.servicing {border-color:#496967;min-width:12rem}
 #context.servicing::after {content:"";position:absolute;left:0;right:0;bottom:-2px;height:3px;background:#a9ebbc;transform:scaleX(var(--repair-fill,0));transform-origin:left}
 #context kbd {margin-right:7px;color:var(--mint)}
-#objective {left:23px;bottom:calc(clamp(103px,16.3vmin,151px) + 37px);max-width:min(350px,45vw);padding:7px 12px;border-left:3px solid var(--amber);background:linear-gradient(90deg,#152d30f4 72%,#152d3070)}
+#driveReadouts {display:contents}
+#objective,#driveReadouts:has(#motorPosition:not([hidden])) {left:23px;bottom:calc(clamp(103px,16.3vmin,151px) + 37px)}
+#objective {max-width:min(350px,45vw);padding:7px 12px;border-left:3px solid var(--amber);background:linear-gradient(90deg,#152d30f4 72%,#152d3070)}
 #motorPosition {float:left;min-width:3.6em;margin:0 .65em 0 0;padding:.22em .48em .22em 0;border-right:1px solid #dbc18a80;color:#ffda85;font:italic 800 clamp(1.3rem,2.5vmin,1.75rem)/1.3 "Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
-#objective:has(#motorPosition:not([hidden])) {min-width:min(270px,59vw);max-width:min(380px,75vw)}
+/* Pin race timing above the radar. A station change grows upward from it, even during a multiline news bulletin. */
+#driveReadouts:has(#motorPosition:not([hidden])) {position:absolute;display:flex;flex-direction:column;gap:3px;width:min(340px,66vw)}
+#driveReadouts:has(#motorPosition:not([hidden])) #objective {position:static;max-width:none}
+#driveReadouts:has(#motorPosition:not([hidden])) #receiverCard {
+  position:static;display:grid;grid-template-columns:fit-content(46%) minmax(0,1fr);align-items:baseline;gap:2px 8px;
+  margin:0;width:auto;max-width:none;padding:4px 9px;border:0;border-left:3px solid #84ae9e;border-radius:0;background:#1a2e32f0
+}
+#driveReadouts:has(#motorPosition:not([hidden])) #radioScale {display:none}
+#driveReadouts:has(#motorPosition:not([hidden])) #receiverTitle {margin:0;line-height:1.15}
+#driveReadouts:has(#motorPosition:not([hidden])) :is(#receiverCredit,#receiverWire) {grid-column:1 / -1;margin:0;padding:0;border:0;font-size:.76rem;overflow-wrap:anywhere}
 #objectiveTag {display:block;font-size:.68rem;color:#ffc883;margin-bottom:3px}
 #objectiveText {font-size:.91rem;font-weight:640}
 #wageEnvelopes:not([hidden]) {display:block;width:min(218px,100%);height:auto;margin:5px 0 2px;border-radius:2px}
@@ -212,15 +223,15 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
 #wakeTiming progress{width:100%;height:6px;accent-color:#e5ad65}
 #wakeTiming label+label progress{accent-color:#78bab2}
 #minuteSheet:not([hidden]){display:block;width:min(244px,100%);height:auto;margin:6px 0 2px}
-#objective:has(#minuteSheet:not([hidden]))~#speech{left:min(38vw,385px);right:min(23vw,240px);width:auto;max-width:560px;margin-inline:auto;transform:none}
-@media(max-width:759px){#objective:has(#minuteSheet:not([hidden]))~#speech{left:auto;right:2%;top:22%;bottom:auto;max-width:42vw}}
+#driveReadouts:has(#minuteSheet:not([hidden]))~#speech{left:min(38vw,385px);right:min(23vw,240px);width:auto;max-width:560px;margin-inline:auto;transform:none}
+@media(max-width:759px){#driveReadouts:has(#minuteSheet:not([hidden]))~#speech{left:auto;right:2%;top:22%;bottom:auto;max-width:42vw}}
 #wakeBadge:not([hidden]){position:absolute;right:3%;bottom:clamp(98px,21%,172px);transform:rotate(-3deg);border:2px ridge #cead71;border-radius:3px;padding:4px 8px;background:#8b693b;color:#fff0cd;font:bold 11px monospace;letter-spacing:.04em;pointer-events:none}
 #overhead:not([hidden]) ~ #wakeBadge{right:20px;bottom:149px;transform:none}
 @media(max-height:459px){#overhead:not([hidden]) ~ #wakeBadge{bottom:118px}}
 #game.in-chapter #wakeBadge{visibility:hidden}
 #julesPhone:not([hidden]){display:grid;gap:3px;width:fit-content;max-width:100%;margin:.45rem 0 .12rem;padding:.36rem .55rem;border-left:3px solid #69775d;border-radius:2px;background:#bfcca2;color:#233328;text-shadow:none;font:650 .77rem/1.18 "IBM Plex Mono",Consolas,monospace}
 #julesCaller{font-size:.69rem;letter-spacing:.035em;text-transform:uppercase}
-#objective:has(#julesPhone:not([hidden]))~#speech{left:auto;right:2%;bottom:19%;transform:none;box-sizing:border-box;max-width:min(430px,44vw);text-align:left}
+#driveReadouts:has(#julesPhone:not([hidden]))~#speech{left:auto;right:2%;bottom:19%;transform:none;box-sizing:border-box;max-width:min(430px,44vw);text-align:left}
 #roadTurn {display:block;margin-top:2px;color:#adebd4;font:650 .81rem/1.15 "DM Sans","Segoe UI",sans-serif}#roadTurn:empty {display:none}
 #dashHud {position:absolute;top:83px;left:23px;width:min(256px,45vw);padding:9px 12px 10px;background:linear-gradient(104deg,#153334fa 70%,#183839e8);border-left:3px solid #ef9c75;box-shadow:0 3px 9px #162b2d38}
 .dash-heading {display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:#ffce9e;font:italic 700 1.12rem Georgia,serif}
@@ -432,13 +443,13 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
 }
 @media(max-width:620px) {
   #dashHud {left:12px;top:70px;width:min(213px,56vw);padding:7px 8px}.dash-heading{font-size:1rem}
-  .location,.radar,#objective {left:12px}.account,.vehicle,.shortcuts {right:12px}
+  .location,.radar,#objective,#driveReadouts:has(#motorPosition:not([hidden])) {left:12px}.account,.vehicle,.shortcuts {right:12px}
   #title {width:min(78vw,320px)}.intro-inner {margin-left:5vw}
   .radar {width:88px;height:88px}.shortcuts {gap:3px}.shortcuts button {padding:5px}.shortcuts kbd {display:none}
   .vehicle strong {font-size:2rem}#context {bottom:16%;max-width:87%;font-size:.79rem}
   #hud.friend-passenger #context {left:108px;right:100px;width:fit-content;max-width:calc(100% - 208px);margin-inline:auto;transform:none}
   #hud.friend-passenger #mode {display:none}
-  #objective {bottom:119px}#toast {top:14%;max-width:83%}#speech {bottom:25%;max-width:88vw}
+  #objective,#driveReadouts:has(#motorPosition:not([hidden])) {bottom:119px}#toast {top:14%;max-width:83%}#speech {bottom:25%;max-width:88vw}
   .panel {padding:14px}.controls {gap:5px}.map-legend {gap:8px}
 }
 .ferry-ticket {display:block;width:100%;height:auto;background:#e1d5b0;margin:6px 0 12px}
@@ -918,10 +929,6 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
       </aside>
       <div id="streetWeapon" hidden></div><i id="streetSight" aria-hidden="true" hidden></i>
       <div class="location"><span class="area-kicker">SUNDOWN BAY <time id="cityTime"></time></span><strong id="district">Ocean Drive</strong><span id="streetName" hidden></span><span id="rankCaption" hidden></span></div>
-      <aside id="receiverCard" aria-label="Car radio" hidden>
-        <canvas id="radioScale" width="480" height="80" aria-hidden="true"></canvas>
-        <small id="receiverStation"></small><strong id="receiverTitle"></strong><span id="receiverCredit"></span><p id="receiverWire" hidden></p>
-      </aside>
       <section id="boothReadout" aria-label="Sol FM mixing desk" hidden>
         <div class="sleeve-names"><span><i>A</i> <b id="boothA"></b></span><span><i>B</i> <b id="boothB"></b></span></div>
         <canvas id="boothMeter" width="680" height="176" aria-label="Outgoing and incoming beat lights and crossfader"></canvas>
@@ -944,13 +951,20 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
         <span id="blockCall" class="dispatch-call" hidden></span><span id="airCall" class="dispatch-call" hidden></span>
       </div>
       <button id="miniButton" class="radar" title="Open city map (M)" aria-label="Open city map"><canvas id="mini" width="200" height="200"></canvas><span class="north" id="radarNorth">N</span><span class="map-key">M</span></button>
-      <div id="objective" hidden><strong id="motorPosition" aria-label="Race position" hidden></strong><span id="objectiveTag"></span><b id="objectiveText"></b><small id="roadTurn"></small>
-        <canvas id="voiceMeter" width="258" height="83" aria-label="Interview recorder level and tape progress" hidden></canvas>
-        <div id="wakeTiming" hidden><label>ROAD <progress id="wakeRoad" max="1"></progress></label><label>LUZ <progress id="wakeWater" max="1"></progress></label></div>
-        <canvas id="minuteSheet" width="300" height="106" aria-label="Romy’s three checkpoint times" hidden></canvas>
-        <div id="julesPhone" role="status" hidden><strong id="julesCaller"></strong><span id="julesAnswer"></span></div>
-        <canvas id="wageEnvelopes" width="278" height="105" aria-label="Jules gathering the loose wage envelopes in the passenger footwell" hidden></canvas>
-        <div id="ferryMeter" role="progressbar" aria-label="Steady alongside the ferry" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div></div>
+      <div id="driveReadouts">
+        <aside id="receiverCard" aria-label="Car radio" hidden>
+          <canvas id="radioScale" width="480" height="80" aria-hidden="true"></canvas>
+          <small id="receiverStation"></small><strong id="receiverTitle"></strong><span id="receiverCredit"></span><p id="receiverWire" hidden></p>
+        </aside>
+        <div id="objective" hidden><strong id="motorPosition" aria-label="Race position" hidden></strong><span id="objectiveTag"></span><b id="objectiveText"></b><small id="roadTurn"></small>
+          <canvas id="voiceMeter" width="258" height="83" aria-label="Interview recorder level and tape progress" hidden></canvas>
+          <div id="wakeTiming" hidden><label>ROAD <progress id="wakeRoad" max="1"></progress></label><label>LUZ <progress id="wakeWater" max="1"></progress></label></div>
+          <canvas id="minuteSheet" width="300" height="106" aria-label="Romy’s three checkpoint times" hidden></canvas>
+          <div id="julesPhone" role="status" hidden><strong id="julesCaller"></strong><span id="julesAnswer"></span></div>
+          <canvas id="wageEnvelopes" width="278" height="105" aria-label="Jules gathering the loose wage envelopes in the passenger footwell" hidden></canvas>
+          <div id="ferryMeter" role="progressbar" aria-label="Steady alongside the ferry" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
+        </div>
+      </div>
       <div id="regattaHud" aria-label="Breakwater Run race timing" hidden>
         <div class="race-head"><strong id="raceCourse"></strong><b id="racePlace"></b></div>
         <div class="race-time"><strong id="raceTime"></strong><span id="raceGate"></span></div>
@@ -1396,6 +1410,6 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   "tailgate-art.js",
   "game.js"
 ]</script>
-  <script src="sundown.js?v=45dfafce58ca327f"></script>
+  <script src="sundown.js?v=99de23878dfce2f1"></script>
 </body>
 </html>

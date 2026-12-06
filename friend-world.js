@@ -177,8 +177,9 @@
     }
     row(key,v){
       const s=this.seats.get(key)||[];
+      const streetDriver=v.mileCar?v.owner?.phase==="drive"&&!v.owner.down&&!v.downSeats?.[-1]:!!v.path;
       return [key,v.kind,/^#[0-9a-f]{6}$/i.test(v.color)?v.color:"#293e52",position(v),
-        condition(v)|(this.env.police(v)?4:0)|(v.path&&!s[0]?8:0),
+        condition(v)|(this.env.police(v)?4:0)|(streetDriver&&!s[0]?8:0),
         v.countyArmor||"",s[0]||"",s[1]||"",round(v.brakes,100),fittings(v),BayFriendContacts.wear(v),this.contacts.revision(key)];
     }
     broadcast(target,blocks){

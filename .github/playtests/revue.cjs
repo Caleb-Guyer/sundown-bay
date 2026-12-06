@@ -48,6 +48,7 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await tap("KeyH");await verify("document.querySelector('#objectiveTag').textContent==='Palma Club Circuit'");
   const fieldVisible="document.querySelector('#motorPosition:not([hidden])')&&q.fleet.filter(v=>v.parkDriver).length===3";
   await verify(fieldVisible+"&&document.querySelector('#motorPosition').textContent==='3rd / 4'");
+  await require("./race-readouts.cjs")({js,tap,verify});
   await snap("palma-paved-grid");
   await verify("document.querySelector('#objectiveText').textContent.includes('Gate 1/')");
   const held=new Set(),deadline=Date.now()+20000;
@@ -73,6 +74,7 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await tap("KeyJ");await js("document.querySelector('#pause-tab-motors').click()");
   await js("[...document.querySelectorAll('#pause-view button')].find(b=>b.innerText.includes('Withdraw from')).click()");
   await verify("document.querySelector('#motorPosition').hidden&&q.clayField.every(v=>q.fleet.includes(v))");
+  await require("./marquee-mile.cjs")({js,key,tap,verify,snap,mode});
   await tap("KeyE");await verify("!q.driver&&!q.seat");
   await js(`q.ride=q.fleet.find(v=>v.garageKey==="coupe@149.00,-22.80");
     Object.assign(q.ride,{x:96,z:521,yaw:-Math.PI/4});BayDriving.settle(q.ride);true`);

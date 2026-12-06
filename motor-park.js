@@ -224,6 +224,156 @@
     p.yaw=Math.atan2(front.x-back.x,front.z-back.z);
     p.x+=lane*Math.cos(p.yaw);p.z-=lane*Math.sin(p.yaw);return p;
   }
+  const mile={
+    playerGrid:{x:1,z:-43,yaw:0},rivalGrid:{x:5.15,z:-43,yaw:0},
+    home:{x:5.15,z:-50,yaw:0,dir:0},finishBay:{x:124,z:149.10,yaw:-Math.PI/2,dir:3}
+  };
+  const mileEvent=byId("neon"),mileSplits=[0];
+  for(let i=1;i<mileEvent.points.length;i++)mileSplits.push(mileSplits[i-1]+gap(mileEvent.points[i-1],mileEvent.points[i]));
+  function mileProgress(p,gate){
+    if(gate>=mileSplits.length)return mileSplits.at(-1);
+    const a=mileEvent.points[gate-1],b=mileEvent.points[gate],length=mileSplits[gate]-mileSplits[gate-1];
+    return mileSplits[gate-1]+limit(((p.x-a.x)*(b.x-a.x)+(p.z-a.z)*(b.z-a.z))/length,0,length);
+  }
+  let mileRoad;
+  function mileLine(){
+    if(mileRoad)return mileRoad;
+    // Follow the right-hand lanes between intersections. Briefly hold the apex
+    // at Tideway and Marquee to pass through the same five flag gates as the player.
+    const corners=[[5.15,-43],[2.6,-28],[2.6,1.8],[9.5,1.8],[20,-2.5],[54,-2.5],[74.5,.6],
+      [74.5,73.2],[82,73.8],[91,69.6],[118,69.6],[146.4,72.8],[146.4,111],[143.9,131],[143.9,146.5],
+      [136,146.5],[129,149.1],[104,149.1]].map(point);
+    const pts=[corners[0]];
+    for(let i=1;i<corners.length-1;i++){
+      const a=corners[i-1],b=corners[i],c=corners[i+1],l=gap(a,b),n=gap(b,c);
+      const radius=Math.min(5.8,l*.32,n*.32),start=lerp(b,a,radius/l),end=lerp(b,c,radius/n);
+      for(let j=0;j<=6;j++){const u=j/6;pts.push(lerp(lerp(start,b,u),lerp(b,end,u),u));}
+    }
+    pts.push(corners.at(-1));mileRoad=BayCab.track(pts);
+    mileRoad.flags=mileEvent.points.slice(1).map((flag,i)=>{
+      for(let j=1;j<mileRoad.pts.length;j++){
+        const prev=mileRoad.pts[j-1],next=mileRoad.pts[j],fraction=crossedGate(prev,next,mileEvent.points[i],flag);
+        if(fraction!==null)return prev.at+(next.at-prev.at)*fraction;
+      }
+    });
+    return mileRoad;
+  }
+  class MileRival{
+    constructor(v,clear){
+      this.v=v;this.clear=clear;this.path=mileLine();this.cursor=this.path.closest(v).at;
+      this.stop=this.path.closest(mile.finishBay).at;this.lane=0;this.targetLane=0;
+      this.at=0;this.gate=1;this.clock=0;this.finish=null;this.scan=0;this.blocked=0;
+      this.reverse=0;this.parked=false;this.retired=false;this.home=false;this.homeRequested=false;
+      this.lastX=v.x;this.lastZ=v.z;
+    }
+    retire(){
+      this.retired=true;this.parked=false;this.homeRequested=false;
+      BayDriving.settle(this.v);
+    }
+    returnHome(clear){
+      if(clear)this.clear=clear;
+      if(this.retired||this.home||this.returning)return false;
+      this.homeRequested=true;
+      if(this.parked){
+        this.path=BayCab.route({...this.v,dir:3},mile.home,true);
+        this.cursor=this.lane=this.targetLane=this.scan=this.reverse=this.blocked=0;
+        this.stop=this.path.length;this.returning=true;this.parked=false;
+      }
+      return true;
+    }
+    pose(at,lane,center){
+      const stripe=this.path.flags?.[this.gate-1];
+      if(stripe!==undefined){
+        // Narrow the passing lanes as the car commits to a flagged intersection.
+        // A pass down the far edge of the street can otherwise miss the flag.
+        const width=1.95+Math.max(0,Math.abs(at-stripe)-5.5)*.42;
+        lane=limit(lane,-width,width);
+      }
+      if(center)return {x:center.x+Math.cos(center.yaw)*lane,z:center.z-Math.sin(center.yaw)*lane,yaw:center.yaw};
+      return pitPose(this.path,Math.max(0,Math.min(at,this.stop)),lane);
+    }
+    scanLane(){
+      const v=this.v,left=this.stop-this.cursor;
+      // Leave enough room for the next car to cross the finish before pulling
+      // over. A parked van in the first bay leaves two more curb spaces ahead.
+      if(!this.returning&&this.finish!==null&&left<15&&this.stop+7.5<this.path.length&&
+        !this.clear(v,this.pose(this.stop,0)))this.stop+=8;
+      this.scan=.17;
+      const distances=[1,3,6,10,15,21],center=distances.map(d=>this.pose(this.cursor+d,0));
+      const heading=yawChange(center[0].yaw,center[3].yaw);
+      this.cruise=Math.min(this.finish===null&&!this.homeRequested?18.8:11,Math.sqrt(7.5/Math.max(.01,Math.abs(heading)/9)));
+      let best=-Infinity;
+      for(const lane of [0,-2.85,2.65,-4.9]){
+        let open=0;
+        for(let i=0;i<center.length;i++){
+          const d=distances[i],off=lane*limit((left-d)/6,0,1),pose=this.pose(this.cursor+d,off,center[i]);
+          if(!this.clear(v,pose))break;
+          open=d;
+        }
+        const step=limit(lane-this.lane,-.34,.34);
+        const merging=this.clear(v,this.pose(this.cursor+.25,this.lane+step))||this.clear(v,this.pose(this.cursor,this.lane+step));
+        const score=open-.30*Math.abs(lane)-.55*Math.abs(lane-this.lane)-(merging?0:24);
+        if(score>best){best=score;this.targetLane=lane;this.room=open;}
+      }
+    }
+    step(dt){
+      if(this.parked||this.retired||dt<=0)return;
+      const v=this.v;
+      if(v.wrecked||v.downSeats?.[-1]||v.streetClaim){this.retire();return;}
+      if(Math.abs(v.x-this.lastX)+Math.abs(v.z-this.lastZ)>.02){
+        // Resume from the tire position after a sideswipe or a rear-end hit.
+        this.cursor=Math.min(this.stop,this.path.closest(v,this.cursor).at);
+        const center=this.pose(this.cursor,0);
+        this.lane=(v.x-center.x)*Math.cos(center.yaw)-(v.z-center.z)*Math.sin(center.yaw);
+        this.scan=0;
+      }
+      this.clock+=dt;
+      if((this.scan-=dt)<=0)this.scanLane();
+      const previous={x:v.x,z:v.z},left=this.stop-this.cursor,oldSpeed=v.speed;
+      const target=this.reverse>0?-2.8:Math.min(this.cruise,Math.sqrt(10*left),2.2+Math.sqrt(12*this.room));
+      const speed=v.speed+limit(target-v.speed,-12*dt,5.9*dt);
+      let advance=limit(speed*dt,-this.cursor,left);
+      const preferred=this.targetLane*limit(left/6,0,1);
+      const lane=this.lane+limit(preferred-this.lane,-3.1*dt,3.1*dt);
+      let next=this.pose(this.cursor+advance,lane);
+      // The outside of a bend is longer than the center line it is sampled
+      // from. Keep a car going around a stopped van inside its speed budget.
+      const travel=gap(v,next),budget=(Math.abs(speed)+3.1)*dt;
+      if(travel>budget){
+        advance*=budget/travel;next=this.pose(this.cursor+advance,lane);
+        const distance=gap(v,next);
+        if(distance>budget)Object.assign(next,lerp(v,next,budget/distance));
+      }
+      if(!this.clear(v,next)){
+        next=this.pose(this.cursor,lane);
+        if(this.clear(v,next)&&gap(v,next)<=budget+.015){v.x=next.x;v.z=next.z;this.lane=lane;}
+        this.lastX=v.x;this.lastZ=v.z;
+        v.vx=(v.x-previous.x)/dt;v.vz=(v.z-previous.z)/dt;v.speed=0;v.brakes=1;
+        this.blocked+=dt;
+        if(this.blocked>1.1&&left>1.2){
+          this.reverse=this.clear(v,this.pose(this.cursor-.6,this.lane))?1.05:0;
+          this.blocked=this.scan=0;
+        }
+        return;
+      }
+      this.blocked=0;this.reverse=Math.max(0,this.reverse-dt);
+      const elapsedYaw=yawChange(v.yaw,next.yaw);
+      Object.assign(v,next);this.lastX=v.x;this.lastZ=v.z;
+      v.vx=(next.x-previous.x)/dt;v.vz=(next.z-previous.z)/dt;v.speed=advance/dt;
+      v.steer=limit(elapsedYaw*.23/dt,-.48,.48);v.lean=limit(-v.steer*Math.abs(v.speed)*.014,-.10,.10);
+      v.wheelSpin=(v.wheelSpin||0)+advance/.32;v.reversing=advance<0;v.brakes=Number(target<oldSpeed-.2);
+      this.cursor+=advance;this.lane=lane;
+      if(!this.returning&&this.finish===null){
+        const points=mileEvent.points,t=crossedGate(previous,next,points[this.gate-1],points[this.gate]);
+        if(t!==null&&++this.gate===points.length)this.finish=this.clock-dt+dt*t;
+        this.at=mileProgress(next,this.gate);
+      }
+      if(this.stop-this.cursor<.02&&Math.abs(lane)<.13){
+        BayDriving.settle(v);this.parked=true;this.home=!!this.returning;
+        if(this.homeRequested&&!this.home)this.returnHome();
+      }
+    }
+  }
   function touches(v,pose,traffic,pullingOut=false){
     for(const car of traffic){
       if(car===v||Math.abs(car.x-pose.x)>=7||Math.abs(car.z-pose.z)>=7)continue;
@@ -241,9 +391,22 @@
     }
     get target(){return this.event.points[this.gate];}
     get place(){
+      if(this.mileRival){
+        const r=this.mileRival;
+        if(r.finish!==null)return this.finish===null||r.finish<this.finish?2:1;
+        return this.finish===null&&!r.retired&&r.at>this.progress?2:1;
+      }
       return 1+this.runners.filter(r=>r.finish!==null?this.finish===null||r.finish<this.finish:this.finish===null&&r.at>this.progress).length;
     }
+    startMile(v,clear){
+      if(this.event!==mileEvent||this.mileRival)return this.mileRival;
+      return this.mileRival=new MileRival(v,clear);
+    }
     playerSlot(slot=0){
+      if(this.event===mileEvent){
+        const row=Math.ceil(slot/2),x=slot>0&&slot%2===0?mile.rivalGrid.x:mile.playerGrid.x;
+        return {x,z:mile.playerGrid.z-row*7,yaw:0,kind:this.v.kind,gridAt:-row*7};
+      }
       // The three regulars keep their own staggered boxes. Room drivers join
       // behind the front row, leaving enough clearance for a full-length car.
       const lane=slot<2||slot%2===1?1.52:-1.52;
@@ -450,6 +613,10 @@
     step(dt){
       this.time+=dt;const v=this.v,p=this.prev,q=this.target;
       this.prev={x:v.x,z:v.z};if(this.time<=0)return false;
+      if(this.event===mileEvent){
+        this.mileRival?.step(Math.min(dt,this.time));
+        this.progress=mileProgress(v,this.gate);
+      }
       if(this.track){
         this.stepField(Math.min(dt,this.time));
         // Project only on the current sector. The opposite straight or a skipped
@@ -471,6 +638,7 @@
         if(this.lap===this.event.laps){
           this.finish=this.time-dt+dt*t;
           if(this.track)this.progress=this.lap*this.track.length;
+          else if(this.event===mileEvent)this.progress=mileSplits.at(-1);
           return true;
         }
         this.lap++;this.gate=1;
@@ -483,5 +651,5 @@
       if(r&&Number.isFinite(r.best)&&r.best>0&&r.best<7200)book[e.id]={best:r.best,win:r.win===true};}
     return book;
   }
-  window.BayMotorPark={events,invitations,drivers,pitBay,pitStand,fleetNumber,identifyCar,byId,paddock,access,dirtAccess,near,surface,world,chart,Run,records,standing,placings};
+  window.BayMotorPark={events,invitations,drivers,pitBay,pitStand,fleetNumber,identifyCar,byId,paddock,access,dirtAccess,near,surface,world,chart,Run,mile,records,standing,placings};
 })();

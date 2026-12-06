@@ -3,6 +3,7 @@
 (() => {
   "use strict";
   const phases=["grid","count","race","results"],statuses=["ready","racing","finished","out"];
+  const sharedEvent=event=>event?.circuit||event?.id==="neon";
   const participant=id=>id==="host"||typeof id==="string"&&/^guest[1-7]$/.test(id);
   const seconds=ms=>ms===null?null:ms/1000;
   const millis=t=>t===null?null:Math.round(1000*t);
@@ -68,12 +69,13 @@
       }
       if(p.verb!=="enter"||!BayFriendWorld.validVehicleId(p.key)||typeof p.event!=="string")return false;
       const event=BayMotorPark.byId(p.event),v=world.vehicles.get(p.key);
-      if(!event?.circuit||!v||v.wrecked||world.occupant(v,"driver")!==who)return this.refuse(who,"Take the driver's seat of a road car to join.");
+      if(!sharedEvent(event)||!v||v.wrecked||world.occupant(v,"driver")!==who)return this.refuse(who,"Take the driver's seat of a road car to join.");
       if(s&&s.phase!=="results"&&(s.phase!=="grid"||s.event!==event.id))return this.refuse(who,"Another Palma field is open. Wait for the next grid.");
       if(s?.phase==="grid"&&this.member(who))return this.member(who).key===p.key;
       const paddock=BayMotorPark.paddock;
-      if(Math.hypot(v.x-event.start.x,v.z-event.start.z)>45&&Math.hypot(v.x-paddock.x,v.z-paddock.z)>9||
-        Math.abs(v.speed)>4.5)return this.refuse(who,"Stop at the timing hut or the marked starting grid.");
+      const nearPaddock=event.circuit&&Math.hypot(v.x-paddock.x,v.z-paddock.z)<=9;
+      if(!nearPaddock&&Math.hypot(v.x-event.start.x,v.z-event.start.z)>45||
+        Math.abs(v.speed)>4.5)return this.refuse(who,event.circuit?"Stop at the timing hut or the marked starting grid.":"Stop at the Marquee Mile starting grid.");
       const reason=world.env.parkRaceEntry?.(event,v,s?.phase==="grid"?s:null);
       if(reason)return this.refuse(who,reason);
       if(!s||s.phase==="results"){
@@ -104,7 +106,9 @@
       const s=this.state;
       if(!s)return;
       const ai=this.world.env.parkRaceAI?.(s,dt);
-      if(Array.isArray(ai))s.ai=ai.slice(0,3).map(r=>({key:r.key,at:r.at||0,finish:r.finish??null,place:1}));
+      if(Array.isArray(ai))s.ai=ai.slice(0,3).map(r=>({
+        key:r.key,at:r.at||0,finish:r.finish??null,status:r.retired?"out":undefined,place:1
+      }));
     }
     rank(){
       const s=this.state;
@@ -114,7 +118,10 @@
       const s=this.state;
       if(!s||s.phase==="grid"||s.phase==="results")return;
       if(s.members.some(m=>m.status==="racing"||m.status==="ready"))return;
-      this.stopped=Math.max(0,Math.min(1200,this.time(now)));s.phase="results";
+      const clock=this.time(now),tail=s.ai.filter(r=>r.finish===null&&r.status!=="out");
+      if(tail.length&&s.members.some(m=>m.status==="finished")&&clock<Math.min(1200,this.finishDeadline))return;
+      for(const r of tail)r.status="out";
+      this.stopped=Math.max(0,Math.min(1200,clock));s.phase="results";
       this.updateAI(0);this.rank();this.runs.clear();
     }
     tick(now){
@@ -160,7 +167,9 @@
           }
           m.at=run.progress;m.gate=run.gate;m.lap=run.lap;
         }
-        this.updateAI(Math.min(dt,.25));this.rank();this.finishIfDone(now);
+        this.updateAI(clock>=Math.min(1200,this.finishDeadline)?0:Math.min(dt,.25));
+        for(const r of s.ai)if(r.finish!==null)this.finishDeadline=Math.min(this.finishDeadline,r.finish+90);
+        this.rank();this.finishIfDone(now);
       }
       this.publish(now,changed||joined);
     }
@@ -171,10 +180,12 @@
       const pack=r=>[Math.round(r.at*10),millis(r.finish),r.place];
       const board=s?[s.id,s.event,s.phase,s.leader,s.members.map(m=>[m.id,m.name,m.key,m.slot,m.lap,m.gate,m.status,...pack(m)]),
         s.ai.map(r=>[r.key,...pack(r)])]:null;
-      const content=JSON.stringify(board);
+      // Keep the existing four-field opponent rows readable by older guests.
+      const retired=s?.ai.filter(r=>r.status==="out").map(r=>r.key)||[];
+      const content=JSON.stringify([board,retired]);
       if(!force&&content===this.lastPacket&&now<this.heartbeat)return;
       this.heartbeat=now+1000;this.lastPacket=content;
-      world.session.sendWorld({op:"palma-state",n:++this.sequence,board,host:Math.round(now),clock:millis(this.time(now))});
+      world.session.sendWorld({op:"palma-state",n:++this.sequence,board,retired,host:Math.round(now),clock:millis(this.time(now))});
     }
     receive(sender,p){
       const world=this.world;
@@ -192,8 +203,8 @@
       if(p.board===null){this.seen=p.n;this.state=null;return;}
       if(!Array.isArray(p.board)||p.board.length!==6)return;
       const [id,event,phase,leader,humans,opponents]=p.board,course=typeof event==="string"&&BayMotorPark.byId(event);
-      if(!Number.isSafeInteger(id)||id<1||!course?.circuit||!phases.includes(phase)||!participant(leader)||
-        !Array.isArray(humans)||!humans.length||humans.length>8||!Array.isArray(opponents)||opponents.length>3)return;
+      if(!Number.isSafeInteger(id)||id<1||!sharedEvent(course)||!phases.includes(phase)||!participant(leader)||
+        !Array.isArray(humans)||!humans.length||humans.length>8||!Array.isArray(opponents)||opponents.length>(course.circuit?3:1))return;
       const members=[],ai=[],ids=new Set(),keys=new Set(),slots=new Set(),places=new Set();
       const standing=(row,key,at,finish,place)=>{
         if(!BayFriendWorld.validVehicleId(key)||keys.has(key)||!Number.isInteger(at)||Math.abs(at)>10000000||
@@ -211,8 +222,17 @@
       if(!ids.has(leader))return;
       for(const row of opponents){
         const car={};
-        if(!Array.isArray(row)||row.length!==4||!BayMotorPark.fleetNumber(row[0])||!standing(car,...row))return;
+        if(!Array.isArray(row)||row.length!==4||
+          !(course.circuit?BayMotorPark.fleetNumber(row[0]):row[0]==="marquee-mile/paz")||!standing(car,...row))return;
         ai.push(car);
+      }
+      if(p.retired!==undefined){
+        if(!Array.isArray(p.retired)||p.retired.length>ai.length)return;
+        for(const key of p.retired){
+          const car=ai.find(r=>r.key===key);
+          if(!car||car.finish!==null||car.status==="out")return;
+          car.status="out";
+        }
       }
       this.seen=p.n;
       const now=world.env.now();this.offset=Math.min(this.offset,now-p.host);
