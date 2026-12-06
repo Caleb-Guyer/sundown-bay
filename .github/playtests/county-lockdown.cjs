@@ -3,6 +3,15 @@ module.exports=async function countyLockdown({js,tap,send,key,waitFor,mode}){
   const tab=async()=>{
     for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
   };
+  // The companion and warrant visits start independently with the same saved player.
+  const originalSave=await js("Object.entries(localStorage)");
+  await require("./partner-drive.cjs")({js,tap,send,waitFor,mode,afterBoarding:async()=>{
+    await require("./companion-cover.cjs")({js,tap,waitFor,tab,mode});
+  }});
+  const restore=await send("Page.addScriptToEvaluateOnNewDocument",{source:`localStorage.clear();for(const [key,value] of ${JSON.stringify(originalSave)})localStorage.setItem(key,value);`});
+  await send("Page.reload");await waitFor("!window.crew&&document.readyState==='complete'&&typeof BayStreetAction==='object'");
+  await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:restore.identifier});
+  await js("document.querySelector('#play').click()");
   // The starting curb can put an obstacle five metres in front of the player.
   // One slow display frame can then contain the entire flight. Use the open beach.
   await js(`window.lockdownTest={moved:false,burst:false};const q=lockdownTest;

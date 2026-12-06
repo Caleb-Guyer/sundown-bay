@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-module.exports = async ({js, send, waitFor, tap, errors, mode}) => {
+module.exports = async ({js, send, waitFor, tap, errors, mode, afterBoarding}) => {
   const cheapSeats=process.argv.includes("--cheap-seats"),guest=cheapSeats&&mode==="overhead";
   // Load a returning pair at the Marlin curb through the game's normal save reader.
   await js(`(() => {
@@ -37,6 +37,7 @@ module.exports = async ({js, send, waitFor, tap, errors, mode}) => {
     await tap("KeyG");await waitFor("crew.afternoon.active");
     await tap("KeyE");await waitFor("crew.afternoon.seated",35000);
     const ride=await js("crew.afternoon.vehicle.garageKey");
+    if(afterBoarding){await afterBoarding();return;}
     if(cheapSeats){
       const who=guest?"guest":"frankie",memory="BayOffClock.cheapSeats."+who;
       await tap("KeyG");await choose("The Cheap Seats");await waitFor("radar.target?.kind==='cheap-seats'");
