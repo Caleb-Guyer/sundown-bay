@@ -2303,7 +2303,7 @@
         }
       }
     }
-    if(heat)afternoonLine("siren","I hear them. I’m keeping my head down.","Yeah, I see the lights too.");
+    if(heat)afternoonLine("siren",a.coverCar===v?"I’m watching the window.":"I hear them. I’m keeping my head down.","Yeah, I see the lights too.");
     else if(!waypoint&&a.memories.has(unit.other)&&a.meters-a.storyEndMeters>35&&dist(v,BayOffClock.cheapSeats[unit.other])<15&&elapsed>=speechTill)
       afternoonLine("cheap-seats","Look, the wall’s empty. Good night for a double rabbit feature.","Every time we pull in here I wonder who really won that game.");
     else if(Math.abs(v.speed)>21)afternoonLine("fast","My camera bag just passed me on the floor.","Let me finish buckling this thing.");
@@ -2374,6 +2374,7 @@
       BayCarAccess.pose(v,1,1,otherBody,otherMotion,footLevel,dt,true);
       if(car===v)passengerTalk(v);
       if((a.ending||car!==v||transfer?.exiting)&&Math.abs(v.speed)<1.2){
+        a.coverCar=null;
         if(doorPlan(v,true,otherBody,1)){a.phase="out";a.seat=1;}
         else if(car!==v&&!transfer&&doorPlan(v,true,otherBody,-1)){a.phase="across";a.slide=0;}
       }
@@ -2563,6 +2564,7 @@
       if(threads.custom(look))BayThreadsArt.dress(mesh,look,id);
       else{if(frank)BayScoutArt.dress(mesh);BayCourtPlayers.kit(mesh,look);}
       view.add(key,mesh,true);crewBodies.set(key,mesh);}
+    if(otherMotion.ride)otherMotion.ride.coverArm=afternoon.seated&&coverFlash?.ride===afternoon.vehicle&&coverFlash.until>elapsed?passengerWindowArm(afternoon.vehicle):null;
     let changed=mesh.update(otherMotion);
     const raised=otherBody.raised||0;
     if(frank)changed=BayScoutArt.cameraPose(mesh,otherBody,t,raised)||changed;
@@ -10398,6 +10400,7 @@
   let incidentPoints=0;
   function clearPatrol(){
     incidentPoints=0;try{localStorage.setItem("sundownBay.countyWarrant.v1","");}catch{}
+    coverReply=coverFlash=null;
     lowerPatrolGun();armedCall.until=armedCall.scan=0;armedCall.last=null;armedCall.carThreat=false;
     tactical.length=0;closureCandidate=null;airReel.reset();beat.release(beatEnv);
     if(!friendWorld?.live)patrol.length=0;
@@ -10602,11 +10605,12 @@
     if(!streetAction.slot||!(ride||actionFeet()))return false;
     const shooter=ride?seatAim(ride):hero;
     const fleet=shotVehicles();
-    const fired=streetAction.fire(shooter,cameraRig.yaw,streetPeople(),ride?fleet.filter(v=>v!==ride):fleet,solids,footLevel,streetAimRise(),shotCabin);
+    const fired=streetAction.fire(shooter,ride?shooter.yaw:cameraRig.yaw,streetPeople(),ride?fleet.filter(v=>v!==ride):fleet,solids,footLevel,ride?shooter.rise:streetAimRise(),shotCabin);
     if(fired){
       if(friendWorld?.live){
         const hit=fired.rays[0],v=hit?.vehicle;
-        if(hit)friendWorld.city(["shot",shooter.x,shooter.y+1.2,shooter.z,hit.x,hit.y,hit.z,streetAction.slot,
+        const start=streetAction.slot===4?streetAction.rockets.at(-1)?.start:streetAction.traces.at(-fired.rays.length);
+        if(hit&&start)friendWorld.city(["shot",start.x,start.y,start.z,hit.x,hit.y,hit.z,streetAction.slot,
           friendWorld.key(v),v?(hit.layer==="glass"?"pane":"body"):"",false]);
       }
       if(streetAction.slot!==4)for(const ray of fired.rays)curbStock.strikeRay(shooter,ray);
@@ -10619,17 +10623,30 @@
     return true;
   }
   function shootingSeat(){
-    if(!play||panel||transfer||room||campaign.scene||unit.transition||unit.eye||streetRisk.down)return null;
-    if(car&&!car.wrecked&&!active?.take&&!band.take)return car;
-    if(transit.player?.stage==="ride")return transit.bus;
+    if(!play||panel||transfer||room||campaign.scene||campaign.table||unit.transition||unit.eye||streetRisk.down)return null;
+    if(active?.take||band.take)return null;
+    const ride=car||passengerCar()||(transit.player?.stage==="ride"?transit.bus:null);
+    return ride&&!ride.wrecked?ride:null;
+  }
+  function passengerCar(){
+    if(transfer)return null;
+    if(car&&(car===roomPassenger||ridingWithJules()))return car;
+    if(cabs.booking?.stage==="ride")return taxi;
+    if(windowRide?.phase==="ride"||windowRide?.phase==="park")return windowRide.vehicle;
     return null;
   }
+  function carWindowPoint(v,side,rear=false){
+    const shape=bayCarLayout(v.kind),seat=rear&&shape.rearDoor||shape;
+    return chassisPoint(roadBody(v),side*shape.track,seat.seatY+.64,seat.seatZ,cabinGround(v));
+  }
   function seatAim(v){
-    const seat=friendWorld?.seat(),rear=seat?.side?.startsWith("rear"),passenger=car===roomPassenger||v===transit.bus&&transit.player?.role==="rider";
-    const side=rear?(seat.side==="rear-left"?-1:1):passenger?1:-1;
-    const offset=BayDriving.world(v,side*bayCarLayout(v.kind).track,rear?-.55:.48);
-    const seatHeight = v === transit.bus || v === engine7 ? .83 : .12;
-    return {...offset,y:roadLevel(v.x,v.z)+seatHeight};
+    const shared=v===roomPassenger,side=shared?riderSide(roomRiderSeat):v===passengerCar()?1:-1;
+    const busSeat=v===transit.bus&&transit.player?.seat;
+    const point=busSeat?BayCityBusArt.bodyPoint(v,Math.sign(busSeat.x)*BayCityBusArt.halfWidth,busSeat.top+.64,busSeat.z):
+      carWindowPoint(v,side,shared&&rearSeat(roomRiderSeat));
+    const seatView=!isTop()&&(cabWindow()||insideSeat()||busCameras()||active?.meet&&meet.role==="photo"&&ridingWithJules());
+    return {x:point.x,y:point.y-1.2,z:point.z,yaw:seatView?cam.yaw:cameraRig.yaw+cameraRig.lookBack,
+      rise:seatView?Math.tan(cam.pitch):streetAimRise()};
   }
   function chooseStreetWeapon(slot){
     if(panel==="weapon-wheel")closePanel();
@@ -10650,6 +10667,16 @@
       button.append(key,label,detail);button.addEventListener("click",()=>chooseStreetWeapon(index));rack.append(button);
     });
     body.append(rack);
+    const crew=coverCrew();
+    if(crew){
+      const enabled=crew.coverCar===car,name=crew===afternoon?BaySecondUnit.names[unit.other]:"Jules";
+      body.append(makeButton("Ask "+name+(enabled?" to hold fire":" to return fire"),
+        "From the passenger window if someone fires on this car.",enabled?"Hold fire":"Return fire",()=>{
+          if(coverCrew()!==crew)return;
+          crew.coverCar=enabled?null:car;closePanel();
+          speak(name,enabled?"Okay. I’ll keep my head down.":"You drive. I’ll watch my side.");
+        }));
+    }
   }
   function nearbyOpponent(origin,yaw,people,walls,height){
     let victim=null,range=1.65;
@@ -10734,7 +10761,10 @@
       motion.handTarget={paperToss:true,x:.18+clamp(reach.x,-.34,.34)*w,y:1.14+.33*w,z:.18+.36*w,weight:w};return;
     }
     if(motion.handTarget?.paperToss)motion.handTarget=null;
-    if(streetAction.slot&&shootingSeat()){if(motion.handTarget?.streetGun)motion.handTarget=null;return;}
+    const armedSeat=streetAction.slot&&shootingSeat();
+    if(motion.ride)motion.ride.windowArm=armedSeat&&passengerCar()===armedSeat?
+      passengerWindowArm(armedSeat,armedSeat===roomPassenger?riderSide(roomRiderSeat):1,armedSeat===roomPassenger&&rearSeat(roomRiderSeat)):null;
+    if(armedSeat){if(motion.handTarget?.streetGun)motion.handTarget=null;return;}
     const armed=streetAction.slot&&actionFeet();
     if(!armed){
       if(streetAction.slot)streetAction.equip(0);
@@ -14332,6 +14362,32 @@
   // One officer calls and takes a shot at a time. Remember where the player was
   // when the gun came up, so breaking sight or moving before the shot matters.
   const armedCall={until:0,carThreat:false,actor:null,aim:null,delay:0,scan:0,shots:0,turn:0,last:null};
+  let coverReply=null,coverFlash=null;
+  function passengerWindowArm(v,side=1,rear=false){
+    const shape=bayCarLayout(v.kind),seat=rear&&shape.rearDoor||shape;
+    return {side,x:side*(shape.track-seat.seatX),y:seat.seatY+.64,z:0,weight:1};
+  }
+  function coverCrew(){
+    if(!car||car.wrecked||transfer||room||campaign.scene||campaign.table||unit.transition||unit.eye||roomPassenger||streetRisk.down||ridingWithJules())return null;
+    const rider=cabinActor(car,1);
+    if(!rider||rider.down)return null;
+    if(rider===otherBody&&afternoon.seated&&afternoon.vehicle===car&&!afternoon.ending)return afternoon;
+    return rider===julesAtMarlin&&active?.job.id==="getaway"&&car===active.rideCar?active:null;
+  }
+  function passengerReply(){
+    const {car:ride,attacker,crew}=coverReply;coverReply=null;
+    if(car!==ride||crew.coverCar!==ride||coverCrew()!==crew||!officerReady(attacker))return;
+    const point=carWindowPoint(ride,1),dx=attacker.x-point.x,dz=attacker.z-point.z;
+    if(dx*Math.cos(ride.yaw)-dz*Math.sin(ride.yaw)<=0)return;
+    const yaw=Math.atan2(dx,dz),rise=((attacker.y??footLevel(attacker.x,attacker.z))+1.13-point.y)/Math.hypot(dx,dz);
+    const ray=streetAction.trace({...point,y:point.y-1.2},yaw,streetPeople(),shotVehicles().filter(v=>v!==ride),solids,footLevel,rise,shotCabin,Infinity,BayStreetAction.weapons[1]);
+    if(ray.hit!==attacker)return;
+    streetAction.traces.push({...point,ex:ray.x,ey:ray.y,ez:ray.z,yaw,life:.15});
+    coverFlash={ride,until:elapsed+.48,yaw};sound.cue("street-sidearm");
+    if(friendWorld?.live)friendWorld.city(["shot",point.x,point.y,point.z,ray.x,ray.y,ray.z,1,"","",false]);
+    streetAction.lastFalls.length=0;
+    if(streetAction.fall(attacker,yaw,false))streetIncident(1,false);
+  }
   function lowerPatrolGun(){
     const a=armedCall.actor;
     if(a){a.responseAim=false;a.returnFlash=0;if(a.motion.handTarget?.patrolAim)a.motion.handTarget=null;}
@@ -14404,10 +14460,13 @@
       const tr=streetAction.traces.at(-1);friendWorld.city(["shot",tr.x,tr.y,tr.z,tr.ex,tr.ey,tr.ez,1,"","",true]);
     }
     if(damage)trafficDamage(damage+Math.max(0,heat-3)*6,a.bayGuard?"Bay Guard gunfire":a.unit?"Tactical unit gunfire":"Bay Patrol gunfire",true,yaw,1.6,Math.sin(hero.yaw-yaw));
+    const crew=coverCrew();
+    if(crew&&crew.coverCar===car)coverReply={car,crew,attacker:a,at:elapsed+.34};
   }
   function stepPatrolFire(dt){
     if(car&&Math.abs(car.speed)<1.8&&held("Space"))armedCall.until=0;
-    if(!armedPursuit()||chase.searching){if(armedCall.actor)lowerPatrolGun();return;}
+    if(!armedPursuit()||chase.searching){coverReply=null;if(armedCall.actor)lowerPatrolGun();return;}
+    if(coverReply&&elapsed>=coverReply.at)passengerReply();
     let a=armedCall.actor;
     if(a&&!officerReady(a)){lowerPatrolGun();a=null;}
     if(!a){
@@ -15393,7 +15452,7 @@
     }
     cameraRig.update(cam,subject,spur.aboard?spur.engine:airLine.player&&!airLine.transfer?airLine.plane:transit.aboard?transit.bus:cabs.playerHeld?taxi:windowRide?.held?windowRide.vehicle:deckStep?.v||skiff||transfer?.v||car||motos.bike||cycles.riding||skate.rider,dt,elapsed,{flight:!!(airLine.player||parachute),skate:!!skate.rider,rear:!motos.bike&&!airLine.aboard&&!skate.rider&&!transit.aboard&&!pickup&&held("KeyV"),court:!!pickup,swim,lift:pickup?pickup.human.lift:motion.lift,ground:airLine.aboard?(airLine.transfer?hero.y:airLine.plane.y):skiff?0:skate.rider?skate.rider.y+skate.rider.air*.42:parachute||boardwalk.player||roofs.raised?hero.y:cycles.riding?roadLevel(subject.x,subject.z)+cycles.riding.air*.65:footLevel(subject.x,subject.z,subject===hero?hero.y:0),
       indoor:subject===hero&&(BaySolsChair.inside(hero)||BayPalmClinic.receiving(hero)),enclosedLanding:subject===hero&&BayCountyVisits.onUpperLanding(hero),
-      terrain:subject.z>403?footLevel:null,seat:windowRide?.held?windowRide.seat:cycles.riding ? .53*cycles.riding.mount : cabs.playerHeld?cabs.booking.seat:transfer||deckStep?(motion.ride?.seat||0):undefined});
+      terrain:subject.z>403?footLevel:null,seat:windowRide?.held?windowRide.seat:cycles.riding ? .53*cycles.riding.mount : cabs.playerHeld?cabs.booking.seat:transfer||deckStep?(motion.ride?.seat||0):streetAction.slot&&car&&passengerCar()?1:undefined});
     if(aprons.round&&!isTop()){BayApronGoal.frame(cam,hero,cameraRig);return;}
     if(streetAction.slot===3&&actionFeet()&&!isTop())cam.focal*=1.75;
     if(car?.chalkTurn&&held("KeyV")&&!isTop()){
@@ -15736,10 +15795,12 @@
         list.push(["traffic-driver",hip.x,hip.y,hip.z,v.yaw,body.pitch,body.lean]);continue;
       }
       if(mirror||distantCabin(v)){drawSmallSitter(list,a,v,side,body,ground,s);continue;}
-      const look=streetAppearance(a),key="seated/"+look.id+"/"+v.kind+"/"+place;
+      const covering=missionSeat&&a===julesAtMarlin&&coverFlash?.ride===v&&coverFlash.until>elapsed;
+      const look=streetAppearance(a),key="seated/"+look.id+"/"+v.kind+"/"+place+(covering?"/cover":"");
       model(key,g=>{
         const m=new BayPlayerMotion(),rig=new BayPlayerMesh(look.colors,look.role);look.dress?.(rig);
         BayCarAccess.pose({kind:v.kind,x:0,z:0,yaw:0,steer:0},side,1,{},m,()=>0,0,rear||side===1,rear);
+        if(covering)m.ride.coverArm=passengerWindowArm(v);
         rig.update(m);g.vertices=rig.vertices;
       });
       const pt=chassisPoint(body,side*s.seatX,0,s.seatZ,ground);
@@ -16040,6 +16101,18 @@
     if(!w.down&&see(w,77))list.push([personSkin(w.style,w.role,poseFor(w)),w.x,footLevel(w.x,w.z),w.z,w.yaw]);
   }
   function patrolEquipment(visible,see,t){
+    const ride=streetAction.slot&&passengerCar();
+    if(ride&&shootingSeat()===ride&&see(ride,65)){
+      const p=seatAim(ride),pitch=Math.atan(p.rise),height=p.y+1.2;
+      visible.push(["street-prop-"+streetAction.slot,p.x,height,p.z,p.yaw,-pitch]);
+      if(streetAction.flash>0)visible.push(["street-flash",p.x+.40*Math.sin(p.yaw),height+.40*p.rise,p.z+.40*Math.cos(p.yaw),p.yaw,-pitch]);
+    }
+    if(coverFlash&&elapsed>=coverFlash.until)coverFlash=null;
+    if(coverFlash&&car===coverFlash.ride&&coverCrew()){
+      const p=carWindowPoint(car,1),yaw=coverFlash.yaw;
+      visible.push(["street-prop-1",p.x,p.y,p.z,yaw]);
+      if(coverFlash.until-elapsed>.34)visible.push(["street-flash",p.x+.24*Math.sin(yaw),p.y,p.z+.24*Math.cos(yaw),yaw]);
+    }
     const gunner=armedCall.actor;
     if(gunner?.responseAim&&!gunner.down&&see(gunner,65)){
       const grip=BayDriving.world(gunner,.17,.44),level=gunner.y??footLevel(gunner.x,gunner.z);
@@ -17221,7 +17294,7 @@
     const c=neighbors.chat,loose=walletAtFeet();
     if(roomPassenger&&car===roomPassenger&&!transfer){
       const moving=Math.abs(car.speed)>4;k=moving?"J":"E";
-      label=moving?"Open the map to suggest a stop":"Leave the passenger seat · J to suggest a stop";
+      label=moving?"Suggest a stop":"Leave the passenger seat · J to suggest a stop";
     }else if(loose){k="F";label="Pick up "+neighbors.byId(loose.id).name+"’s wallet";}
     else if(c?.pocket&&localInReach){
       const amount=cash(BayPocketFinds.items[c.p.neighbor.id].amount);
@@ -17238,6 +17311,7 @@
     else if(fruitCounter())fruit=kitchenHint();
     else if(!panel&&!streetAction.slot&&byFruitCart()&&actionFeet())fruit=save.civic.fruit.bags[unit.lead]?"Visit Beto’s cart":"Buy oranges · $6";
     if(fruit){if(label)label+="  ·  G  "+fruit;else{k="G";label=fruit;}}
+    if(label&&!streetAction.slot&&passengerCar()&&shootingSeat())label+=" · Tab weapons";
     const signature=k+label;if(lastHint===signature)return;lastHint=signature;
     const box=$("context");box.replaceChildren();if(!label)return;
     if(k){const key=document.createElement("kbd");key.textContent=k;box.append(key);}box.append(document.createTextNode(label));
@@ -17499,12 +17573,13 @@
     if(!footwell.hidden)BayPayroll.footwell(footwell,envelopes);
     const indoor=roomArmed(),seat=shootingSeat(),hand=indoor?room.weapon:streetAction,w=BayStreetAction.weapons[hand?.slot],armed=!!w&&(indoor||actionFeet()||seat);
     $("streetWeapon").hidden=!armed;
-    if(armed)$("streetWeapon").textContent=w.name+"   "+(hand.loading?"Reloading":hand.rounds[hand.slot]+" / "+w.size)+"   ·   "+(seat?"Click or B to fire · 0 holster":(awaitingMouse()?"Click to capture · Space to fire":"Click or Space to fire")+(indoor?"   ·   0 holster":"   ·   F demand wallet · 0 holster"));
+    if(armed)$("streetWeapon").textContent=w.name+"   "+(hand.loading?"Reloading":hand.rounds[hand.slot]+" / "+w.size)+"   ·   "+(seat?(awaitingMouse()?"B to fire · Click to capture":"Click or B to fire")+" · 0 holster":(awaitingMouse()?"Click to capture · Space to fire":"Click or Space to fire")+(indoor?"   ·   0 holster":"   ·   F demand wallet · 0 holster"));
     $("streetSight").hidden=!armed||isTop();
     $("streetSight").classList.toggle("scoped",armed&&hand.slot===3);
     if(armed&&indoor&&!isTop()){$("streetSight").style.left="50%";$("streetSight").style.top="50%";}
     if(armed&&!indoor&&!isTop()){
-      const aim=streetAction.trace(seat?seatAim(seat):hero,cameraRig.yaw,streetPeople(),seat?shotVehicles().filter(v=>v!==seat):shotVehicles(),solids,footLevel,streetAimRise(),shotCabin,10);
+      const origin=seat?seatAim(seat):hero;
+      const aim=streetAction.trace(origin,seat?origin.yaw:cameraRig.yaw,streetPeople(),seat?shotVehicles().filter(v=>v!==seat):shotVehicles(),solids,footLevel,seat?origin.rise:streetAimRise(),shotCabin,10);
       const q=view.project(aim.x,aim.y,aim.z);
       if(q){$("streetSight").style.left=q.x+"px";$("streetSight").style.top=q.y+"px";}else $("streetSight").hidden=true;
     }
@@ -19479,7 +19554,7 @@
       flight?[["W / S",airLine.plane.rotor?"Fly forward / back":"Throttle"],["A / D","Steer"],["Space / Shift","Climb / descend"],["E","Exit or bail out"]]:
       transit.engaged?coachControls():
       skiff?[["W / S","Throttle / reverse"],["A / D","Steer"],["Space","Trim the hull"],["E","Slow down to dock or swim"]]:
-      roomPassenger?[["Mouse","Look around"],["E","Leave when stopped"]]:
+      passengerCar()?[["Tab / 1","Weapon wheel / sidearm"],["Q / C","Look left / right"],["B / click","Fire"],["E",roomPassenger||ridingWithJules()?"Leave when stopped":"Ask to pull over"]]:
       car?[["W / S","Accelerate / brake"],["A / D","Steer"],["Space","Handbrake"],["E","Get out"]]:
       [["WASD","Move"],["Shift / Space","Sprint / jump"],["F","Talk or interact"],["E","Enter a vehicle"]];
     if(flight&&!airLine.callsign&&airLine.player&&!airLine.transfer){
@@ -19493,7 +19568,7 @@
     for(const [key,label] of essentials){const item=document.createElement("span"),kbd=document.createElement("kbd");kbd.textContent=key;item.append(kbd,document.createTextNode(label));main.append(item);}b.append(main);
     const advanced=document.createElement("details"),heading=document.createElement("summary");heading.textContent="All controls";advanced.append(heading);
     const keysList=document.createElement("div");keysList.className="controls";const allControls=[["WASD / ↑↓←→","Move, drive or swim"],["Mouse","Look around"],["E","Enter, exit or climb aboard"],["Shift","Sprint or swim faster"],["S / ↓","Brake, then reverse"],["Space","Jump, handbrake or hold to dive"],["H / F","Horn / interact"],["J / M / Esc","Jobs / Map / Pause"],["Q / C","Keyboard look"],["V / X","Look back / recenter"],["Shift + C","Roadside camera while driving"],["+ / −","Camera distance"]];
-    allControls.push(["Click / Esc","Capture mouse for continuous turning / release"],["Tab · 0–4","Weapon wheel · unarmed, sidearm, scattergun, sniper, RPG"],["Click / Space","Fire while armed · B fires the Guard tank cannon"]);
+    allControls.push(["Click / Esc","Capture mouse for continuous turning / release"],["Tab · 0–4","Weapon wheel · unarmed, sidearm, scattergun, sniper, RPG"],["Click / Space","Fire on foot"],["B / click","Fire from a vehicle window · B fires the cannon as tank driver"]);
     allControls.push(["Y / P","Switch characters / Frankie’s camera"],["U / G","Umbrella stand or fold / share and walk alongside"],["L","Hold beside a storm drain to clear it"],["Z / I","Driving view / wipers"],["[ / ]","Previous / next radio station"],["R","Toggle all sound"]);
     allControls.splice(6,0,["Shift + R","Play the glovebox recording or return to FM"],["A/D + Space","Steer and tap the handbrake to drift"],["B","Punch on foot with empty hands"],["→ / Enter","Next line / skip a cutscene"]);
     allControls.push([", / .","Left / right turn signal"]);
@@ -21332,9 +21407,9 @@
     if(ev.code==="Space"&&roomArmed()&&room.weapon?.slot){ev.preventDefault();if(!ev.repeat)roomFire();return;}
     if(ev.code==="KeyB"&&roomArmed()&&!room.weapon?.slot){ev.preventDefault();if(!ev.repeat)roomPunch();return;}
     if(ev.code==="Tab"&&(roomArmed()||actionFeet()||shootingSeat())){ev.preventDefault();if(!ev.repeat)openPanel("weapon-wheel");return;}
-    if(ev.code==="KeyB"&&car?.countyArmor==="tank"&&!transfer){ev.preventDefault();if(!ev.repeat)fireTank(car);return;}
+    if(ev.code==="KeyB"&&car?.countyArmor==="tank"&&car!==roomPassenger&&!transfer){ev.preventDefault();if(!ev.repeat)fireTank(car);return;}
     if(ev.code==="KeyB"&&streetAction.slot&&shootingSeat()){ev.preventDefault();if(!ev.repeat)streetFire();return;}
-    if(/^(Digit|Numpad)[0-4]$/.test(ev.code)&&(actionFeet()||shootingSeat()&&streetAction.slot&&!neighbors.chat&&!car?.hydraulic&&!active&&!transit.player)){
+    if(/^(Digit|Numpad)[0-4]$/.test(ev.code)&&(actionFeet()||shootingSeat()&&(passengerCar()||streetAction.slot&&!neighbors.chat&&!car?.hydraulic&&!active&&!transit.player))){
       ev.preventDefault();
       if(!ev.repeat)chooseStreetWeapon(Number(ev.code.at(-1)));
       return;

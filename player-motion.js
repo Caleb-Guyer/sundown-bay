@@ -327,10 +327,8 @@
             this.camera.map([-.036+side*.084,1.177,.15],this.eyePoint);
             reachFor(limb,...this.eyePoint,lift);
           }
-          if(ride.passenger&&side===1&&ride.coverArm){
-            const h=ride.coverArm;
-            reachFor(limb,h.x,h.y,h.z,h.weight);
-          }
+          const arm=ride.windowArm||ride.coverArm;
+          if(ride.passenger&&arm&&side===(arm.side??1))reachFor(limb,arm.x,arm.y,arm.z,arm.weight);
         }else if(motion.console){
           const hand=side<0?motion.console.left:motion.console.right;
           reachFor(limb,hand.x,hand.y,hand.z,hand.weight);

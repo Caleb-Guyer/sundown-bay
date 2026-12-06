@@ -14,7 +14,12 @@ module.exports=async function friendRooms({js,send,tap,site}){
       const fn=BayFriendDrive.Session.prototype[name];
       BayFriendDrive.Session.prototype[name]=function(...args){window.s=this;return fn.apply(this,args);};
     }${sharedWorld.observe};true`;
-  const host={read:js,key:async(type,code)=>send("Input.dispatchKeyEvent",{type,code,key:code.slice(3).toLowerCase(),windowsVirtualKeyCode:code.charCodeAt(3)}),tap};
+  function keyEvent(type,code){
+    const key=code.startsWith("Key")?code.slice(3).toLowerCase():code.startsWith("Digit")?code.slice(5):code==="Space"?" ":code;
+    const windowsVirtualKeyCode=key.length===1?key.toUpperCase().charCodeAt(0):({Tab:9,Escape:27,Enter:13})[code];
+    return {type,code,key,windowsVirtualKeyCode};
+  }
+  const host={read:js,key:async(type,code)=>send("Input.dispatchKeyEvent",keyEvent(type,code)),tap};
   const people=[host],sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   async function wait(p,condition,ms=35000){
     const end=Date.now()+ms;while(Date.now()<end){if(await p.read("Boolean("+condition+")"))return;await sleep(110);}
@@ -43,7 +48,7 @@ module.exports=async function friendRooms({js,send,tap,site}){
       const r=await send("Runtime.evaluate",{expression,returnByValue:true},sessionId);
       if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);
       return r.result.value;
-    },key:async(type,code)=>send("Input.dispatchKeyEvent",{type,code,key:code.slice(3).toLowerCase(),windowsVirtualKeyCode:code.charCodeAt(3)},sessionId)};
+    },key:async(type,code)=>send("Input.dispatchKeyEvent",keyEvent(type,code),sessionId)};
     p.tap=async code=>{await p.key("keyDown",code);await p.key("keyUp",code);};
     p.capture=async name=>{
       const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:90},sessionId);

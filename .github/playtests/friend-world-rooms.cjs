@@ -2,6 +2,26 @@ const assert=require("node:assert/strict");
 const observe="if(window.BayFriendWorld&&!window.worldObserved){window.worldObserved=true;const original=BayFriendWorld.World.prototype.tick;BayFriendWorld.World.prototype.tick=function(t){window.sharedFleet=this;return original.call(this,t);};}";
 const car=id=>"sharedFleet.vehicles.get("+JSON.stringify(id)+")";
 const distance=(value,p)=>"Math.hypot("+value+".x-("+p.x+"),"+value+".z-("+p.z+"))";
+// Observe the trace that actually reaches the driver's Overhead renderer after the room relays the shot.
+function observeRiderShot(riderId){
+  const readEvent=sharedFleet.env.cityEvent,draw=BayStreetAction.map;
+  let event=null;
+  sharedFleet.env.cityEvent=function(who,e){
+    if(who===riderId&&e[0]==="shot"&&!e[10]){
+      event=e;sharedFleet.env.cityEvent=readEvent;
+    }
+    return readEvent.apply(this,arguments);
+  };
+  BayStreetAction.map=function(ctx,action){
+    const result=draw.apply(this,arguments);
+    const trace=event&&action.traces.find(t=>t.x===event[1]&&t.z===event[3]&&t.ex===event[4]&&t.ez===event[6]);
+    if(trace){
+      window.riderShot={trace:[trace.x,trace.y,trace.z,trace.ex,trace.ey,trace.ez],hit:event[8]};
+      BayStreetAction.map=draw;
+    }
+    return result;
+  };
+}
 // Run in the driver's browser against the real strip and the current traffic.
 function stripApproach(vehicle,b,traffic){
   const mat=b.strip,body=bayCarLayout(vehicle.kind),front=Math.max(...body.axles);
@@ -64,12 +84,35 @@ async function check({host,mover,spectator,wait,click,menu}){
     assert(await clear("#context",".radar"),"Exit hint must leave room for the minimap");
     await spectator.capture?.("meetup-passenger-gps.jpg");
     assert(!await host.read("sharedFleet.receivedRoute"),"Only the passenger adopts this GPS");
+    await mover.read(`(${observeRiderShot})(${JSON.stringify(riderId)});true`);
+    await spectator.tap("Tab");await wait(spectator,'document.querySelector(".weapon-dial button")');
+    await spectator.tap("Digit1");
+    const weaponHUD='document.querySelector("#streetWeapon:not([hidden])")?.textContent';
+    await wait(spectator,weaponHUD+"?.includes('8 / 8')");
+    await spectator.read(`{const fire=BayStreetAction.Action.prototype.fire;
+      BayStreetAction.Action.prototype.fire=function(){const result=fire.apply(this,arguments);
+        if(result&&this.slot===1){const t=this.traces.at(-1);window.firedTrace=[t.x,t.y,t.z,t.ex,t.ey,t.ez];BayStreetAction.Action.prototype.fire=fire;}
+        return result;};}`);
     const start=await mover.read("({x:"+v+".x,z:"+v+".z})");
     await mover.key("keyDown","KeyW");
-    try{await wait(mover,distance(v,start)+">2.2");}finally{await mover.key("keyUp","KeyW");}
+    try{
+      await wait(mover,distance(v,start)+">2.2");
+      await spectator.tap("KeyB");
+    }finally{await mover.key("keyUp","KeyW");}
     await mover.key("keyDown","Space");
     try{
       for(const p of [spectator,host])await wait(p,distance(v,start)+">1.5&&Math.abs("+v+".speed)<3.6");
+      await wait(spectator,weaponHUD+"?.includes('7 / 8')&&window.firedTrace");
+      await wait(mover,"window.riderShot");
+      const fired=await spectator.read("firedTrace"),seen=await mover.read("riderShot");
+      assert(seen.trace.every((value,i)=>Math.abs(value-fired[i])<.05),"The driver sees the same start and end as the passenger");
+      assert.notEqual(seen.hit,key,"The shot clears the occupied car");
+      for(const p of [mover,spectator,host]){
+        const seatData=await p.read(`[sharedFleet.occupant(${v},"driver"),sharedFleet.occupant(${v},"passenger")]`);
+        assert.deepEqual(seatData,[moverId,riderId]);
+      }
+      await spectator.tap("Digit0");await wait(spectator,'document.querySelector("#streetWeapon").hidden');
+      console.log("PASS a passenger opened the weapon wheel, fired a sidearm while the driver accelerated and holstered it. The driver rendered the same trace and kept the wheel.");
       await spectator.tap("KeyE");await wait(spectator,'s.local?.kind==="foot"&&!sharedFleet.seat()');
       await spectator.tap("KeyM");await wait(spectator,mapStatus+"==="+JSON.stringify("Waypoint · "+own));await spectator.tap("KeyM");
       console.log("PASS a passenger suggested a private stop, the driver accepted on the map, and the rider saw the new route, its removal and their original pin at the curb.");
