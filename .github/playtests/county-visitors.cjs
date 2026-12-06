@@ -83,6 +83,37 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   await walkOutside(-102.2,60.62);
   await walkOutside(-94.6,60.62);
 
+  // Make a second trip up and keep walking straight past the open side facing Portside.
+  await walkOutside(-102.2,60.62);
+  await walkOutside(-102.2,58.5);
+  await walkOutside(-102.2,44.9);
+  assert(await js("q.h.y>3.85"),"Start the walk-off on the raised landing");
+  await js(`q.rig.yaw=q.rig.wantedYaw=Math.PI;
+    q.edgeSteps=[];
+    const previousStep=BayRescue.Service.prototype.step;
+    BayRescue.Service.prototype.step=function(dt,e){
+      const h=e.hero;
+      if(BayCountyVisits.stairFloor(h.x,h.z)===null){
+        q.edgeSteps.push({z:h.z,feet:h.y+e.motion.lift,floor:e.ground(h.x,h.z),dt});
+      }
+      return previousStep.apply(this,arguments);
+    };
+    q.endEdgeTrace=()=>{BayRescue.Service.prototype.step=previousStep;};`);
+  try{
+    await forwardUntil("q.edgeSteps.at(-1)?.z<37&&Math.abs(q.h.y-q.ground(q.h.x,q.h.z))<.12");
+  }finally{await js("q.endEdgeTrace()");}
+  const steps=await js("q.edgeSteps"),air=steps.filter(s=>s.feet>s.floor+.18);
+  const airtime=air.reduce((t,s)=>t+s.dt,0);
+  assert(airtime>.30&&air.some(s=>s.feet>2.6)&&air.some(s=>s.feet>.6&&s.feet<1.9),
+    "The player should fall through intermediate heights beyond the landing: "+JSON.stringify(air));
+  assert(steps.at(-1).z<37&&Math.abs(steps.at(-1).feet-steps.at(-1).floor)<.12,
+    "The player should finish the drop standing on the alley floor");
+  await snap("west-stair-alley");
+  await walkOutside(-102.2,9.8);
+  assert(await js("BayStreetNames.through(q.h,Math.PI)==='Tideway'&&Math.abs(q.h.y-q.ground(q.h.x,q.h.z))<.12&&"+civic+".room===null"),
+    "Walk out of the alley to the Tideway sidewalk");
+  console.log("PASS",mode,"walked off the open Ward 2 landing,",airtime.toFixed(2),"s airborne, landed and continued to Tideway.");
+
   // Approach the public jail door as a civilian. No booking should be created.
   const bookings=await js(civic+".bookings");
   await js("const jail=BayNorthCounty.jail;Object.assign(q.h,{x:jail.x,z:jail.z,y:q.ground(jail.x,jail.z)});true");

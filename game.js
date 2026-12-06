@@ -1254,8 +1254,8 @@
     return pickup?pickup.site.name:district(p);
   }
   const formatVehicle=v=>v.badge|| (v===homeWagon?"Marisol’s staff wagon":v===iceVan?"La Campana":genres[v.kind].name);
-  function footLevel(x,z){
-    if(x> -103.5&&x< -99.6&&z>43.3&&z<59.2){const h=BayCountyVisits.stairFloor(x,z);if(h!=null)return h;}
+  function footLevel(x,z,feetY=Infinity){
+    if(x> -103.5&&x< -99.6&&z>43&&z<59.2){const h=BayCountyVisits.stairFloor(x,z,feetY);if(h!=null)return h;}
     if(z>=414&&BayNorthCounty.land(x,z,-1))return BayNorthCounty.floor(x,z);
     if(x>395&&BayNorthCounty.islandLand(x,z))return BayNorthCounty.islandFloor(x,z);
     if(z< -182&&BayMarlinField.land(x,z))return .14;
@@ -1287,7 +1287,7 @@
     if((dx<6.9&&Math.abs(dz-8.3)<1.1)||(dz<6.9&&Math.abs(dx-8.3)<1.1))return .109;
     return Math.min(dx,dz)<7 ? .040 : .077;
   }
-  function resetFeet(){swim=null;roofs.reset();motion.reset();hero.y=footLevel(hero.x,hero.z);}
+  function resetFeet(feetY){swim=null;roofs.reset();motion.reset();hero.y=footLevel(hero.x,hero.z,feetY);}
   function note(head,line,seconds=3.2){
     clinicExitToast=false;
     $("toast").children[0].textContent=head;$("toast").children[1].textContent=line;$("toast").hidden=false;toastTill=elapsed+seconds;
@@ -2063,7 +2063,8 @@
     note("Marlin Motel","Room 14 is yours. "+(personalCar?"Your "+formatVehicle(personalCar)+" is marked on the map.":cars[0].color===paints[0]?"Coral coupe out front. On foot, 1 or 2 draws a weapon.":"Your "+formatVehicle(cars[0])+" is out front.")+mouseGuide(),6);
   }
   const freeFeet=()=>play&&!parachute&&!spur.aboard&&!spur.transfer&&!windowRide?.held&&!palm.match&&!palm.playerSeat&&!gull?.exchange&&!motos.player&&!motos.job?.swapping&&!rescue.holding&&!airLine.aboard&&!room&&!transit.aboard&&!cabs.playerHeld&&!cycles.riding&&!skate.rider&&!boardwalk.player&&!pickup&&!band.take&&!car&&!skiff&&!swim&&!transfer&&!deckStep;
-  const onStreetFeet=()=>freeFeet()&&!clinicSeat()&&!luz.rider&&!needle&&!broadcastDesk.mix&&!roofs.raised&&motion.jumpTime<0;
+  const cityFootMovement=()=>freeFeet()&&!clinicSeat()&&!luz.rider&&!needle&&!broadcastDesk.mix;
+  const onStreetFeet=()=>cityFootMovement()&&!roofs.raised&&motion.jumpTime<0;
   function unitRoadCar(v){
     return !!v?.garageKey&&v!==wrecker&&v!==workTruck&&v!==unit4&&v!==taxi&&!v.serviceCar&&!v.meetCar&&!v.guestId&&!v.washGuest&&!v.onLift&&!v.recoveryOwner&&(!v.stockId||!!gull.record(v))&&works.trailer.hitched!==v;
   }
@@ -2101,6 +2102,7 @@
     }
   }
   function unitFeet(p,id){
+    if(p.underWard&&BayCountyVisits.underLanding(p.x,p.z,0))return {x:p.x,z:p.z,y:footLevel(p.x,p.z,0),yaw:p.yaw};
     const stairY=BayCountyVisits.stairFloor(p.x,p.z);
     if(stairY>.55)return {x:p.x,z:p.z,y:stairY,yaw:p.yaw};
     for(const radius of [0,1.4,2.7,4])for(let i=0;i<(radius?8:1);i++){
@@ -2124,9 +2126,9 @@
     }
     otherCar=parked.get(unit.places[unit.other].ride)||null;
     const off=otherCar||unitFeet(unit.places[unit.other],unit.other);
-    Object.assign(otherBody,{x:off.x,z:off.z,y:footLevel(off.x,off.z),yaw:off.yaw});
+    Object.assign(otherBody,{x:off.x,z:off.z,y:otherCar?footLevel(off.x,off.z):off.y,yaw:off.yaw});
     if(active||save.airmail.island)return;
-    car=parked.get(unit.places[unit.lead].ride)||null;Object.assign(hero,unitFeet(unit.places[unit.lead],unit.lead));resetFeet();
+    car=parked.get(unit.places[unit.lead].ride)||null;Object.assign(hero,unitFeet(unit.places[unit.lead],unit.lead));resetFeet(hero.y);
     if(car)BayCarAccess.pose(car,-1,1,hero,motion,footLevel,0);
     wearKit(worn());cameraSnap();
   }
@@ -2147,9 +2149,9 @@
   function exchangeLeads(){
     const out=car||hero,wasCar=car,incoming=otherCar,dest={...otherBody};
     unit.remember(out,car);unit.lead=unit.other;
-    Object.assign(otherBody,{x:out.x,z:out.z,y:footLevel(out.x,out.z),yaw:out.yaw});otherCar=wasCar;
+    Object.assign(otherBody,{x:out.x,z:out.z,y:footLevel(out.x,out.z,out.y),yaw:out.yaw});otherCar=wasCar;
     otherMotion.reset();otherMotion.ride=null;car=incoming;Object.assign(hero,{x:dest.x,z:dest.z,yaw:dest.yaw});
-    resetFeet();motion.ride=null;
+    resetFeet(dest.y);motion.ride=null;
     if(car)BayCarAccess.pose(car,-1,1,hero,motion,footLevel,0);
     wearKit(worn());skidLast=null;driverSeat.center();driverSeat.mirrorAt=-Infinity;
     unit.remember(car||hero,car);unit.save();cameraSnap();lastHud=lastMap=-10;
@@ -2420,7 +2422,7 @@
     if(afternoon.active)stepAfternoon(dt);
     else if(otherCar)BayCarAccess.pose(otherCar,-1,1,otherBody,otherMotion,footLevel,dt);
     else{
-      otherBody.y=footLevel(otherBody.x,otherBody.z);otherMotion.step(dt,0,0);
+      otherBody.y=footLevel(otherBody.x,otherBody.z,otherBody.y);otherMotion.step(dt,0,0);
       if(dist(hero,otherBody)<5&&dist(hero,otherBody)>.65)otherBody.yaw+=angle(otherBody.yaw,Math.atan2(hero.x-otherBody.x,hero.z-otherBody.z))*(-Math.expm1(-1.4*dt));
     }
     otherBody.raised=unit.other==="frankie"&&!otherCar&&!afternoon.active?clamp((Math.sin(streetTime*.62)-.52)*5,0,1):0;
@@ -7004,7 +7006,8 @@
     if(!el.hidden){el.style.left=Math.round(x)+"px";el.style.top=Math.round(y)+"px";}
   }
   function firstPersonFeet(){
-    return play&&onStreetFeet()&&!room&&!campaign.scene&&!campaign.table&&!streetRisk.down&&!unit.eye&&!unit.transition&&!aprons.round;
+    const wardAir=roofs.action?.stepOff||motion.jumpTime>=0&&!roofs.raised&&BayCountyVisits.stairFloor(hero.x,hero.z,hero.y)!=null;
+    return play&&(onStreetFeet()||wardAir&&cityFootMovement())&&!room&&!campaign.scene&&!campaign.table&&!streetRisk.down&&!unit.eye&&!unit.transition&&!aprons.round;
   }
   function nearbyDeliverySpot(v){
     for(const radius of [6,10,15,21])for(const turn of [0,.25,-.25,.5,-.5,.75,-.75,1]){
@@ -12990,12 +12993,12 @@
   const held=(...codes)=>codes.some(k=>keys.has(k));
   function footClear(x,z,r){
     if(hero.x< -99.4&&hero.x> -103.7&&hero.z>43&&hero.z<59.8){
-      const h=BayCountyVisits.stairFloor(x,z),old=BayCountyVisits.stairFloor(hero.x,hero.z);
-      if(old!=null&&old>.55&&h==null)return false;
+      const h=BayCountyVisits.stairFloor(x,z,hero.y),old=BayCountyVisits.stairFloor(hero.x,hero.z,hero.y);
+      if(old!=null&&old>.55&&h==null&&!BayCountyVisits.leavesOpenEdge(hero.z,x,z))return false;
       if(h!=null&&old!=null)return true;
     }
-    if(x< -99.6&&x> -103.5&&z>43.3&&z<59.2){
-      const h=BayCountyVisits.stairFloor(x,z);if(h!=null&&h-hero.y>.40)return false;
+    if(x< -99.6&&x> -103.5&&z>43&&z<59.2){
+      const h=BayCountyVisits.stairFloor(x,z,hero.y);if(h!=null&&h-hero.y>.40)return false;
     }
     const atHeight=hero.y+motion.lift,planeGap=BayMarlinField.footGap(airFleet,x,z,atHeight);
     if(planeGap<r&&planeGap<BayMarlinField.footGap(airFleet,hero.x,hero.z,atHeight)-.0001)return false;
@@ -13144,7 +13147,13 @@
       if(roofs.level){
         roofs.along(hero,stepX,0,roofEnv);
         if(roofs.level)roofs.along(hero,0,stepZ,roofEnv);else if(!roofs.action)tryMove(hero,0,stepZ,.36);
-      }else{tryMove(hero,stepX,stepZ,.36);roofs.enter(hero);}
+      }else{
+        tryMove(hero,stepX,stepZ,.36);
+        if(oldX> -103.5&&oldX< -99.6&&hero.y>3.7&&BayCountyVisits.leavesOpenEdge(oldZ,hero.x,hero.z)){
+          roofs.stepOff(hero,motion,roofEnv);return;
+        }
+        roofs.enter(hero);
+      }
     }
     if(dx>.15&&BayHotHeels.atSill(hero)&&onStreetFeet()&&!heat&&!streetAction.slot){enterRevue(true);return;}
     if(dx>0&&BayCountyVisits.atWardDoor(hero,.4)&&onStreetFeet()&&!heat&&!streetAction.slot){enterFacility({place:"ward"},true);return;}
@@ -13160,7 +13169,7 @@
     }else if(helloPose?.kind==="wave"&&neighbors.chat){
       const p=neighbors.chat.p;hero.yaw+=angle(hero.yaw,Math.atan2(p.x-hero.x,p.z-hero.z))*-Math.expm1(-6.8*dt);
     }
-    hero.y=ease(hero.y,roofs.level?roofs.floor(hero):footLevel(hero.x,hero.z),27,dt);
+    hero.y=ease(hero.y,roofs.level?roofs.floor(hero):footLevel(hero.x,hero.z,hero.y),27,dt);
     motion.step(dt,distance,dt?(hero.yaw-oldYaw)/dt:0);
     sandBeach.footstep(hero,motion,streetTime);
     if(motion.handTarget?.receiver)motion.handTarget=null;
@@ -15263,7 +15272,7 @@
       Object.assign(cam,{x:hero.x,y:hero.y+1.57+motion.lift,z:hero.z,yaw:cameraRig.yaw,pitch:.255-cameraRig.elevation,focal:1.15});
       cameraRig.hideActor=true;return;
     }
-    cameraRig.update(cam,subject,spur.aboard?spur.engine:airLine.player&&!airLine.transfer?airLine.plane:transit.aboard?transit.bus:cabs.playerHeld?taxi:windowRide?.held?windowRide.vehicle:deckStep?.v||skiff||transfer?.v||car||motos.bike||cycles.riding||skate.rider,dt,elapsed,{flight:!!(airLine.player||parachute),skate:!!skate.rider,rear:!motos.bike&&!airLine.aboard&&!skate.rider&&!transit.aboard&&!pickup&&held("KeyV"),court:!!pickup,swim,lift:pickup?pickup.human.lift:motion.lift,ground:airLine.aboard?(airLine.transfer?hero.y:airLine.plane.y):skiff?0:skate.rider?skate.rider.y+skate.rider.air*.42:parachute||boardwalk.player||roofs.raised?hero.y:cycles.riding?footLevel(subject.x,subject.z)+cycles.riding.air*.65:footLevel(subject.x,subject.z),
+    cameraRig.update(cam,subject,spur.aboard?spur.engine:airLine.player&&!airLine.transfer?airLine.plane:transit.aboard?transit.bus:cabs.playerHeld?taxi:windowRide?.held?windowRide.vehicle:deckStep?.v||skiff||transfer?.v||car||motos.bike||cycles.riding||skate.rider,dt,elapsed,{flight:!!(airLine.player||parachute),skate:!!skate.rider,rear:!motos.bike&&!airLine.aboard&&!skate.rider&&!transit.aboard&&!pickup&&held("KeyV"),court:!!pickup,swim,lift:pickup?pickup.human.lift:motion.lift,ground:airLine.aboard?(airLine.transfer?hero.y:airLine.plane.y):skiff?0:skate.rider?skate.rider.y+skate.rider.air*.42:parachute||boardwalk.player||roofs.raised?hero.y:cycles.riding?footLevel(subject.x,subject.z)+cycles.riding.air*.65:footLevel(subject.x,subject.z,subject===hero?hero.y:Infinity),
       indoor:subject===hero&&(BaySolsChair.inside(hero)||BayPalmClinic.receiving(hero)),terrain:subject.z>403?footLevel:null,seat:windowRide?.held?windowRide.seat:cycles.riding ? .53*cycles.riding.mount : cabs.playerHeld?cabs.booking.seat:transfer||deckStep?(motion.ride?.seat||0):undefined});
     if(aprons.round&&!isTop()){BayApronGoal.frame(cam,hero,cameraRig);return;}
     if(streetAction.slot===3&&actionFeet()&&!isTop())cam.focal*=1.75;

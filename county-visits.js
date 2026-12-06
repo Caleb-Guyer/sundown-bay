@@ -3,8 +3,11 @@
   "use strict";
   const stairs={id:"clinic-stairs",kind:"clinic-stairs",name:"Palm County Clinic · ward stairs",x:-102.2,z:58.2};
   const landing={x:-102.2,z:44.8,y:4.08,yaw:0};
+  const platform={x:-101.4,z:44.9,w:4,d:3.5,bottom:3.8,top:landing.y};
+  const streetLip=platform.z-platform.d/2,stairLip=platform.z+platform.d/2;
   const wardDoor=BayPalmClinic.site.wardDoor;
   const stairCamera=[
+    platform,
     {x:-94.65,z:49.45,w:9.86,d:18.5,bottom:3.94,top:7.30},
     {x:-103.49,z:44.90,w:.14,d:3.35,bottom:4.08,top:7.1},
     {x:-101.55,z:44.94,w:4,d:3.35,bottom:6.97,top:7.17},
@@ -18,10 +21,18 @@
   const beds=[{x:23.6,z:5,id:"window",name:"Odessa King",colors:["#8b604e","#c4d8cc","#648082"],line:"They told me to rest. I can still hear that ice truck from the second floor."},
     {x:23.6,z:15,id:"court",name:"Luís Mena",colors:["#b38360","#8cb5b1","#536d78"],line:"From this window you can tell which way the ferry's going by the gulls."}];
   const yard={x:14.2,z:5,name:"Wall ball",yardGame:true},table={x:12,z:5,name:"Annex dominoes",yardGame:true};
-  function stairFloor(x,z){
-    if(x>=-103.36&&x<=wardDoor.x-.05&&z>=43.39&&z<=46.64)return landing.y;
+  function underLanding(x,z,y){
+    return y<platform.bottom-1.70&&Math.abs(x-platform.x)<=platform.w/2&&z>=streetLip&&z<=stairLip;
+  }
+  function stairFloor(x,z,feetY=Infinity){
+    if(underLanding(x,z,feetY))return null;
+    if(x>=-103.36&&x<=wardDoor.x-.05&&z>=streetLip&&z<=stairLip)return landing.y;
     if(Math.abs(x-stairs.x)>1.2||z<43.5||z>59.1)return null;
     return .16+3.92*Math.max(0,Math.min(1,(58.5-z)/11.9));
+  }
+  function leavesOpenEdge(oldZ,x,z){
+    if(x< -103.36||x>wardDoor.x-.05)return false;
+    return (oldZ>=streetLip&&z<streetLip)||(oldZ<=stairLip&&z>stairLip&&x>stairs.x+1.2);
   }
   function atWardDoor(p,reach){
     return Math.abs(p.y-wardDoor.y)<.4&&p.x>=wardDoor.x-reach&&p.x<=wardDoor.x&&Math.abs(p.z-wardDoor.z)<.78;
@@ -247,7 +258,7 @@
       g.box(-103.49,5.45,44.90,.14,2.88,3.35,"#8daaa2");
       for(let i=0;i<20;i++){const z=58.5-(i+.5)*.595,y=.16+3.92*(i+1)/20;
         g.box(-102.2,y/2,z,2.4,y,.598,i%2?"#aab2a5":"#bec2b1");}
-      g.box(-101.4,3.94,44.9,4.0,.28,3.5,"#adb0a0");
+      g.box(platform.x,(platform.top+platform.bottom)/2,platform.z,platform.w,platform.top-platform.bottom,platform.d,"#adb0a0");
       for(const x of [-103.35,-101.04]){g.pole([x,1.05,58.45],[x,5.0,46.55],.055,"#477c75",5);
         for(let i=0;i<=4;i++){const z=58.4-i*2.93;g.box(x,stairFloor(-102.2,z)+.44,z,.08,.88,.08,"#477c75");}}
       // A recessed opening faces the landing. The propped door leaves the passage clear.
@@ -353,5 +364,5 @@
       view.draw(lamp,p.x+.91,1.64,p.z+.64);
     }
   }
-  window.BayCountyVisits={stairs,landing,wardDoor,stairCamera,beds,stairFloor,atWardDoor,atExit,activity,turn,selection,hint,fixtures,activityDraw,activityCamera,activityCloseup,activityMap,exterior,incoming,bindBeds,shows,readCall,cue,act,callArt,finalKey};
+  window.BayCountyVisits={stairs,landing,wardDoor,stairCamera,beds,stairFloor,underLanding,leavesOpenEdge,atWardDoor,atExit,activity,turn,selection,hint,fixtures,activityDraw,activityCamera,activityCloseup,activityMap,exterior,incoming,bindBeds,shows,readCall,cue,act,callArt,finalKey};
 })();

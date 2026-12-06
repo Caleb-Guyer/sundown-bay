@@ -5,6 +5,7 @@
   const ease=f=>{f=clamp(f,0,1);return f*f*(3-2*f);};
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
   const rect=(x,z,a,b,c,d)=>x>=a&&x<=b&&z>=c&&z<=d;
+  const fallTime=(height,speed)=>(speed+Math.sqrt(speed*speed+32*height))/16;
   const near=(x,z)=>x>92&&x<135&&z> -62&&z< -10||x>73&&x<96&&z> -215&&z< -203||x>46&&x<57&&z>952&&z<961;
   const ground=.076,roofY=12.07,pentY=13.835;
   const ladders=[
@@ -100,11 +101,26 @@
         }
       }
     }
-    fall(p,end,layer,env){
+    stepOff(p,m,env){
+      const speedY=m.jumpVelocity(),feetY=p.y+m.lift,height=feetY-env.ground(p.x,p.z);
+      if(height<=.35)return;
+      p.y=feetY;m.lift=0;
+      const flight=fallTime(height,speedY);
+      const dx=m.vx*flight,dz=m.vz*flight,end={x:p.x,z:p.z};
+      const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.2));
+      for(let i=1;i<=steps;i++){
+        const x=p.x+dx*i/steps,z=p.z+dz*i/steps;
+        if(!env.groundClear(x,z)||env.ground(x,z)>=feetY-.35)break;
+        end.x=x;end.z=z;
+      }
+      this.fall(p,end,null,env,speedY);
+      this.action.stepOff=true;
+    }
+    fall(p,end,layer,env,speedY=0){
       const y=layer?height(layer,end.x,end.z):env.ground(end.x,end.z),h=p.y-y;
       if(h<=.35)return;
       this.action={kind:"drop",from:{...p},end:{...end,y},fromY:p.y,toY:y,height:h,impact:Math.min(1,h/6),
-        to:layer,flight:Math.sqrt(2*h/16),age:0,t:0,blend:0,yaw:p.yaw};
+        to:layer,flight:fallTime(h,speedY),speedY,age:0,t:0,blend:0,yaw:p.yaw};
       this.level=null;
     }
     ladderAt(p){
@@ -198,7 +214,9 @@
       }else if(a.kind==="drop"){
         a.age+=dt;const f=clamp(a.age/a.flight,0,1),land=clamp((a.age-a.flight)/.24,0,1);
         a.t=.76*f+.24*land;a.blend=clamp(a.age/.13,0,1)*(1-ease(land));
-        p.x=mix(a.from.x,a.end.x,ease(f));p.z=mix(a.from.z,a.end.z,ease(f));p.y=mix(a.fromY,a.toY,f*f);
+        const travel=a.stepOff?f:ease(f);
+        p.x=mix(a.from.x,a.end.x,travel);p.z=mix(a.from.z,a.end.z,travel);
+        p.y=mix(a.fromY,a.toY,f*f)+a.speedY*a.flight*f*(1-f);
         if(land>=1){this.finish(p,a.to,a.end);if(a.height>3)m.stumble=.31*Math.min(1,a.height/7);}
       }else{
         a.age+=dt;a.t=clamp(a.age/a.duration,0,1);const t=a.t,f=ease(t),vault=a.kind==="vault";

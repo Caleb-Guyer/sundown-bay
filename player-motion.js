@@ -2,6 +2,7 @@
 (() => {
   "use strict";
   const tau=Math.PI*2;
+  const takeoff=.055,flight=.67,jumpArc=3.76;
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
   const blend=(a,b,t)=>a+(b-a)*t;
   const damp=(a,b,rate,dt)=>blend(a,b,-Math.expm1(-rate*dt));
@@ -26,6 +27,11 @@
       this.lead=this.feet[0].z>this.feet[1].z?-1:1;
     }
     clipRail(){this.stumble=.65;this.vx*=.48;this.vz*=.48;}
+    jumpVelocity(){
+      if(this.jumpTime<0||this.jumpTime>=takeoff+flight)return 0;
+      const u=Math.max(0,(this.jumpTime-takeoff)/flight);
+      return jumpArc*(1-2*u)/flight;
+    }
     jumpStep(dt){
       this.stumble=Math.max(0,this.stumble-dt);
       if(this.stumble){
@@ -35,11 +41,11 @@
       this.lift=0;this.airPose=0;this.crouch=0;
       if(this.jumpTime<0)return;
       this.jumpTime+=dt;this.jumpBuffer=Math.max(0,this.jumpBuffer-dt);
-      const takeoff=.055,flight=.67,landing=.155;
+      const landing=.155;
       if(this.jumpTime<takeoff){this.crouch=smooth(0,takeoff,this.jumpTime);return;}
       const u=(this.jumpTime-takeoff)/flight;
       if(u<1){
-        this.lift=3.76*u*(1-u);
+        this.lift=jumpArc*u*(1-u);
         this.airPose=Math.sin(Math.PI*u);
         this.crouch=1-smooth(0,.17,u)+.38*smooth(.86,1,u);
       }else{

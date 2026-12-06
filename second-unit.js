@@ -18,6 +18,7 @@
       const club=BayHotHeels.visit(p.club);if(club)saved.club=club;
     }
     if(p.lookout===true&&!saved.ride&&BayRidgeWatch.clear(p.x,p.z))saved.lookout=true;
+    if(p.underWard===true&&!saved.ride&&BayCountyVisits.underLanding(p.x,p.z,0))saved.underWard=true;
     return saved;
   }
   const record=r=>r&&typeof r.image==="string"&&r.image.length<97000&&/^data:image\/jpeg;base64,\/9j\//.test(r.image)&&Number.isSafeInteger(r.number)&&r.number>0&&
@@ -44,6 +45,7 @@
     }
     remember(p,v,id=this.lead){
       const where=place({x:p.x,z:p.z,yaw:p.yaw,ride:v?.garageKey,flat:v?.flatSide,axle:v?.flatAxle},id);
+      if(!v&&BayCountyVisits.underLanding(p.x,p.z,p.y))where.underWard=true;
       const other=id==="guest"?"frankie":"guest";this.places[id]=where;
       if(v){this.motors[id]={...where};if(this.motors[other]?.ride===where.ride)delete this.motors[other];}
     }
