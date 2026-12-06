@@ -2790,9 +2790,9 @@
     pose(at,lane,center){
       const stripe=this.path.flags?.[this.gate-1];
       if(stripe!==undefined){
-        // Narrow the passing lanes as the car commits to a flagged intersection.
-        // A pass down the far edge of the street can otherwise miss the flag.
-        const width=1.95+Math.max(0,Math.abs(at-stripe)-5.5)*.42;
+        // Keep both normal passing lanes through the flag. Pull the wide
+        // outside line inward so it still crosses the marked intersection.
+        const width=2.85+Math.max(0,Math.abs(at-stripe)-5.5)*.42;
         lane=limit(lane,-width,width);
       }
       if(center)return {x:center.x+Math.cos(center.yaw)*lane,z:center.z-Math.sin(center.yaw)*lane,yaw:center.yaw};
