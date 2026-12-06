@@ -74,8 +74,8 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 @media(max-width:650px){#hud.fm-mixing #speech {top:70px;left:12px;right:auto;max-width:52vw}}
 #sky,#world,#overhead,#vignette,#intro,#hud,#shade {position:absolute;inset:0;width:100%;height:100%}
 #sky {pointer-events:none;background:#b8acac}
-#streetRaster {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}
-#world[hidden]+#streetRaster{display:none}
+#streetRaster {position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0;pointer-events:none;image-rendering:pixelated}
+#game:has(#world[hidden]) > #streetRaster{display:none}
 .budget-street #vignette{display:none}
 .budget-street .location,.budget-street .vehicle{filter:none}
 .budget-street #world{opacity:0}
@@ -99,8 +99,16 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 .lobby-tab textarea{resize:vertical;font:12px/1.4 monospace}
 .friend-button{justify-self:start;background:#244f51;color:#fff5dc;border:0;border-radius:2px;padding:.45rem .85rem;font-weight:650}
 @media(min-width:1000px) and (min-height:500px){
-  #game.budget-street.street-fitted:has(#world:not([hidden])) #sceneFrame{transform-origin:center;will-change:transform}
-  #game.budget-street.street-fitted:has(#world:not([hidden])):not(.in-chapter):not(:has(> #shade.rest-shade:not([hidden]))) #sceneFrame{transform:scale(var(--street-fit))}
+  #game.budget-street.street-fitted:has(#world:not([hidden])):not(.in-chapter):not(:has(> #shade.rest-shade:not([hidden]))){
+    --scene-scale:var(--street-fit);
+  }
+  /* Scale the opaque raster directly from its native pixels. Its input surface and projected marks share the same final bounds. */
+  #game.budget-street.street-fitted > #streetRaster{
+    left:calc(50% * (1 - var(--scene-scale,1)));
+    top:calc(50% * (1 - var(--scene-scale,1)));
+    scale:var(--scene-scale,1);
+  }
+  #game.budget-street.street-fitted:has(#world:not([hidden])) > #sceneFrame{transform:scale(var(--scene-scale,1))}
 }
 #scoutFinder{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 #game.scout-framing #objective,#game.scout-framing .vehicle,#game.scout-framing #receiverCard,#game.scout-framing .location,#game.scout-framing .account,#game.scout-framing .radar,#game.scout-framing .shortcuts,#game.scout-framing #targetTag{visibility:hidden}
