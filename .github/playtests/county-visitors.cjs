@@ -54,6 +54,32 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   await boot("",cameras+cameraProbe("reload"));
   await verify(`q.h&&q.rig&&!q.r&&q.h.y>3.85&&Math.hypot(q.h.x-(${landing.x}),q.h.z-(${landing.z}))<.42`);
   await reviewLanding("reload","west-stair-reload");
+  // Approach the street-facing rail from the ward landing, then jump against it.
+  await js(`{q.rig.yaw=q.rig.wantedYaw=Math.PI;
+    const probe=q.railTest={time:0,minZ:q.h.z,minY:q.h.y,peakLift:0};
+    const previous=BayRescue.Service.prototype.step;
+    BayRescue.Service.prototype.step=function(dt,e){
+      probe.time+=dt;
+      probe.minZ=Math.min(probe.minZ,e.hero.z);
+      probe.minY=Math.min(probe.minY,e.hero.y);
+      probe.peakLift=Math.max(probe.peakLift,e.motion.lift);
+      return previous.apply(this,arguments);
+    };
+    q.endRailTest=()=>{BayRescue.Service.prototype.step=previous;};}`);
+  await key("keyDown","KeyW");
+  try{
+    await verify("q.h.z<44.15&&q.railTest.time>1");
+    await tap("Space");
+    await verify("q.railTest.peakLift>.35");
+    await verify("q.railTest.time>2.8");
+  }finally{
+    await key("keyUp","KeyW");
+    await js("q.endRailTest()");
+  }
+  const rail=await js("q.railTest");
+  assert(rail.minZ>43.14&&rail.minZ<43.92&&rail.minY>3.9,"The visitor should reach the guardrail and stay on the landing: "+JSON.stringify(rail));
+  await snap("west-stair-rail");
+  await walkOutside(-102.2,44.9);
   await js("q.rig.yaw=q.rig.wantedYaw=Math.PI/2;if(q.wardCamera){q.wardCamera.frames=[];q.wardCamera.phase='door';}");
   await reviewLanding("door","west-stair-door");
   await forwardUntil(civic+".room?.place==='ward'");
@@ -69,6 +95,13 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   await boot("",cameras+cameraProbe(null));
   await verify("q.r?.stairs&&q.r.place==='ward'&&"+bedside);
   await tap("KeyF");await verify(speaks);
+  await js("q.r.yaw=Math.atan2(24.35-q.r.x,14.8-q.r.z)");
+  await forwardUntil("BayCivicLife.brief(q.r).p.patient?.bed?.id==='court'");
+  const secondPatient=await js("BayCivicLife.brief(q.r).p.patient.name");
+  await tap("KeyF");
+  await verify("!document.querySelector('#speech').hidden&&document.querySelector('#speech strong').textContent==="+JSON.stringify(secondPatient));
+  await js("q.r.yaw=Math.atan2(24.35-q.r.x,10-q.r.z)");
+  await forwardUntil("q.r.z<10.3");
   await walk({x:25,z:10});await js("q.r.yaw=Math.PI/2");
   if(mode==="street")await js("q.wardCamera.phase='return'");
   await forwardUntil(civic+".room===null&&q.h?.y>3.85");
@@ -83,36 +116,14 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   await walkOutside(-102.2,60.62);
   await walkOutside(-94.6,60.62);
 
-  // Make a second trip up and keep walking straight past the open side facing Portside.
-  await walkOutside(-102.2,60.62);
-  await walkOutside(-102.2,58.5);
-  await walkOutside(-102.2,44.9);
-  assert(await js("q.h.y>3.85"),"Start the walk-off on the raised landing");
-  await js(`q.rig.yaw=q.rig.wantedYaw=Math.PI;
-    q.edgeSteps=[];
-    const previousStep=BayRescue.Service.prototype.step;
-    BayRescue.Service.prototype.step=function(dt,e){
-      const h=e.hero;
-      if(BayCountyVisits.stairFloor(h.x,h.z)===null){
-        q.edgeSteps.push({z:h.z,feet:h.y+e.motion.lift,floor:e.ground(h.x,h.z),dt});
-      }
-      return previousStep.apply(this,arguments);
-    };
-    q.endEdgeTrace=()=>{BayRescue.Service.prototype.step=previousStep;};`);
-  try{
-    await forwardUntil("q.edgeSteps.at(-1)?.z<37&&Math.abs(q.h.y-q.ground(q.h.x,q.h.z))<.12");
-  }finally{await js("q.endEdgeTrace()");}
-  const steps=await js("q.edgeSteps"),air=steps.filter(s=>s.feet>s.floor+.18);
-  const airtime=air.reduce((t,s)=>t+s.dt,0);
-  assert(airtime>.30&&air.some(s=>s.feet>2.6)&&air.some(s=>s.feet>.6&&s.feet<1.9),
-    "The player should fall through intermediate heights beyond the landing: "+JSON.stringify(air));
-  assert(steps.at(-1).z<37&&Math.abs(steps.at(-1).feet-steps.at(-1).floor)<.12,
-    "The player should finish the drop standing on the alley floor");
-  await snap("west-stair-alley");
-  await walkOutside(-102.2,9.8);
-  assert(await js("BayStreetNames.through(q.h,Math.PI)==='Tideway'&&Math.abs(q.h.y-q.ground(q.h.x,q.h.z))<.12&&"+civic+".room===null"),
-    "Walk out of the alley to the Tideway sidewalk");
-  console.log("PASS",mode,"walked off the open Ward 2 landing,",airtime.toFixed(2),"s airborne, landed and continued to Tideway.");
+  // Reopen a pre-guardrail save with the visitor's shoulder inside the clinic wall below the landing.
+  await boot(`{const key="sundownBay.secondUnit.v1",save=JSON.parse(localStorage.getItem(key));
+    save[save.lead]={x:-100.04,z:44.8,yaw:Math.PI,ride:"",underWard:true};
+    localStorage.setItem(key,JSON.stringify(save));}`,cameras);
+  await verify("q.h&&q.rig&&q.h.y<.3&&Math.hypot(q.h.x+100.04,q.h.z-44.8)<3");
+  await walkOutside(-102.2,44.8);
+  await walkOutside(-102.2,41.7);
+  assert(await js("q.h.y<.3&&!("+civic+".room)"),"A returning visitor can walk out underneath the landing");
 
   // Approach the public jail door as a civilian. No booking should be created.
   const bookings=await js(civic+".bookings");
@@ -132,5 +143,5 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   await booking.walk(controls,[[4,5.5]]);await tap("KeyF");
   await verify(civic+".room===null&&"+civic+".nav?.id===BayNorthCounty.prison.id&&q.h&&Math.hypot(q.h.x-BayLockup.door.x,q.h.z-BayLockup.door.z)<1");
   assert.equal(await js(civic+".bookings"),bookings);
-  await quiet();console.log("PASS",mode,"walked from the foot of the west stair through the Ward 2 door, visited Dani, reloaded, walked back downstairs and collected a county prison route from the public jail lobby.");
+  await quiet();console.log("PASS",mode,"walked the west stair, jumped against its guardrail, visited both patient rooms, reloaded at Dani's bed, walked back downstairs and collected a county prison route from the public jail lobby.");
 };

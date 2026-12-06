@@ -23,12 +23,12 @@
   const bounds={west:-99.60,east:-89.65,south:39.60,north:59.30};
   const blocks=[],cameraBlocks=[];
   function block(x,z,w,d,bottom,top,body=true){
-    const shape={x,z,w,d,bottom,top,streetProp:true};cameraBlocks.push(shape);if(body)blocks.push(shape);
+    const shape={x,z,w,d,bottom,top,streetProp:true};cameraBlocks.push(shape);if(body)blocks.push(shape);return shape;
   }
   // Each span is solid at a pedestrian's height. Windows share that footprint; doorways have no sill.
   const walls=[[-99.60,48.31,.22,17.64],[-94.625,39.60,10.17,.22],[-97.89,59.30,3.64,.22],[-91.37,59.30,3.66,.22],
     [-89.65,45.005,.22,10.81],[-89.65,56.75,.22,5.10],[-96.52,54.70,6.16,.14]];
-  for(const [x,z,w,d] of walls)block(x,z,w,d,.15,3.53);
+  const [westWall]=walls.map(([x,z,w,d])=>block(x,z,w,d,.15,3.53));
   block(-94.60,56.83,3.14,.53,.16,1.18);
   block(-98.86,56.98,.73,2.13,.16,1.09);
   block(-97.64,55.41,1.02,.83,.16,1.28);
@@ -697,8 +697,9 @@
     rect(-101.52,51.24,3.99,16.49,color.teal);
     rect(-101.59,51.24,3.61,16.20,color.mint);
     rect(-101.51,58.45,3.96,1.68,color.floor);
-    if(street)for(let i=0;i<20;i++)rect(-102.2,58.5-i*.595,2.34,.09,color.steel);
     if(street){
+      for(let i=0;i<20;i++)rect(-102.2,58.5-i*.595,2.34,.09,color.steel);
+      BayCountyVisits.mapStairRails(c);
       const plate=planPlate(showInside,openBay);
       if(plate){
         const q=planRegion;c.drawImage(plate,q.x,q.z,q.w,q.d);
@@ -751,5 +752,5 @@
     if(atlas){const left=px(site.desk.x)>c.canvas.width*.68,k=left?-1:1;c.textAlign=left?"right":"left";c.textBaseline="middle";c.font="bold 8px system-ui";c.lineWidth=2.4;c.strokeStyle=color.ink;c.strokeText(site.name,k*8,-5);c.fillStyle="#f2dfbc";c.fillText(site.name,k*8,-5);}
     c.restore();
   }
-  window.BayPalmClinic={site,blocks,cameraBlocks,floor,receiving,occludesActor,install,installVisitorBag,world,map,visitorBagWorld,visitorBagMap,receiveCopy,copyMap,cutawayPlate,wheelchair};
+  window.BayPalmClinic={site,blocks,westWall,cameraBlocks,floor,receiving,occludesActor,install,installVisitorBag,world,map,visitorBagWorld,visitorBagMap,receiveCopy,copyMap,cutawayPlate,wheelchair};
 })();

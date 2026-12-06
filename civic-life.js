@@ -178,7 +178,7 @@
     if(r.place==="store"&&!BayTurnstileFloor.clear(x,z,margin))return false;
     if(BayHomeRooms.has(r.place)&&!BayHomeRooms.clear(r.place,x,z,margin))return false;
     if(r.place==="county"&&Math.abs(x-BayFloodWatch.coach.x)<4.16+margin&&Math.abs(z-BayFloodWatch.coach.z)<1.19+margin)return false;
-    if(r.place==="ward"&&!BayRecoveryWard.clear(x,z,margin))return false;
+    if(r.place==="ward"&&!BayRecoveryWard.clear(x,z,margin,r.doors))return false;
     const rows=plans[r.place].plan;
     return [-margin,margin].every(dx=>[-margin,margin].every(dz=>rows[grid(z+dz)]?.[grid(x+dx)]==="."));
   }
@@ -248,9 +248,9 @@
       const patient=people.find(a=>a.bed&&!a.down&&(gap(a,r)<1.85||gap(a.bed,r)<1.85));
       if(patient)return {p:{patient,label:"Visit "+patient.name},near:true,metres:0};
       const stairs=BayRecoveryWard.stairDoor,stairDistance=gap(r,stairs);
-      if(stairDistance<1.5&&Math.sin(r.yaw)>.3)return {p:{...stairs,stairs:true,label:"Exit to the stair landing"},near:true,metres:0};
+      if(stairDistance<1.5&&Math.sin(r.yaw)>.3)return {p:{...stairs,stairs:true,label:"Exit to the stair landing"},near:BayRecoveryWard.linedUp(r,true),metres:0};
       const discharge=ward.stops[0],exit=point(discharge);
-      if(gap(r,exit)<2)return {p:{...exit,discharge:true,label:discharge[2]},near:true,metres:0};
+      if(r.z>=exit.z-2&&Math.abs(r.x-exit.x)<2)return {p:{...exit,discharge:true,label:discharge[2]},near:BayRecoveryWard.linedUp(r,false),metres:0};
       const nurse=people.at(-1);
       if(!nurse.down&&gap(r,nurse)<1.55&&!BayWardEffects.atDesk(r)&&gap(r,goal(r))>=2)
         return {p:{nurse,label:"Talk to "+nurse.name},near:true,metres:0};

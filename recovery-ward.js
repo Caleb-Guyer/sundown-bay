@@ -28,7 +28,9 @@
   for(const z of [7.5,12.5]){
     walls.push({x:23.03,z,w:1.06,d:.16,top:3.18},{x:26.96,z,w:1.08,d:.16,top:3.18});
   }
-  function clear(x,z,pad){
+  function clear(x,z,pad,slide){
+    if(z>dischargeDoor.z-pad-.045&&!fitsDoor(dischargeDoor,x-dischargeDoor.x,slide?.[0],pad))return false;
+    if(x>stairDoor.x-pad-.045&&!fitsDoor(stairDoor,z-stairDoor.z,slide?.[1],pad))return false;
     return !walls.some(b=>Math.abs(x-b.x)<b.w/2+pad&&Math.abs(z-b.z)<b.d/2+pad);
   }
   function sign(g,x,y,z,yaw,w,label,size,background=ink,paint=white){
@@ -87,14 +89,22 @@
     pane(0,1.93,.18,.063,1.43,.09,white);pane(0,1.79,.19,2.51,.048,.085,white);
     for(let i=0;i<3;i++)pane(0,2.37+i*.105,.235,2.55,.068,.125,"#c9c5ab");
   }
-  const stairDoor={x:27.42,z:10,yaw:-Math.PI/2,label:"STAIRS"};
-  const doors=[
-    {x:10,z:22.42,yaw:Math.PI,label:"DISCHARGE"},
-    stairDoor
-  ];
+  const dischargeDoor={x:10,z:22.42,yaw:Math.PI,label:"DISCHARGE",halfWidth:1.275};
+  const stairDoor={x:27.42,z:10,yaw:-Math.PI/2,label:"STAIRS",halfWidth:.83};
+  const doors=[dischargeDoor,stairDoor];
+  function leafOffset(door,open){return (.64+1.265*(open||0))*door.halfWidth/1.275;}
+  function fitsDoor(door,lateral,open,pad){
+    const gap=leafOffset(door,open)-.63*door.halfWidth/1.275;
+    // The landing uses the outdoor avatar's shoulder width on both faces of the connector.
+    return Math.abs(lateral)+(door===stairDoor?Math.max(.36,pad):pad)<=gap+.000001;
+  }
+  function linedUp(r,stairs){
+    return stairs?fitsDoor(stairDoor,r.z-stairDoor.z,1,.23):fitsDoor(dischargeDoor,r.x-dischargeDoor.x,1,.23);
+  }
   function doorway(g,door){
     const {x,z,yaw,label}=door,cs=Math.cos(yaw),sn=Math.sin(yaw);
     function board(u,y,n,w,h,d,color){
+      const scale=door.halfWidth/1.275;u*=scale;w*=scale;
       g.box(x+u*cs+n*sn,y,z-u*sn+n*cs,w,h,d,color,yaw);
     }
     for(const s of [-1,1]){
@@ -104,6 +114,11 @@
     board(0,2.84,0,2.76,.80,.19,"#e8e3cf");board(0,2.41,.02,2.84,.15,.20,steel);
     board(0,2.57,-1.40,2.93,.12,3.00,"#c7ccbc");board(0,-.06,-1.40,2.93,.10,3,"#a5b1a6");
     if(label==="STAIRS"){
+      for(const s of [-1,1]){
+        const width=1.32-door.halfWidth;
+        g.box(x,1.60,z+s*(door.halfWidth+width/2),.16,3.20,width,"#e8e3cf");
+        g.box(x-.015,.52,z+s*(door.halfWidth+width/2),.17,1.04,width,"#a5bcb3");
+      }
       board(0,1.27,-2.80,2.93,2.68,.14,"#92aba7");
       for(let i=0;i<5;i++){board(0,.033,-.32-i*.44,2.64,.06,.13,"#cbb78a");}
       board(1.29,.92,-1.35,.06,.06,2.64,teal);
@@ -116,7 +131,9 @@
     }
     sign(g,x+.14*sn,2.78,z+.14*cs,yaw,2.69,label,.052);
   }
-  function doorLeaf(g,side){
+  function doorLeaf(mesh,side,door){
+    const scale=door.halfWidth/1.275;
+    const g={box:(x,y,z,w,h,d,c)=>mesh.box(x*scale,y,z,w*scale,h,d,c)};
     const col="#538782";
     g.box(0,.63,0,1.26,1.26,.085,col);g.box(0,2.15,0,1.26,.39,.085,col);
     for(const s of [-1,1])g.box(s*.52,1.60,0,.22,.72,.085,col);
@@ -124,10 +141,9 @@
     g.box(0,.93,.065,1.06,.068,.06,white);g.box(0,.27,.064,1.18,.39,.032,"#aab9b1");
     g.box(-side*.57,1.16,.04,.04,2.33,.04,ink);
   }
-  function exitAt(r,dx,dz){
-    const slide=r.doors;
-    if(dz>0&&slide?.[0]>.65&&r.z>21.93&&Math.abs(r.x-10)<.94)return "discharge";
-    if(dx>0&&slide?.[1]>.65&&r.x>stairDoor.x-.47&&Math.abs(r.z-stairDoor.z)<.94)return "stairs";
+  function exitAt(r,x,z,pad){
+    if(z>r.z+.000001&&z+pad+.045>=dischargeDoor.z&&fitsDoor(dischargeDoor,x-dischargeDoor.x,r.doors?.[0],pad))return "discharge";
+    if(x>r.x+.000001&&x+pad+.045>=stairDoor.x&&fitsDoor(stairDoor,z-stairDoor.z,r.doors?.[1],pad))return "stairs";
     return "";
   }
   function chair(g,p){
@@ -648,8 +664,8 @@
       const key="ward/wash/"+side;model(key,g=>washAlcove(g,z,side,true));view.draw(key);
     }
     for(const [i,door] of doors.entries())for(const side of [-1,1]){
-      const key="ward/door-"+side,offset=side*(.64+1.12*(r.doors?.[i]||0));
-      model(key,g=>doorLeaf(g,side));
+      const key="ward/door-"+i+"-"+side,offset=side*leafOffset(door,r.doors?.[i]);
+      model(key,g=>doorLeaf(g,side,door));
       view.draw(key,door.x+offset*Math.cos(door.yaw),0,door.z-offset*Math.sin(door.yaw),door.yaw);
     }
     for(const [i,b] of bays.entries()){
@@ -751,12 +767,12 @@
     }
     const call=bays[r.callBay];if(call)rect(call.x,call.z+1.23,.45,.24,"#ffb338");
     for(const side of [-1,1]){
-      rect(10+side*(.64+1.12*(r.doors?.[0]||0)),22.29,1.26,.21,teal);
-      rect(27.29,10+side*(.64+1.12*(r.doors?.[1]||0)),.21,1.26,teal);
+      rect(10+side*leafOffset(dischargeDoor,r.doors?.[0]),22.29,1.26,.21,teal);
+      rect(27.29,10+side*leafOffset(stairDoor,r.doors?.[1]),.21,1.26*stairDoor.halfWidth/1.275,teal);
     }
     planPeople(c,r);
     label("RECOVERY",7.9,4.1);label("NURSES",20,9.26,.51);label("21",24.4,4.04);label("22",24.4,16.1);
     label("STAIRS",25,11.55,.46);label("DISCHARGE",10,21.6,.48);c.restore();
   }
-  window.BayRecoveryWard={bays,walls,stairDoor,clear,nurse,step,greet,exitAt,draw,map,callAt,ring};
+  window.BayRecoveryWard={bays,walls,stairDoor,dischargeDoor,clear,nurse,step,greet,exitAt,linedUp,draw,map,callAt,ring};
 })();

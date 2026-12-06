@@ -6,10 +6,21 @@
   const platform={x:-101.4,z:44.9,w:4,d:3.5,bottom:3.8,top:landing.y};
   const streetLip=platform.z-platform.d/2,stairLip=platform.z+platform.d/2;
   const wardDoor=BayPalmClinic.site.wardDoor;
+  const westRail=stairs.x-1.15,eastRail=stairs.x+1.16,railFoot=57.74;
+  const railHeight=1.1,railRadius=.055,doorClearance=.47;
+  const rails=[
+    [westRail,streetLip+.07,wardDoor.x,streetLip+.07,landing.y,landing.y],
+    [eastRail,stairLip-.06,wardDoor.x,stairLip-.06,landing.y,landing.y],
+    ...[westRail,eastRail].map(x=>[x,stairLip-.06,x,railFoot,landing.y,stairFloor(stairs.x,railFoot)])
+  ];
+  const westWalls=[
+    {x:-103.51,z:58.43,w:.15,d:2.06,bottom:.13,top:3.49},
+    {x:-103.49,z:44.9,w:.14,d:3.35,bottom:4.01,top:6.89}
+  ];
   const stairCamera=[
     platform,
     {x:-94.65,z:49.45,w:9.86,d:18.5,bottom:3.94,top:7.30},
-    {x:-103.49,z:44.90,w:.14,d:3.35,bottom:4.08,top:7.1},
+    ...westWalls,
     {x:-101.55,z:44.94,w:4,d:3.35,bottom:6.97,top:7.17},
     {x:-101.51,z:58.53,w:3.96,d:2.1,bottom:3.61,top:3.83}
   ];
@@ -30,12 +41,48 @@
     if(Math.abs(x-stairs.x)>1.2||z<43.5||z>59.1)return null;
     return .16+3.92*Math.max(0,Math.min(1,(58.5-z)/11.9));
   }
-  function leavesOpenEdge(oldZ,x,z){
-    if(x< -103.36||x>wardDoor.x-.05)return false;
-    return (oldZ>=streetLip&&z<streetLip)||(oldZ<=stairLip&&z>stairLip&&x>stairs.x+1.2);
+  function stairClear(x,z,r,y){
+    if(x<=-104.2||x>=-99.1||z<=42.5||z>=60)return true;
+    for(const wall of westWalls){
+      if(y+1.70<=wall.bottom||y>=wall.top)continue;
+      const dx=Math.max(0,Math.abs(x-wall.x)-wall.w/2),dz=Math.max(0,Math.abs(z-wall.z)-wall.d/2);
+      if(Math.hypot(dx,dz)<r)return false;
+    }
+    // At sidewalk level the flight is solid concrete, including its back face under the landing.
+    const stairZ=Math.max(46.6,Math.min(z,58.5)),sideGap=Math.max(0,Math.abs(x-stairs.x)-1.2);
+    if(Math.hypot(sideGap,z-stairZ)<r&&stairFloor(stairs.x,stairZ)-y>.40)return false;
+    for(const [ax,az,bx,bz,ay,by] of rails){
+      const t=Math.max(0,Math.min(1,ax===bx?(z-az)/(bz-az):(x-ax)/(bx-ax)));
+      const base=ay+(by-ay)*t;
+      if(y+1.70<base||y>base+railHeight)continue;
+      if(Math.hypot(x-(ax+(bx-ax)*t),z-(az+(bz-az)*t))<r+railRadius)return false;
+    }
+    if(y>landing.y-1.70&&y<7.10&&z>streetLip-r&&z<stairLip+r){
+      const jambGap=Math.max(0,.83-Math.abs(z-wardDoor.z));
+      if(Math.hypot(Math.max(0,wardDoor.x-.06-x),jambGap)<r)return false;
+    }
+    return true;
+  }
+  function stairStand(x,z,y){
+    // Older saves can place the visitor against a railing that was added later.
+    if(stairClear(x,z,.36,y))return {x,z,y};
+    const inset=.43;
+    x=Math.max(westRail+inset,x);
+    if(z>stairLip-.06-inset){
+      if(z<=stairLip&&x>eastRail-inset)z=stairLip-.06-inset;
+      else x=Math.min(x,eastRail-inset);
+    }
+    z=Math.max(z,streetLip+.07+inset);
+    if(Math.abs(z-wardDoor.z)>doorClearance)x=Math.min(x,wardDoor.x-.06-.37);
+    return {x,z,y:stairFloor(x,z)};
   }
   function atWardDoor(p,reach){
-    return Math.abs(p.y-wardDoor.y)<.4&&p.x>=wardDoor.x-reach&&p.x<=wardDoor.x&&Math.abs(p.z-wardDoor.z)<.78;
+    return Math.abs(p.y-wardDoor.y)<.4&&p.x>=wardDoor.x-reach&&p.x<=wardDoor.x&&Math.abs(p.z-wardDoor.z)<=doorClearance;
+  }
+  function mapStairRails(c){
+    c.beginPath();
+    for(const [ax,az,bx,bz] of rails){c.moveTo(ax,az);c.lineTo(bx,bz);}
+    c.strokeStyle="#416c68";c.lineWidth=railRadius*2;c.stroke();
   }
   function atExit(r){return r.visiting&&Math.hypot(r.x-5,r.z-5)<1.65;}
   function activity(r){
@@ -245,7 +292,9 @@
       // The lower landing opens east into receiving. The upper doorway opens into the ward.
       g.box(-101.51,.105,58.40,3.88,.11,2.08,"#c4beb0");
       g.box(-101.51,3.72,58.53,3.96,.21,2.1,"#b6c7b8");
-      g.box(-103.51,1.81,58.43,.15,3.36,2.06,"#789e95");
+      for(const [i,wall] of westWalls.entries()){
+        g.box(wall.x,(wall.bottom+wall.top)/2,wall.z,wall.w,wall.top-wall.bottom,wall.d,i?"#8daaa2":"#789e95");
+      }
       const x=-103.48;
       g.pole([x,3.66,57.82],[x,7.02,46.5],.09,"#416c68",5);
       for(let i=0;i<7;i++){
@@ -255,12 +304,19 @@
       }
       g.quad([-103.57,3.70,57.82],[-99.60,3.70,57.82],[-99.60,7.08,46.5],[-103.57,7.08,46.5],"#9aafa6");
       g.box(-101.55,7.07,44.94,4.0,.19,3.35,"#9aafa6");
-      g.box(-103.49,5.45,44.90,.14,2.88,3.35,"#8daaa2");
       for(let i=0;i<20;i++){const z=58.5-(i+.5)*.595,y=.16+3.92*(i+1)/20;
         g.box(-102.2,y/2,z,2.4,y,.598,i%2?"#aab2a5":"#bec2b1");}
       g.box(platform.x,(platform.top+platform.bottom)/2,platform.z,platform.w,platform.top-platform.bottom,platform.d,"#adb0a0");
-      for(const x of [-103.35,-101.04]){g.pole([x,1.05,58.45],[x,5.0,46.55],.055,"#477c75",5);
-        for(let i=0;i<=4;i++){const z=58.4-i*2.93;g.box(x,stairFloor(-102.2,z)+.44,z,.08,.88,.08,"#477c75");}}
+      for(const [ax,az,bx,bz,ay,by] of rails){
+        const level=ay===by,count=Math.ceil(Math.hypot(bx-ax,bz-az)/(level ? .22 : 1.35));
+        for(const height of [.16,.55,railHeight]){
+          g.pole([ax,ay+height,az],[bx,by+height,bz],height===railHeight?railRadius:.035,"#416c68",6);
+        }
+        for(let i=0;i<=count;i++){
+          const t=i/count,width=(i===0||i===count||!level) ? .08 : .045;
+          g.box(ax+(bx-ax)*t,ay+(by-ay)*t+railHeight/2,az+(bz-az)*t,width,railHeight,width,"#548078");
+        }
+      }
       // A recessed opening faces the landing. The propped door leaves the passage clear.
       for(const [z,d] of [[42.07,3.74],[52.23,12.94]])g.box(-94.65,5.53,z,9.86,3.18,d,"#c0cebb");
       g.box(-93.71,5.53,44.85,7.98,3.18,2.05,"#91a8a1");
@@ -364,5 +420,5 @@
       view.draw(lamp,p.x+.91,1.64,p.z+.64);
     }
   }
-  window.BayCountyVisits={stairs,landing,wardDoor,stairCamera,beds,stairFloor,underLanding,leavesOpenEdge,atWardDoor,atExit,activity,turn,selection,hint,fixtures,activityDraw,activityCamera,activityCloseup,activityMap,exterior,incoming,bindBeds,shows,readCall,cue,act,callArt,finalKey};
+  window.BayCountyVisits={stairs,landing,wardDoor,stairCamera,beds,stairFloor,stairClear,stairStand,mapStairRails,underLanding,atWardDoor,atExit,activity,turn,selection,hint,fixtures,activityDraw,activityCamera,activityCloseup,activityMap,exterior,incoming,bindBeds,shows,readCall,cue,act,callArt,finalKey};
 })();
