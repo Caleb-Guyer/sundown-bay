@@ -99,6 +99,15 @@ jobs:
         with:
           persist-credentials: false
       - run: node .github/playtests/live.cjs street --canvas-street
+      - name: Check the dashboard and Street viewport during recovery
+        run: node .github/playtests/live.cjs street --street-fit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: street-display
+          path: .github/playtests/curb-wire-proof/street-display-*.jpg
+          retention-days: 3
+          if-no-files-found: ignore
   distribution:
     name: Rebuild the published files from source
     runs-on: ubuntu-latest
