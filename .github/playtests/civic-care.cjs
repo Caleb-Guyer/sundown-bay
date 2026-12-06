@@ -61,8 +61,8 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
       document.querySelector("#play").click();true`);
     await verify("!document.querySelector('#hud').hidden");
   }
-  async function snap(label){
-    const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:87});
+  async function snap(label,frame){
+    const data=frame?frame.slice("data:image/jpeg;base64,".length):(await send("Page.captureScreenshot",{format:"jpeg",quality:87})).data;
     const dir=path.join(__dirname,"curb-wire-proof");fs.mkdirSync(dir,{recursive:true});
     fs.writeFileSync(path.join(dir,mode+(housing?"-home-":"-care-")+label+".jpg"),Buffer.from(data,"base64"));
   }

@@ -4,21 +4,35 @@ module.exports=function observeWardCamera(initialPhase){
   const probe=q.wardCamera={phase:initialPhase,frames:[]};
   const sample=document.createElement("canvas");sample.width=64;sample.height=36;
   const ctx=sample.getContext("2d",{willReadFrequently:true});ctx.imageSmoothingEnabled=false;
+  function colors(surface){
+    ctx.drawImage(surface,surface.width*.12,surface.height*.16,surface.width*.76,surface.height*.67,0,0,64,36);
+    const pixels=ctx.getImageData(0,0,64,36).data,tones=new Map();
+    for(let i=0;i<pixels.length;i+=4){
+      const rgb=(pixels[i]>>4)*256+(pixels[i+1]>>4)*16+(pixels[i+2]>>4);
+      tones.set(rgb,(tones.get(rgb)||0)+1);
+    }
+    const largest=[...tones.values()].sort((a,b)=>b-a).slice(0,3);
+    return {colors:tones.size,dominant:largest.reduce((a,b)=>a+b,0)/(64*36)};
+  }
   const original=BayView.prototype.begin;
   BayView.prototype.begin=function(eye,...args){
     const result=original.call(this,eye,...args),phase=probe.phase;
     if(!phase||probe.frames.length>=12||Math.hypot(eye.x+102.2,eye.z-44.9)>9)return result;
     queueMicrotask(()=>{
       if(probe.phase!==phase||probe.frames.length>=12)return;
-      const surface=document.getElementById(this.rasterActive?"streetRaster":"world");
+      const display=document.getElementById(this.rasterActive?"streetRaster":"world");
+      // A transferred canvas's DOM placeholder can still show the previous room.
+      // Sample the surface the renderer just presented with this frame's camera.
+      const surface=this.rasterActive?this.raster.canvas:display;
       const w=surface.width,h=surface.height;
-      ctx.drawImage(surface,w*.12,h*.16,w*.76,h*.67,0,0,64,36);
-      const pixels=ctx.getImageData(0,0,64,36).data,tones=new Map();
-      for(let i=0;i<pixels.length;i+=4){
-        const rgb=(pixels[i]>>4)*256+(pixels[i+1]>>4)*16+(pixels[i+2]>>4);
-        tones.set(rgb,(tones.get(rgb)||0)+1);
+      const scene=colors(surface);
+      const compareDisplay=phase==="return"&&surface!==display&&(probe.frames.length<3||probe.frames.length===11);
+      const placeholder=compareDisplay?colors(display):null;
+      if((scene.colors<8||scene.dominant>=.92)&&!probe.blockedImage){
+        const image=document.createElement("canvas");image.width=256;image.height=Math.round(256*h/w);
+        image.getContext("2d").drawImage(surface,0,0,image.width,image.height);
+        probe.blockedImage=image.toDataURL("image/jpeg");
       }
-      const largest=[...tones.values()].sort((a,b)=>b-a).slice(0,3);
       let signInFrame=false,signContrast=0;
       if(phase==="door"){
         // The lettering itself is 27 cells across and five high, each 0.05 m.
@@ -39,8 +53,7 @@ module.exports=function observeWardCamera(initialPhase){
           }
         }
       }
-      probe.frames.push({ms:Math.round(performance.now()),colors:tones.size,
-        dominant:largest.reduce((a,b)=>a+b,0)/(64*36),
+      probe.frames.push({ms:Math.round(performance.now()),...scene,placeholder,
         eye:[eye.x,eye.y,eye.z,eye.yaw,eye.pitch].map(n=>Math.round(n*100)/100),
         player:q.h&&[q.h.x,q.h.y,q.h.z].map(n=>Math.round(n*100)/100),
         facingDoor:Math.cos(eye.yaw-Math.PI/2)>.94,signInFrame,signContrast});
