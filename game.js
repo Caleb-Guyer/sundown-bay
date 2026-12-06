@@ -5019,7 +5019,12 @@
   const rescueMeshes=new Map();let clinicArtReady=false,unitArtReady=false,rescueZoom=0;
   function drawRescue(list,see,t){
     if(save.rescue.laundry?.stage==="filed")BayKeyPrint.world(model,list,see,save.rescue.laundry.prints);
-    if(see(clinic.center,170)){if(!clinicArtReady){BayPalmClinic.install(model);clinicArtReady=true;}BayPalmClinic.world(list,see,t,hours,!!rescue.recovering,save.rescue,walkInTriage);BayCountyVisits.exterior(list,model,see);}
+    if(see(clinic.center,170)){
+      if(!clinicArtReady){BayPalmClinic.install(registerVenueModel);clinicArtReady=true;}
+      const first=list.length;
+      BayPalmClinic.world(list,see,t,hours,!!rescue.recovering,save.rescue,walkInTriage);
+      buildVenueModels(list,first);BayCountyVisits.exterior(list,model,see);
+    }
     if(!unitArtReady&&see(unit4,165)){BayAmbulanceArt.install(model);unitArtReady=true;}
     const parcel=linenParcel();
     if(parcel&&see(parcel,54)){model("clinic-laundry-parcel",BayClinicLaundry.parcel);list.push(["clinic-laundry-parcel",parcel.x,parcel.y,parcel.z,parcel.yaw]);}
@@ -5043,7 +5048,10 @@
       if(!mesh){mesh=new BayPlayerMesh(a.palette||crew.colors[a.role],a.look?.role||"local");if(a.look)a.look.dress?.(mesh);else crew.dress(mesh,a.role);view.add(key,mesh,true);rescueMeshes.set(key,mesh);}
       if(crew.pose(mesh,a,t,a.role,action,cot,action==="transfer"?l.progress:a.progress||0))view.updateAnimated(key);
       list.push([key,a.x,a.y,a.z,a.yaw]);crew.props(list,a,t,a.role,action,cot,mesh);
-      if(a===clinicIntake.visitor)BayPalmClinic.visitorBagWorld(list,a,mesh);
+      if(a===clinicIntake.visitor){
+        const first=list.length;
+        BayPalmClinic.visitorBagWorld(list,a,mesh);buildVenueModels(list,first);
+      }
     }
   }
   const atNeonBench=()=>onStreetFeet()&&!heat&&!active&&!cabs.booking&&!watchCrew.towing&&(dist(hero,neon.vera)<2.65||dist(hero,neon.bench)<2.8);

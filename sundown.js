@@ -56819,8 +56819,11 @@ window.buildBayCity = function buildBayCity(g,water) {
     [[-.42,.13,-.20,.31],[-.20,.31,0,.23],[-.36,-.05,-.17,.13],[-.17,.13,.02,.19],[.02,.23,.20,.36],[.20,.36,.42,.23],[.02,.19,.22,.16],[.22,.16,.4,0],[-.17,.43,.02,.23]].forEach(a=>p(...a,.064));
     p(-.28,-.40,.25,-.40,.061);
   }
-  const registries=new WeakSet();
+  const registries=new WeakSet(),bagRegistries=new WeakSet();
   function install(model){if(!registries.has(model)){buildModels(model);registries.add(model);}}
+  function installVisitorBag(model){
+    if(!bagRegistries.has(model)){model("palm-clinic-visitor-bag",visitorBag);bagRegistries.add(model);}
+  }
   function world(list,see,t=0,hours,patientPresent=false,records=0,triage=null){
     if(!see(site.center,170))return;
     const near=see(site.center,65);list.push([near?"palm-clinic":"palm-clinic-far",0,0,0,0]);
@@ -56845,7 +56848,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function buildModels(model){
     model("palm-clinic",g=>building(g,true));model("palm-clinic-far",g=>building(g,false));
-    model("palm-clinic-visitor-bag",visitorBag);
+    installVisitorBag(model);
     model("palm-clinic-triage",g=>triageBay(g,false));
     const display=north(-96.68,45.011);
     model("palm-clinic-trace",g=>{
@@ -57412,7 +57415,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(atlas){const left=px(site.desk.x)>c.canvas.width*.68,k=left?-1:1;c.textAlign=left?"right":"left";c.textBaseline="middle";c.font="bold 8px system-ui";c.lineWidth=2.4;c.strokeStyle=color.ink;c.strokeText(site.name,k*8,-5);c.fillStyle="#f2dfbc";c.fillText(site.name,k*8,-5);}
     c.restore();
   }
-  window.BayPalmClinic={site,blocks,cameraBlocks,floor,receiving,occludesActor,install,world,map,visitorBagWorld,visitorBagMap,cutawayPlate,wheelchair};
+  window.BayPalmClinic={site,blocks,cameraBlocks,floor,receiving,occludesActor,install,installVisitorBag,world,map,visitorBagWorld,visitorBagMap,cutawayPlate,wheelchair};
 })();
 
 ;
@@ -86741,7 +86744,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       view.draw(key,a.x,a.down?.17:0,a.z,a.yaw,a.down?1.49:0);
       if(a.intakeFamily&&!a.down){
         if(!a.bag){
-          BayPalmClinic.install(model);
+          BayPalmClinic.installVisitorBag(model);
           const list=[];BayPalmClinic.visitorBagWorld(list,a);a.bag=list[0];
         }
         if(a.bag)view.draw(...a.bag);
@@ -94547,7 +94550,12 @@ window.buildBayCity = function buildBayCity(g,water) {
   const rescueMeshes=new Map();let clinicArtReady=false,unitArtReady=false,rescueZoom=0;
   function drawRescue(list,see,t){
     if(save.rescue.laundry?.stage==="filed")BayKeyPrint.world(model,list,see,save.rescue.laundry.prints);
-    if(see(clinic.center,170)){if(!clinicArtReady){BayPalmClinic.install(model);clinicArtReady=true;}BayPalmClinic.world(list,see,t,hours,!!rescue.recovering,save.rescue,walkInTriage);BayCountyVisits.exterior(list,model,see);}
+    if(see(clinic.center,170)){
+      if(!clinicArtReady){BayPalmClinic.install(registerVenueModel);clinicArtReady=true;}
+      const first=list.length;
+      BayPalmClinic.world(list,see,t,hours,!!rescue.recovering,save.rescue,walkInTriage);
+      buildVenueModels(list,first);BayCountyVisits.exterior(list,model,see);
+    }
     if(!unitArtReady&&see(unit4,165)){BayAmbulanceArt.install(model);unitArtReady=true;}
     const parcel=linenParcel();
     if(parcel&&see(parcel,54)){model("clinic-laundry-parcel",BayClinicLaundry.parcel);list.push(["clinic-laundry-parcel",parcel.x,parcel.y,parcel.z,parcel.yaw]);}
@@ -94571,7 +94579,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(!mesh){mesh=new BayPlayerMesh(a.palette||crew.colors[a.role],a.look?.role||"local");if(a.look)a.look.dress?.(mesh);else crew.dress(mesh,a.role);view.add(key,mesh,true);rescueMeshes.set(key,mesh);}
       if(crew.pose(mesh,a,t,a.role,action,cot,action==="transfer"?l.progress:a.progress||0))view.updateAnimated(key);
       list.push([key,a.x,a.y,a.z,a.yaw]);crew.props(list,a,t,a.role,action,cot,mesh);
-      if(a===clinicIntake.visitor)BayPalmClinic.visitorBagWorld(list,a,mesh);
+      if(a===clinicIntake.visitor){
+        const first=list.length;
+        BayPalmClinic.visitorBagWorld(list,a,mesh);buildVenueModels(list,first);
+      }
     }
   }
   const atNeonBench=()=>onStreetFeet()&&!heat&&!active&&!cabs.booking&&!watchCrew.towing&&(dist(hero,neon.vera)<2.65||dist(hero,neon.bench)<2.8);

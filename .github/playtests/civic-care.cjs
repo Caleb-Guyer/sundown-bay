@@ -31,6 +31,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
       const status=await js(`(()=>{const r=window.q?.r,c=${civic},a=window.q?.chase;
         return {room:r&&[r.place,r.x,r.z,r.step,r.carry,r.boarded],civic:c,hero:window.q?.h&&[q.h.x,q.h.z],
           clinic:window.q?.desk&&[q.desk.book.phase,q.desk.book.visitor,q.desk.book.seated,q.desk.visitor.x,q.desk.visitor.z],
+          intakeSaved:${data}.clinicIntake?.phase,focus:document.activeElement?.textContent?.slice(0,100),deskInput:window.q?.deskInput,
           officer:a?.foot?.phase,approached:window.q?.officerReached,stars:document.querySelector("#stars")?.getAttribute("aria-label"),
           objective:document.querySelector("#objective:not([hidden])")?.innerText,context:document.querySelector("#context:not([hidden])")?.innerText,
           dialog:document.querySelector("#panel:not([hidden])")?.innerText.slice(0,580)};})()`);
@@ -115,6 +116,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
       for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
     }
     assert(await js("document.activeElement==="+checkIn),"Walk-in registration is keyboard-accessible");
+    await js(`q.deskInput=[];for(const event of ["keypress","click"])document.activeElement.addEventListener(event,e=>q.deskInput.push([e.type,e.key,e.isTrusted]),{once:true});true`);
     const enter={key:"Enter",code:"Enter",windowsVirtualKeyCode:13};
     // Chromium dispatches the native button's activating keypress from the Enter text.
     await send("Input.dispatchKeyEvent",{type:"keyDown",...enter,text:"\r",unmodifiedText:"\r"});
@@ -134,7 +136,10 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     await tap("KeyF");await verify("!("+waiting+")");
     await walkToward(-96.90,57.77);await walkToward(-94.60,58.00);
     await walkToward(-92.23,57.76);await walkToward(-92.23,52.21);
-    await walkToward(-97.08,52.05,hint("Speak to Ora"));await tap("KeyF");
+    // Follow the whole stripe. Ora's across-the-room directions also mention her name.
+    await walkToward(-97.08,52.05);
+    await verify("document.querySelector('#context:not([hidden]) kbd')?.textContent==='F'&&"+hint("Speak to Ora"));
+    await tap("KeyF");
     await verify(hint("Walk around the glass"));
     for(const [x,z] of [[-91.67,52.31],[-91.67,48.9],[-93.05,48.15],[-93.05,46.90],[-95.55,46.90]])await walkToward(x,z);
     await walkToward(-95.55,46.05,hint("Sit in the blue triage chair"));

@@ -110,8 +110,11 @@
     [[-.42,.13,-.20,.31],[-.20,.31,0,.23],[-.36,-.05,-.17,.13],[-.17,.13,.02,.19],[.02,.23,.20,.36],[.20,.36,.42,.23],[.02,.19,.22,.16],[.22,.16,.4,0],[-.17,.43,.02,.23]].forEach(a=>p(...a,.064));
     p(-.28,-.40,.25,-.40,.061);
   }
-  const registries=new WeakSet();
+  const registries=new WeakSet(),bagRegistries=new WeakSet();
   function install(model){if(!registries.has(model)){buildModels(model);registries.add(model);}}
+  function installVisitorBag(model){
+    if(!bagRegistries.has(model)){model("palm-clinic-visitor-bag",visitorBag);bagRegistries.add(model);}
+  }
   function world(list,see,t=0,hours,patientPresent=false,records=0,triage=null){
     if(!see(site.center,170))return;
     const near=see(site.center,65);list.push([near?"palm-clinic":"palm-clinic-far",0,0,0,0]);
@@ -136,7 +139,7 @@
   }
   function buildModels(model){
     model("palm-clinic",g=>building(g,true));model("palm-clinic-far",g=>building(g,false));
-    model("palm-clinic-visitor-bag",visitorBag);
+    installVisitorBag(model);
     model("palm-clinic-triage",g=>triageBay(g,false));
     const display=north(-96.68,45.011);
     model("palm-clinic-trace",g=>{
@@ -703,5 +706,5 @@
     if(atlas){const left=px(site.desk.x)>c.canvas.width*.68,k=left?-1:1;c.textAlign=left?"right":"left";c.textBaseline="middle";c.font="bold 8px system-ui";c.lineWidth=2.4;c.strokeStyle=color.ink;c.strokeText(site.name,k*8,-5);c.fillStyle="#f2dfbc";c.fillText(site.name,k*8,-5);}
     c.restore();
   }
-  window.BayPalmClinic={site,blocks,cameraBlocks,floor,receiving,occludesActor,install,world,map,visitorBagWorld,visitorBagMap,cutawayPlate,wheelchair};
+  window.BayPalmClinic={site,blocks,cameraBlocks,floor,receiving,occludesActor,install,installVisitorBag,world,map,visitorBagWorld,visitorBagMap,cutawayPlate,wheelchair};
 })();

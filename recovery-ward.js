@@ -687,7 +687,7 @@
       view.draw(key,a.x,a.down?.17:0,a.z,a.yaw,a.down?1.49:0);
       if(a.intakeFamily&&!a.down){
         if(!a.bag){
-          BayPalmClinic.install(model);
+          BayPalmClinic.installVisitorBag(model);
           const list=[];BayPalmClinic.visitorBagWorld(list,a);a.bag=list[0];
         }
         if(a.bag)view.draw(...a.bag);
