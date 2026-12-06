@@ -1470,6 +1470,7 @@
     filmCountyVoice=voice?{clips:[voice]}:null;lastFilmPaint=-Infinity;
   }
   function enterFilm(id,replay=false){
+    streetResolution.suspendPresentation();
     releaseMouse();
     if(panel)closePanel();
     sound.stopCounty?.();
@@ -4519,7 +4520,9 @@
     const m=palm.match;if(!m)return false;
     const g=m.rack;if(m.stage!=="play"||g.turn||m.queue||m.swing)return true;
     if(!isTop()&&m.camera===1&&!press&&g.phase==="aim"){palm.aim(m.angle+(ev.movementX||0)*(held("ShiftLeft","ShiftRight") ? .00065 : .0030));return true;}
-    const q=BayPalmRoom.fromScreen(ev.clientX,ev.clientY,palmSite.table,cam,isTop(),innerWidth,innerHeight,!!m.camera);
+    const bounds=lookSurface().getBoundingClientRect();
+    if(!bounds.width||!bounds.height)return true;
+    const q=BayPalmRoom.fromScreen(ev.clientX-bounds.left,ev.clientY-bounds.top,palmSite.table,cam,isTop(),bounds.width,bounds.height,!!m.camera);
     if(!q)return true;
     if(g.phase==="hand"){
       m.hand.x=clamp(q.x,-.63,.63);m.hand.z=clamp(q.z,-1.26,1.26);
@@ -20118,6 +20121,7 @@
     if(seatSearch&&next!=="under-seat")closeSeat();
     if(porchVisit&&next!=="pelican-porch")leavePorch();
     if(next!=="pelican-jacket")jacketBench=jacketView=null;
+    streetResolution.suspendPresentation();
     keyLamp=null;releaseMouse();panel=next;keys.clear();resetPointer();sound.pause(true);$("hud").hidden=true;$("shade").hidden=false;$("panel").hidden=false;$("panel").setAttribute("data-screen",shop?"garage":next);$("panel").classList.toggle("city-menu",menu);
     disposePauseMenu?.();disposePauseMenu=null;friendTabBody=null;menuTab=menu?tab:"";
     const b=$("panelBody");b.replaceChildren();$("panel").scrollTop=0;$("closePanel").focus({preventScroll:true});
@@ -21369,12 +21373,13 @@
     if(ev.code==="Space"&&pickup&&!panel)pickup.releaseHuman(cameraRig.yaw);
   });
   addEventListener("blur",()=>{keys.clear();resetPointer();if(porchVisit||jacketBench)closePanel();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");});
-  document.addEventListener("visibilitychange",()=>{if(document.hidden){suspendCityRecords();if(porchVisit||jacketBench)closePanel();keys.clear();sound.reel(null);if(play)saveTime();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");}});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){streetResolution.suspendPresentation();suspendCityRecords();if(porchVisit||jacketBench)closePanel();keys.clear();sound.reel(null);if(play)saveTime();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");}});
   let last=performance.now(),lastIntroPaint=0,lastMenuPaint=0,pauseBackdrop=null;
   const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1};
   const streetFitKey="sundownBay.streetPresentation.v1";
   function applyStreetFit(fit,remember){
-    view.frameFit=fit;$("game").classList.toggle("street-fitted",true);
+    if((view.frameFit||1)!==fit)resetPointer();
+    view.frameFit=fit;$("game").classList.toggle("street-fitted",fit<1);
     $("game").style.setProperty("--street-fit",fit);
     if(remember)try{window.sessionStorage.setItem(streetFitKey,JSON.stringify([innerWidth,innerHeight,window.devicePixelRatio||1,fit,Date.now()]));}catch{}
   }
@@ -21408,29 +21413,68 @@
     if(view.canvasOnly)$("overhead").getContext("2d",{alpha:false,willReadFrequently:true});
   }else if(view.maskedBudget)useBudgetStreet();
   class SceneResolution {
-    constructor(target,floor,adaptiveWidth=false){this.target=target;this.floor=floor;this.adaptiveWidth=adaptiveWidth;this.reset();}
-    reset(){this.time=0;this.frames=0;this.late=0;this.headroom=0;this.slowTime=0;this.roughWindows=0;this.missedStreetWindows=0;this.missedDisplayWindows=0;}
-    sample(seconds){
+    constructor(target,floor,adaptiveWidth=false){
+      this.target=target;this.floor=floor;this.adaptiveWidth=adaptiveWidth;
+      this.displayTrial=null;this.displayCooldown=0;this.reset();
+    }
+    suspendPresentation(){
+      const trial=this.displayTrial;
+      if(trial&&view.frameFit===trial.fit)applyStreetFit(trial.from,false);
+      this.displayTrial=null;this.displayHeadroom=0;this.missedDisplayWindows=0;
+      this.excludeDisplayWindow=this.frames>0;
+    }
+    reset(){
+      this.time=0;this.frames=0;this.late=0;this.peak=0;this.headroom=0;
+      this.slowTime=0;this.roughWindows=0;this.missedStreetWindows=0;this.suspendPresentation();
+    }
+    measurePresentation(mean,late){
+      const fit=view.frameFit||1,trial=this.displayTrial;
+      const struggling=mean>1/42&&this.late>=3&&late>.06;
+      this.missedDisplayWindows=mean>1/48||late>.08?this.missedDisplayWindows+1:0;
+      this.displayCooldown=Math.max(0,this.displayCooldown-this.time);
+      if((struggling||this.missedDisplayWindows>=2)&&fit>.61){
+        const smaller=struggling?(fit>.71?.70:.61):fit>.83?.82:fit>.71?.70:.61;
+        applyStreetFit(trial?Math.min(trial.from,smaller):smaller,true);
+        if(trial)this.displayCooldown=60;
+        this.displayTrial=null;this.displayHeadroom=0;this.missedDisplayWindows=0;return;
+      }
+      if(trial){
+        // Keep the last known good size on disk until the larger scene proves affordable.
+        trial.age+=this.time;
+        trial.stable=mean<=1/50&&late<=.035&&this.peak<=.075?trial.stable+this.time:0;
+        if(trial.stable>=5){
+          applyStreetFit(fit,true);this.displayTrial=null;
+        }else if(trial.age>=8){
+          applyStreetFit(trial.from,false);this.displayTrial=null;this.displayCooldown=60;
+        }
+        return;
+      }
+      if(fit>=1||this.displayCooldown>0){this.displayHeadroom=0;return;}
+      const smooth=mean<=1/55&&late<=.02&&this.peak<=.055;
+      this.displayHeadroom=smooth?this.displayHeadroom+this.time:0;
+      if(this.displayHeadroom>=15){
+        const larger=fit<=.61?.70:fit<=.70?.82:1;
+        this.displayHeadroom=0;this.displayTrial={from:fit,fit:larger,age:0,stable:0};
+        applyStreetFit(larger,false);
+      }
+    }
+    sample(seconds,presentation=true){
       if(!(seconds>0)||seconds>2){this.reset();return;}
       // Judge a stretch of play. An occasional upload or texture decode should
       // not soften every following frame on an otherwise fast machine.
-      this.time+=Math.min(seconds,.15);this.frames++;
+      this.time+=Math.min(seconds,.15);this.frames++;this.peak=Math.max(this.peak,seconds);
+      const visibleDisplay=presentation&&this.target===view&&view.softwareDisplay&&view.rasterDisplayed&&innerWidth>=1000&&innerHeight>=500;
+      if(!visibleDisplay){
+        if(this.displayTrial||this.displayHeadroom||this.missedDisplayWindows)this.suspendPresentation();
+        this.excludeDisplayWindow=true;
+      }
       if(seconds>1/28)this.late++;
       if(this.time<1.25)return;
       const mean=this.time/this.frames,late=this.late/this.frames,scale=this.target.scale;
       // A fully software browser can spend more time scaling the image to the
       // screen than drawing the city. Preserve the complete field of view.
-      if(this.target===view&&view.softwareDisplay&&view.rasterDisplayed&&innerWidth>=1000&&innerHeight>=500){
-        const fit=view.frameFit||1;
-        // Several late presentations within a slow window warrant one resize.
-        // A single texture upload or an occasional long callback can wait.
-        const struggling=mean>1/42&&this.late>=3&&late>.06;
-        this.missedDisplayWindows=mean>1/48||late>.08?this.missedDisplayWindows+1:0;
-        if((struggling||this.missedDisplayWindows>=2)&&fit>.61){
-          this.missedDisplayWindows=0;
-          applyStreetFit(struggling?(fit>.71?.70:.61):fit>.83?.82:fit>.71?.70:.61,true);
-        }
-      }
+      if(!this.excludeDisplayWindow)this.measurePresentation(mean,late);
+      this.excludeDisplayWindow=false;
       if((smallDevice||privateStreetDriver)&&this.target===view&&!view.budgetStreet){
         this.missedStreetWindows=(late>.30&&mean>1/30||scale<=this.floor&&late>.055)?this.missedStreetWindows+1:0;
         if(this.missedStreetWindows>=2){
@@ -21453,15 +21497,26 @@
       }else this.slowTime=0;
       const ceiling=this.target.maxScale??1;
       this.headroom=mean<1/43&&late<.055?this.headroom+this.time:0;
-      if(this.headroom>=6&&(width<1||scale<ceiling)){
+      if(!this.displayTrial&&this.headroom>=6&&(width<1||scale<ceiling)){
         if(width<1)this.target.widthScale=width<.84?.84:1;
         else this.target.scale=Math.min(ceiling,Math.round((scale+.06)*100)/100);
         this.headroom=0;
       }
-      this.time=this.frames=this.late=0;
+      this.time=this.frames=this.late=this.peak=0;
     }
   }
   const streetResolution=new SceneResolution(view,.46,true),overheadResolution=new SceneResolution(overheadQuality,.52);
+  let fitViewportWidth=innerWidth,fitViewportHeight=innerHeight,fitViewportDensity=window.devicePixelRatio||1;
+  addEventListener("resize",()=>{
+    const density=window.devicePixelRatio||1;
+    if(innerWidth===fitViewportWidth&&innerHeight===fitViewportHeight&&density===fitViewportDensity)return;
+    fitViewportWidth=innerWidth;fitViewportHeight=innerHeight;fitViewportDensity=density;
+    streetResolution.suspendPresentation();
+    if(view.softwareDisplay){
+      applyStreetFit(1,false);
+      recallStreetFit();
+    }
+  });
   // Keep the film on its thirty-frame clock across displays with different
   // refresh rates. A late callback can pass several deadlines. Paint only once.
   function filmFrameDue(now){
@@ -21572,7 +21627,7 @@
         if(before<.92&&campaign.table.cover>=.92)setFilmPage();
       }
       if(campaign.scene&&!filmPage?.art){
-        if(!isTop())streetResolution.sample(delta);
+        if(!isTop())streetResolution.sample(delta,false);
         else if(!filmPage?.pilot&&!filmPage?.watch)overheadResolution.sample(delta);
       }
       if(!filmFrameDue(now))return;

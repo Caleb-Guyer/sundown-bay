@@ -8,7 +8,8 @@
 .career-license strong{font:italic bold clamp(1.6rem,4vw,2.5rem)/1.15 Georgia,serif}.career-license span{font-weight:700;color:#e9c489}.career-license small{margin-top:.3rem;font:600 .78rem/1.4 ui-monospace,monospace}
 #motoDash { position:absolute; inset:0; height:100%; width:100%; pointer-events:none; }
 #motoFinder { position:absolute; z-index:3; pointer-events:none; top:50%; left:50%; transform:translate(-50%,-50%); width:min(100vw,133.333vh); aspect-ratio:4/3; box-sizing:border-box; border:1px solid #f1e2bfbb; box-shadow:0 0 0 100vmax #162021bd; }
-#motoFinder:not([hidden]) ~ #hud > :not(#context):not(#speech):not(#toast) { visibility:hidden; }
+#sceneFrame:has(> #motoFinder:not([hidden])) ~ #hud > :not(#context):not(#speech):not(#toast) { visibility:hidden; }
+#motoFinder:not([hidden]) ~ #sceneIndicators {display:none}
 #motoFinder .filmGate { position:absolute; width:10%; height:8%; left:45%; top:46%; border:1px solid #fff1ccba; box-shadow:0 0 2px #31302e; border-radius:2px; }
 #motoFinder .filmMeter { position:absolute; right:3%; bottom:15%; color:#fff0bf; background:#2d3028da; padding:.32em .65em; font:600 .72rem "Courier New",monospace; letter-spacing:.08em; }
 .coast-prints { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:12px; }
@@ -80,6 +81,11 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 .budget-street #world{opacity:0}
 .budget-street #sky{visibility:hidden}
 #sceneFrame {position:absolute;inset:0}
+/* Projected marks share the canvas transform. Captions and the dashboard stay in screen space. */
+#sceneIndicators {position:absolute;inset:0;pointer-events:none}
+#game:has(> #hud[hidden],> #hud.hospitalized) #sceneIndicators,#game.in-chapter #sceneIndicators,
+#pinCab:not([hidden]) ~ #sceneIndicators {display:none}
+#game:has(#courtHud[hidden]) #shotMeter {display:none}
 #friendRace{position:absolute;right:1.2rem;top:8rem;background:#152e38e8;border-left:3px solid #63c4ff;padding:.35rem .55rem;font-weight:650;color:#fff1d3}
 #panel[data-screen="friend-drive"] #panelBody{display:grid;gap:.55rem}
 #panel[data-screen="weapon-wheel"]{width:min(470px,94vw);color:#f3ecdb;background:#1b2224f5}
@@ -622,9 +628,9 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
 .green-slip{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.28rem .9rem;align-items:baseline;margin:.6rem .1rem .8rem;padding:.9rem 1.1rem .73rem;color:#264d41;background:repeating-linear-gradient(0deg,transparent 0 3px,#496e4810 3px 4px),#e2e6cd;border-block:2px dashed #72836c;box-shadow:2px 3px 0 #24362d24}
 /* In the overhead driver's seat the physical cluster already carries speed and gear.
    Keep the text readout available to assistive technology and the tire warning above the dash. */
-#overhead:not([hidden]) ~ #driverGlass:not([hidden]) ~ #hud .vehicle{bottom:151px}
-#overhead:not([hidden]) ~ #driverGlass:not([hidden]) ~ #hud :is(#mode,#speed){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@media(max-height:459px){#overhead:not([hidden]) ~ #driverGlass:not([hidden]) ~ #hud .vehicle{bottom:120px}}
+#sceneFrame:has(> #overhead:not([hidden]) ~ #driverGlass:not([hidden])) ~ #hud .vehicle{bottom:151px}
+#sceneFrame:has(> #overhead:not([hidden]) ~ #driverGlass:not([hidden])) ~ #hud :is(#mode,#speed){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-height:459px){#sceneFrame:has(> #overhead:not([hidden]) ~ #driverGlass:not([hidden])) ~ #hud .vehicle{bottom:120px}}
 .vehicle .gear.five-speed{position:relative;padding-bottom:5px}
 .five-speed .rev-track{position:absolute;left:2px;right:2px;bottom:1px;height:2px;background:#546466}
 .rev-track i{display:block;height:100%;background:currentColor}
@@ -872,7 +878,7 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
 @media(max-width:700px){
   .settings-layout{grid-template-columns:1fr}
   .settings-performance-link{display:inline-flex;align-items:center;min-height:40px;border:0;border-radius:0;padding:.3rem .15rem;color:#edcfa0;background:transparent;text-decoration:underline;text-underline-offset:.22em;font:650 .85rem/1.2 "Segoe UI",sans-serif}
-  .pause-shell:is([data-tab="pause"],[data-tab="settings"]) .pause-tabs{display:grid;width:100%;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .pause-shell:is([data-tab="pause"],[data-tab="settings"]) .pause-tabs{display:grid;width:100%;grid-template-columns:minmax(0,.98fr) minmax(0,1.04fr) minmax(0,1.16fr) minmax(0,.82fr)}
   .pause-shell:is([data-tab="pause"],[data-tab="settings"]) .pause-tab{min-width:0;min-height:40px;padding:.4rem .12rem;font-size:.78rem}
 }
 @media(max-width:360px){.pause-shell:is([data-tab="pause"],[data-tab="settings"]) .pause-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
