@@ -29,6 +29,10 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
       assert(!blocked,phase+" lost its view of the stairwell: "+JSON.stringify(blocked));
       if(phase==="end"&&frames.some(frame=>frame.raster))assert(frames.some(frame=>frame.endWall?.every(band=>band.seen>=5&&band.hits>=band.seen*.45)),
         "The rendered upper, middle and lower panels must meet the solid end wall");
+      if(phase==="return"&&frames.some(frame=>frame.raster)&&await js("!!BayCountyVisits.landingWestWall")){
+        assert(frames.some(frame=>frame.westWall?.every(band=>band.seen>=5&&band.hits>=band.seen*.45)),
+          "Exiting Ward 2 should reveal the enclosed west wall and its high windows at the landing");
+      }
       if(phase==="door"){
         const seen=frames.findIndex(f=>f.facingDoor&&f.signInFrame&&f.signContrast>36);
         assert(seen>=0&&seen<=4&&frames[seen].ms-first<=200,"Looking east should promptly frame the WARD 2 lettering");
@@ -96,6 +100,12 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   await walkOutside(-102.2,44.9);
   await js("q.rig.yaw=q.rig.wantedYaw=Math.PI/2;if(q.wardCamera){q.wardCamera.frames=[];q.wardCamera.phase='door';}");
   await reviewLanding("door","west-stair-door");
+  if(await js("!!BayCountyVisits.mapWardDoor")){
+    await tap("Digit1");
+    await forwardUntil("q.h.x>BayCountyVisits.wardDoor.x-.54&&document.querySelector('#context').textContent.includes('Holster to enter Ward 2')");
+    assert(await js("!("+civic+".room)&&q.h.y>3.9&&q.h.x<=BayCountyVisits.wardDoor.x-.39"),"The closed door should stop an equipped visitor upstairs");
+    await tap("Digit0");
+  }
   await forwardUntil(civic+".room?.place==='ward'");
   await verify("q.r?.stairs&&q.r.place==='ward'&&q.paintedRoom===q.r");
   assert(await js("q.r.x>23&&Math.abs(q.r.z-10)<1"),"Visitors should enter by the upstairs doorway");
@@ -138,8 +148,15 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   await walkOutside(-102.2,44.8);
   await walkOutside(-102.2,41.7);
   assert(await js("q.h.y<.3&&!("+civic+".room)"),"A returning visitor can walk out underneath the landing");
-  await walkOutside(-104.13,41.7);
-  await walkOutside(-104.13,60.62);
+  // The protected side of the flight has a separate public passage on the ground floor.
+  await walkOutside(-100.35,41.7);
+  for(const z of [44.8,53.05,58.75]){
+    await walkOutside(-100.35,z);
+    assert(await js("q.h.y<.3&&!("+civic+".room)"),"Walking below the landing and beside the stairs must stay on the pavement");
+  }
+  await walkOutside(-94.60,58.75);
+  assert(await js("BayPalmClinic.receiving(q.h)"),"The side passage should lead into Receiving");
+  await walkOutside(-94.60,60.62);
   await walkOutside(-102.2,60.62);
   await walkOutside(-102.2,58.5);
   await walkOutside(-102.2,44.9);

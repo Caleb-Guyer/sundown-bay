@@ -118,14 +118,14 @@
     }
     return true;
   }
-  function animatePeople(people,dt,driver,cars,signals,time,valid,rain=0,rail=null,player=null,ground=null){
+  function animatePeople(people,dt,driver,cars,signals,time,valid,rain=0,rail=null,player=null,ground=null,fallStep){
     const ease=-Math.expm1(-12*dt);
     for(const p of people){
       if(p.hornLook&&(busyAtHorn(p)||time>p.hornLook.start+p.hornLook.duration))p.hornLook=p.hornPose=null;
       if(p.onTour)continue;
       const weight=p.walkWeight||0,goal=p.moving&&!p.down?1:0;
       p.walkWeight=Math.abs(goal-weight)<.003?goal:weight+(goal-weight)*ease;
-      if((p.down||p.flee)&&BayStreetAction.stepPerson(p,dt,valid,ground))continue;
+      if((p.down||p.flee)&&BayStreetAction.stepPerson(p,dt,valid,ground,fallStep))continue;
       if(p.sprayWait>0){
         p.sprayWait=Math.max(0,p.sprayWait-dt);p.sprayAge+=dt;
         const age=p.sprayAge;

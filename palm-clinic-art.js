@@ -705,7 +705,8 @@
         const q=planRegion;c.drawImage(plate,q.x,q.z,q.w,q.d);
         if(showInside&&recordCount(opt.rescue?.saved)>0){rect(-95.11,55.19,.24,.12,color.paper);rect(-95.39,55.18,.22,.10,"#e4b194");}
         if(showInside&&opt.rescue?.recovering)rect(-94.30,50.85,.25,.61,color.mint);
-        overlayPlan(c,opt.weather?.night||0,showInside);c.restore();return;
+        overlayPlan(c,opt.weather?.night||0,showInside);
+        BayCountyVisits.mapWardDoor(c,opt.player,opt.wardLocked,s);c.restore();return;
       }
     }
     c.beginPath();c.moveTo(-89.8,39.0);c.lineTo(-79,37.85);c.lineTo(-79,42.3);c.lineTo(-81.65,44.05);c.lineTo(-81.55,54.6);c.lineTo(-79.0,58.2);c.lineTo(-79,62.1);c.lineTo(-85.35,58.9);c.lineTo(-89.8,58.9);c.closePath();c.fillStyle="#a6a296";c.fill();
@@ -742,6 +743,7 @@
       if(street)for(const z of [45.50,49.62,53.50])rect(-85.58,z,8.6,.062,"#849d93");
     }
     rect(-81.15,64.05,.95,.96,color.pink);rect(-81.15,64.05,.71,.72,color.teal);
+    if(street)BayCountyVisits.mapWardDoor(c,opt.player,opt.wardLocked,s);
     c.restore();
     if(street)return;
     const size=c.canvas?Math.min(c.canvas.width,c.canvas.height):230,ui=clamp(size/(atlas?370:165),.73,1.61);

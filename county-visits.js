@@ -6,27 +6,28 @@
   const platform={x:-101.4,z:44.9,w:4,d:3.5,bottom:3.8,top:landing.y};
   const streetLip=platform.z-platform.d/2,stairLip=platform.z+platform.d/2;
   const wardDoor=BayPalmClinic.site.wardDoor;
+  const wardLeaf={x:wardDoor.x,z:wardDoor.z,w:.08,d:1.66,bottom:landing.y,top:landing.y+2.44};
   const westRail=stairs.x-1.15,eastRail=stairs.x+1.16,railFoot=57.74;
   const railHeight=1.1,railRadius=.055,doorClearance=.47;
   const landingEndWall={
     x:(westRail+wardDoor.x)/2,z:streetLip+.09,w:wardDoor.x-westRail+.20,d:.18,
     bottom:platform.top,top:7.07
   };
+  const landingWestWall={
+    x:westRail,z:(streetLip+.07+stairLip-.06)/2,w:.13,d:stairLip-streetLip,
+    bottom:platform.top,top:7.04
+  };
   const rails=[
-    [westRail,streetLip+.07,westRail,stairLip-.06,landing.y,landing.y],
     [eastRail,stairLip-.06,wardDoor.x,stairLip-.06,landing.y,landing.y],
     ...[westRail,eastRail].map(x=>[x,stairLip-.06,x,railFoot,landing.y,stairFloor(stairs.x,railFoot)])
   ];
-  const westWalls=[
-    {x:-103.51,z:58.43,w:.15,d:2.06,bottom:.13,top:3.49},
-    ...[streetLip+.07,stairLip-.06].map(z=>({x:westRail,z,w:.13,d:.13,bottom:landing.y,top:7.04}))
-  ];
-  const stairWalls=[...westWalls,landingEndWall];
+  const lowerWestWall={x:-103.51,z:58.43,w:.15,d:2.06,bottom:.13,top:3.49};
+  const stairVehicleBlocks=[lowerWestWall,{x:stairs.x,z:(46.6+58.5)/2,w:2.4,d:58.5-46.6}];
+  const stairWalls=[lowerWestWall,landingEndWall,landingWestWall];
   const stairCamera=[
     platform,
     {x:-94.65,z:49.45,w:9.86,d:18.5,bottom:3.94,top:7.30},
     ...stairWalls,
-    {x:westRail,z:platform.z,w:railRadius*2,d:stairLip-streetLip-.13,bottom:landing.y,top:landing.y+railHeight},
     {x:-101.55,z:44.94,w:4,d:3.35,bottom:6.97,top:7.17},
     {x:-101.51,z:58.53,w:3.96,d:2.1,bottom:3.61,top:3.83}
   ];
@@ -70,7 +71,7 @@
     if(z<=streetLip-r||z>=stairLip+r)return Infinity;
     return boxGap(wardDoor.x-.06-x,.83-Math.abs(z-wardDoor.z))-r;
   }
-  function stairClear(x,z,r,y,from){
+  function stairClear(x,z,r,y,from,wardLocked=false){
     if(x<=-104.2||x>=-99.1||z<=42.5||z>=60)return true;
     let touching=false,improving=false;
     function blocked(gap,previous){
@@ -83,10 +84,10 @@
     }
     for(const wall of stairWalls){
       if(y+1.70<=wall.bottom||y>=wall.top)continue;
-      const landside=wall===landingEndWall&&from&&y>=landing.y-.40&&from.z>=streetLip&&from.z<=stairLip&&
+      const landside=from&&y>=landing.y-.40&&from.z>=streetLip&&from.z<=stairLip&&
         from.x>=westRail&&from.x<=wardDoor.x;
-      const gap=(px,pz)=>boxGap(Math.abs(px-wall.x)-wall.w/2,
-        (landside?pz-wall.z:Math.abs(pz-wall.z))-wall.d/2)-r;
+      const gap=(px,pz)=>boxGap((landside&&wall===landingWestWall?px-wall.x:Math.abs(px-wall.x))-wall.w/2,
+        (landside&&wall===landingEndWall?pz-wall.z:Math.abs(pz-wall.z))-wall.d/2)-r;
       if(blocked(gap(x,z),from?gap(from.x,from.z):Infinity))return false;
     }
     // At sidewalk level the flight is solid concrete, including its back face under the landing.
@@ -95,6 +96,13 @@
       if(blocked(guardGap(rail,x,z,r,y),from?guardGap(rail,from.x,from.z,r,y):Infinity))return false;
     }
     if(y>landing.y-1.70&&y<7.10&&blocked(jambGap(x,z,r),from?jambGap(from.x,from.z,r):Infinity))return false;
+    if(wardLocked&&y+1.70>wardLeaf.bottom&&y<wardLeaf.top){
+      // If the door shuts on a shoulder at the sill, only the landing side offers a way back.
+      const atSill=from&&Math.abs(from.x-wardLeaf.x)<wardLeaf.w/2+r;
+      const gap=(px,pz)=>boxGap((atSill?wardLeaf.x-px:Math.abs(px-wardLeaf.x))-wardLeaf.w/2,
+        Math.abs(pz-wardLeaf.z)-wardLeaf.d/2)-r;
+      if(blocked(gap(x,z),from?gap(from.x,from.z):Infinity))return false;
+    }
     return !touching||improving;
   }
   function stairStand(x,z,y){
@@ -117,8 +125,22 @@
     c.beginPath();
     for(const [ax,az,bx,bz] of rails){c.moveTo(ax,az);c.lineTo(bx,bz);}
     c.strokeStyle="#416c68";c.lineWidth=railRadius*2;c.stroke();
-    const wall=landingEndWall;
-    c.fillStyle="#416c68";c.fillRect(wall.x-wall.w/2,wall.z-wall.d/2,wall.w,wall.d);
+    c.fillStyle="#416c68";
+    for(const wall of [landingEndWall,landingWestWall])c.fillRect(wall.x-wall.w/2,wall.z-wall.d/2,wall.w,wall.d);
+  }
+  function wardLeafYaw(locked){return locked?0:-Math.PI/2;}
+  function mapWardDoor(c,player,locked,scale){
+    if(!player||player.driving)return;
+    const support=stairFloor(player.x,player.z,player.y);
+    if(support===null||support<landing.y-.4||Math.abs(support-(player.y??0))>.25)return;
+    const hingeZ=wardLeaf.z+wardLeaf.d/2,ink=Math.max(wardLeaf.w,1.4/scale);
+    c.save();c.translate(wardLeaf.x,hingeZ);
+    // Cut away only the recessed vestibule so the open leaf is visible against its floor.
+    c.fillStyle="#afbcb2";c.fillRect(-.06,-wardLeaf.d,1.98,wardLeaf.d);
+    c.strokeStyle="#497572";c.lineWidth=.12;c.beginPath();
+    c.moveTo(0,-wardLeaf.d);c.lineTo(1.92,-wardLeaf.d);c.lineTo(1.92,0);c.lineTo(0,0);c.stroke();
+    c.rotate(-wardLeafYaw(locked));c.fillStyle="#395e5c";c.fillRect(-ink/2,-wardLeaf.d,ink,wardLeaf.d);
+    c.fillStyle="#a2c0b7";c.fillRect(-ink/2,-wardLeaf.d/2-.44,ink,.88);c.restore();
   }
   function atExit(r){return r.visiting&&Math.hypot(r.x-5,r.z-5)<1.65;}
   function activity(r){
@@ -322,35 +344,34 @@
     c.translate(w*.5,h*.49);c.scale(-s,s);c.translate(court?-yard.x:-table.x,court?-4.24:-4.0);
     paintGame(c,r,true);c.restore();return true;
   }
-  function exterior(list,model,see){
+  function exterior(list,model,see,wardLocked=false){
     if(!see(stairs,115))return;
     model("clinic/upper-ward",g=>{
       // The lower landing opens east into receiving. The upper doorway opens into the ward.
       g.box(-101.51,.105,58.40,3.88,.11,2.08,"#c4beb0");
       g.box(-101.51,3.72,58.53,3.96,.21,2.1,"#b6c7b8");
-      for(const [i,wall] of westWalls.entries()){
-        g.box(wall.x,(wall.bottom+wall.top)/2,wall.z,wall.w,wall.top-wall.bottom,wall.d,i?"#416c68":"#789e95");
-      }
-      // Solid painted end wall with two high frosted lights, finished on both faces.
-      const wall=landingEndWall,left=wall.x-wall.w/2,right=wall.x+wall.w/2;
-      const sill=wall.bottom+1.62,head=wall.top-.33,jamb=.20,mullion=.07;
-      const panel=(x0,x1,y0,y1,color,depth=wall.d)=>{
-        g.box((x0+x1)/2,(y0+y1)/2,wall.z,x1-x0,y1-y0,depth,color);
-      };
-      panel(left,right,wall.bottom,sill,"#bdcdc1");
-      panel(left,right,wall.bottom,wall.bottom+.16,"#6e8b82",wall.d+.01);
-      panel(left,right,wall.bottom+.88,wall.bottom+.99,"#73958c",wall.d+.026);
-      panel(left,right,sill,sill+.07,"#52736d");
-      panel(left,right,head-.07,head,"#52736d");
-      panel(left,right,head,wall.top,"#bdcdc1");
-      for(const [a,b,color] of [
-        [left,left+jamb,"#a9bdb1"],[left+jamb,wall.x-mullion/2,"#adc7c1"],
-        [wall.x-mullion/2,wall.x+mullion/2,"#52736d"],
-        [wall.x+mullion/2,right-jamb,"#adc7c1"],[right-jamb,right,"#a9bdb1"]
-      ])panel(a,b,sill+.07,head-.07,color);
-      g.box(westRail,6.94,platform.z,.13,.15,stairLip-streetLip-.05,"#416c68");
-      for(const [z,dir] of [[streetLip+.07,1],[stairLip-.06,-1]]){
-        g.pole([westRail,6.40,z],[westRail,6.91,z+dir*.49],.045,"#548078",5);
+      const lower=lowerWestWall;
+      g.box(lower.x,(lower.bottom+lower.top)/2,lower.z,lower.w,lower.top-lower.bottom,lower.d,"#789e95");
+      // Both exposed landing faces meet the canopy. Their clerestory panes sit in solid jambs.
+      for(const wall of [landingEndWall,landingWestWall]){
+        const west=wall===landingWestWall,middle=west?wall.z:wall.x,length=west?wall.d:wall.w;
+        const left=middle-length/2,right=middle+length/2,thickness=west?wall.w:wall.d;
+        const sill=wall.bottom+1.62,head=wall.top-.33,jamb=.20,mullion=.07;
+        const panel=(a,b,y0,y1,color,depth=thickness)=>{
+          const along=(a+b)/2,height=y1-y0;
+          g.box(west?wall.x:along,(y0+y1)/2,west?along:wall.z,west?depth:b-a,height,west?b-a:depth,color);
+        };
+        panel(left,right,wall.bottom,sill,"#bdcdc1");
+        panel(left,right,wall.bottom,wall.bottom+.16,"#6e8b82",thickness+.01);
+        panel(left,right,wall.bottom+.88,wall.bottom+.99,"#73958c",thickness+.026);
+        panel(left,right,sill,sill+.07,"#52736d");
+        panel(left,right,head-.07,head,"#52736d");
+        panel(left,right,head,wall.top,"#bdcdc1");
+        for(const [a,b,color] of [
+          [left,left+jamb,"#a9bdb1"],[left+jamb,middle-mullion/2,"#adc7c1"],
+          [middle-mullion/2,middle+mullion/2,"#52736d"],
+          [middle+mullion/2,right-jamb,"#adc7c1"],[right-jamb,right,"#a9bdb1"]
+        ])panel(a,b,sill+.07,head-.07,color);
       }
       const x=-103.48;
       g.pole([x,3.66,57.82],[x,7.02,46.5],.09,"#416c68",5);
@@ -361,11 +382,24 @@
       }
       g.quad([-103.57,3.70,57.82],[-99.60,3.70,57.82],[-99.60,7.08,46.5],[-103.57,7.08,46.5],"#9aafa6");
       g.box(-101.55,7.07,44.94,4.0,.19,3.35,"#9aafa6");
-      for(let i=0;i<20;i++){const z=58.5-(i+.5)*.595,y=.16+3.92*(i+1)/20;
-        g.box(-102.2,y/2,z,2.4,y,.598,i%2?"#aab2a5":"#bec2b1");}
+      for(let i=0;i<20;i++){
+        const z=58.5-(i+.5)*.595,y=.16+3.92*(i+1)/20;
+        g.box(stairs.x,y/2,z,2.4,y,.598,i%2?"#aab2a5":"#bec2b1");
+        const edge=z+.267,l=stairs.x-1.06,r=stairs.x+1.06,top=y+.005;
+        g.quad([l,top,edge-.056],[l,top,edge],[r,top,edge],[r,top,edge-.056],"#e2d3a4");
+      }
       g.box(platform.x,(platform.top+platform.bottom)/2,platform.z,platform.w,platform.top-platform.bottom,platform.d,"#adb0a0");
       for(const [ax,az,bx,bz,ay,by] of rails){
         const level=ay===by,count=Math.ceil(Math.hypot(bx-ax,bz-az)/(level ? .22 : 1.35));
+        if(ax===eastRail){
+          // Close the drop beside the ward without occupying the ground-floor passage beneath it.
+          const dx=ax===bx?-.022:0,dz=ax===bx?0:.022;
+          const a=[ax-dx,ay,az-dz],b=[bx-dx,by,bz-dz],c=[bx+dx,by,bz+dz],d=[ax+dx,ay,az+dz];
+          const up=([x,y,z])=>[x,y+.90,z];
+          g.quad(a,up(a),up(b),b,"#a4b6a9");g.quad(c,up(c),up(d),d,"#a4b6a9");
+          g.quad(up(a),up(d),up(c),up(b),"#65877d");
+          g.quad(a,d,up(d),up(a),"#819a8d");g.quad(b,up(b),up(c),c,"#819a8d");
+        }
         for(const height of [.16,.55,railHeight]){
           g.pole([ax,ay+height,az],[bx,by+height,bz],height===railHeight?railRadius:.035,"#416c68",6);
         }
@@ -375,13 +409,13 @@
         }
       }
       // Seen from the ward doorway, the descending flight is to the right (+Z).
-      const signX=westRail+.08,signY=4.87,signZ=45.05;
+      const signX=landingWestWall.x+landingWestWall.w/2+.032,signY=landing.y+1.39,signZ=45.05;
       g.box(signX,signY,signZ,.055,.36,1.55,"#396a68");
       BayCutArt.signText(g,"STAIRS",.031,"#f4e8cc",(u,v)=>[signX+.031,signY+v,signZ-.21+u]);
       const arrow=(u,v)=>[signX+.032,signY+v,signZ+u];
       g.quad(arrow(.28,-.025),arrow(.28,.025),arrow(.55,.025),arrow(.55,-.025),"#f4e8cc");
       g.tri(arrow(.53,.09),arrow(.67,0),arrow(.53,-.09),"#f4e8cc");
-      // A recessed opening faces the landing. The propped door leaves the passage clear.
+      // The doorway opens into a recess on the ward side of the landing.
       for(const [z,d] of [[42.07,3.74],[52.23,12.94]])g.box(-94.65,5.53,z,9.86,3.18,d,"#c0cebb");
       g.box(-93.71,5.53,44.85,7.98,3.18,2.05,"#91a8a1");
       g.box(-98.66,6.84,44.85,1.85,.56,1.94,"#c0cebb");
@@ -389,11 +423,19 @@
       g.box(-94.65,7.2,49.45,10.26,.19,18.9,"#709088");
       for(const z of [43,48.2,53.4,56.8]){g.box(-99.64,5.75,z,.09,1.28,2.05,"#80a3a0");g.box(-89.66,5.75,z,.09,1.28,2.05,"#80a3a0");}
       for(const side of [-1,1])g.box(wardDoor.x,5.30,wardDoor.z+side*.88,.12,2.44,.10,"#497572");
-      g.box(-98.99,5.30,45.72,1.28,2.42,.08,"#497572");
-      g.box(-98.99,5.73,45.67,.88,.75,.035,"#a2c0b7");
+      g.box(wardDoor.x,wardLeaf.top+.024,wardDoor.z,.12,.062,1.86,"#497572");
       g.box(-99.74,6.74,44.9,.09,.42,1.64,"#396a68");
       BayCutArt.signText(g,"WARD 2",.050,"#f4e8cc",(u,v)=>[-99.795,6.74+v,44.9-u]);
     });list.push(["clinic/upper-ward",0,0,0]);
+    model("clinic/ward-door",g=>{
+      const height=wardLeaf.top-wardLeaf.bottom,middle=-wardLeaf.d/2,face=-wardLeaf.w/2;
+      g.box(0,height/2,middle,wardLeaf.w,height,wardLeaf.d,"#537a72");
+      g.box(face-.004,.24,middle,.008,.42,wardLeaf.d-.12,"#819791");
+      g.box(face-.007,1.68,middle,.014,.77,.97,"#395e5c");
+      g.box(face-.017,1.68,middle,.008,.68,.88,"#a2c0b7");
+      g.box(face-.008,1.04,-wardLeaf.d+.15,.016,.27,.11,"#b6c4b9");
+    });
+    list.push(["clinic/ward-door",wardLeaf.x,wardLeaf.bottom,wardLeaf.z+wardLeaf.d/2,wardLeafYaw(wardLocked)]);
   }
   const shows=[
     {name:"The Paper Moon",prop:"silver moon",finish:"Step through the paper moon",exit:"Cine Luna’s stage crew opens the scenery onto the street."},
@@ -484,5 +526,5 @@
       view.draw(lamp,p.x+.91,1.64,p.z+.64);
     }
   }
-  window.BayCountyVisits={stairs,landing,wardDoor,landingEndWall,stairCamera,beds,stairFloor,stairClear,stairStand,mapStairRails,underLanding,atWardDoor,atExit,activity,turn,selection,hint,fixtures,activityDraw,activityCamera,activityCloseup,activityMap,exterior,incoming,bindBeds,shows,readCall,cue,act,callArt,finalKey};
+  window.BayCountyVisits={stairs,landing,wardDoor,landingEndWall,landingWestWall,stairCamera,stairVehicleBlocks,beds,stairFloor,stairClear,stairStand,mapStairRails,mapWardDoor,underLanding,atWardDoor,atExit,activity,turn,selection,hint,fixtures,activityDraw,activityCamera,activityCloseup,activityMap,exterior,incoming,bindBeds,shows,readCall,cue,act,callArt,finalKey};
 })();

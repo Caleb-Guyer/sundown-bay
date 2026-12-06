@@ -14,6 +14,21 @@ module.exports=function observeWardCamera(initialPhase){
     const largest=[...tones.values()].sort((a,b)=>b-a).slice(0,3);
     return {colors:tones.size,dominant:largest.reduce((a,b)=>a+b,0)/(64*36)};
   }
+  function wallBands(view,wall,west){
+    const {width,height,depth}=view.raster;
+    const span=west?wall.d:wall.w;
+    return [.87,1.48,2.14].map(level=>{
+      let seen=0,hits=0;
+      for(let u=-span/2+.18;u<span/2-.15;u+=.08){
+        const x=wall.x+(west?wall.w/2:u),z=wall.z+(west?u:wall.d/2);
+        const p=view.project(x,wall.bottom+level,z);
+        if(!p||p.x<0||p.x>=innerWidth||p.y<0||p.y>=innerHeight)continue;
+        const i=Math.floor(p.y*height/innerHeight)*width+Math.floor(p.x*width/innerWidth);
+        seen++;if(Math.abs(1/depth[i]-p.depth)<.19)hits++;
+      }
+      return {seen,hits};
+    });
+  }
   const original=BayView.prototype.begin;
   BayView.prototype.begin=function(eye,...args){
     const result=original.call(this,eye,...args),phase=probe.phase;
@@ -26,21 +41,10 @@ module.exports=function observeWardCamera(initialPhase){
       const surface=this.rasterActive?this.raster.canvas:display;
       const w=surface.width,h=surface.height;
       const scene=colors(surface);
-      let endWall=null;
-      const wall=BayCountyVisits.landingEndWall;
-      if(phase==="end"&&wall&&this.rasterActive&&Math.cos(eye.yaw-Math.PI)>.94){
-        const {width,height,depth}=this.raster;
-        endWall=[.87,1.48,2.14].map(level=>{
-          let seen=0,hits=0;
-          for(let x=wall.x-wall.w/2+.18;x<wall.x+wall.w/2-.15;x+=.08){
-            const p=this.project(x,wall.bottom+level,wall.z+wall.d/2);
-            if(!p||p.x<0||p.x>=innerWidth||p.y<0||p.y>=innerHeight)continue;
-            const i=Math.floor(p.y*height/innerHeight)*width+Math.floor(p.x*width/innerWidth);
-            seen++;if(Math.abs(1/depth[i]-p.depth)<.19)hits++;
-          }
-          return {seen,hits};
-        });
-      }
+      const endWall=phase==="end"&&this.rasterActive&&Math.cos(eye.yaw-Math.PI)>.94&&BayCountyVisits.landingEndWall
+        ?wallBands(this,BayCountyVisits.landingEndWall,false):null;
+      const westWall=phase==="return"&&this.rasterActive&&BayCountyVisits.landingWestWall
+        ?wallBands(this,BayCountyVisits.landingWestWall,true):null;
       const compareDisplay=phase==="return"&&surface!==display&&(probe.frames.length<3||probe.frames.length===11);
       const placeholder=compareDisplay?colors(display):null;
       if((scene.colors<8||scene.dominant>=.92)&&!probe.blockedImage){
@@ -68,7 +72,7 @@ module.exports=function observeWardCamera(initialPhase){
           }
         }
       }
-      probe.frames.push({ms:Math.round(performance.now()),...scene,placeholder,endWall,raster:!!this.rasterActive,
+      probe.frames.push({ms:Math.round(performance.now()),...scene,placeholder,endWall,westWall,raster:!!this.rasterActive,
         eye:[eye.x,eye.y,eye.z,eye.yaw,eye.pitch].map(n=>Math.round(n*100)/100),
         player:q.h&&[q.h.x,q.h.y,q.h.z].map(n=>Math.round(n*100)/100),
         facingDoor:Math.cos(eye.yaw-Math.PI/2)>.94,signInFrame,signContrast});

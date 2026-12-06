@@ -264,10 +264,10 @@
       }
     }
   }
-  function stepPerson(p,dt,valid,ground){
+  function stepPerson(p,dt,valid,ground,fallStep=stepFall){
     if(p.down){
       const v=p.down;if(v.inCare||v.seatedIn)return true;
-      v.age=v.assigned?Math.min(v.duration-1,v.age+dt):v.age+dt;stepFall(p,dt,valid,ground);
+      v.age=v.assigned?Math.min(v.duration-1,v.age+dt):v.age+dt;fallStep(p,dt,valid,ground);
       if(v.age>=v.duration){p.down=null;p.wait=.9;}return true;
     }
     if(!p.flee)return false;

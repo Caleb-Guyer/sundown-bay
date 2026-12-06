@@ -150,6 +150,8 @@
         const side=Math.sign(l.x),across=Math.abs(l.x),distance=across-shape.track;
         const yaw=v.yaw-side*Math.PI/2;
         if(!side||distance<-.07||distance>.95||distance>=range||Math.cos(p.yaw-yaw)<.48)continue;
+        if(Math.abs(p.y-env.ground(p.x,p.z))>.55)return null;
+        if(Math.abs(p.y-env.ground(v.x,v.z))>.55)continue;
         const along=front?clamp(l.z,shape.glass[3]+.13,end-.14):clamp(l.z,back+.14,shape.glass[0]-.13);
         const dest=BayDriving.world(v,-side*(shape.track+.72),along);
         if(!env.groundClear(dest.x,dest.z,v))continue;
