@@ -69,7 +69,20 @@ async function marqueeMile({js,key,tap,verify,snap,mode}){
   try{await verify("q.parkCar.z>142.5",8000);}finally{await key("keyUp","KeyW");}
   await key("keyDown","Space");
   try{await verify("Math.abs(q.parkCar.speed)<.32",9000);}finally{await key("keyUp","Space");}
-  await verify("q.mile.mileRival.finish>0&&q.mile.mileRival.v?.plate==='REEL 35'",65000);
+  try{
+    await verify("q.mile.mileRival.finish>0&&q.mile.mileRival.v?.plate==='REEL 35'",65000);
+  }catch(error){
+    const finishScene=await js(`(()=>{
+      const r=q.mile.mileRival,v=r.v;
+      const nearby=q.fleet.filter(other=>other!==v&&Math.hypot(other.x-v.x,other.z-v.z)<12);
+      return {gate:r.gate,cursor:r.cursor,finish:r.finish,parked:r.parked,retired:r.retired,
+        seconds:r.clock,room:r.room,lane:r.lane,position:[v.x,v.z],speed:v.speed,plate:v.plate,
+        player:[q.parkCar.x,q.parkCar.z],nearby:nearby.map(other=>[other.plate,other.x,other.z,other.speed])};
+    })()`);
+    console.error("Paz at the finish timeout",JSON.stringify(finishScene));
+    await snap("marquee-rival-finish-timeout");
+    throw error;
+  }
   await tap("KeyJ");await js("document.querySelector('#pause-tab-motors').click()");
   await verify("[...document.querySelectorAll('#pause-view button')].some(b=>b.textContent.includes('Marquee Mile')&&b.textContent.includes('Last finish')&&b.textContent.includes("+JSON.stringify(receipt.seconds.toFixed(2))+"))");
   await snap("marquee-mile-receipt");await tap("Escape");await verify("document.querySelector('#panel').hidden");

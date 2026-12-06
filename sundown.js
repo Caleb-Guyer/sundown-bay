@@ -2822,11 +2822,21 @@
         if(score>best){best=score;this.targetLane=lane;this.room=open;}
       }
     }
+    recordTravel(from,to,start,duration){
+      if(this.returning||this.finish!==null)return;
+      const points=mileEvent.points,t=crossedGate(from,to,points[this.gate-1],points[this.gate]);
+      if(t!==null&&++this.gate===points.length)this.finish=start+duration*t;
+      this.at=mileProgress(to,this.gate);
+    }
     step(dt){
       if(this.parked||this.retired||dt<=0)return;
       const v=this.v;
       if(v.wrecked||v.downSeats?.[-1]||v.streetClaim){this.retire();return;}
-      if(Math.abs(v.x-this.lastX)+Math.abs(v.z-this.lastZ)>.02){
+      const dx=v.x-this.lastX,dz=v.z-this.lastZ;
+      // Traffic can push the coupe across a stripe between steering updates.
+      // Only sweep contact-sized displacements, so resetting a car earns no split.
+      if((dx||dz)&&dx*dx+dz*dz<=9)this.recordTravel({x:this.lastX,z:this.lastZ},v,this.clock,0);
+      if(Math.abs(dx)+Math.abs(dz)>.02){
         // Resume from the tire position after a sideswipe or a rear-end hit.
         this.cursor=Math.min(this.stop,this.path.closest(v,this.cursor).at);
         const center=this.pose(this.cursor,0);
@@ -2862,7 +2872,10 @@
       }
       if(!clear){
         next=this.pose(this.cursor,lane);
-        if(this.clear(v,next)&&gap(v,next)<=budget+.015){v.x=next.x;v.z=next.z;this.lane=lane;}
+        if(this.clear(v,next)&&gap(v,next)<=budget+.015){
+          v.x=next.x;v.z=next.z;this.lane=lane;
+          this.recordTravel(previous,v,this.clock-dt,dt);
+        }
         this.lastX=v.x;this.lastZ=v.z;
         v.vx=(v.x-previous.x)/dt;v.vz=(v.z-previous.z)/dt;v.speed=0;v.brakes=1;
         this.blocked+=dt;
@@ -2879,11 +2892,7 @@
       v.steer=limit(elapsedYaw*.23/dt,-.48,.48);v.lean=limit(-v.steer*Math.abs(v.speed)*.014,-.10,.10);
       v.wheelSpin=(v.wheelSpin||0)+advance/.32;v.reversing=advance<0;v.brakes=Number(target<oldSpeed-.2);
       this.cursor+=advance;this.lane=lane;
-      if(!this.returning&&this.finish===null){
-        const points=mileEvent.points,t=crossedGate(previous,next,points[this.gate-1],points[this.gate]);
-        if(t!==null&&++this.gate===points.length)this.finish=this.clock-dt+dt*t;
-        this.at=mileProgress(next,this.gate);
-      }
+      this.recordTravel(previous,next,this.clock-dt,dt);
       if(this.stop-this.cursor<.02&&Math.abs(lane)<.13){
         BayDriving.settle(v);this.parked=true;this.home=!!this.returning;
         if(this.homeRequested&&!this.home)this.returnHome();
