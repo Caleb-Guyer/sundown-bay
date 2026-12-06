@@ -17,7 +17,7 @@ async function observe(p){
   await p.read(`{
     window.palmaWatch={streetFrames:0,overheadFrames:0};
     const people=BayLocals.animatePeople;
-    BayLocals.animatePeople=function(walkers,dt,driver,cars,space,clock,spur,foot){
+    BayLocals.animatePeople=function(walkers,dt,driver,cars,space,clock,valid,rain,rail,foot){
       if(foot)palmaWatch.walker=foot;
       palmaWatch.driver=driver;
       return people.apply(this,arguments);
