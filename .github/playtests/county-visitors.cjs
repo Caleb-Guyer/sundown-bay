@@ -1,5 +1,6 @@
 const assert=require("node:assert/strict");
 const booking=require("./booking-lobby.cjs");
+const observeWardCamera=require("./ward-camera.cjs");
 
 module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,snap,data,civic,mode}){
   // Resume a delivered Rescue 4 case and follow the patient from the public entrance.
@@ -9,6 +10,19 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
     localStorage.setItem("sundownBay.v1",JSON.stringify(s));}`;
   const cameras=`const viewUpdate=BayCamera.prototype.update;BayCamera.prototype.update=function(){
     q.rig=this;return viewUpdate.apply(this,arguments);};`;
+  const cameraProbe=phase=>mode==="street"?`(${observeWardCamera})(${JSON.stringify(phase)});`:"";
+  async function reviewLanding(phase,shot){
+    if(mode==="street"){
+      await verify("q.wardCamera.frames.length===12");
+      const frames=await js("q.wardCamera.frames");await snap(shot);
+      await js("q.wardCamera.phase=null");
+      const first=frames[0].ms,report=frames.map(f=>[f.ms-first,f.colors,Math.round(100*f.dominant)]);
+      console.log("Ward landing",phase,"frames [ms, colors, top three colors %]",JSON.stringify(report));
+      assert(frames.every(f=>f.colors>=8&&f.dominant<.92),phase+" showed a wall or canopy across the frame");
+      if(phase==="door")assert(frames.every(f=>f.signContrast>36),
+        "The light WARD 2 lettering and dark signboard should both be visible: "+frames.map(f=>f.signContrast));
+    }else await snap(shot);
+  }
   const {forwardUntil,walkOutside}=require("./clinic-stairs.cjs")({js,key,waitFor:verify});
   await boot(seed,cameras+`const careStep=BayRescue.Service.prototype.step;
     BayRescue.Service.prototype.step=function(){
@@ -31,10 +45,11 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   await walkOutside(-102.2,44.9);
   assert(await js("q.h.y>3.85&&!("+civic+".room)"),"The top landing must be walkable before reaching the ward door");
   const landing=await js("({x:q.h.x,z:q.h.z})");
-  await boot("",cameras);
+  await boot("",cameras+cameraProbe("reload"));
   await verify(`q.h&&q.rig&&!q.r&&q.h.y>3.85&&Math.hypot(q.h.x-(${landing.x}),q.h.z-(${landing.z}))<.42`);
-  await js("q.rig.yaw=q.rig.wantedYaw=Math.PI/2");
-  await snap("west-stair-door");
+  await reviewLanding("reload","west-stair-reload");
+  await js("q.rig.yaw=q.rig.wantedYaw=Math.PI/2;if(q.wardCamera){q.wardCamera.frames=[];q.wardCamera.phase='door';}");
+  await reviewLanding("door","west-stair-door");
   await forwardUntil(civic+".room?.place==='ward'");
   await verify("q.r?.stairs&&q.r.place==='ward'&&q.paintedRoom===q.r");
   assert(await js("q.r.x>23&&Math.abs(q.r.z-10)<1"),"Visitors should enter by the upstairs doorway");
@@ -45,12 +60,14 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   try{await verify(bedside,10000);}finally{await key("keyUp","KeyW");}
   const speaks="!document.querySelector('#speech').hidden&&document.querySelector('#speech strong').textContent==='Dani Vela'&&document.querySelector('#speech span').textContent.includes('skating')";
   await tap("KeyF");await verify(speaks);await snap("dani-ward");
-  await boot("",cameras);
+  await boot("",cameras+cameraProbe(null));
   await verify("q.r?.stairs&&q.r.place==='ward'&&"+bedside);
   await tap("KeyF");await verify(speaks);
   await walk({x:25,z:10});await js("q.r.yaw=Math.PI/2");
+  if(mode==="street")await js("q.wardCamera.phase='return'");
   await forwardUntil(civic+".room===null&&q.h?.y>3.85");
   await verify("q.rig&&Math.abs(q.h.z-44.9)<1");
+  await reviewLanding("return","west-stair-return");
   await walkOutside(-102.2,44.9);
   await walkOutside(-102.2,52.5);
   assert(await js("q.h.y>1.6&&q.h.y<2.7&&"+civic+".room===null"),"Walking downstairs should keep the visitor on the steps");

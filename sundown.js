@@ -10402,7 +10402,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     shop.box(3.70,4.28,d+.28,1.14,.49,.23,"#354746");
   }
   building(-111,-113,33,21,8.7,E,"shed","#d5baa1","#6c9596","PORT");
-  building(-114,34,27,25,8,E,"shed","#a7b9a8","#7b9693");
+  // Keep the west wall and all three loading bays. Leave the clinic stairwell clear to the east.
+  building(-115.75,34,27,21.5,8,E,"shed","#a7b9a8","#7b9693");
   building(-108,99,17,16,5.3,W,"house","#dfb6a7","#87a69d");
   building(-92,120,23,15,5.9,N,"house","#b3c8ba","#bb9383");
   const port=facade(-109,-44,0,-1);
