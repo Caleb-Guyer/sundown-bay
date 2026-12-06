@@ -2,7 +2,7 @@ name: Street frame budget
 on:
   workflow_dispatch:
   push:
-    branches: [main, perf/street-frame-budget]
+    branches: [main, perf/street-frame-budget, perf/street-cadence]
     paths:
       - sundown.js
       - index.html

@@ -21712,33 +21712,37 @@
   class SceneResolution {
     constructor(target,floor,adaptiveWidth=false){
       this.target=target;this.floor=floor;this.adaptiveWidth=adaptiveWidth;
+      this.displayIntervals=new Float64Array(30);
       this.displayTrial=null;this.displayCooldown=0;this.reset();
     }
     suspendPresentation(){
       const trial=this.displayTrial;
       if(trial&&view.frameFit===trial.fit)applyStreetFit(trial.from,false);
       this.displayTrial=null;this.displayHeadroom=0;this.missedDisplayWindows=0;
+      this.displayIntervals.fill(0);this.displayIndex=0;this.displaySpan=0;this.displayLate=0;this.slowDisplaySecond=false;
       this.excludeDisplayWindow=this.frames>0;
     }
     reset(){
       this.time=0;this.frames=0;this.late=0;this.peak=0;this.headroom=0;
       this.slowTime=0;this.roughWindows=0;this.missedStreetWindows=0;this.suspendPresentation();
     }
-    measurePresentation(mean,late){
+    measurePresentation(){
       const fit=view.frameFit||1,trial=this.displayTrial;
-      const struggling=mean>1/42&&this.late>=3&&late>.06;
-      this.missedDisplayWindows=mean>1/48||late>.08?this.missedDisplayWindows+1:0;
+      const late=this.displayLate/this.frames;
+      const missed=this.displayLate>0&&(this.slowDisplaySecond||late>.05||this.peak>.075);
+      const struggling=this.displayLate>=3&&late>.18;
+      this.missedDisplayWindows=missed?this.missedDisplayWindows+1:0;
       this.displayCooldown=Math.max(0,this.displayCooldown-this.time);
       if((struggling||this.missedDisplayWindows>=2)&&fit>.61){
         const smaller=struggling?(fit>.71?.70:.61):fit>.83?.82:fit>.71?.70:.61;
-        applyStreetFit(trial?Math.min(trial.from,smaller):smaller,true);
+        applyStreetFit(trial?trial.from:smaller,true);
         if(trial)this.displayCooldown=60;
         this.displayTrial=null;this.displayHeadroom=0;this.missedDisplayWindows=0;return;
       }
       if(trial){
         // Keep the last known good size on disk until the larger scene proves affordable.
         trial.age+=this.time;
-        trial.stable=mean<=1/50&&late<=.035&&this.peak<=.075?trial.stable+this.time:0;
+        trial.stable=!missed&&late<=.035?trial.stable+this.time:0;
         if(trial.stable>=5){
           applyStreetFit(fit,true);this.displayTrial=null;
         }else if(trial.age>=8){
@@ -21747,7 +21751,7 @@
         return;
       }
       if(fit>=1||this.displayCooldown>0){this.displayHeadroom=0;return;}
-      const smooth=mean<=1/55&&late<=.02&&this.peak<=.055;
+      const smooth=!missed&&late<=.02&&this.peak<=.055;
       this.displayHeadroom=smooth?this.displayHeadroom+this.time:0;
       if(this.displayHeadroom>=15){
         const larger=fit<=.61?.70:fit<=.70?.82:1;
@@ -21761,8 +21765,16 @@
       // not soften every following frame on an otherwise fast machine.
       this.time+=Math.min(seconds,.15);this.frames++;this.peak=Math.max(this.peak,seconds);
       const visibleDisplay=presentation&&this.target===view&&view.softwareDisplay&&view.rasterDisplayed&&innerWidth>=1000&&innerHeight>=500;
-      if(!visibleDisplay){
-        if(this.displayTrial||this.displayHeadroom||this.missedDisplayWindows)this.suspendPresentation();
+      if(visibleDisplay){
+        // Thirty consecutive frame intervals should fit in one second at the 33.4 ms deadline.
+        // Keep their actual elapsed time: a long pause inside a busy intersection must count in full.
+        this.displaySpan+=seconds-this.displayIntervals[this.displayIndex];
+        this.displayIntervals[this.displayIndex]=seconds;
+        this.displayIndex=(this.displayIndex+1)%this.displayIntervals.length;
+        if(this.displaySpan>30*.0334+1e-8)this.slowDisplaySecond=true;
+        if(seconds>.0334+1e-9)this.displayLate++;
+      }else{
+        if(this.displaySpan||this.displayTrial||this.displayHeadroom||this.missedDisplayWindows)this.suspendPresentation();
         this.excludeDisplayWindow=true;
       }
       if(seconds>1/28)this.late++;
@@ -21770,7 +21782,8 @@
       const mean=this.time/this.frames,late=this.late/this.frames,scale=this.target.scale;
       // A fully software browser can spend more time scaling the image to the
       // screen than drawing the city. Preserve the complete field of view.
-      if(!this.excludeDisplayWindow)this.measurePresentation(mean,late);
+      if(!this.excludeDisplayWindow)this.measurePresentation();
+      this.displayLate=0;this.slowDisplaySecond=false;
       this.excludeDisplayWindow=false;
       if((smallDevice||privateStreetDriver)&&this.target===view&&!view.budgetStreet){
         this.missedStreetWindows=(late>.30&&mean>1/30||scale<=this.floor&&late>.055)?this.missedStreetWindows+1:0;
