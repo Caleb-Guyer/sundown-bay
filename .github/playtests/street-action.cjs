@@ -261,7 +261,7 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
     const svc=BayCab.Service.prototype.step;BayCab.Service.prototype.step=function(dt,e){m.service=this;m.h=e.hero;m.floor=e.ground;m.door=e.door;return svc.apply(this,arguments);};
     const crowd=BayLocals.animatePeople;BayLocals.animatePeople=function(list,dt,driver,fleet,signals,time){
       m.streetTime=time;
-      m.people=list;m.car=driver;m.lost=fleet.find(v=>v.garageKey===JSON.parse(localStorage.getItem('sundownBay.v1')).meterCopy.key);return crowd.apply(this,arguments);};
+      m.people=list;m.car=driver;m.fleet=fleet;m.lost=fleet.find(v=>v.garageKey===JSON.parse(localStorage.getItem('sundownBay.v1')).meterCopy.key);return crowd.apply(this,arguments);};
     document.querySelector('#play').click();true`);
   const progress="JSON.parse(localStorage.getItem('sundownBay.v1'))";
   await waitFor("document.querySelector('#mode').textContent==='County lockup'");
@@ -288,16 +288,28 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
   await js(`m.ren=m.people.find(p=>p.name==='Ren');Object.assign(m.car,{x:148.65,z:32,yaw:0});BayDriving.settle(m.car);
     Object.assign(m.ren,{x:153.5,z:33,yaw:Math.PI,wait:90});true`);
   await tap("KeyN");await waitFor("localStorage.getItem('sundownBay.neighbors.guest.ren.met')==='1'");
-  await js("m.car.z=64;true");
-  await waitFor("!m.ren.neighborPose&&!m.ren.neighborTalking&&!m.ren.curbAim&&m.streetTime>=(m.ren.nextHornLook||0)");
   // An approaching fast car invites bystanders to film for Bay Wire. Sound the
-  // horn just after passing Ren so he is free to answer from the pavement.
-  await js("m.beforeRenHorn=m.car.hornAt;Object.assign(m.car,{x:m.ren.x-6.9,z:m.ren.z+.7,yaw:0,speed:13,vz:13,vx:0});true");
+  // horn just after passing Ren, in a lane with room to drive past him.
+  await js(`m.car.z=64;m.clearPass=()=>{
+    for(const [x,direction] of [[146.6,1],[141.5,-1]]){
+      const z=m.ren.z+.7*direction;
+      const traffic=m.fleet.some(v=>v!==m.car&&Math.abs(v.x-x)<2.4&&direction*(v.z-z)>-8&&direction*(v.z-z)<17);
+      if(!traffic)return {x,z,yaw:direction>0?0:Math.PI,speed:13,vz:13*direction,vx:0};
+    }
+  };true`);
+  await waitFor("m.clearPass()&&!m.ren.neighborPose&&!m.ren.neighborTalking&&!m.ren.curbAim&&!m.ren.flee&&!m.ren.down&&m.streetTime>=(m.ren.nextHornLook||0)");
+  // Stage the car when the real CDP input reaches the page. Runner input
+  // latency used to let moving traffic enter the chosen lane before the horn.
+  await js(`window.addEventListener('keydown',function pass(event){
+    if(event.code!=='KeyH')return;
+    window.removeEventListener('keydown',pass,true);m.beforeRenHorn=m.car.hornAt;m.renPass=m.clearPass();
+    if(m.renPass)Object.assign(m.car,m.renPass);
+  },true);true`);
   await tap("KeyH");
-  try{await waitFor("m.car.hornAt!==m.beforeRenHorn&&m.ren.hornPose?.kind==='wave'&&m.ren.hornPose.age>.22",10000);}
+  try{await waitFor("m.renPass&&m.car.hornAt!==m.beforeRenHorn&&m.ren.hornPose?.kind==='wave'&&m.ren.hornPose.age>.22",10000);}
   catch(error){throw Error(error.message+" · Ren pass "+JSON.stringify(await js(`({
     horn:m.car.hornAt,previous:m.beforeRenHorn,range:Math.hypot(m.car.x-m.ren.x,m.car.z-m.ren.z),
-    speed:m.car.speed,filming:!!m.ren.curbAim,startled:!!m.ren.startle,gesture:m.ren.neighborPose?.kind,
+    lane:m.renPass?.x,speed:m.car.speed,filming:!!m.ren.curbAim,startled:!!m.ren.startle,fled:!!m.ren.flee,gesture:m.ren.neighborPose?.kind,
     nextHorn:m.ren.nextHornLook,streetTime:m.streetTime})`)));}
   await snap("horn-wave");
   assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);
