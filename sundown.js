@@ -2211,7 +2211,9 @@
       if(swim||options.terrain)out.y=eyeHeight(out.x,out.z,out.y);
       const lead=b*(.70+pace*2.25), ahead=.38+lead;
       const aimX=pivot.x+sn*ahead+cs*shoulder*.75,aimZ=pivot.z+cs*ahead-sn*shoulder*.75;
-      const aimY=pivot.y+(swim?0:.27+b*.24);
+      // On the tight ward landing the boom lifts over the player's shoulder as it retracts.
+      // Carry that lift into the aim so a wall behind the player doesn't pitch the view at their shoes.
+      const aimY=pivot.y+(swim?0:.27+b*.24)+(options.enclosedLanding?lift*.75:0);
       out.yaw=Math.atan2(aimX-out.x,aimZ-out.z);
       out.pitch=Math.atan2(aimY-out.y,Math.max(.15,Math.hypot(aimX-out.x,aimZ-out.z)));
       out.focal=options.court?1.19:1.56-b*(.04+.145*pace);
@@ -85746,10 +85748,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     for(const wall of [landingEndWall,landingWestWall])c.fillRect(wall.x-wall.w/2,wall.z-wall.d/2,wall.w,wall.d);
   }
   function wardLeafYaw(locked){return locked?0:-Math.PI/2;}
-  function mapWardDoor(c,player,locked,scale){
-    if(!player||player.driving)return;
+  function onUpperLanding(player){
+    if(!player||player.driving||player.y<landing.y-.65)return false;
     const support=stairFloor(player.x,player.z,player.y);
-    if(support===null||support<landing.y-.4||Math.abs(support-(player.y??0))>.25)return;
+    return support!==null&&support>=landing.y-.4&&Math.abs(support-(player.y??0))<=.25;
+  }
+  function mapWardDoor(c,player,locked,scale){
+    if(!onUpperLanding(player))return;
     const hingeZ=wardLeaf.z+wardLeaf.d/2,ink=Math.max(wardLeaf.w,1.4/scale);
     c.save();c.translate(wardLeaf.x,hingeZ);
     // Cut away only the recessed vestibule so the open leaf is visible against its floor.
@@ -86143,7 +86148,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       view.draw(lamp,p.x+.91,1.64,p.z+.64);
     }
   }
-  window.BayCountyVisits={stairs,landing,wardDoor,landingEndWall,landingWestWall,stairCamera,stairVehicleBlocks,beds,stairFloor,stairClear,stairStand,mapStairRails,mapWardDoor,underLanding,atWardDoor,atExit,activity,turn,selection,hint,fixtures,activityDraw,activityCamera,activityCloseup,activityMap,exterior,incoming,bindBeds,shows,readCall,cue,act,callArt,finalKey};
+  window.BayCountyVisits={stairs,landing,wardDoor,landingEndWall,landingWestWall,stairCamera,stairVehicleBlocks,beds,stairFloor,stairClear,stairStand,mapStairRails,mapWardDoor,onUpperLanding,underLanding,atWardDoor,atExit,activity,turn,selection,hint,fixtures,activityDraw,activityCamera,activityCloseup,activityMap,exterior,incoming,bindBeds,shows,readCall,cue,act,callArt,finalKey};
 })();
 
 ;
@@ -105439,7 +105444,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       cameraRig.hideActor=true;return;
     }
     cameraRig.update(cam,subject,spur.aboard?spur.engine:airLine.player&&!airLine.transfer?airLine.plane:transit.aboard?transit.bus:cabs.playerHeld?taxi:windowRide?.held?windowRide.vehicle:deckStep?.v||skiff||transfer?.v||car||motos.bike||cycles.riding||skate.rider,dt,elapsed,{flight:!!(airLine.player||parachute),skate:!!skate.rider,rear:!motos.bike&&!airLine.aboard&&!skate.rider&&!transit.aboard&&!pickup&&held("KeyV"),court:!!pickup,swim,lift:pickup?pickup.human.lift:motion.lift,ground:airLine.aboard?(airLine.transfer?hero.y:airLine.plane.y):skiff?0:skate.rider?skate.rider.y+skate.rider.air*.42:parachute||boardwalk.player||roofs.raised?hero.y:cycles.riding?footLevel(subject.x,subject.z)+cycles.riding.air*.65:footLevel(subject.x,subject.z,subject===hero?hero.y:0),
-      indoor:subject===hero&&(BaySolsChair.inside(hero)||BayPalmClinic.receiving(hero)),terrain:subject.z>403?footLevel:null,seat:windowRide?.held?windowRide.seat:cycles.riding ? .53*cycles.riding.mount : cabs.playerHeld?cabs.booking.seat:transfer||deckStep?(motion.ride?.seat||0):undefined});
+      indoor:subject===hero&&(BaySolsChair.inside(hero)||BayPalmClinic.receiving(hero)),enclosedLanding:subject===hero&&BayCountyVisits.onUpperLanding(hero),
+      terrain:subject.z>403?footLevel:null,seat:windowRide?.held?windowRide.seat:cycles.riding ? .53*cycles.riding.mount : cabs.playerHeld?cabs.booking.seat:transfer||deckStep?(motion.ride?.seat||0):undefined});
     if(aprons.round&&!isTop()){BayApronGoal.frame(cam,hero,cameraRig);return;}
     if(streetAction.slot===3&&actionFeet()&&!isTop())cam.focal*=1.75;
     if(car?.chalkTurn&&held("KeyV")&&!isTop()){

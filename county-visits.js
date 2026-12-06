@@ -129,10 +129,13 @@
     for(const wall of [landingEndWall,landingWestWall])c.fillRect(wall.x-wall.w/2,wall.z-wall.d/2,wall.w,wall.d);
   }
   function wardLeafYaw(locked){return locked?0:-Math.PI/2;}
-  function mapWardDoor(c,player,locked,scale){
-    if(!player||player.driving)return;
+  function onUpperLanding(player){
+    if(!player||player.driving||player.y<landing.y-.65)return false;
     const support=stairFloor(player.x,player.z,player.y);
-    if(support===null||support<landing.y-.4||Math.abs(support-(player.y??0))>.25)return;
+    return support!==null&&support>=landing.y-.4&&Math.abs(support-(player.y??0))<=.25;
+  }
+  function mapWardDoor(c,player,locked,scale){
+    if(!onUpperLanding(player))return;
     const hingeZ=wardLeaf.z+wardLeaf.d/2,ink=Math.max(wardLeaf.w,1.4/scale);
     c.save();c.translate(wardLeaf.x,hingeZ);
     // Cut away only the recessed vestibule so the open leaf is visible against its floor.
@@ -526,5 +529,5 @@
       view.draw(lamp,p.x+.91,1.64,p.z+.64);
     }
   }
-  window.BayCountyVisits={stairs,landing,wardDoor,landingEndWall,landingWestWall,stairCamera,stairVehicleBlocks,beds,stairFloor,stairClear,stairStand,mapStairRails,mapWardDoor,underLanding,atWardDoor,atExit,activity,turn,selection,hint,fixtures,activityDraw,activityCamera,activityCloseup,activityMap,exterior,incoming,bindBeds,shows,readCall,cue,act,callArt,finalKey};
+  window.BayCountyVisits={stairs,landing,wardDoor,landingEndWall,landingWestWall,stairCamera,stairVehicleBlocks,beds,stairFloor,stairClear,stairStand,mapStairRails,mapWardDoor,onUpperLanding,underLanding,atWardDoor,atExit,activity,turn,selection,hint,fixtures,activityDraw,activityCamera,activityCloseup,activityMap,exterior,incoming,bindBeds,shows,readCall,cue,act,callArt,finalKey};
 })();

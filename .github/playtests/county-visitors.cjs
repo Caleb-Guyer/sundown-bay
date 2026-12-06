@@ -35,7 +35,8 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
       }
       if(phase==="door"){
         const seen=frames.findIndex(f=>f.facingDoor&&f.signInFrame&&f.signContrast>36);
-        assert(seen>=0&&seen<=4&&frames[seen].ms-first<=200,"Looking east should promptly frame the WARD 2 lettering");
+        assert(seen>=0&&seen<=4&&frames[seen].ms-first<=200,"Looking east should promptly frame the WARD 2 lettering. Frames [facing door, entire sign visible, contrast]: "+
+          JSON.stringify(frames.map(f=>[f.facingDoor,f.signInFrame,Math.round(f.signContrast)])));
         assert(frames.slice(seen).every(f=>f.facingDoor&&f.signInFrame&&f.signContrast>36),
           "The lettering should stay legible across the sign once framed: "+frames.map(f=>f.signContrast));
         console.log("Ward landing WARD 2 in view after",frames[seen].ms-first,"ms; minimum lettering contrast",

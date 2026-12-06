@@ -121,7 +121,9 @@
       if(swim||options.terrain)out.y=eyeHeight(out.x,out.z,out.y);
       const lead=b*(.70+pace*2.25), ahead=.38+lead;
       const aimX=pivot.x+sn*ahead+cs*shoulder*.75,aimZ=pivot.z+cs*ahead-sn*shoulder*.75;
-      const aimY=pivot.y+(swim?0:.27+b*.24);
+      // On the tight ward landing the boom lifts over the player's shoulder as it retracts.
+      // Carry that lift into the aim so a wall behind the player doesn't pitch the view at their shoes.
+      const aimY=pivot.y+(swim?0:.27+b*.24)+(options.enclosedLanding?lift*.75:0);
       out.yaw=Math.atan2(aimX-out.x,aimZ-out.z);
       out.pitch=Math.atan2(aimY-out.y,Math.max(.15,Math.hypot(aimX-out.x,aimZ-out.z)));
       out.focal=options.court?1.19:1.56-b*(.04+.145*pace);
