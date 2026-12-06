@@ -360,7 +360,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     await quiet();console.log("PASS",mode,"second-booking flood escape, missed float, steering through three gates, mid-run reload and saved landing.");
   }
   try{
-    if(process.argv.includes("--revue"))await require("./revue.cjs")({js,key,tap,verify,boot,quiet,snap,mode});
+    if(process.argv.includes("--revue"))await require("./revue.cjs")({js,key,tap,send,verify,boot,quiet,snap,mode});
     else if(annex)await require("./annex-launch.cjs")({js,send,tap,verify,boot,walkAt,useCustodyStop,quiet,snap,data,civic,mode});
     else if(freightCounter)await require("./freight-counter.cjs")({js,tap,verify,boot,quiet,snap,data,mode});
     else if(deadAir)await require("./dead-air.cjs")({js,key,tap,verify,boot,quiet,snap,data,mode});

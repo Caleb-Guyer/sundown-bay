@@ -1,5 +1,6 @@
 const assert=require("node:assert/strict");
-module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
+module.exports=async function revue({js,key,tap,send,verify,boot,quiet,snap,mode}){
+  const gps=require("./palma-gps.cjs")({js,key,tap,send,verify,snap});
   await require("./road-finish.cjs")(js);
   const observe=`{const paint=drawBayMap;window.drawBayMap=(c,s)=>{if(s.solsInterior)q.shopMap=[s.cx,s.cz,s.scale];return paint(c,s);};
     const curb3d=BayView.prototype.draw;BayView.prototype.draw=function(name,x,y,z,yaw,pitch,lean,glow,v){
@@ -34,7 +35,7 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   const stage=async expr=>js(`{const p=${expr};Object.assign(q.h,{x:p.x,z:p.z,y:q.ground(p.x,p.z),yaw:p.yaw||0});}`);
   await stage("({x:154,z:419,yaw:0})");await js("q.rig.reset(q.h,0);true");
   await verify("Math.abs(q.h.z-419)<1.5");await snap("north-cut-approach");
-  await js(`{const event=BayMotorPark.byId("club"),p=event.start,n=event.points[1];
+  await js(`{const p=BayMotorPark.dirtAccess[0],n=BayMotorPark.dirtAccess[2];
     q.parkCar=q.fleet.find(v=>v.garageKey==="coupe@149.00,-22.80");
     Object.assign(q.parkCar,{x:p.x,z:p.z,yaw:Math.atan2(n.x-p.x,n.z-p.z)});BayDriving.settle(q.parkCar);}`);
   await stage("BayDriving.world(q.parkCar,-1.9,0)");
@@ -44,33 +45,26 @@ module.exports=async function revue({js,key,tap,verify,boot,quiet,snap,mode}){
   await js("[...document.querySelectorAll('#pause-view button')].find(b=>b.innerText.includes('Palma Club Circuit')).click()");
   if(mode==="street"){await tap("KeyZ");await verify("JSON.parse(localStorage.getItem('sundownBay.camera')).foot===true");await tap("KeyZ");}
   await tap("KeyE");await verify("q.driver===q.parkCar&&!q.seatTransfer");
+  await gps.missTurn();
+  await js(`{const e=BayMotorPark.byId("club"),p=e.start,n=e.points[1];
+    Object.assign(q.parkCar,{x:p.x,z:p.z,yaw:Math.atan2(n.x-p.x,n.z-p.z)});BayDriving.settle(q.parkCar);}`);
   await verify("document.querySelector('#context').innerText.includes('Start Palma Club Circuit')");
   await tap("KeyH");await verify("document.querySelector('#objectiveTag').textContent==='Palma Club Circuit'");
   const fieldVisible="document.querySelector('#motorPosition:not([hidden])')&&q.fleet.filter(v=>v.parkDriver).length===3";
   await verify(fieldVisible+"&&document.querySelector('#motorPosition').textContent==='3rd / 4'");
   await require("./race-readouts.cjs")({js,tap,verify});
   await snap("palma-paved-grid");
-  await verify("document.querySelector('#objectiveText').textContent.includes('Gate 1/')");
-  const held=new Set(),deadline=Date.now()+20000;
-  try{
-    while(Date.now()<deadline){
-      if(await js("document.querySelector('#objectiveText').textContent.includes('Gate 2/')"))break;
-      const desired=await js(`(()=>{const v=q.parkCar,n=BayMotorPark.byId("club").points[1],p=BayDriving.local(v,n.x,n.z);
-        const turn=Math.atan2(p.x,p.z)-.13*(v.yawRate||0);
-        return [v.speed<10?"KeyW":"",turn>.04?"KeyD":turn<-.04?"KeyA":""].filter(Boolean);})()`);
-      for(const code of held)if(!desired.includes(code)){await key("keyUp",code);held.delete(code);}
-      for(const code of desired)if(!held.has(code)){await key("keyDown",code);held.add(code);}
-      await new Promise(resolve=>setTimeout(resolve,65));
-    }
-    await verify("document.querySelector('#objectiveText').textContent.includes('Gate 2/')");
-  }finally{for(const code of held)await key("keyUp",code);}
+  await gps.crossGate("club");
   await snap("palma-motor-park");
   await require("./palma-pits.cjs")({js,key,tap,verify,stage,snap,mode});
-  await js(`{const e=BayMotorPark.byId("clay");Object.assign(q.parkCar,{x:e.start.x,z:e.start.z,yaw:0});BayDriving.settle(q.parkCar);}`);
+  await gps.clayPin();
+  await js(`{const e=BayMotorPark.byId("clay"),p=e.start,n=e.points[1];
+    Object.assign(q.parkCar,{x:p.x,z:p.z,yaw:Math.atan2(n.x-p.x,n.z-p.z)});BayDriving.settle(q.parkCar);}`);
   await tap("KeyH");await verify(fieldVisible+"&&document.querySelector('#objectiveTag').textContent==='Red Clay Cup'");
   await verify("document.querySelector('#roadTurn').textContent.includes(' m ')&&q.fleet.filter(v=>v.parkDriver&&v.speed>2).length>=2");
   await verify("q.fleet.filter(v=>v.garageKey===q.trophy.garageKey).length===1&&!q.trophy.parkDriver&&q.fleet.some(v=>v.parkDriver&&v.palmaTeam===14&&v.palmaNumber!==q.trophy.palmaNumber)");
   await snap("palma-clay-field");await js("q.clayField=q.fleet.filter(v=>v.parkDriver);true");
+  await gps.crossGate("clay");
   await tap("KeyJ");await js("document.querySelector('#pause-tab-motors').click()");
   await js("[...document.querySelectorAll('#pause-view button')].find(b=>b.innerText.includes('Withdraw from')).click()");
   await verify("document.querySelector('#motorPosition').hidden&&q.clayField.every(v=>q.fleet.includes(v))");

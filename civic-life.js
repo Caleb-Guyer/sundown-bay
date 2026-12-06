@@ -90,6 +90,11 @@
       else if(nav.kind==="timing-clock")data.nav=null;
     }
     if(data.nav&&nav.kind==="motor-event")data.nav=BayMotorPark.byId(nav.id)?.start||null;
+    if(data.nav&&typeof data.nav==="object"){
+      const paddock=BayMotorPark.paddock;
+      if(nav.kind==="motor-paddock")data.nav=nav.id===paddock.id?{...paddock}:null;
+      else if(!nav.kind&&nav.name===paddock.name&&nav.x===paddock.x&&nav.z===paddock.z)data.nav={...paddock};
+    }
     if(data.nav&&nav.kind==="green-start"){
       const route=BayOnGreen.route(nav.id);
       data.nav=route?{...route.grid,kind:"green-start",name:route.street+" · On Green start"}:null;

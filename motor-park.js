@@ -126,6 +126,193 @@
     }
     return best;
   }
+  // Split only the lane entries that meet the rounded circuits. Routing uses
+  // the same painted centerlines as the builders for both views.
+  let roadGraph;
+  function projectSegment(p,a,b){
+    const dx=b.x-a.x,dz=b.z-a.z,t=limit(((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
+    const x=a.x+t*dx,z=a.z+t*dz;return {x,z,t,d2:(p.x-x)**2+(p.z-z)**2};
+  }
+  function buildRoadGraph(){
+    const nodes=[],edges=[],known=new Map(),sections=[];
+    function node(p){
+      const key=p.x.toFixed(4)+","+p.z.toFixed(4);
+      if(!known.has(key)){const n={x:p.x,z:p.z,id:nodes.length,links:[]};nodes.push(n);known.set(key,n);}
+      return known.get(key);
+    }
+    function link(a,b,line){
+      if(a===b)return;
+      const edge={a,b,line,d:gap(a,b)};a.links.push(edge);b.links.push(edge);edges.push(edge);
+    }
+    function add(line){
+      for(let i=1;i<line.length;i++)sections.push({line,a:line[i-1],b:line[i],cuts:[]});
+    }
+    // Drive along the open front of the timing hut; each marked parking bay
+    // has its own entrance from the same apron.
+    const apron=[access[3],paddock,{x:59,z:674},pavedPit.at(-1),...pits.map(p=>({x:p.x,z:673.5}))];
+    for(const line of [asphalt,clay,access,dirtAccess,pavedPit,clayPit,apron])add(line);
+    for(let i=0;i<pits.length;i++)add([apron[i+4],pits[i]]);
+    const entries=new Map([[asphalt,[]],[clay,[]]]);
+    for(const [p,line] of [[access.at(-1),asphalt],[pavedPit[0],asphalt],[dirtAccess.at(-1),clay],[clayPit[0],clay],[clayPit.at(-1),apron]]){
+      let best,section;
+      for(const s of sections)if(s.line===line){
+        const q=projectSegment(p,s.a,s.b);if(!best||q.d2<best.d2){best=q;section=s;}
+      }
+      section.cuts.push(best);link(node(p),node(best),null);entries.get(line)?.push(best);
+    }
+    for(const s of sections){
+      let prev=node(s.a);
+      for(const p of [...s.cuts.sort((a,b)=>a.t-b.t),s.b]){
+        const next=node(p);link(prev,next,s.line);prev=next;
+      }
+    }
+    // County roads border the motor park, including a shared mouth at the quarry.
+    const county=[];
+    for(const road of BayNorthCounty.roads){
+      const line=road[3].map(point);
+      for(let i=1;i<line.length;i++){
+        const a=line[i-1],b=line[i];
+        if(Math.max(a.z,b.z)>570&&Math.min(a.z,b.z)<800&&Math.max(a.x,b.x)>-122&&Math.min(a.x,b.x)<145)
+          county.push({a,b,width:road[2]});
+      }
+    }
+    return {nodes,edges,entries,county,cache:[]};
+  }
+  function roadPosition(p){
+    const graph=roadGraph||(roadGraph=buildRoadGraph());
+    let best=null;
+    for(const edge of graph.edges){
+      const {a,b}=edge;
+      if(best&&((p.x<Math.min(a.x,b.x)-best.distance||p.x>Math.max(a.x,b.x)+best.distance)||
+        (p.z<Math.min(a.z,b.z)-best.distance||p.z>Math.max(a.z,b.z)+best.distance)))continue;
+      const q=projectSegment(p,a,b);
+      if(!best||q.d2<best.d2)best={...q,edge,distance:Math.sqrt(q.d2)};
+    }
+    return best;
+  }
+  function onParkRoad(p){
+    if(!p||!near(p))return false;
+    const park=roadPosition(p),local=surface(p.x,p.z),parkGap=local?0:Math.max(0,park.distance-3.2);
+    for(const c of roadGraph.county)if(Math.sqrt(projectSegment(p,c.a,c.b).d2)-c.width<=parkGap)return false;
+    return true;
+  }
+  function pathsTo(end,blocked){
+    const graph=roadGraph;
+    const prior=graph.cache.find(p=>p.x===end.x&&p.z===end.z&&p.edge===end.edge&&p.blocked===blocked);
+    if(prior)return prior;
+    const steps=new Float64Array(graph.nodes.length).fill(Infinity),next=new Int32Array(steps.length).fill(-1),pending=[];
+    function relax(n,cost,following){
+      if(cost>=steps[n.id])return;
+      steps[n.id]=cost;next[n.id]=following;
+      if(!pending.includes(n))pending.push(n);
+    }
+    const {a,b,d}=end.edge;
+    relax(a,end.t*d,-1);relax(b,(1-end.t)*d,-1);
+    while(pending.length){
+      let lowest=0;
+      for(let i=1;i<pending.length;i++)if(steps[pending[i].id]<steps[pending[lowest].id])lowest=i;
+      const n=pending.splice(lowest,1)[0];
+      for(const edge of n.links){
+        if(blocked&&edge.line===blocked)continue;
+        const other=edge.a===n?edge.b:edge.a;relax(other,steps[n.id]+edge.d,n.id);
+      }
+    }
+    const result={x:end.x,z:end.z,edge:end.edge,blocked,steps,next};
+    graph.cache.unshift(result);if(graph.cache.length>4)graph.cache.pop();return result;
+  }
+  function pushPoint(points,p){
+    const tail=points.at(-1);
+    if(!tail||gap(tail,p)>.012)points.push({x:p.x,z:p.z});
+  }
+  function roadPoints(from,to,blocked=null,start=roadPosition(from)){
+    const end=roadPosition(to),paths=pathsTo(end,blocked);
+    const points=[];pushPoint(points,from);pushPoint(points,start);
+    if(start.edge!==end.edge){
+      const {a,b,d}=start.edge;
+      let n=start.t*d+paths.steps[a.id]<=(1-start.t)*d+paths.steps[b.id]?a:b;
+      if(!Number.isFinite(paths.steps[n.id]))return null;
+      for(;n;n=roadGraph.nodes[paths.next[n.id]])pushPoint(points,n);
+    }
+    pushPoint(points,end);pushPoint(points,to);return points;
+  }
+  function passedStripe(from,run,at,flag){
+    if(at>flag+.01)return true;
+    if(Math.abs(at-flag)>.02)return false;
+    const q=run.target,b=run.event.points[run.gate-1];
+    return (from.x-q.x)*(q.x-b.x)+(from.z-q.z)*(q.z-b.z)>=0;
+  }
+  function racePoints(from,run,projection){
+    const tr=run.track,points=[],at=projection.at,flag=tr.pts[tr.gates[run.gate]].at;
+    pushPoint(points,from);pushPoint(points,tr.sample(at));
+    // A skipped flag must be crossed from its approach side. The forward
+    // route wraps around the loop instead of sending drivers into oncoming racers.
+    const passed=passedStripe(from,run,at,flag);
+    for(let lap=0;lap<=(passed?1:0);lap++)for(const p of tr.pts){
+      const distance=p.at+lap*tr.length;
+      if(distance>at&&distance<=flag+(passed?tr.length:0))pushPoint(points,p);
+    }
+    pushPoint(points,run.target);return points;
+  }
+  function guide(points,from,street,straight,arrival,recovery,leadIn){
+    const path=BayCab.track(points),meters=path.length;
+    let kind=meters<=6?"arrive":"straight",range=meters,at=points.at(-1),exit=0,text=meters<=6?arrival:straight;
+    if(meters>6){
+      // Joining the centerline from a perfectly good lane is not a turn.
+      const origin=leadIn<=6?leadIn:0,base=path.sample(origin);
+      const ahead=path.sample(Math.min(origin+8,meters)),head=Math.atan2(ahead.x-base.x,ahead.z-base.z);
+      const backwards=Number.isFinite(from.yaw)&&Math.abs(yawChange(head,from.yaw))>2.32;
+      exit=head;
+      if(backwards){kind="back";range=0;at=points[0];text="Turn around toward "+street;}
+      else for(const p of path.pts){
+        if(p.at<origin+.35||p.at>meters-3)continue;
+        const a=path.sample(Math.max(origin,p.at-7)),b=path.sample(Math.min(meters,p.at+7));
+        const entry=Math.atan2(p.x-a.x,p.z-a.z),after=Math.atan2(b.x-p.x,b.z-p.z),bend=yawChange(after,entry);
+        if(Math.abs(bend)<.49)continue;
+        const side=bend>0?"right":"left";range=p.at;at=p;exit=after;
+        if(range>50)text=straight+" · "+side+" in "+Math.round(range)+" m";
+        else{
+          kind=side;text=(range>6?"In "+Math.round(range)+" m, turn ":"Turn ")+side+" toward "+street;
+        }
+        break;
+      }
+    }
+    return {points,meters,turn:text,recovery,maneuver:{kind,range:Math.round(range),point:at,exit,street,text}};
+  }
+  function parkRoute(from,to,run=null){
+    if(!from||!to)return null;
+    if(!run?.track){
+      const name=to.kind==="motor-paddock"?"the Palma paddock":to.name||"the quarry entrance";
+      const arrival=to.kind==="motor-event"?"Stop on the grid · H to enter":to.kind==="motor-paddock"?"Palma paddock · Enter on foot":"Continue to "+name;
+      if(gap(from,to)<.012)return guide([{x:to.x,z:to.z}],from,name,"Continue to "+name,arrival,false,0);
+      const start=roadPosition(from),points=roadPoints(from,to,null,start);
+      if(!points)return null;
+      return guide(points,from,name,"Continue to "+name,arrival,false,start.distance);
+    }
+    const tr=run.track,line=run.event.circuit.line,nearest=tr.closest(from);
+    const flag=tr.pts[tr.gates[run.gate]].at,previous=tr.pts[tr.gates[run.gate-1]].at;
+    const freshGrid=run.gate===1&&nearest.at>tr.length-18;
+    let recovery=!freshGrid&&(passedStripe(from,run,nearest.at,flag)||nearest.at<previous-.15);
+    let points,leadIn=nearest.gap;
+    const halfWidth=line===asphalt?4.4:3.7;
+    const local=nearest.gap>halfWidth+1.1?roadPosition(from):null;
+    if(local&&local.edge.line!==line){
+      leadIn=local.distance;
+      let shortest=Infinity;
+      for(const entry of roadGraph.entries.get(line)){
+        const road=roadPoints(from,entry,line,local);
+        if(!road)continue;
+        const course=racePoints(entry,run,tr.closest(entry));
+        const route=road.concat(course.slice(1));
+        let d=0;for(let i=1;i<route.length;i++)d+=gap(route[i-1],route[i]);
+        if(d<shortest){shortest=d;points=route;}
+      }
+      recovery=true;
+    }
+    if(!points)points=racePoints(from,run,nearest);
+    const street=(recovery?"the approach to gate ":"gate ")+run.gate;
+    const straight="Follow the "+(line===asphalt?"paved":"dirt")+" circuit "+(recovery?"back ":"")+"to gate "+run.gate;
+    return guide(points,from,street,straight,"Gate "+run.gate+" · Cross between the posts",recovery,leadIn);
+  }
   function world(g,h){
     function paving(a,b,c,d,ink){
       const lift=a[1]-h(a[0],a[2]);
@@ -677,5 +864,5 @@
       if(r&&Number.isFinite(r.best)&&r.best>0&&r.best<7200)book[e.id]={best:r.best,win:r.win===true};}
     return book;
   }
-  window.BayMotorPark={events,invitations,drivers,pitBay,pitStand,fleetNumber,identifyCar,byId,paddock,access,dirtAccess,near,surface,world,chart,Run,mile,records,standing,placings};
+  window.BayMotorPark={events,invitations,drivers,pitBay,pitStand,fleetNumber,identifyCar,byId,paddock,access,dirtAccess,near,onParkRoad,parkRoute,surface,world,chart,Run,mile,records,standing,placings};
 })();
