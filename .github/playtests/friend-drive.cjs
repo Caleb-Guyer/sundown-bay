@@ -221,8 +221,13 @@ module.exports=async function({js,send,tap,site}){
       assert.equal(await js("document.activeElement.value.slice(document.activeElement.selectionStart,document.activeElement.selectionEnd)"),freshCode);
     }finally{await js("delete navigator.clipboard");}
     await guest("window.leavingRacePage=true");
+    const outfitSeed=await send("Page.addScriptToEvaluateOnNewDocument",{source:`
+      {const save=JSON.parse(localStorage.getItem("sundownBay.v1")||"{}"),threads=save.threads||{};
+      save.threads={...threads,owned:[...new Set([...(threads.owned||[]),"garnet"])],wear:{...threads.wear,guest:"garnet"}};
+      localStorage.setItem("sundownBay.v1",JSON.stringify(save));}`},sessionId);
     await send("Page.navigate",{url:site+"?typed="+Date.now()},sessionId);
     await until(guest,'!window.leavingRacePage&&!location.hash&&document.readyState==="complete"&&typeof BayFriendDrive==="object"');
+    await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:outfitSeed.identifier},sessionId);
     await guest(observe);await guest('document.querySelector("#play").click()');
     await until(guest,'!document.querySelector("#hud").hidden');await settings(guest,guestMenu);
     const codeField='document.querySelector("textarea[aria-label=\'Lobby code\']")';
@@ -239,6 +244,7 @@ module.exports=async function({js,send,tap,site}){
       await send("Input.dispatchKeyEvent",{type:"keyDown",...walk},sessionId);
       await until(js,"driveObservation.remote.x+','+driveObservation.remote.z!=="+JSON.stringify(before));
     }finally{await send("Input.dispatchKeyEvent",{type:"keyUp",...walk},sessionId);}
+    await require("./friend-ward.cjs")({js,guest,send,sessionId,until,click,settings,guestMenu,guestTap,tap});
     await settings(guest,guestMenu);await click(guest,"Leave drive");
     await until(guest,'driveObservation.phase==="idle"&&!driveObservation.drawable()');
     await until(js,'driveObservation.phase==="lobby"&&!driveObservation.drawable()');

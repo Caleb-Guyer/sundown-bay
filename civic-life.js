@@ -392,7 +392,7 @@
       for(let i=0;i<Math.min(path.length-1,4);i++){const here=path[i],next=path[i+1];view.draw("civic/yard-arrow",here.x,.01,here.z,Math.atan2(next.x-here.x,next.z-here.z));}
     }
   }
-  function map(c,r,look,lead){
+  function map(c,r,look,lead,wardGuests){
     if(r.float){BayHighWater.map(c,r.float);return;}
     if((r.ball||r.tiles)&&BayCountyVisits.activityCloseup(c,r))return;
     const plan=plans[r.place].plan,w=c.canvas.width,h=c.canvas.height,scale=Math.min(w/(plan[0].length+1),h/(plan.length+1));
@@ -401,7 +401,7 @@
     if(r.place==="store"){BayTurnstileFloor.map(c,r,look,lead,cast[0]);c.restore();return;}
     const home=BayHomeRooms.has(r.place);
     if(home){BayHomeRooms.map(c,r.place);BayHomeRooms.supperMap(c,r);BayCartFruit.counterMap(c,r);}
-    if(r.place==="ward")BayRecoveryWard.map(c,r);
+    if(r.place==="ward")BayRecoveryWard.map(c,r,wardGuests);
     const path=home?[]:route(r);if(path.length>1){c.strokeStyle="#e3cc92";c.lineWidth=.06;c.beginPath();path.forEach((p,i)=>i?c.lineTo(p.x/tile+.5,p.z/tile+.5):c.moveTo(p.x/tile+.5,p.z/tile+.5));c.stroke();}
     const dot=(p,size,color)=>{c.fillStyle=color;c.beginPath();c.arc(p.x/tile+.5,p.z/tile+.5,size,0,Math.PI*2);c.fill();};
     if(r.place==="county"||r.place==="island"){

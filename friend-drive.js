@@ -71,6 +71,12 @@
     return p&&modes.has(p.kind)&&[p.x,p.y,p.z,p.yaw].every(n=>Number.isFinite(n)&&Math.abs(n)<4096)&&
       Number.isInteger(p.paint)&&p.paint>=0&&p.paint<paints.length&&typeof p.paused==="boolean";
   }
+  function wardPose(p){
+    if(!p||![p.x,p.z,p.yaw,p.stride].every(Number.isFinite)||Math.abs(p.yaw)>Math.PI||Math.abs(p.stride)>1)return null;
+    const rows=BayCivicLife.plans.ward.plan;
+    if(rows[Math.floor(p.z/5+.5)]?.[Math.floor(p.x/5+.5)]!==".")return null;
+    return {x:p.x,z:p.z,yaw:p.yaw,stride:p.stride};
+  }
   function readCode(code,type){
     const raw=code.trim();
     if(raw.length>24000||!raw.startsWith("BAY1."))throw Error("Use the complete Sundown Bay code.");
@@ -338,6 +344,7 @@
         const meetups=m.meetups===true;
         const pose={id,x:m.x,y:m.y,z:m.z,yaw:m.yaw,kind:m.kind,paint:m.paint,paused:m.paused,at:t,meetups};
         if(m.kind==="away"&&m.club)pose.club=BayHotHeels.guestPose(m.club);
+        if(m.kind==="away"&&!m.club&&m.ward)pose.ward=wardPose(m.ward);
         if(m.vehicleId&&BayFriendWorld.validVehicleId(m.vehicleId)&&["driver","passenger","rear-left","rear-right"].includes(m.seat)){
           pose.vehicleId=m.vehicleId;pose.seat=m.seat;
           if(cars.includes(m.kind))BayMotorPark.identifyCar(pose,m.vehicleId);
@@ -360,10 +367,10 @@
         this.priorPoses.set(id,prev);this.peers.set(id,pose);this.syncPrimary();
         if(this.role==="host"&&pose.seat==="driver"&&pose.vehicleId&&cars.includes(pose.kind))this.onDriverPose?.(id,pose.vehicleId);
         if(this.role==="host"&&sender&&this.links.size>1){
-          const forward={...m,from:sender},wire=JSON.stringify(forward);
+          const forward={...m,from:sender,ward:pose.ward||undefined},wire=JSON.stringify(forward);
           for(const [who,ch] of this.links)if(who!==sender&&this.sharedPeers.has(who))this.transmit(ch,forward,wire);
         }
-        if(!!wasVisible!==(m.kind!=="away")||!!prev?.club!==!!pose.club||prev?.meetups!==meetups)this.change();
+        if(!!wasVisible!==(m.kind!=="away")||!!prev?.club!==!!pose.club||!!prev?.ward!==!!pose.ward||prev?.meetups!==meetups)this.change();
       }else if(m.t==="meet-ask"&&this.role==="host"&&validMeetup(m)){
         this.publishMeetup(m,"guest",sender);
       }else if(m.t==="meet-cancel"&&this.role==="host"&&this.meetup&&m.serial===this.meetupSerial){
@@ -392,12 +399,12 @@
       if(!this.peers.size){const single=this.drawable(t);return single?[single]:[];}
       const poses=[];for(const id of this.peers.keys()){const p=this.drawable(t,id);if(p)poses.push(p);}return poses;
     }
-    clubGuests(t=this.clock()){
+    interiorGuests(place,t){
       const guests=[];
       for(const [id,p] of this.peers){
-        if(!p.club||t-p.at>3500)continue;
-        const g={...p.club,id,name:this.names.get(id)||"Friend",lead:p.lead,outfit:p.outfit};
-        const prev=this.priorPoses.get(id),a=prev?.club;
+        if(!p[place]||t-p.at>3500)continue;
+        const g={...p[place],id,name:this.names.get(id)||"Friend",lead:p.lead,outfit:p.outfit};
+        const prev=this.priorPoses.get(id),a=prev?.[place];
         if(a&&gap(a,g)<3&&p.at-prev.at<=500){
           const f=Math.max(0,Math.min(1,(t-p.at)/Math.max(40,p.at-prev.at)));
           g.x=a.x+(g.x-a.x)*f;g.z=a.z+(g.z-a.z)*f;
@@ -409,6 +416,8 @@
       }
       return guests;
     }
+    clubGuests(t=this.clock()){return this.interiorGuests("club",t);}
+    wardGuests(t=this.clock()){return this.interiorGuests("ward",t);}
     markReady(){
       if(!this.sprintDriver())return false;
       if(!this.local||gap(this.local,grid)>13||!cars.includes(this.local.kind))return false;
@@ -453,6 +462,9 @@
       if(this.phase!=="connected"||t<this.next)return;
       this.next=t+100;this.local=pose();this.send({...this.local,t:"p",meetups:true});
       if(this.phase!=="connected")return;
+      let wardChanged=false;
+      for(const peer of this.peers.values())if(peer.ward&&t-peer.at>3500){delete peer.ward;wardChanged=true;}
+      if(wardChanged)this.change();
       if(this.ready&&(gap(this.local,grid)>13||!cars.includes(this.local.kind))){this.ready=false;this.send({t:"ready",yes:false});this.change();}
       if(this.role!=="host")return;
       const a=this.local,b=this.remote,staged=p=>p&&cars.includes(p.kind)&&!p.paused&&gap(p,grid)<=13;

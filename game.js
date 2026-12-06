@@ -5822,7 +5822,7 @@
   }
   function rememberCityPin(place){
     if(place?.kind==="friend-meetup"){routeToMeetup();return;}
-    if(place?.kind==="friend"){routeWithFriend(liveFriendPin());return;}
+    if(place?.kind==="friend"){routeWithFriend(liveFriendPin(place.memberId));return;}
     const casePin=place?.kind==="rent-case";
     waypoint=casePin?civicLead():place?{...place}:null;manualCityPin=waypoint;
     if(casePin||visitorPort(place)||place?.id&&BayNorthCounty.places.some(p=>p.id===place.id)||["registered-car","job-post","house","bus-stop","timing-clock","green-start","motor-event"].includes(place?.kind)||save.civic.soundingFile==="letter"||save.civic.chapter&&civicLead()){
@@ -6169,6 +6169,7 @@
         Object.assign(hero,{x:entrance.x,z:entrance.z,yaw:entrance.yaw});resetFeet();
       }
       if(s.place==="ward"){
+        if(waypoint?.kind==="friend"&&waypoint.ward)restoreFriendRoute();
         BayCountyVisits.bindBeds(room,save.rescue.ward);
         BayClinicIntake.bindWard(room,clinicIntake);
         if(!s.visit&&!s.settled){
@@ -16200,17 +16201,15 @@
       if(halfMoon.take)playDub(show?.id==="last-boat"?"luna":null,show?.id==="last-boat"?show.elapsed:-1);
       if(!cinema&&room.kind!=="heels"){room.slip=!wakeBook.ring&&wakeBook.by===unit.lead&&!!wakeBook.message;room.subscriberCopy=!!save.houseCopies.last;}
       if(cinema)room.projectionist=cabs.people.some(p=>p.phase==="booth");
+      const wardGuests=room.place==="ward"&&friendDrive.peers.size?friendDrive.wardGuests():null;
       if(top){
         const ratio=Math.min(1,1120/innerWidth,740/innerHeight),w=Math.round(innerWidth*ratio),h=Math.round(innerHeight*ratio);
         if(map.width!==w||map.height!==h){map.width=w;map.height=h;}
-        if(room.kind==="civic")BayCivicLife.map(map.getContext("2d"),room,room.fitting?.item.id||worn(),unit.lead);
+        if(room.kind==="civic")BayCivicLife.map(map.getContext("2d"),room,room.fitting?.item.id||worn(),unit.lead,wardGuests&&roomMapLooks(wardGuests));
         else if(room.kind==="booking")BayLockup.map(map.getContext("2d"),room);
         else if(room.kind==="heels"){
           const colors=unit.lead==="guest"?personColors[0]:BayExposureArt.palette,cut=save.barberBook.styles[unit.lead];
-          const guests=friendDrive.clubGuests();
-          for(const p of guests){
-            const look=roomLook(p);p.colors=[look.colors[0],BayCourtPlayers.kitColors[p.outfit]||look.colors[1],look.colors[2],look.hair];
-          }
+          const guests=roomMapLooks(friendDrive.clubGuests());
           BayHotHeels.map(map.getContext("2d"),room,t,[colors[0],theatreShirt(unit.lead),colors[2],cut===2?"#a75b39":cut===1?"#3c3032":null],guests,room.z<2&&!room.game?drawRevueCurb:null);
         }
         else if(cinema)BayCineRoom.map(map.getContext("2d"),room,t,hours,show.canvas);
@@ -16233,6 +16232,10 @@
               if(mirrorMesh.update(pose))view.updateAnimated(reflected);
             }
             BayCivicLife.draw(view,model,room,t,reflected);
+            if(wardGuests)for(const p of wardGuests){
+              // Two visitors can arrive in the same doorway. Keep the first-person eye clear of the other body.
+              if(Math.hypot(cam.x-p.x,cam.z-p.z)>.42)view.draw(roomFoot(p,dt),p.x,0,p.z,p.yaw);
+            }
             if(twin&&save.barberBook.styles[unit.lead]){
               const details=room.mirrorHair||(room.mirrorHair=[]);details.length=0;twin.y=0;
               BayHotHeels.haircut(details,model,mirrorMesh,twin,save.barberBook.styles[unit.lead]);
@@ -19495,18 +19498,33 @@
     return true;
   }
   function routeToMeetup(){return routeWithFriend(friendDrive.meetup);}
-  function liveFriendPin(){
-    const p=friendDrive.drawable();
-    return p?{kind:"friend",x:p.x,z:p.z,name:"Friend · "+district(p)}:null;
+  function liveFriendPin(id,t=friendDrive.clock()){
+    const peer=id?friendDrive.peers.get(id):friendDrive.remote;
+    if(peer?.ward&&t-peer.at<=3500){
+      if(room?.place==="ward")return null;
+      const {x,z}=BayCountyVisits.stairs;
+      return {kind:"friend",memberId:peer.id,ward:true,x,z,name:"Friend at Ward 2 · west stairs"};
+    }
+    const p=friendDrive.drawable(t,id);
+    return p?{kind:"friend",memberId:p.id,x:p.x,z:p.z,name:"Friend · "+district(p)}:null;
   }
   function restoreFriendRoute(){
     waypoint=friendReturnPin;friendReturnPin=null;lastGuide=null;lastMap=lastHud=-10;
+  }
+  function updateFriendRoute(t){
+    if(waypoint?.kind!=="friend")return;
+    const target=liveFriendPin(waypoint.memberId,t);
+    if(!target)restoreFriendRoute();
+    else if(waypoint.ward!==target.ward||dist(waypoint,target)>4){
+      waypoint=target;lastGuide=null;lastMap=lastHud=-10;
+    }
   }
   let invitedLobby=BayFriendDrive.linkCode(window.location?.hash);
   let replacementLobby="";
   window.addEventListener("hashchange",()=>{invitedLobby=BayFriendDrive.linkCode(window.location.hash);});
   const friendDrive=new BayFriendDrive.Session(()=>{
-    if((waypoint?.kind==="friend-meetup"&&friendDrive.meetup!==waypoint)||(waypoint?.kind==="friend"&&!friendDrive.drawable()))restoreFriendRoute();
+    if(waypoint?.kind==="friend-meetup"&&friendDrive.meetup!==waypoint)restoreFriendRoute();
+    updateFriendRoute();
     if(!friendWaypoint())friendReturnPin=null;
     refreshFriendMap?.();
     if(friendTabBody&&panel==="friend-drive")drawFriendPanel(friendTabBody);
@@ -19583,6 +19601,13 @@
         if(threads.custom(outfit))BayThreadsArt.dress(mesh,outfit,lead);
         else {if(frank)BayScoutArt.dress(mesh);BayCourtPlayers.kit(mesh,outfit);}
       }};
+  }
+  function roomMapLooks(guests){
+    for(const p of guests){
+      const look=roomLook(p),shirt=Object.hasOwn(BayCourtPlayers.kitColors,p.outfit)?BayCourtPlayers.kitColors[p.outfit]:look.colors[1];
+      p.colors=[look.colors[0],shirt,look.colors[2],look.hair];
+    }
+    return guests;
   }
   function roomRider(p){
     const look=roomLook(p);return {remoteRider:true,streetClaimLook:look};
@@ -19873,6 +19898,8 @@
       pose.club=BayHotHeels.guestPose({x:room.x,z:room.z,yaw:Math.atan2(Math.sin(room.yaw),Math.cos(room.yaw)),
         stride:room.bob>.004?Math.sin(room.stride):0,high:room.rollBest||0,roll:room.game?.type==="roll"?room.game:null,
         ringBest:room.ringBest||0,rings:room.game?.type==="rings"?room.game:null});
+    }else if(room?.kind==="civic"&&room.place==="ward"&&!campaign.scene&&!campaign.table&&!streetRisk.down){
+      pose.ward={x:room.x,z:room.z,yaw:Math.atan2(Math.sin(room.yaw),Math.cos(room.yaw)),stride:room.bob>.004?Math.sin(room.stride):0};
     }
     if(car&&!transfer&&friendWorld?.live){
       const seat=friendWorld.seat();if(seat?.v===car){pose.vehicleId=seat.key;pose.seat=seat.side;}
@@ -19958,8 +19985,14 @@
       });
       if(f.names.size){const roster=el("ul","");roster.setAttribute("aria-label","Drivers in this room");
         const atClub=new Set(f.clubGuests().map(p=>p.id));
+        const atWard=new Set(f.wardGuests().map(p=>p.id));
         if(room?.kind==="heels")atClub.add(f.localId);
-        for(const [id,name] of f.names)roster.append(el("li",name+(id==="host"?" · Host":"")+(id===f.localId?" · You":"")+(atClub.has(id)?" · Hot Heels":"")));b.append(roster);}
+        if(room?.place==="ward")atWard.add(f.localId);
+        for(const [id,name] of f.names){
+          const site=atWard.has(id)?" · Ward 2":atClub.has(id)?" · Hot Heels":"";
+          roster.append(el("li",name+(id==="host"?" · Host":"")+(id===f.localId?" · You":"")+site));
+        }
+        b.append(roster);}
       const code=el("strong",f.lobbyId);code.className="lobby-code";b.append(code);
       const link=new URL(location.href);link.hash="drive="+f.lobbyId;
       const box=field("Invite link",link.href,true);
@@ -19988,10 +20021,14 @@
     }
     if(f.phase==="connected"){
       const activities=fold("Meetups and racing");group=activities;
-      const other=f.drawable(),inside=f.clubGuests().length>0;
-      if(f.names.size<=2&&!inside)group.append(el("p",other?"Your friend is in "+district(other)+". Look for the blue dot on your map.":"Waiting for your friend to return to the street."));
+      const other=f.drawable(),inside=f.clubGuests().length>0,ward=f.wardGuests();
+      if(f.names.size<=2&&!inside&&!ward.length)group.append(el("p",other?"Your friend is in "+district(other)+". Look for the blue dot on your map.":"Waiting for your friend to return to the street."));
       if(inside&&!room)action("Route to Hot Heels",()=>{rememberCityPin(BayHotHeels.door);closePanel();});
-      if(room&&room.kind!=="heels")group.append(el("p","Step outside to appear on your friend’s map."));
+      if(ward.length&&!room&&!active&&!heat&&!watchCrew.towing&&!cabs.booking)action("Route to Ward 2",()=>{
+        const pin=liveFriendPin(ward[0].id);
+        if(pin?.ward&&routeWithFriend(pin))closePanel();
+      });
+      if(room&&room.kind!=="heels"&&room.place!=="ward")group.append(el("p","Step outside to appear on your friend’s map."));
       if(!f.lobbyId)action(room?"Return to room":"Return to city",closePanel);
       if(f.meetup){
         group.append(el("p","Meetup · "+f.meetup.name));
@@ -21685,8 +21722,8 @@
       openLobbyLink();
     }
     if(friendDrive.phase==="connected"){
-      const updateFriendMap=refreshFriendMap&&now>=friendDrive.next;
-      if(now>=friendDrive.next&&(room?.game?.type==="roll"||room?.game?.type==="rings")){
+      const sendPose=now>=friendDrive.next;
+      if(sendPose&&(room?.game?.type==="roll"||room?.game?.type==="rings")){
         // When two players claim the same line between packets, every peer uses the same seat order.
         const table=room.game.type;
         const self=friendDrive.localId||(friendDrive.role==="host"?"host":"guest1");
@@ -21694,15 +21731,7 @@
         if(first){room.game=null;room.x=19.65;room.result=first.name+" has the "+(table==="roll"?"lane":"line");lastHud=-10;}
       }
       friendDrive.tick(now,friendPose);
-      const other=friendDrive.remote;
-      if(waypoint?.kind==="friend"){
-        if(!other||other.kind==="away"||now-other.at>3500){restoreFriendRoute();refreshFriendMap?.();}
-        else if(dist(waypoint,other)>4){
-          waypoint={kind:"friend",x:other.x,z:other.z,name:"Friend · "+district(other)};
-          lastGuide=null;lastMap=lastHud=-10;
-        }
-      }
-      if(updateFriendMap)refreshFriendMap?.(true);
+      if(sendPose){updateFriendRoute(now);refreshFriendMap?.(true);}
     }
     if(panel==="journal"&&menuTab==="motors"){
       const sheet=document.getElementById("palma-timing-sheet");

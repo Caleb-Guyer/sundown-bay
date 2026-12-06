@@ -71714,9 +71714,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     ctx.restore();
   }
-  function map(ctx,x,y,scale,p,id,bearing=0){
+  function map(ctx,x,y,scale,p,id,bearing=0,stride=0){
     const f=fabrics[id];if(!f)return;
-    const m=p.motion||{},run=m.run||0,w=m.weight||0,lift=m.lift||0,swing=Math.cos((m.phase||0)*tau)*w;
+    const m=p.motion||{},run=m.run||0,lift=m.lift||0,swing=p.motion?Math.cos((m.phase||0)*tau)*(m.weight||0):stride;
     const frank=(p.threadsLead||p.lead)==="frankie",skin=frank?"#af7659":"#af7353";
     const ellipse=(x,y,a,b,col)=>{ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(x,y,a,b,0,0,tau);ctx.fill();};
     const stroke=(x,y,u,v,col,size)=>{ctx.strokeStyle=col;ctx.lineWidth=size;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();};
@@ -71724,7 +71724,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     ellipse(.12,.17,.34-lift*.06,.27-lift*.06,"rgba(80,84,72,.38)");
     ctx.translate(Math.sin(bearing)*lift*.83,-Math.cos(bearing)*lift*.83);ctx.rotate(p.yaw||0);ctx.lineCap="round";
     for(const s of [-1,1]){
-      const dz=m.feet?.[s===1?1:0]?.z||0;stroke(s*.12,.07,s*.13,-dz,f.pants,.133);ellipse(s*.13,-dz-.052,.061,.105,f.shoe);
+      const dz=m.feet?.[s===1?1:0]?.z??-s*stride*.25;stroke(s*.12,.07,s*.13,-dz,f.pants,.133);ellipse(s*.13,-dz-.052,.061,.105,f.shoe);
       const a=s*(.249+run*.041),z=-s*swing*(.19+.19*run);
       stroke(s*.19,0,a,z,f.shirt,.124);ellipse(a,z,.049,.054,skin);
     }
@@ -81482,7 +81482,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       const nextGPS=friends.cabin?.(),gpsChanged=nextGPS!==carGPS||stopRequest!==friends.suggestion?.();carGPS=nextGPS;
       const live=friends.position?.(),index=data.marks.findIndex(mark=>mark.type==="friend");
       const previous=data.marks[index]?.pin;
-      if(live&&(!previous||Math.hypot(previous.x-live.x,previous.z-live.z)>3)){
+      if(live&&(!previous||previous.ward!==live.ward||previous.memberId!==live.memberId||Math.hypot(previous.x-live.x,previous.z-live.z)>3)){
         if(previous)data.marks[index].pin=live;else data.marks.push({type:"friend",pin:live});
       }else if(!live&&previous)data.marks.splice(index,1);
       else if(movementOnly&&!gpsChanged&&!(data.pin?.kind==="friend"&&data.pin!==friends.waypoint()))return;
@@ -82750,6 +82750,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     return p&&modes.has(p.kind)&&[p.x,p.y,p.z,p.yaw].every(n=>Number.isFinite(n)&&Math.abs(n)<4096)&&
       Number.isInteger(p.paint)&&p.paint>=0&&p.paint<paints.length&&typeof p.paused==="boolean";
   }
+  function wardPose(p){
+    if(!p||![p.x,p.z,p.yaw,p.stride].every(Number.isFinite)||Math.abs(p.yaw)>Math.PI||Math.abs(p.stride)>1)return null;
+    const rows=BayCivicLife.plans.ward.plan;
+    if(rows[Math.floor(p.z/5+.5)]?.[Math.floor(p.x/5+.5)]!==".")return null;
+    return {x:p.x,z:p.z,yaw:p.yaw,stride:p.stride};
+  }
   function readCode(code,type){
     const raw=code.trim();
     if(raw.length>24000||!raw.startsWith("BAY1."))throw Error("Use the complete Sundown Bay code.");
@@ -83017,6 +83023,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         const meetups=m.meetups===true;
         const pose={id,x:m.x,y:m.y,z:m.z,yaw:m.yaw,kind:m.kind,paint:m.paint,paused:m.paused,at:t,meetups};
         if(m.kind==="away"&&m.club)pose.club=BayHotHeels.guestPose(m.club);
+        if(m.kind==="away"&&!m.club&&m.ward)pose.ward=wardPose(m.ward);
         if(m.vehicleId&&BayFriendWorld.validVehicleId(m.vehicleId)&&["driver","passenger","rear-left","rear-right"].includes(m.seat)){
           pose.vehicleId=m.vehicleId;pose.seat=m.seat;
           if(cars.includes(m.kind))BayMotorPark.identifyCar(pose,m.vehicleId);
@@ -83039,10 +83046,10 @@ window.buildBayCity = function buildBayCity(g,water) {
         this.priorPoses.set(id,prev);this.peers.set(id,pose);this.syncPrimary();
         if(this.role==="host"&&pose.seat==="driver"&&pose.vehicleId&&cars.includes(pose.kind))this.onDriverPose?.(id,pose.vehicleId);
         if(this.role==="host"&&sender&&this.links.size>1){
-          const forward={...m,from:sender},wire=JSON.stringify(forward);
+          const forward={...m,from:sender,ward:pose.ward||undefined},wire=JSON.stringify(forward);
           for(const [who,ch] of this.links)if(who!==sender&&this.sharedPeers.has(who))this.transmit(ch,forward,wire);
         }
-        if(!!wasVisible!==(m.kind!=="away")||!!prev?.club!==!!pose.club||prev?.meetups!==meetups)this.change();
+        if(!!wasVisible!==(m.kind!=="away")||!!prev?.club!==!!pose.club||!!prev?.ward!==!!pose.ward||prev?.meetups!==meetups)this.change();
       }else if(m.t==="meet-ask"&&this.role==="host"&&validMeetup(m)){
         this.publishMeetup(m,"guest",sender);
       }else if(m.t==="meet-cancel"&&this.role==="host"&&this.meetup&&m.serial===this.meetupSerial){
@@ -83071,12 +83078,12 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(!this.peers.size){const single=this.drawable(t);return single?[single]:[];}
       const poses=[];for(const id of this.peers.keys()){const p=this.drawable(t,id);if(p)poses.push(p);}return poses;
     }
-    clubGuests(t=this.clock()){
+    interiorGuests(place,t){
       const guests=[];
       for(const [id,p] of this.peers){
-        if(!p.club||t-p.at>3500)continue;
-        const g={...p.club,id,name:this.names.get(id)||"Friend",lead:p.lead,outfit:p.outfit};
-        const prev=this.priorPoses.get(id),a=prev?.club;
+        if(!p[place]||t-p.at>3500)continue;
+        const g={...p[place],id,name:this.names.get(id)||"Friend",lead:p.lead,outfit:p.outfit};
+        const prev=this.priorPoses.get(id),a=prev?.[place];
         if(a&&gap(a,g)<3&&p.at-prev.at<=500){
           const f=Math.max(0,Math.min(1,(t-p.at)/Math.max(40,p.at-prev.at)));
           g.x=a.x+(g.x-a.x)*f;g.z=a.z+(g.z-a.z)*f;
@@ -83088,6 +83095,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
       return guests;
     }
+    clubGuests(t=this.clock()){return this.interiorGuests("club",t);}
+    wardGuests(t=this.clock()){return this.interiorGuests("ward",t);}
     markReady(){
       if(!this.sprintDriver())return false;
       if(!this.local||gap(this.local,grid)>13||!cars.includes(this.local.kind))return false;
@@ -83132,6 +83141,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(this.phase!=="connected"||t<this.next)return;
       this.next=t+100;this.local=pose();this.send({...this.local,t:"p",meetups:true});
       if(this.phase!=="connected")return;
+      let wardChanged=false;
+      for(const peer of this.peers.values())if(peer.ward&&t-peer.at>3500){delete peer.ward;wardChanged=true;}
+      if(wardChanged)this.change();
       if(this.ready&&(gap(this.local,grid)>13||!cars.includes(this.local.kind))){this.ready=false;this.send({t:"ready",yes:false});this.change();}
       if(this.role!=="host")return;
       const a=this.local,b=this.remote,staged=p=>p&&cars.includes(p.kind)&&!p.paused&&gap(p,grid)<=13;
@@ -87030,7 +87042,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
     }
   }
-  function map(c,r){
+  function map(c,r,guests){
     c.save();c.translate(.5,.5);c.scale(.2,.2);
     const rect=(x,z,w,d,color)=>{c.fillStyle=color;c.fillRect(x-w/2,z-d/2,w,d);};
     const label=(s,x,z,h=.56)=>{c.save();c.translate(x,z);c.scale(1,-1);c.fillStyle=ink;c.textAlign="center";c.font="bold "+h+"px sans-serif";c.fillText(s,0,0);c.restore();};
@@ -87055,7 +87067,19 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     planPeople(c,r);
     label("RECOVERY",7.9,4.1);label("NURSES",20,9.26,.51);label("21",24.4,4.04);label("22",24.4,16.1);
-    label("STAIRS",25,11.55,.46);label("DISCHARGE",10,21.6,.48);c.restore();
+    label("STAIRS",25,11.55,.46);label("DISCHARGE",10,21.6,.48);
+    if(guests)for(const p of guests){
+      c.save();c.translate(p.x,p.z);c.scale(1,-1);
+      if(BayLowTide.custom(p.outfit)){
+        BayThreadsArt.map(c,0,0,1.65,p,p.outfit,0,p.stride);
+      }else{
+        const [skin,shirt,pants,hair]=p.colors;
+        BayMapPeople.draw(c,{...p,skin,shirt,pants,hair},0,0,1.5,false);
+      }
+      c.restore();
+      label(p.name,p.x,p.z-.83,.63);
+    }
+    c.restore();
   }
   window.BayRecoveryWard={bays,walls,stairDoor,dischargeDoor,clear,nurse,step,greet,exitAt,linedUp,draw,map,callAt,ring};
 })();
@@ -88854,7 +88878,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       for(let i=0;i<Math.min(path.length-1,4);i++){const here=path[i],next=path[i+1];view.draw("civic/yard-arrow",here.x,.01,here.z,Math.atan2(next.x-here.x,next.z-here.z));}
     }
   }
-  function map(c,r,look,lead){
+  function map(c,r,look,lead,wardGuests){
     if(r.float){BayHighWater.map(c,r.float);return;}
     if((r.ball||r.tiles)&&BayCountyVisits.activityCloseup(c,r))return;
     const plan=plans[r.place].plan,w=c.canvas.width,h=c.canvas.height,scale=Math.min(w/(plan[0].length+1),h/(plan.length+1));
@@ -88863,7 +88887,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(r.place==="store"){BayTurnstileFloor.map(c,r,look,lead,cast[0]);c.restore();return;}
     const home=BayHomeRooms.has(r.place);
     if(home){BayHomeRooms.map(c,r.place);BayHomeRooms.supperMap(c,r);BayCartFruit.counterMap(c,r);}
-    if(r.place==="ward")BayRecoveryWard.map(c,r);
+    if(r.place==="ward")BayRecoveryWard.map(c,r,wardGuests);
     const path=home?[]:route(r);if(path.length>1){c.strokeStyle="#e3cc92";c.lineWidth=.06;c.beginPath();path.forEach((p,i)=>i?c.lineTo(p.x/tile+.5,p.z/tile+.5):c.moveTo(p.x/tile+.5,p.z/tile+.5));c.stroke();}
     const dot=(p,size,color)=>{c.fillStyle=color;c.beginPath();c.arc(p.x/tile+.5,p.z/tile+.5,size,0,Math.PI*2);c.fill();};
     if(r.place==="county"||r.place==="island"){
@@ -95601,7 +95625,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function rememberCityPin(place){
     if(place?.kind==="friend-meetup"){routeToMeetup();return;}
-    if(place?.kind==="friend"){routeWithFriend(liveFriendPin());return;}
+    if(place?.kind==="friend"){routeWithFriend(liveFriendPin(place.memberId));return;}
     const casePin=place?.kind==="rent-case";
     waypoint=casePin?civicLead():place?{...place}:null;manualCityPin=waypoint;
     if(casePin||visitorPort(place)||place?.id&&BayNorthCounty.places.some(p=>p.id===place.id)||["registered-car","job-post","house","bus-stop","timing-clock","green-start","motor-event"].includes(place?.kind)||save.civic.soundingFile==="letter"||save.civic.chapter&&civicLead()){
@@ -95948,6 +95972,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         Object.assign(hero,{x:entrance.x,z:entrance.z,yaw:entrance.yaw});resetFeet();
       }
       if(s.place==="ward"){
+        if(waypoint?.kind==="friend"&&waypoint.ward)restoreFriendRoute();
         BayCountyVisits.bindBeds(room,save.rescue.ward);
         BayClinicIntake.bindWard(room,clinicIntake);
         if(!s.visit&&!s.settled){
@@ -105979,17 +106004,15 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(halfMoon.take)playDub(show?.id==="last-boat"?"luna":null,show?.id==="last-boat"?show.elapsed:-1);
       if(!cinema&&room.kind!=="heels"){room.slip=!wakeBook.ring&&wakeBook.by===unit.lead&&!!wakeBook.message;room.subscriberCopy=!!save.houseCopies.last;}
       if(cinema)room.projectionist=cabs.people.some(p=>p.phase==="booth");
+      const wardGuests=room.place==="ward"&&friendDrive.peers.size?friendDrive.wardGuests():null;
       if(top){
         const ratio=Math.min(1,1120/innerWidth,740/innerHeight),w=Math.round(innerWidth*ratio),h=Math.round(innerHeight*ratio);
         if(map.width!==w||map.height!==h){map.width=w;map.height=h;}
-        if(room.kind==="civic")BayCivicLife.map(map.getContext("2d"),room,room.fitting?.item.id||worn(),unit.lead);
+        if(room.kind==="civic")BayCivicLife.map(map.getContext("2d"),room,room.fitting?.item.id||worn(),unit.lead,wardGuests&&roomMapLooks(wardGuests));
         else if(room.kind==="booking")BayLockup.map(map.getContext("2d"),room);
         else if(room.kind==="heels"){
           const colors=unit.lead==="guest"?personColors[0]:BayExposureArt.palette,cut=save.barberBook.styles[unit.lead];
-          const guests=friendDrive.clubGuests();
-          for(const p of guests){
-            const look=roomLook(p);p.colors=[look.colors[0],BayCourtPlayers.kitColors[p.outfit]||look.colors[1],look.colors[2],look.hair];
-          }
+          const guests=roomMapLooks(friendDrive.clubGuests());
           BayHotHeels.map(map.getContext("2d"),room,t,[colors[0],theatreShirt(unit.lead),colors[2],cut===2?"#a75b39":cut===1?"#3c3032":null],guests,room.z<2&&!room.game?drawRevueCurb:null);
         }
         else if(cinema)BayCineRoom.map(map.getContext("2d"),room,t,hours,show.canvas);
@@ -106012,6 +106035,10 @@ window.buildBayCity = function buildBayCity(g,water) {
               if(mirrorMesh.update(pose))view.updateAnimated(reflected);
             }
             BayCivicLife.draw(view,model,room,t,reflected);
+            if(wardGuests)for(const p of wardGuests){
+              // Two visitors can arrive in the same doorway. Keep the first-person eye clear of the other body.
+              if(Math.hypot(cam.x-p.x,cam.z-p.z)>.42)view.draw(roomFoot(p,dt),p.x,0,p.z,p.yaw);
+            }
             if(twin&&save.barberBook.styles[unit.lead]){
               const details=room.mirrorHair||(room.mirrorHair=[]);details.length=0;twin.y=0;
               BayHotHeels.haircut(details,model,mirrorMesh,twin,save.barberBook.styles[unit.lead]);
@@ -109274,18 +109301,33 @@ window.buildBayCity = function buildBayCity(g,water) {
     return true;
   }
   function routeToMeetup(){return routeWithFriend(friendDrive.meetup);}
-  function liveFriendPin(){
-    const p=friendDrive.drawable();
-    return p?{kind:"friend",x:p.x,z:p.z,name:"Friend · "+district(p)}:null;
+  function liveFriendPin(id,t=friendDrive.clock()){
+    const peer=id?friendDrive.peers.get(id):friendDrive.remote;
+    if(peer?.ward&&t-peer.at<=3500){
+      if(room?.place==="ward")return null;
+      const {x,z}=BayCountyVisits.stairs;
+      return {kind:"friend",memberId:peer.id,ward:true,x,z,name:"Friend at Ward 2 · west stairs"};
+    }
+    const p=friendDrive.drawable(t,id);
+    return p?{kind:"friend",memberId:p.id,x:p.x,z:p.z,name:"Friend · "+district(p)}:null;
   }
   function restoreFriendRoute(){
     waypoint=friendReturnPin;friendReturnPin=null;lastGuide=null;lastMap=lastHud=-10;
+  }
+  function updateFriendRoute(t){
+    if(waypoint?.kind!=="friend")return;
+    const target=liveFriendPin(waypoint.memberId,t);
+    if(!target)restoreFriendRoute();
+    else if(waypoint.ward!==target.ward||dist(waypoint,target)>4){
+      waypoint=target;lastGuide=null;lastMap=lastHud=-10;
+    }
   }
   let invitedLobby=BayFriendDrive.linkCode(window.location?.hash);
   let replacementLobby="";
   window.addEventListener("hashchange",()=>{invitedLobby=BayFriendDrive.linkCode(window.location.hash);});
   const friendDrive=new BayFriendDrive.Session(()=>{
-    if((waypoint?.kind==="friend-meetup"&&friendDrive.meetup!==waypoint)||(waypoint?.kind==="friend"&&!friendDrive.drawable()))restoreFriendRoute();
+    if(waypoint?.kind==="friend-meetup"&&friendDrive.meetup!==waypoint)restoreFriendRoute();
+    updateFriendRoute();
     if(!friendWaypoint())friendReturnPin=null;
     refreshFriendMap?.();
     if(friendTabBody&&panel==="friend-drive")drawFriendPanel(friendTabBody);
@@ -109362,6 +109404,13 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(threads.custom(outfit))BayThreadsArt.dress(mesh,outfit,lead);
         else {if(frank)BayScoutArt.dress(mesh);BayCourtPlayers.kit(mesh,outfit);}
       }};
+  }
+  function roomMapLooks(guests){
+    for(const p of guests){
+      const look=roomLook(p),shirt=Object.hasOwn(BayCourtPlayers.kitColors,p.outfit)?BayCourtPlayers.kitColors[p.outfit]:look.colors[1];
+      p.colors=[look.colors[0],shirt,look.colors[2],look.hair];
+    }
+    return guests;
   }
   function roomRider(p){
     const look=roomLook(p);return {remoteRider:true,streetClaimLook:look};
@@ -109652,6 +109701,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       pose.club=BayHotHeels.guestPose({x:room.x,z:room.z,yaw:Math.atan2(Math.sin(room.yaw),Math.cos(room.yaw)),
         stride:room.bob>.004?Math.sin(room.stride):0,high:room.rollBest||0,roll:room.game?.type==="roll"?room.game:null,
         ringBest:room.ringBest||0,rings:room.game?.type==="rings"?room.game:null});
+    }else if(room?.kind==="civic"&&room.place==="ward"&&!campaign.scene&&!campaign.table&&!streetRisk.down){
+      pose.ward={x:room.x,z:room.z,yaw:Math.atan2(Math.sin(room.yaw),Math.cos(room.yaw)),stride:room.bob>.004?Math.sin(room.stride):0};
     }
     if(car&&!transfer&&friendWorld?.live){
       const seat=friendWorld.seat();if(seat?.v===car){pose.vehicleId=seat.key;pose.seat=seat.side;}
@@ -109737,8 +109788,14 @@ window.buildBayCity = function buildBayCity(g,water) {
       });
       if(f.names.size){const roster=el("ul","");roster.setAttribute("aria-label","Drivers in this room");
         const atClub=new Set(f.clubGuests().map(p=>p.id));
+        const atWard=new Set(f.wardGuests().map(p=>p.id));
         if(room?.kind==="heels")atClub.add(f.localId);
-        for(const [id,name] of f.names)roster.append(el("li",name+(id==="host"?" · Host":"")+(id===f.localId?" · You":"")+(atClub.has(id)?" · Hot Heels":"")));b.append(roster);}
+        if(room?.place==="ward")atWard.add(f.localId);
+        for(const [id,name] of f.names){
+          const site=atWard.has(id)?" · Ward 2":atClub.has(id)?" · Hot Heels":"";
+          roster.append(el("li",name+(id==="host"?" · Host":"")+(id===f.localId?" · You":"")+site));
+        }
+        b.append(roster);}
       const code=el("strong",f.lobbyId);code.className="lobby-code";b.append(code);
       const link=new URL(location.href);link.hash="drive="+f.lobbyId;
       const box=field("Invite link",link.href,true);
@@ -109767,10 +109824,14 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     if(f.phase==="connected"){
       const activities=fold("Meetups and racing");group=activities;
-      const other=f.drawable(),inside=f.clubGuests().length>0;
-      if(f.names.size<=2&&!inside)group.append(el("p",other?"Your friend is in "+district(other)+". Look for the blue dot on your map.":"Waiting for your friend to return to the street."));
+      const other=f.drawable(),inside=f.clubGuests().length>0,ward=f.wardGuests();
+      if(f.names.size<=2&&!inside&&!ward.length)group.append(el("p",other?"Your friend is in "+district(other)+". Look for the blue dot on your map.":"Waiting for your friend to return to the street."));
       if(inside&&!room)action("Route to Hot Heels",()=>{rememberCityPin(BayHotHeels.door);closePanel();});
-      if(room&&room.kind!=="heels")group.append(el("p","Step outside to appear on your friend’s map."));
+      if(ward.length&&!room&&!active&&!heat&&!watchCrew.towing&&!cabs.booking)action("Route to Ward 2",()=>{
+        const pin=liveFriendPin(ward[0].id);
+        if(pin?.ward&&routeWithFriend(pin))closePanel();
+      });
+      if(room&&room.kind!=="heels"&&room.place!=="ward")group.append(el("p","Step outside to appear on your friend’s map."));
       if(!f.lobbyId)action(room?"Return to room":"Return to city",closePanel);
       if(f.meetup){
         group.append(el("p","Meetup · "+f.meetup.name));
@@ -111464,8 +111525,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       openLobbyLink();
     }
     if(friendDrive.phase==="connected"){
-      const updateFriendMap=refreshFriendMap&&now>=friendDrive.next;
-      if(now>=friendDrive.next&&(room?.game?.type==="roll"||room?.game?.type==="rings")){
+      const sendPose=now>=friendDrive.next;
+      if(sendPose&&(room?.game?.type==="roll"||room?.game?.type==="rings")){
         // When two players claim the same line between packets, every peer uses the same seat order.
         const table=room.game.type;
         const self=friendDrive.localId||(friendDrive.role==="host"?"host":"guest1");
@@ -111473,15 +111534,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(first){room.game=null;room.x=19.65;room.result=first.name+" has the "+(table==="roll"?"lane":"line");lastHud=-10;}
       }
       friendDrive.tick(now,friendPose);
-      const other=friendDrive.remote;
-      if(waypoint?.kind==="friend"){
-        if(!other||other.kind==="away"||now-other.at>3500){restoreFriendRoute();refreshFriendMap?.();}
-        else if(dist(waypoint,other)>4){
-          waypoint={kind:"friend",x:other.x,z:other.z,name:"Friend · "+district(other)};
-          lastGuide=null;lastMap=lastHud=-10;
-        }
-      }
-      if(updateFriendMap)refreshFriendMap?.(true);
+      if(sendPose){updateFriendRoute(now);refreshFriendMap?.(true);}
     }
     if(panel==="journal"&&menuTab==="motors"){
       const sheet=document.getElementById("palma-timing-sheet");

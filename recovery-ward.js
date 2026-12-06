@@ -747,7 +747,7 @@
       }
     }
   }
-  function map(c,r){
+  function map(c,r,guests){
     c.save();c.translate(.5,.5);c.scale(.2,.2);
     const rect=(x,z,w,d,color)=>{c.fillStyle=color;c.fillRect(x-w/2,z-d/2,w,d);};
     const label=(s,x,z,h=.56)=>{c.save();c.translate(x,z);c.scale(1,-1);c.fillStyle=ink;c.textAlign="center";c.font="bold "+h+"px sans-serif";c.fillText(s,0,0);c.restore();};
@@ -772,7 +772,19 @@
     }
     planPeople(c,r);
     label("RECOVERY",7.9,4.1);label("NURSES",20,9.26,.51);label("21",24.4,4.04);label("22",24.4,16.1);
-    label("STAIRS",25,11.55,.46);label("DISCHARGE",10,21.6,.48);c.restore();
+    label("STAIRS",25,11.55,.46);label("DISCHARGE",10,21.6,.48);
+    if(guests)for(const p of guests){
+      c.save();c.translate(p.x,p.z);c.scale(1,-1);
+      if(BayLowTide.custom(p.outfit)){
+        BayThreadsArt.map(c,0,0,1.65,p,p.outfit,0,p.stride);
+      }else{
+        const [skin,shirt,pants,hair]=p.colors;
+        BayMapPeople.draw(c,{...p,skin,shirt,pants,hair},0,0,1.5,false);
+      }
+      c.restore();
+      label(p.name,p.x,p.z-.83,.63);
+    }
+    c.restore();
   }
   window.BayRecoveryWard={bays,walls,stairDoor,dischargeDoor,clear,nurse,step,greet,exitAt,linedUp,draw,map,callAt,ring};
 })();

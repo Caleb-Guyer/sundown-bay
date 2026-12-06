@@ -362,9 +362,9 @@
     }
     ctx.restore();
   }
-  function map(ctx,x,y,scale,p,id,bearing=0){
+  function map(ctx,x,y,scale,p,id,bearing=0,stride=0){
     const f=fabrics[id];if(!f)return;
-    const m=p.motion||{},run=m.run||0,w=m.weight||0,lift=m.lift||0,swing=Math.cos((m.phase||0)*tau)*w;
+    const m=p.motion||{},run=m.run||0,lift=m.lift||0,swing=p.motion?Math.cos((m.phase||0)*tau)*(m.weight||0):stride;
     const frank=(p.threadsLead||p.lead)==="frankie",skin=frank?"#af7659":"#af7353";
     const ellipse=(x,y,a,b,col)=>{ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(x,y,a,b,0,0,tau);ctx.fill();};
     const stroke=(x,y,u,v,col,size)=>{ctx.strokeStyle=col;ctx.lineWidth=size;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();};
@@ -372,7 +372,7 @@
     ellipse(.12,.17,.34-lift*.06,.27-lift*.06,"rgba(80,84,72,.38)");
     ctx.translate(Math.sin(bearing)*lift*.83,-Math.cos(bearing)*lift*.83);ctx.rotate(p.yaw||0);ctx.lineCap="round";
     for(const s of [-1,1]){
-      const dz=m.feet?.[s===1?1:0]?.z||0;stroke(s*.12,.07,s*.13,-dz,f.pants,.133);ellipse(s*.13,-dz-.052,.061,.105,f.shoe);
+      const dz=m.feet?.[s===1?1:0]?.z??-s*stride*.25;stroke(s*.12,.07,s*.13,-dz,f.pants,.133);ellipse(s*.13,-dz-.052,.061,.105,f.shoe);
       const a=s*(.249+run*.041),z=-s*swing*(.19+.19*run);
       stroke(s*.19,0,a,z,f.shirt,.124);ellipse(a,z,.049,.054,skin);
     }
