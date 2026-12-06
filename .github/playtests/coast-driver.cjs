@@ -8,7 +8,8 @@ function coastKeys(map,driver,road=BayCoastCup){
   const traffic=map.cars.concat(map.motos?.all||[],map.transit?.bus||[]);
   const nearby=traffic.filter(t=>t!==v&&Math.abs(t.x-v.x)<26&&Math.abs(t.z-v.z)<26);
   const streetY=map.ground?.(v.x,v.z)??0;
-  const walkers=driver.cruise?(map.peds||[]).filter(p=>!p.down&&!p.onTour&&!p.palmManaged&&!p.palmPassenger&&
+  const watchWalkers=driver.cruise||driver.yieldToWalkers;
+  const walkers=watchWalkers?(map.peds||[]).filter(p=>!p.down&&!p.onTour&&!p.palmManaged&&!p.palmPassenger&&
     Math.abs(p.x-v.x)<22&&Math.abs(p.z-v.z)<22&&(!Number.isFinite(p.y)||Math.abs(p.y-streetY)<1.5)):[];
   const side=BayDriving.local(road.sample(at),v.x,v.z).x;
   if(!driver.anchor||Math.hypot(v.x-driver.anchor.x,v.z-driver.anchor.z)>1.6){
@@ -57,7 +58,7 @@ function coastKeys(map,driver,road=BayCoastCup){
     gap<1?(driver.cruise?0:1.65):Math.sqrt(2*7*gap));
   // Picking a clear lane does not move the bumper there. Leave room to brake
   // along the car's current heading while it steers into the selected lane.
-  if(driver.cruise){
+  if(watchWalkers){
     const aheadX=Math.sin(v.yaw),aheadZ=Math.cos(v.yaw);
     const look=Math.max(5,2.5+speed*.4+speed*speed/10);
     for(const p of walkers){
@@ -65,7 +66,7 @@ function coastKeys(map,driver,road=BayCoastCup){
       if(q.z<0||q.z>look+3||Math.abs(q.x)>2.6)continue;
       desired=Math.min(desired,Math.sqrt(10*Math.max(0,q.z-4.8)));
     }
-    for(const t of nearby){
+    for(const t of driver.cruise?nearby:[]){
       if(Math.hypot(t.x-v.x,t.z-v.z)>look+7)continue;
       for(let metres=1;metres<=look;metres+=1.5){
         const secs=Math.min(1.4,metres/Math.max(3,speed));
@@ -78,7 +79,7 @@ function coastKeys(map,driver,road=BayCoastCup){
       }
     }
   }
-  if(driver.cruise&&desired===0&&speed<1)return ["Space"];
+  if(watchWalkers&&desired===0&&speed<1)return ["Space"];
   const steer=error-(v.yawRate||0)*.13;
   return [speed<desired-.24?"KeyW":speed>desired+.9?"KeyS":"",steer>.038?"KeyD":steer<-.038?"KeyA":""].filter(Boolean);
 }

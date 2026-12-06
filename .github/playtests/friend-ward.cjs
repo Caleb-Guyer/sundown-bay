@@ -54,7 +54,9 @@ module.exports=async function visitWard({js,guest,send,sessionId,until,click,set
   await enter(visitor);
   await walk(host,24.35,8.65,true);await js("wardQA.room.yaw=Math.PI");
   await walk(visitor,24.35,5.15,true);await guest("wardQA.room.yaw=0");
-  await until(js,'driveObservation.wardGuests().some(p=>p.outfit==="garnet"&&Math.abs(p.z-5.15)<.5)&&Math.abs(wardQA.mesh?.z-5.15)<.5');
+  await until(guest,'driveObservation.local?.outfit==="garnet"');
+  await until(js,'driveObservation.wardGuests().some(p=>p.outfit==="garnet"&&Math.abs(p.z-5.15)<.5)');
+  await until(js,'Math.abs(wardQA.mesh?.z-5.15)<.5');
   await until(guest,'wardQA.dots?.some(p=>p[0]==="host"&&Math.abs(p[2]-8.65)<.5)');
   await visitor.tap("KeyF");
   await until(guest,'!document.querySelector("#speech").hidden&&!!document.querySelector("#speech strong").textContent');

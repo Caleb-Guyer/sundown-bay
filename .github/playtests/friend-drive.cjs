@@ -19,7 +19,8 @@ module.exports=async function({js,send,tap,site}){
       const f=window.driveObservation,p=f?.remote;
       return {panel:document.querySelector("#panel")?.dataset.screen,body:document.querySelector("#panelBody")?.innerText.slice(0,340),
         chapter:document.querySelector("#chapterLine")?.textContent,context:document.querySelector("#context")?.textContent,
-        phase:f?.phase,role:f?.role,local:f?.local,remote:p&&[p.kind,p.x,p.z,p.clubBuild?.id],meetup:f?.meetup,
+        phase:f?.phase,role:f?.role,local:f?.local,remote:p&&[p.kind,p.x,p.z,p.clubBuild?.id,p.outfit,p.ward],meetup:f?.meetup,
+        wardMesh:window.wardQA?.mesh,wardMap:window.wardQA?.dots,
         target:window.observedTarget&&[observedTarget.name,observedTarget.x,observedTarget.z]};
     })()`);
     throw Error("Waiting for "+expression+" "+JSON.stringify(state));
@@ -223,7 +224,7 @@ module.exports=async function({js,send,tap,site}){
     await guest("window.leavingRacePage=true");
     const outfitSeed=await send("Page.addScriptToEvaluateOnNewDocument",{source:`
       {const save=JSON.parse(localStorage.getItem("sundownBay.v1")||"{}"),threads=save.threads||{};
-      save.threads={...threads,owned:[...new Set([...(threads.owned||[]),"garnet"])],wear:{...threads.wear,guest:"garnet"}};
+      save.threads={...threads,rev:(threads.rev||0)+1,owned:[...new Set([...(threads.owned||[]),"garnet"])],wear:{...threads.wear,guest:"garnet"}};
       localStorage.setItem("sundownBay.v1",JSON.stringify(save));}`},sessionId);
     await send("Page.navigate",{url:site+"?typed="+Date.now()},sessionId);
     await until(guest,'!window.leavingRacePage&&!location.hash&&document.readyState==="complete"&&typeof BayFriendDrive==="object"');

@@ -34,6 +34,7 @@ function mileInputs(map,pilot,road,keyboard){
   // If the lead car has stopped at the intersection, use the race pilot's
   // passing manoeuvre until we're clear, then resume normal following distance.
   if(clock>(pilot.anchor?.clock??clock)+2&&Math.abs(map.streetCar.speed)<.95)pilot.passUntil=clock+4.5;
+  pilot.yieldToWalkers=true;
   pilot.cruise=!(clock<pilot.passUntil);
   return keyboard(map,pilot,road);
 }
@@ -46,36 +47,43 @@ async function marqueeMile({js,key,tap,verify,snap,mode}){
     const step=BayMotorPark.Run.prototype.step;
     BayMotorPark.Run.prototype.step=function(){if(this.event.id==="neon")q.mile=this;return step.apply(this,arguments);};
     const road=(${mileRoad})();const pilot={cruise:true},keyboard=(${coastKeys}),choose=(${mileInputs});
-    q.mileKeys=()=>choose({...q.radar,streetCar:q.parkCar,cars:q.fleet,
+    const lanes=BayLaneSpace.prototype.rebuild;
+    BayLaneSpace.prototype.rebuild=function(cars,walkers){q.mileWalkers=walkers;return lanes.apply(this,arguments);};
+    q.mileKeys=()=>choose({...q.radar,streetCar:q.parkCar,cars:q.fleet,peds:q.mileWalkers,ground:q.ground,
       coastCup:{phase:"race",clock:q.mile.time,gate:q.mile.gate}},pilot,road,keyboard);
   }`);
   await verify("q.driver===q.parkCar&&document.querySelector('#context').innerText.includes('Marquee Mile')");
   await tap("KeyH");await verify("q.mile?.mileRival?.v?.garageKey==='marquee-mile/paz'&&document.querySelector('#objectiveTag').textContent==='Marquee Mile'");
-  await verify("!document.querySelector('#motorPosition').hidden&&document.querySelector('#motorPosition').textContent.endsWith(' / 2')");
+  await verify("q.mileWalkers?.length&&!document.querySelector('#motorPosition').hidden&&document.querySelector('#motorPosition').textContent.endsWith(' / 2')");
   await snap("marquee-mile-grid");
-  const held=new Set(),deadline=Date.now()+155000,gates=new Set();let photographed=false,latest;
+  const held=new Set(),deadline=Date.now()+155000,gates=new Set();let fieldShot,photoError,latest;
   try{
     while(Date.now()<deadline){
       const step=await js(`({gate:q.mile.gate,done:q.mile.finish!==null,keys:q.mile.time<0?[]:q.mileKeys(),active:document.querySelector('#objectiveTag').textContent,
-        elapsed:q.mile.time,rival:q.mile.mileRival.at,player:q.mile.progress,x:q.parkCar.x,z:q.parkCar.z,speed:q.parkCar.speed})`);
+        elapsed:q.mile.time,rival:q.mile.mileRival.at,player:q.mile.progress,x:q.parkCar.x,z:q.parkCar.z,speed:q.parkCar.speed,
+        rivalVisible:document.querySelector('#roadTurn').textContent.includes('Paz Luján')})`);
       latest=step;gates.add(step.gate);
       if(step.done)break;
-      assert.equal(step.active,"Marquee Mile","Race ended early: "+JSON.stringify(step));
-      if(step.gate>=3&&!photographed){
-        await verify("document.querySelector('#roadTurn').textContent.includes('Paz Luján')");
-        await snap("marquee-mile-field");photographed=true;
+      if(step.active!=="Marquee Mile"){
+        const reason=await js(`({wanted:document.querySelector('#stars').getAttribute('aria-label'),
+          driving:q.driver===q.parkCar,wrecked:!!q.parkCar.wrecked,notice:document.querySelector('#toast').innerText})`);
+        assert.fail("Race ended early: "+JSON.stringify({...step,...reason}));
       }
       for(const code of held)if(!step.keys.includes(code)){await key("keyUp",code);held.delete(code);}
       for(const code of step.keys)if(!held.has(code)){await key("keyDown",code);held.add(code);}
+      // Capture the race HUD while continuing to update the wheel through the turn.
+      if(step.gate>=3&&step.rivalVisible&&!fieldShot)fieldShot=snap("marquee-mile-field").catch(error=>{photoError=error;});
       await new Promise(resolve=>setTimeout(resolve,65));
     }
-  }finally{for(const code of held)await key("keyUp",code);}
+  }finally{for(const code of held)await key("keyUp",code);await fieldShot;}
   if(!latest?.done){
     await snap("marquee-mile-stalled");
     const traffic=await js("q.fleet.filter(v=>Math.hypot(v.x-q.parkCar.x,v.z-q.parkCar.z)<15).map(v=>[v.garageKey,v.x,v.z,v.speed])");
     assert.fail("Marquee Mile timed out "+JSON.stringify({latest,gates:[...gates],traffic}));
   }
   assert(gates.size>=5,"Player must pass each Marquee street gate: "+[...gates]);
+  if(photoError)throw photoError;
+  assert(fieldShot,"The race HUD should display Paz Luján during the second half of Marquee Mile");
   await verify(saved+".marqueeFinish?.at>"+initial+"&&document.querySelector('#motorPosition').hidden");
   const receipt=await js(saved+".marqueeFinish");
   assert.equal(receipt.total,2);assert([1,2].includes(receipt.place)&&receipt.seconds>0);
