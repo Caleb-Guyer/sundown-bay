@@ -11,13 +11,35 @@
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   const limit=(n,high)=>Number.isFinite(n)?Math.max(0,Math.min(high,n)):0;
   const count=n=>Number.isSafeInteger(n)?limit(n,Number.MAX_SAFE_INTEGER):0;
+  const copyStages=["ward","issued","reviewed"];
+  const field=(v,n)=>typeof v==="string"?v.trim().slice(0,n):"";
+  const minute=n=>Number.isInteger(n)&&n>=0&&n<1440?n:0;
+  function readFollowups(raw){
+    const out={};
+    for(const lead of leads){
+      const r=raw?.[lead];
+      if(!count(r?.id)||!copyStages.includes(r.stage)||!field(r.cause,80)||!field(r.place,100)||!count(r.day))continue;
+      const reviewed=r.stage==="reviewed"&&count(r.reviewDay)>0;
+      out[lead]={id:r.id,stage:r.stage==="reviewed"&&!reviewed?"issued":r.stage,cause:field(r.cause,80),place:field(r.place,100),
+        vehicle:field(r.vehicle,80),plate:field(r.plate,12),key:field(r.key,100),day:r.day,minute:minute(r.minute),
+        reviewDay:reviewed?r.reviewDay:0,reviewMinute:reviewed?minute(r.reviewMinute):0};
+    }
+    return out;
+  }
+  function mergeFollowups(local,other){
+    for(const [lead,b] of Object.entries(readFollowups(other))){
+      const a=local[lead];
+      if(!a||b.id>a.id||b.id===a.id&&copyStages.indexOf(b.stage)>copyStages.indexOf(a.stage))local[lead]=b;
+    }
+    return local;
+  }
 
   function read(raw){
     const lead=leads.includes(raw?.lead)?raw.lead:null;
     const phase=lead&&phases.includes(raw?.phase)?raw.phase:"idle";
     const visitor=locations.includes(raw?.visitor)?raw.visitor:"bench";
     return {rev:count(raw?.rev),visits:count(raw?.visits),phase,lead:phase==="idle"?null:lead,
-      seated:phase==="waiting"||phase==="called"&&raw.seated===true,visitor,
+      seated:phase==="waiting"||phase==="called"&&raw.seated===true,visitor,followup:phase==="idle"?0:count(raw?.followup),
       leg:count(raw?.leg),along:limit(raw?.along,1),time:limit(raw?.time,3)};
   }
   function visitorAt(p){
@@ -64,9 +86,9 @@
       return this;
     }
     changed(){this.book.rev=Math.min(Number.MAX_SAFE_INTEGER,this.book.rev+1);return true;}
-    register(lead){
+    register(lead,followup=0){
       if(this.book.phase!=="idle"||!leads.includes(lead))return false;
-      Object.assign(this.book,{phase:"ticket",lead,seated:false});return this.changed();
+      Object.assign(this.book,{phase:"ticket",lead,seated:false,followup});return this.changed();
     }
     sit(lead){
       const b=this.book;
@@ -89,7 +111,7 @@
     }
     cancel(){
       if(this.book.phase==="idle")return false;
-      Object.assign(this.book,{phase:"idle",lead:null,seated:false});return this.changed();
+      Object.assign(this.book,{phase:"idle",lead:null,seated:false,followup:0});return this.changed();
     }
     nextShift(){
       if(this.book.phase!=="idle"||this.book.visitor!=="upstairs"||this.visitor.down||this.wardVisitor?.down)return false;
@@ -164,5 +186,5 @@
     if(people.at(-1)?.down)return "I’ll stay with Odessa. Can you get someone up here from reception?";
     return "My sister's been counting the buses from that window. Brought her the timetable so we can argue about which ones are late.";
   }
-  window.BayClinicIntake={read,Desk,bindWard,familyLine};
+  window.BayClinicIntake={read,readFollowups,mergeFollowups,Desk,bindWard,familyLine};
 })();

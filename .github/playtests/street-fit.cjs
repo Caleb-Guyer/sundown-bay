@@ -66,6 +66,11 @@ module.exports=async function streetFit({js,send,tap,waitFor}){
     await tap("Escape");await waitFor("document.activeElement.matches('.resume-game')");
     close(await js("document.querySelector('#sceneFrame').getBoundingClientRect().width"),compact.w,"Paused picture width");
     await tap("Escape");await waitFor(isStreet+"&&document.querySelector('#panel').hidden");
+    await menu("settings");
+    await js("document.querySelector('#performance-tools > summary').click()");
+    await waitFor("!document.querySelector('#start-frame-check').disabled");
+    await js("document.querySelector('#start-frame-check').click()");
+    await waitFor("document.querySelector('#panel').hidden");
     // Observe ordinary unpaused Street frames, without setting the fit or injecting a frame interval.
     await waitFor(`(${fit})>.61&&((${record})?.[3]>.61||(${fit})===1&&!(${record}))`,105000);
     const larger=await layout();checkLayout(larger);
@@ -76,6 +81,21 @@ module.exports=async function streetFit({js,send,tap,waitFor}){
     await shot("recovered");
     console.log("PASS real Street presentation recovered while the HUD stayed at native size",
       JSON.stringify({compact:compact.scene.width,recovered:larger.scene.width,radar:larger.radar.width,history:await js("fitEvidence")}));
+    const saved="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1'))?.['Street walk']";
+    await waitFor(saved+"?.longest?.gameMs>=0",85000);
+    const measured=await js(saved),build=await js("document.querySelector('script[src^=\"sundown.js?v=\"]').src.split('v=')[1]");
+    assert.equal(measured.profile.build,build);assert.equal(measured.profile.threads,2);
+    assert(measured.seconds>=60&&measured.longest.ms===measured.worstMs&&measured.longest.afterDrawMs>=0);
+    // Exercise the selectable copy on a school browser that denies clipboard writes.
+    await send("Browser.setPermission",{permission:{name:"clipboard-write"},setting:"denied",origin:await js("location.origin")});
+    await menu("settings");await js("document.querySelector('#performance-tools > summary').click()");
+    await js("[...document.querySelectorAll('.frame-result summary')].find(s=>s.textContent.includes('Street walk')).click()");
+    await js("document.querySelector('.frame-result[open] .frame-copy').click()");
+    await waitFor("document.activeElement.matches('.frame-export textarea:not([hidden])')");
+    const copied=await js("({text:document.activeElement.value,start:document.activeElement.selectionStart,end:document.activeElement.selectionEnd})");
+    assert(copied.text.includes(build)&&copied.text.includes("Street walk")&&copied.text.includes("until next callback"));
+    assert.equal(copied.start,0);assert.equal(copied.end,copied.text.length);
+    console.log("PASS real one-minute clinic frame report includes the measured build and frame timing, with selectable text when clipboard permission is denied.");
   }catch(error){
     await shot("failure");console.log("Street display state",await js(`({fit:(${fit}),record:${record},history:window.fitEvidence,
       context:document.querySelector('#context').textContent,panel:document.querySelector('#panel:not([hidden])')?.dataset.screen})`));

@@ -107,7 +107,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     assert.equal(await js("/step out onto Marquee/i.test(document.querySelector('#toast:not([hidden])')?.textContent||'')"),false);
     await tap("KeyF");
     const frontDesk="document.querySelector('#panel[data-screen=clinic-desk]:not([hidden])')";
-    const checkIn="[...document.querySelectorAll('#panelBody button')].find(b=>b.textContent.includes('Check in for a walk-in'))";
+    const checkIn="[...document.querySelectorAll('#panelBody button')].find(b=>b.textContent.includes('Check in for a follow-up'))";
     await verify(frontDesk+"&&"+checkIn+"?.getClientRects().length");
     assert(await js("/Take the next call|Wait for the next shift|Release your place/.test(document.querySelector('#panelBody').textContent)"));
     await snap("check-in");
@@ -115,7 +115,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     for(let i=0;i<20&&await js("document.activeElement!=="+checkIn);i++){
       for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
     }
-    assert(await js("document.activeElement==="+checkIn),"Walk-in registration is keyboard-accessible");
+    assert(await js("document.activeElement==="+checkIn),"Follow-up registration is keyboard-accessible");
     await js(`q.deskInput=[];for(const event of ["keypress","click"])document.activeElement.addEventListener(event,e=>q.deskInput.push([e.type,e.key,e.isTrusted]),{once:true});true`);
     const enter={key:"Enter",code:"Enter",windowsVirtualKeyCode:13};
     // Chromium dispatches the native button's activating keypress from the Enter text.
@@ -145,14 +145,24 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     await walkToward(-95.55,46.05,hint("Sit in the blue triage chair"));
     await verify(hint("Sit in the blue triage chair"));await tap("KeyF");
     const seated="Math.hypot(q.h.x-BayPalmClinic.site.triageChair.x,q.h.z-BayPalmClinic.site.triageChair.z)<.12";
-    await verify(seated+"&&"+hint("Ora is taking your vitals"));
+    await verify(seated+"&&"+hint("Hand Ora your discharge copy"),30000);
+    assert.equal(await js(civic+".followups.guest.stage"),"issued");
+    await snap("followup-chair");await tap("KeyF");
+    await verify("q.copyFrames>1&&q.copyTime>.65",10000);await snap("followup-clipboard");
     await verify(seated+"&&"+hint("Check complete · Stand up"),30000);await snap("triage");
+    assert.equal(await js(civic+".followups.guest.stage"),"reviewed");
     await tap("Escape");await verify("document.activeElement.matches('.resume-game')");
     assert.equal(await js("document.querySelector('.pause-location h3')?.textContent"),"Palm County Clinic");
     assert((await js("document.querySelector('.pause-place-meta').textContent")).includes("Walk-in triage"));
     assert.equal(await js("!!document.querySelector('#performance-tools, #start-frame-check')||/frame check|percentile|diagnostics/i.test(document.querySelector('#pause-view').innerText)"),false);
     await snap("triage-pause");await tap("Escape");await verify("document.querySelector('#panel').hidden&&"+hint("Check complete · Stand up"));
     await tap("KeyF");await verify("Math.hypot(q.h.x-BayPalmClinic.site.triage.x,q.h.z-BayPalmClinic.site.triage.z)<.2&&!"+hint("Stand up"));
+    for(const [x,z] of [[-95.55,46.90],[-93.05,46.90],[-93.05,48.15],[-91.67,48.90],[-91.67,52.31],[-92.23,57.76],[-94.60,58.00]])await walkToward(x,z);
+    await verify(hint("Talk to Cleo"));await tap("KeyF");
+    const readCopy="[...document.querySelectorAll('#panelBody button')].find(b=>b.textContent.includes('Read your discharge copy'))";
+    await verify(readCopy);await js(readCopy+".click()");
+    await verify("document.querySelector('#panel:not([hidden]) .discharge-copy')?.innerText.includes('Seen by Ora Bell')");
+    await snap("discharge-signed");await tap("Escape");
   }
   async function ward(){
     await boot(`{const s=${data};s.threads={rev:4,owned:["garnet","canary"],wear:{guest:"garnet",frankie:"canary"}};
@@ -163,6 +173,8 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     await js(`{const car=${moving},p=BayDriving.world(car,0,bayCarLayout(car.kind).halfLength+.56);
       Object.assign(q.h,p,{y:q.ground(p.x,p.z),yaw:car.yaw+Math.PI});}`);
     await verify("!document.querySelector('#fatalScreen').hidden&&document.querySelector('#fatalCause').textContent.includes('traffic')");
+    const admission=await js(civic+".followups.guest");
+    assert.equal(admission.stage,"ward");assert(admission.cause&&admission.place&&admission.id);
     await verify("q.r?.place==='ward'&&q.roomDraws>0&&q.r.age>2",20000);
     assert(await js("q.firstBlink.some(([age,opacity])=>age<.7&&opacity>.3)&&q.firstBlink.some(([age,opacity])=>age>1.85&&opacity<.1)"));
     assert.equal(await js(data+".threads.wear.guest"),"clinicgown");
@@ -208,6 +220,12 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     await verify(civic+".room===null&&"+data+".threads.wear.guest==='clinicgown'");
     const admitted=await js(civic+".discharges");
     await boot("",`const update=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;BayCamera.prototype.update=update;return update.apply(this,arguments);};
+      const method=${JSON.stringify(mode==="street"?"world":"copyMap")},clinicFrame=BayPalmClinic[method];
+      q.copyFrames=0;BayPalmClinic[method]=function(...args){
+        const state=method==="world"?args[6]:args[1]?.clinicExam,result=clinicFrame.apply(this,args);
+        if(state?.phase==="reading"&&state.clipboard){q.copyFrames++;q.copyTime=state.time;}
+        return result;
+      };
       const desk=BayClinicIntake.Desk.prototype.step;
       BayClinicIntake.Desk.prototype.step=function(){
         q.desk=this;const result=desk.apply(this,arguments);
@@ -227,8 +245,18 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     const button="Array.from("+bag+".querySelectorAll('button')).find(b=>b.textContent.includes('Change into'))";
     assert((await js(button+".textContent")).includes("Garnet"));
     await js(button+".click()");await verify(data+".threads.wear.guest==='garnet'&&!"+civic+".effects.guest");
+    await tap("KeyF");await verify(bag);
+    const buttons="[...document.querySelectorAll('#panelBody button')]";
+    const discharge=buttons+".find(b=>b.textContent.includes('Take your discharge copy'))";
+    await verify(discharge);await js(discharge+".click()");
+    const paper="document.querySelector('#panel:not([hidden]) .discharge-copy')";
+    await verify(paper+"?.innerText.includes("+JSON.stringify(admission.place)+")&&"+civic+".followups.guest.stage==='issued'");
+    await snap("discharge-copy");await tap("Escape");await verify("document.querySelector('#panel').hidden");
     await walk({x:10,z:20});await tap("KeyF");await verify(civic+".room===null");
     await triage();
+    const signed=await js(civic+".followups.guest");
+    assert.equal(signed.id,admission.id);assert.equal(signed.stage,"reviewed");
+    assert(Number.isFinite(signed.reviewMinute));assert.equal(await js(civic+".followups.frankie||null"),null);
     assert.equal(await js(data+".threads.wear.frankie"),"canary");assert.equal(await js(civic+".discharges"),admitted);
     await quiet();console.log("PASS",mode,"ward admission, bedside rounds, discharge and property, keyboard check-in at Cleo's counter, Alma's turn at Ora, waiting-room Pause and the completed exam.");
   }

@@ -115,12 +115,56 @@
   function installVisitorBag(model){
     if(!bagRegistries.has(model)){model("palm-clinic-visitor-bag",visitorBag);bagRegistries.add(model);}
   }
+  // Sample the same clipboard pose Ora holds while she reads. Its left wrist
+  // stays planted throughout the desk animation, so one sample lasts the visit.
+  function receiveCopy(nurse,t){
+    const skeleton=BayPlayerMesh.skeleton(),items=[];
+    BayRescueCrew.pose(skeleton,nurse,t,"dispatcher","desk");
+    BayRescueCrew.props(items,nurse,t,"dispatcher","desk",null,skeleton);
+    const [,x,y,z,yaw,pitch]=items[0];
+    return {x,y:y+.026,z,yaw,pitch};
+  }
+  function copyPose(triage){
+    if(!triage||triage.phase!=="paper"&&!triage.clipboard)return null;
+    const chair=site.triageChair,x=chair.x+.042,y=chair.y+.206,z=chair.z+.252;
+    const end=triage.clipboard;
+    if(!end)return {x,y,z,yaw:-.12,pitch:-.22};
+    const f=Math.min(1,triage.time/.65),k=f*f*(3-2*f);
+    return {x:x+(end.x-x)*k,y:y+(end.y-y)*k+.085*Math.sin(Math.PI*k),z:z+(end.z-z)*k,
+      yaw:-.12+(end.yaw+.12)*k,pitch:-.22+(end.pitch+.22)*k};
+  }
+  // The upper fold, pink carbon edge and ink marks use the same small faces
+  // in the 3D room and the Overhead cutaway.
+  const copyFaces=[
+    [-.136,.130,-.162,.162,0,"#bd857a"],[-.144,.124,-.153,.168,.006,"#fff0c9"],
+    [-.144,.124,.115,.168,.011,"#ddc497"],[-.111,-.073,.053,.095,.013,"#3e766f"],
+    [-.051,.088,.066,.083,.012,"#58706d"],[-.110,.072,.012,.025,.012,"#79847a"],
+    [-.110,.042,-.028,-.017,.012,"#79847a"]
+  ];
+  function copyMap(c,opt,px,py,s){
+    const p=copyPose(opt.clinicExam);
+    if(!p)return;
+    const cs=Math.cos(p.yaw),sn=Math.sin(p.yaw),cp=Math.cos(p.pitch),sp=Math.sin(p.pitch),
+      liftX=.35*s*Math.sin(opt.rotation||0),liftY=-.35*s*Math.cos(opt.rotation||0);
+    const project=(u,h,v)=>{
+      const z=v*cp+h*sp,up=p.y-.16+h*cp-v*sp;
+      return [px(p.x+u*cs+z*sn)+up*liftX,py(p.z-u*sn+z*cs)+up*liftY];
+    };
+    c.save();
+    for(const [x0,x1,z0,z1,h,paint] of copyFaces){
+      c.fillStyle=paint;c.beginPath();c.moveTo(...project(x0,h,z0));c.lineTo(...project(x1,h,z0));
+      c.lineTo(...project(x1,h,z1));c.lineTo(...project(x0,h,z1));c.closePath();c.fill();
+    }
+    c.restore();
+  }
   function world(list,see,t=0,hours,patientPresent=false,records=0,triage=null){
     if(!see(site.center,170))return;
     const near=see(site.center,65);list.push([near?"palm-clinic":"palm-clinic-far",0,0,0,0]);
     if(!near)return;
     if(see(site.triage,18)){
       list.push(["palm-clinic-triage",0,0,0,0]);
+      const paper=copyPose(triage);
+      if(paper)list.push(["palm-clinic-patient-copy",paper.x,paper.y,paper.z,paper.yaw,paper.pitch]);
       if(triage?.phase==="ready")list.push(["palm-clinic-readout",0,0,0,0]);
       else if(triage?.phase==="reading"&&triage.time>0){
         list.push(["palm-clinic-trace",0,0,0,0]);
@@ -141,6 +185,7 @@
     model("palm-clinic",g=>building(g,true));model("palm-clinic-far",g=>building(g,false));
     installVisitorBag(model);
     model("palm-clinic-triage",g=>triageBay(g,false));
+    model("palm-clinic-patient-copy",g=>{for(const [x0,x1,z0,z1,h,paint] of copyFaces)flat(g,x0,x1,z0,z1,h,paint);});
     const display=north(-96.68,45.011);
     model("palm-clinic-trace",g=>{
       const wave=[[-.218,1.385],[-.128,1.385],[-.088,1.410],[-.052,1.362],[-.019,1.465],[.014,1.347],[.054,1.398],[.098,1.385],[.206,1.385]];
@@ -706,5 +751,5 @@
     if(atlas){const left=px(site.desk.x)>c.canvas.width*.68,k=left?-1:1;c.textAlign=left?"right":"left";c.textBaseline="middle";c.font="bold 8px system-ui";c.lineWidth=2.4;c.strokeStyle=color.ink;c.strokeText(site.name,k*8,-5);c.fillStyle="#f2dfbc";c.fillText(site.name,k*8,-5);}
     c.restore();
   }
-  window.BayPalmClinic={site,blocks,cameraBlocks,floor,receiving,occludesActor,install,installVisitorBag,world,map,visitorBagWorld,visitorBagMap,cutawayPlate,wheelchair};
+  window.BayPalmClinic={site,blocks,cameraBlocks,floor,receiving,occludesActor,install,installVisitorBag,world,map,visitorBagWorld,visitorBagMap,receiveCopy,copyMap,cutawayPlate,wheelchair};
 })();

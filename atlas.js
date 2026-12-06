@@ -1680,6 +1680,7 @@
         }
       } else playerIcon(ctx,x,y,(radar?7.15:6.6)*ui,player.yaw);
     }
+    if(street&&opt.clinicExam)BayPalmClinic.copyMap(ctx,opt,px,py,s);
     if(street&&opt.courier&&!player?.driving){
       const rider=opt.courier;ctx.save();ctx.translate(px(rider.x),py(rider.z));ctx.rotate(rider.yaw||0);
       ctx.fillStyle="#6a523e";ctx.fillRect(.25*s,-.21*s,.26*s,.48*s);ctx.fillStyle="#4a8275";ctx.fillRect(.27*s,-.17*s,.19*s,.39*s);

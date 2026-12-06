@@ -55,6 +55,7 @@
       chapter:["parcel","decide","return","closed"].includes(raw?.chapter)?raw.chapter:"",choice:["file","broadcast"].includes(raw?.choice)?raw.choice:"",
       guest:raw?.guest===true,returning:raw?.returning===true,room:null,discharges:safe(raw?.discharges)};
     data.effects=BayWardEffects.read(raw?.effects);
+    data.followups=BayClinicIntake.readFollowups(raw?.followups);
     data.yard={wallBest:safe(raw?.yard?.wallBest),dominoes:safe(raw?.yard?.dominoes)};
     data.curtainCalls=Array.isArray(raw?.curtainCalls)?[...new Set(raw.curtainCalls.filter(id=>/^(county|island)-[0-2]$/.test(id)))].slice(0,6):[];
     data.fruit=BayCartFruit.read(raw?.fruit);

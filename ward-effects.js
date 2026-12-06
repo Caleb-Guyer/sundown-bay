@@ -120,5 +120,26 @@
     c.fillStyle="#3e4d48";c.font="15px Georgia";c.fillText(garment(lead,coat),14,105);c.fillText(patient.item,14,135);
     c.font="italic 13px Georgia";c.fillText("Received, P. · Evenings",154,160);c.restore();
   }
-  window.BayWardEffects={windowPin,counter,staff,nurseColors,patients,read,garment,atDesk,overhearRound,furniture,exterior,map,ticket};
+  function dischargeCopy({patient,incident,place,vehicle,plate,admitted,reviewed}){
+    const paper=document.createElement("article"),head=document.createElement("header");
+    paper.className="discharge-copy";paper.setAttribute("aria-label","Palm County Clinic discharge copy");
+    const clinic=document.createElement("small"),title=document.createElement("h3"),date=document.createElement("span");
+    clinic.textContent="Palm County Clinic · Ward 2";title.textContent="Discharge copy";date.textContent=admitted;
+    head.append(clinic,title,date);paper.append(head);
+    const lines=document.createElement("dl");
+    function field(label,value){
+      if(!value)return;
+      const term=document.createElement("dt"),entry=document.createElement("dd");
+      term.textContent=label;entry.textContent=value;lines.append(term,entry);
+    }
+    field("Patient",patient);field("Admitted for",incident);field("Collected from",place);
+    field("Vehicle",[vehicle,plate].filter(Boolean).join(" · "));
+    paper.append(lines);
+    const followup=document.createElement("footer"),label=document.createElement("small"),status=document.createElement("span");
+    label.textContent="Walk-in follow-up";
+    status.textContent=reviewed?"Seen by Ora Bell · "+reviewed:"Bring this copy to Ora Bell in receiving.";
+    followup.append(label,status);paper.append(followup);
+    return paper;
+  }
+  window.BayWardEffects={windowPin,counter,staff,nurseColors,patients,read,garment,atDesk,overhearRound,furniture,exterior,map,ticket,dischargeCopy};
 })();

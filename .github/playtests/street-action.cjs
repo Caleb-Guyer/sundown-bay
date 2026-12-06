@@ -1,4 +1,25 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const sidewalk=require("./sidewalk.cjs");
+
+function approachMeterCar(m,nextStep,prompt){
+  const v=m.lost,hero=m.h,distance=p=>Math.hypot(p.x-hero.x,p.z-hero.z);
+  const plan=m.door(v,false,hero);
+  const named=prompt.includes("Enter "+(v.badge||"Marlin GT"));
+  const closest=m.fleet.every(other=>other===v||distance(other)>distance(v));
+  if(plan&&distance(v)<4&&closest&&(named||distance(v)<2.6))return {ready:true,keys:[]};
+  // A passing vehicle may temporarily block one swing. Walk to the other side
+  // if it is clear, or wait on the curb until a door becomes accessible.
+  const sides=[-1,1].map(side=>({side,...BayDriving.world(v,side*2,0)})).sort((a,b)=>distance(a)-distance(b));
+  const target=sides.find(p=>m.door(v,false,p,p.side));
+  if(!target)return {ready:false,keys:[]};
+  const next=nextStep(hero,target,.8,m.map),dx=next.x-hero.x,dz=next.z-hero.z,yaw=m.map.cameraYaw;
+  const forward=dx*Math.sin(yaw)+dz*Math.cos(yaw),right=dx*Math.cos(yaw)-dz*Math.sin(yaw),threshold=Math.hypot(dx,dz)*.3;
+  const keys=[];
+  if(Math.abs(forward)>threshold)keys.push(forward>0?"KeyW":"KeyS");
+  if(Math.abs(right)>threshold)keys.push(right>0?"KeyD":"KeyA");
+  return {ready:false,keys};
+}
+
 module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}){
   async function snap(name){
     const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:88});
@@ -242,6 +263,7 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
     await waitFor("document.querySelector('#stars').getAttribute('aria-label')!=='No heat'");
   }
   await waitFor(bookingHeat);
+  const originalPlate=await js("BayStreetCars.plateFor(q.car)");
   // The existing wanted driver stays in the coupe. Start the road stop close to its responding units.
   await js(`q.at(q.car,148.8,32);q.car.yaw=0;BayDriving.settle(q.car);
     const slip=BayCabArt.meterSlip;BayCabArt.meterSlip=function(canvas){
@@ -258,10 +280,12 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
   await snap("meter-slip");await tap("Enter");
   await send("Page.reload");await waitFor("!window.impactQA&&document.readyState==='complete'&&typeof BayCab==='object'");
   await js(`window.meterQA={};const m=meterQA;
+    const lostKey=JSON.parse(localStorage.getItem('sundownBay.v1')).meterCopy.key;
+    const paint=window.drawBayMap;window.drawBayMap=function(ctx,o){if(o.mode==="radar")m.map=o;return paint(ctx,o);};
     const svc=BayCab.Service.prototype.step;BayCab.Service.prototype.step=function(dt,e){m.service=this;m.h=e.hero;m.floor=e.ground;m.door=e.door;return svc.apply(this,arguments);};
     const crowd=BayLocals.animatePeople;BayLocals.animatePeople=function(list,dt,driver,fleet,signals,time){
       m.streetTime=time;
-      m.people=list;m.car=driver;m.fleet=fleet;m.lost=fleet.find(v=>v.garageKey===JSON.parse(localStorage.getItem('sundownBay.v1')).meterCopy.key);return crowd.apply(this,arguments);};
+      m.people=list;m.car=driver;m.fleet=fleet;m.lost=fleet.find(v=>v.garageKey===lostKey);return crowd.apply(this,arguments);};
     document.querySelector('#play').click();true`);
   const progress="JSON.parse(localStorage.getItem('sundownBay.v1'))";
   await waitFor("document.querySelector('#mode').textContent==='County lockup'");
@@ -276,8 +300,28 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
   await waitFor("m.service.booking?.stage==='ride'&&document.querySelector('#roadTurn').textContent.includes('Mina’s voucher')",18000);await snap("meter-ride");
   await waitFor("JSON.parse(localStorage.getItem('sundownBay.v1')).meterCopy.spent",90000);
   assert(await js("Math.hypot(m.h.x-m.lost.x,m.h.z-m.lost.z)<20"));
-  await js("Object.assign(m.h,BayDriving.world(m.lost,-2.4,0));true");await tap("KeyE");
-  await waitFor("m.car===m.lost&&JSON.parse(localStorage.getItem('sundownBay.v1')).meterCopy.found",20000);
+  await waitFor("m.map&&!m.service.booking");
+  await js(`const pathToDoor=(${sidewalk}),approach=(${approachMeterCar});
+    m.walkToCar=()=>approach(m,pathToDoor,document.querySelector('#context').textContent);true`);
+  const walking=new Set(),end=Date.now()+22000;
+  try{
+    let ready=false;
+    while(!ready&&Date.now()<end){
+      const step=await js("m.walkToCar()");ready=step.ready;
+      for(const k of walking)if(!step.keys.includes(k)){await key("keyUp",k);walking.delete(k);}
+      for(const k of step.keys)if(!walking.has(k)){await key("keyDown",k);walking.add(k);}
+      if(!ready)await new Promise(resolve=>setTimeout(resolve,75));
+    }
+    assert(ready,"Could not reach a clear door from Mina’s drop-off");
+    await tap("KeyE");
+    await waitFor("m.car===m.lost&&JSON.parse(localStorage.getItem('sundownBay.v1')).meterCopy.found",20000);
+    assert.equal(await js("BayStreetCars.plateFor(m.car)"),originalPlate);
+  }catch(error){
+    console.error("Meter pickup",await js(`({player:[m.h.x,m.h.z],expected:[m.lost.x,m.lost.z],
+      prompt:document.querySelector('#context').textContent,toast:document.querySelector('#toast').textContent,
+      entered:m.car?.garageKey,door:!!m.door(m.lost,false,m.h),cab:m.service.booking?.stage})`));
+    await snap("meter-curb-failure");throw error;
+  }finally{for(const k of walking)await key("keyUp",k);}
   assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);
   console.log("PASS Last Fare on the Meter: arrested in the coupe, reloaded into county booking, signed out, rode Cab 17 on Mina’s voucher and took back the same plate",mode);
   await tap("KeyH");

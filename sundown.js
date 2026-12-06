@@ -20983,6 +20983,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         }
       } else playerIcon(ctx,x,y,(radar?7.15:6.6)*ui,player.yaw);
     }
+    if(street&&opt.clinicExam)BayPalmClinic.copyMap(ctx,opt,px,py,s);
     if(street&&opt.courier&&!player?.driving){
       const rider=opt.courier;ctx.save();ctx.translate(px(rider.x),py(rider.z));ctx.rotate(rider.yaw||0);
       ctx.fillStyle="#6a523e";ctx.fillRect(.25*s,-.21*s,.26*s,.48*s);ctx.fillStyle="#4a8275";ctx.fillRect(.27*s,-.17*s,.19*s,.39*s);
@@ -56833,12 +56834,56 @@ window.buildBayCity = function buildBayCity(g,water) {
   function installVisitorBag(model){
     if(!bagRegistries.has(model)){model("palm-clinic-visitor-bag",visitorBag);bagRegistries.add(model);}
   }
+  // Sample the same clipboard pose Ora holds while she reads. Its left wrist
+  // stays planted throughout the desk animation, so one sample lasts the visit.
+  function receiveCopy(nurse,t){
+    const skeleton=BayPlayerMesh.skeleton(),items=[];
+    BayRescueCrew.pose(skeleton,nurse,t,"dispatcher","desk");
+    BayRescueCrew.props(items,nurse,t,"dispatcher","desk",null,skeleton);
+    const [,x,y,z,yaw,pitch]=items[0];
+    return {x,y:y+.026,z,yaw,pitch};
+  }
+  function copyPose(triage){
+    if(!triage||triage.phase!=="paper"&&!triage.clipboard)return null;
+    const chair=site.triageChair,x=chair.x+.042,y=chair.y+.206,z=chair.z+.252;
+    const end=triage.clipboard;
+    if(!end)return {x,y,z,yaw:-.12,pitch:-.22};
+    const f=Math.min(1,triage.time/.65),k=f*f*(3-2*f);
+    return {x:x+(end.x-x)*k,y:y+(end.y-y)*k+.085*Math.sin(Math.PI*k),z:z+(end.z-z)*k,
+      yaw:-.12+(end.yaw+.12)*k,pitch:-.22+(end.pitch+.22)*k};
+  }
+  // The upper fold, pink carbon edge and ink marks use the same small faces
+  // in the 3D room and the Overhead cutaway.
+  const copyFaces=[
+    [-.136,.130,-.162,.162,0,"#bd857a"],[-.144,.124,-.153,.168,.006,"#fff0c9"],
+    [-.144,.124,.115,.168,.011,"#ddc497"],[-.111,-.073,.053,.095,.013,"#3e766f"],
+    [-.051,.088,.066,.083,.012,"#58706d"],[-.110,.072,.012,.025,.012,"#79847a"],
+    [-.110,.042,-.028,-.017,.012,"#79847a"]
+  ];
+  function copyMap(c,opt,px,py,s){
+    const p=copyPose(opt.clinicExam);
+    if(!p)return;
+    const cs=Math.cos(p.yaw),sn=Math.sin(p.yaw),cp=Math.cos(p.pitch),sp=Math.sin(p.pitch),
+      liftX=.35*s*Math.sin(opt.rotation||0),liftY=-.35*s*Math.cos(opt.rotation||0);
+    const project=(u,h,v)=>{
+      const z=v*cp+h*sp,up=p.y-.16+h*cp-v*sp;
+      return [px(p.x+u*cs+z*sn)+up*liftX,py(p.z-u*sn+z*cs)+up*liftY];
+    };
+    c.save();
+    for(const [x0,x1,z0,z1,h,paint] of copyFaces){
+      c.fillStyle=paint;c.beginPath();c.moveTo(...project(x0,h,z0));c.lineTo(...project(x1,h,z0));
+      c.lineTo(...project(x1,h,z1));c.lineTo(...project(x0,h,z1));c.closePath();c.fill();
+    }
+    c.restore();
+  }
   function world(list,see,t=0,hours,patientPresent=false,records=0,triage=null){
     if(!see(site.center,170))return;
     const near=see(site.center,65);list.push([near?"palm-clinic":"palm-clinic-far",0,0,0,0]);
     if(!near)return;
     if(see(site.triage,18)){
       list.push(["palm-clinic-triage",0,0,0,0]);
+      const paper=copyPose(triage);
+      if(paper)list.push(["palm-clinic-patient-copy",paper.x,paper.y,paper.z,paper.yaw,paper.pitch]);
       if(triage?.phase==="ready")list.push(["palm-clinic-readout",0,0,0,0]);
       else if(triage?.phase==="reading"&&triage.time>0){
         list.push(["palm-clinic-trace",0,0,0,0]);
@@ -56859,6 +56904,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     model("palm-clinic",g=>building(g,true));model("palm-clinic-far",g=>building(g,false));
     installVisitorBag(model);
     model("palm-clinic-triage",g=>triageBay(g,false));
+    model("palm-clinic-patient-copy",g=>{for(const [x0,x1,z0,z1,h,paint] of copyFaces)flat(g,x0,x1,z0,z1,h,paint);});
     const display=north(-96.68,45.011);
     model("palm-clinic-trace",g=>{
       const wave=[[-.218,1.385],[-.128,1.385],[-.088,1.410],[-.052,1.362],[-.019,1.465],[.014,1.347],[.054,1.398],[.098,1.385],[.206,1.385]];
@@ -57424,7 +57470,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(atlas){const left=px(site.desk.x)>c.canvas.width*.68,k=left?-1:1;c.textAlign=left?"right":"left";c.textBaseline="middle";c.font="bold 8px system-ui";c.lineWidth=2.4;c.strokeStyle=color.ink;c.strokeText(site.name,k*8,-5);c.fillStyle="#f2dfbc";c.fillText(site.name,k*8,-5);}
     c.restore();
   }
-  window.BayPalmClinic={site,blocks,cameraBlocks,floor,receiving,occludesActor,install,installVisitorBag,world,map,visitorBagWorld,visitorBagMap,cutawayPlate,wheelchair};
+  window.BayPalmClinic={site,blocks,cameraBlocks,floor,receiving,occludesActor,install,installVisitorBag,world,map,visitorBagWorld,visitorBagMap,receiveCopy,copyMap,cutawayPlate,wheelchair};
 })();
 
 ;
@@ -57442,13 +57488,35 @@ window.buildBayCity = function buildBayCity(g,water) {
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   const limit=(n,high)=>Number.isFinite(n)?Math.max(0,Math.min(high,n)):0;
   const count=n=>Number.isSafeInteger(n)?limit(n,Number.MAX_SAFE_INTEGER):0;
+  const copyStages=["ward","issued","reviewed"];
+  const field=(v,n)=>typeof v==="string"?v.trim().slice(0,n):"";
+  const minute=n=>Number.isInteger(n)&&n>=0&&n<1440?n:0;
+  function readFollowups(raw){
+    const out={};
+    for(const lead of leads){
+      const r=raw?.[lead];
+      if(!count(r?.id)||!copyStages.includes(r.stage)||!field(r.cause,80)||!field(r.place,100)||!count(r.day))continue;
+      const reviewed=r.stage==="reviewed"&&count(r.reviewDay)>0;
+      out[lead]={id:r.id,stage:r.stage==="reviewed"&&!reviewed?"issued":r.stage,cause:field(r.cause,80),place:field(r.place,100),
+        vehicle:field(r.vehicle,80),plate:field(r.plate,12),key:field(r.key,100),day:r.day,minute:minute(r.minute),
+        reviewDay:reviewed?r.reviewDay:0,reviewMinute:reviewed?minute(r.reviewMinute):0};
+    }
+    return out;
+  }
+  function mergeFollowups(local,other){
+    for(const [lead,b] of Object.entries(readFollowups(other))){
+      const a=local[lead];
+      if(!a||b.id>a.id||b.id===a.id&&copyStages.indexOf(b.stage)>copyStages.indexOf(a.stage))local[lead]=b;
+    }
+    return local;
+  }
 
   function read(raw){
     const lead=leads.includes(raw?.lead)?raw.lead:null;
     const phase=lead&&phases.includes(raw?.phase)?raw.phase:"idle";
     const visitor=locations.includes(raw?.visitor)?raw.visitor:"bench";
     return {rev:count(raw?.rev),visits:count(raw?.visits),phase,lead:phase==="idle"?null:lead,
-      seated:phase==="waiting"||phase==="called"&&raw.seated===true,visitor,
+      seated:phase==="waiting"||phase==="called"&&raw.seated===true,visitor,followup:phase==="idle"?0:count(raw?.followup),
       leg:count(raw?.leg),along:limit(raw?.along,1),time:limit(raw?.time,3)};
   }
   function visitorAt(p){
@@ -57495,9 +57563,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       return this;
     }
     changed(){this.book.rev=Math.min(Number.MAX_SAFE_INTEGER,this.book.rev+1);return true;}
-    register(lead){
+    register(lead,followup=0){
       if(this.book.phase!=="idle"||!leads.includes(lead))return false;
-      Object.assign(this.book,{phase:"ticket",lead,seated:false});return this.changed();
+      Object.assign(this.book,{phase:"ticket",lead,seated:false,followup});return this.changed();
     }
     sit(lead){
       const b=this.book;
@@ -57520,7 +57588,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     cancel(){
       if(this.book.phase==="idle")return false;
-      Object.assign(this.book,{phase:"idle",lead:null,seated:false});return this.changed();
+      Object.assign(this.book,{phase:"idle",lead:null,seated:false,followup:0});return this.changed();
     }
     nextShift(){
       if(this.book.phase!=="idle"||this.book.visitor!=="upstairs"||this.visitor.down||this.wardVisitor?.down)return false;
@@ -57595,7 +57663,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(people.at(-1)?.down)return "I’ll stay with Odessa. Can you get someone up here from reception?";
     return "My sister's been counting the buses from that window. Brought her the timetable so we can argue about which ones are late.";
   }
-  window.BayClinicIntake={read,Desk,bindWard,familyLine};
+  window.BayClinicIntake={read,readFollowups,mergeFollowups,Desk,bindWard,familyLine};
 })();
 
 ;
@@ -78626,7 +78694,7 @@ window.buildBayCity = function buildBayCity(g,water) {
 
 ;
 /* frame-check.js */
-/* Time the frames actually presented during an uninterrupted stretch of gameplay. */
+/* Time animation frames during active gameplay. */
 (() => {
   const key="sundownBay.frameCheck.v1";
   const rendererNames=new WeakMap();
@@ -78656,14 +78724,31 @@ window.buildBayCity = function buildBayCity(g,water) {
       }catch{}
       return platform+" · "+renderer;
     }
-    start(id,device=""){this.run={id,device,samples:[],positions:[],ms:0,metres:0,last:null,x:0,z:0};}
-    suspend(){if(this.run)this.run.last=null;}
-    frame(now,p,width,height){
+    start(id,device="",profile){this.run={id,device,profile,samples:[],positions:[],ms:0,metres:0,last:null,x:0,z:0,
+      longest:null,tickStart:null,drawEnd:null};}
+    suspend(){
+      if(this.run){this.run.last=null;this.run.drawEnd=null;this.run.tickStart=null;}
+    }
+    sceneDrawn(end,path,surface,fit,viewportW,viewportH){
+      const r=this.run;if(!r||r.tickStart==null)return;
+      r.drawEnd=end;r.path=path;r.width=surface.width;r.height=surface.height;
+      r.fit=fit;r.viewportW=viewportW;r.viewportH=viewportH;
+    }
+    frame(now,p,width,height,tickStart){
       const r=this.run;if(!r)return;
       if(r.last!==null&&now>r.last){
-        const dt=now-r.last;r.samples.push(dt);r.positions.push(r.x,r.z);r.ms+=dt;r.metres+=Math.hypot(p.x-r.x,p.z-r.z);
+        const dt=now-r.last;
+        if(!r.longest||dt>r.longest.ms){
+          const longest=r.longest={ms:dt,atMs:r.ms};
+          if(r.drawEnd!=null&&tickStart>=r.drawEnd&&r.drawEnd>=r.tickStart){
+            longest.gameMs=r.drawEnd-r.tickStart;longest.afterDrawMs=tickStart-r.drawEnd;
+            longest.path=r.path;longest.width=r.width;longest.height=r.height;longest.fit=r.fit;
+            longest.viewportW=r.viewportW;longest.viewportH=r.viewportH;
+          }
+        }
+        r.samples.push(dt);r.positions.push(r.x,r.z);r.ms+=dt;r.metres+=Math.hypot(p.x-r.x,p.z-r.z);
       }
-      r.last=now;r.x=p.x;r.z=p.z;
+      r.last=now;r.x=p.x;r.z=p.z;r.tickStart=tickStart;r.drawEnd=null;
       if(r.ms<60000)return;
       const seconds=new Uint32Array(60),ends=new Float64Array(r.samples.length+1);let elapsed=0,longFrames=0;
       for(let i=0;i<r.samples.length;i++){
@@ -78685,7 +78770,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         worstMs:values[values.length-1],longFrames,
         slowestSecond:Math.min(...seconds),slowestRollingSecond,
         weakest:{ms:Math.round(ends[weakestStart]),x:r.positions[2*weakestStart],z:r.positions[2*weakestStart+1]},
-        device:r.device,frames:values.length,seconds:r.ms/1000,metres:Math.round(r.metres),width,height};
+        device:r.device,profile:r.profile,longest:r.longest,frames:values.length,seconds:r.ms/1000,metres:Math.round(r.metres),width,height};
       this.records[r.id]=result;this.run=null;
       try{localStorage.setItem(key,JSON.stringify(this.records));}catch{}
       return result;
@@ -86059,7 +86144,28 @@ window.buildBayCity = function buildBayCity(g,water) {
     c.fillStyle="#3e4d48";c.font="15px Georgia";c.fillText(garment(lead,coat),14,105);c.fillText(patient.item,14,135);
     c.font="italic 13px Georgia";c.fillText("Received, P. · Evenings",154,160);c.restore();
   }
-  window.BayWardEffects={windowPin,counter,staff,nurseColors,patients,read,garment,atDesk,overhearRound,furniture,exterior,map,ticket};
+  function dischargeCopy({patient,incident,place,vehicle,plate,admitted,reviewed}){
+    const paper=document.createElement("article"),head=document.createElement("header");
+    paper.className="discharge-copy";paper.setAttribute("aria-label","Palm County Clinic discharge copy");
+    const clinic=document.createElement("small"),title=document.createElement("h3"),date=document.createElement("span");
+    clinic.textContent="Palm County Clinic · Ward 2";title.textContent="Discharge copy";date.textContent=admitted;
+    head.append(clinic,title,date);paper.append(head);
+    const lines=document.createElement("dl");
+    function field(label,value){
+      if(!value)return;
+      const term=document.createElement("dt"),entry=document.createElement("dd");
+      term.textContent=label;entry.textContent=value;lines.append(term,entry);
+    }
+    field("Patient",patient);field("Admitted for",incident);field("Collected from",place);
+    field("Vehicle",[vehicle,plate].filter(Boolean).join(" · "));
+    paper.append(lines);
+    const followup=document.createElement("footer"),label=document.createElement("small"),status=document.createElement("span");
+    label.textContent="Walk-in follow-up";
+    status.textContent=reviewed?"Seen by Ora Bell · "+reviewed:"Bring this copy to Ora Bell in receiving.";
+    followup.append(label,status);paper.append(followup);
+    return paper;
+  }
+  window.BayWardEffects={windowPin,counter,staff,nurseColors,patients,read,garment,atDesk,overhearRound,furniture,exterior,map,ticket,dischargeCopy};
 })();
 
 ;
@@ -88283,6 +88389,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       chapter:["parcel","decide","return","closed"].includes(raw?.chapter)?raw.chapter:"",choice:["file","broadcast"].includes(raw?.choice)?raw.choice:"",
       guest:raw?.guest===true,returning:raw?.returning===true,room:null,discharges:safe(raw?.discharges)};
     data.effects=BayWardEffects.read(raw?.effects);
+    data.followups=BayClinicIntake.readFollowups(raw?.followups);
     data.yard={wallBest:safe(raw?.yard?.wallBest),dominoes:safe(raw?.yard?.dominoes)};
     data.curtainCalls=Array.isArray(raw?.curtainCalls)?[...new Set(raw.curtainCalls.filter(id=>/^(county|island)-[0-2]$/.test(id)))].slice(0,6):[];
     data.fruit=BayCartFruit.read(raw?.fruit);
@@ -90149,7 +90256,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     if(latest?.civic){
       const oldVisit=save.civic.porch,hadCards=save.civic.cardsFound,oldSupper=save.civic.supper,oldFile=save.civic.soundingFile;
+      const oldFollowups=save.civic.followups;
       if(latest.civic.rev>save.civic.rev){save.civic=BayCivicLife.read(latest.civic);if(Number.isSafeInteger(latest.wallet))save.wallet=latest.wallet;}
+      BayClinicIntake.mergeFollowups(save.civic.followups,save.civic.followups===oldFollowups?latest.civic.followups:oldFollowups);
       if(save.civic.chapter==="closed"&&save.civic.choice&&
         (oldVisit===save.civic.choice||latest.civic.chapter==="closed"&&latest.civic.choice===save.civic.choice&&latest.civic.porch===save.civic.choice))save.civic.porch=save.civic.choice;
       if(save.civic.chapter==="parcel"&&(hadCards||latest.civic.chapter==="parcel"&&latest.civic.cardsFound===true))save.civic.cardsFound=true;
@@ -94108,6 +94217,10 @@ window.buildBayCity = function buildBayCity(g,water) {
   function hasClinicTicket(){
     return clinicVisitHere&&clinicIntake.book.phase!=="idle"&&clinicIntake.book.lead===unit.lead;
   }
+  function clinicFollowup(){
+    const record=save.civic.followups[unit.lead];
+    return hasClinicTicket()&&record?.stage==="issued"&&record.id===clinicIntake.book.followup?record:null;
+  }
   function takeWaitingSeat(){
     waitingView={entryYaw:cameraRig.wantedYaw,entryElevation:cameraRig.wantedElevation};
     const seat=clinic.waitSeat;
@@ -94153,7 +94266,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(room||active||streetRisk.down||dist(hero,clinic.desk)>15)return;
       if(id==="visitor-called")speak("Ora Bell","Alma King? Come over to the blue stripe.");
       if(id==="visitor-seen")speak("Alma King","I'm here for Odessa. I brought her the bag she left on the bus.");
-      if(id==="player-called")speak("Ora Bell","You're next. Come see me at the blue stripe.");
+      if(id==="player-called")speak("Ora Bell",clinicFollowup()?"Got your discharge copy? Bring it over to the blue stripe.":"You're next. Come see me at the blue stripe.");
     }});
     if(changed){
       if(room?.place==="ward")BayClinicIntake.bindWard(room,desk);
@@ -94182,7 +94295,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       persist();
     }
     walkInTriage={phase:"called",time:0,lead:unit.lead};triageNurseLeg=0;
-    speak(rescue.nurse.name,"Come round the glass with me. Blue chair, arm on the rest.");
+    speak(rescue.nurse.name,clinicFollowup()?"Pilar sent you back? Come round the glass. I’ll take a look at her copy.":"Come round the glass with me. Blue chair, arm on the rest.");
     lastHud=-10;
   }
   function endTriage(){
@@ -94210,24 +94323,39 @@ window.buildBayCity = function buildBayCity(g,water) {
       return;
     }else{
       nurse.yaw=Math.atan2(clinic.triageChair.x-nurse.x,clinic.triageChair.z-nurse.z);
-      nurse.action=walkInTriage.phase==="reading"?"check":"desk";
+      nurse.action=walkInTriage.phase==="reading"&&!walkInTriage.paper?"check":"desk";
       nurse.motion.step(dt,0,0);
     }
     if(inTriageChair()&&walkInTriage.phase==="reading"&&triageNurseLeg===last){
       walkInTriage.time+=dt;
       if(walkInTriage.time>=4.2){
         walkInTriage.phase="ready";lastHud=-10;
-        speak(nurse.name,save.civic.effects[unit.lead]?"All done. Pilar still has your clothes at the green window.":
+        const record=clinicFollowup();
+        if(record&&walkInTriage.paper===record.id){
+          record.stage="reviewed";record.reviewDay=hours.day+1;record.reviewMinute=Math.floor(hours.minute);civicSave();
+          speak(nurse.name,"That’s my signature on the bottom line. Keep your copy. We’ve got the other one at the desk.");
+        }else speak(nurse.name,save.civic.effects[unit.lead]?"All done. Pilar still has your clothes at the green window.":
           "There, cuff’s loose. You can get up. Visiting someone? West stairs for rooms twenty-one and twenty-two.");
       }
     }
   }
   function useTriage(){
     if(!walkInTriage||walkInTriage.phase!=="called"||!onStreetFeet()||dist(hero,clinic.triage)>1.15)return false;
-    walkInTriage.phase="reading";walkInTriage.time=0;walkInTriage.entryYaw=cameraRig.wantedYaw;
+    walkInTriage.phase=clinicFollowup()?"paper":"reading";walkInTriage.time=0;walkInTriage.entryYaw=cameraRig.wantedYaw;
     walkInTriage.entryElevation=cameraRig.wantedElevation;
     Object.assign(hero,{x:clinic.triageChair.x,z:clinic.triageChair.z,yaw:clinic.triageChair.yaw});resetFeet();keys.clear();
     lastHud=-10;return true;
+  }
+  function handTriageCopy(){
+    const record=clinicFollowup();
+    if(walkInTriage?.phase!=="paper"||!record)return false;
+    if(triageNurseLeg!==triageRound.length-1)return true;
+    const nurse=rescue.nurse;
+    nurse.yaw=Math.atan2(clinic.triageChair.x-nurse.x,clinic.triageChair.z-nurse.z);
+    walkInTriage.clipboard=BayPalmClinic.receiveCopy(nurse,streetTime);
+    walkInTriage.paper=record.id;walkInTriage.phase="reading";lastHud=-10;
+    speak(rescue.nurse.name,record.place+". Yes, that’s your sheet. Rest your arm here while I take the reading.");
+    return true;
   }
   function triageCamera(out,firstPerson=false){
     const chair=clinicSeat();if(!chair)return false;
@@ -94482,11 +94610,19 @@ window.buildBayCity = function buildBayCity(g,water) {
         closePanel();restoreClinicVisit();
       }));
     }else if(clinicIntake.book.phase==="idle"&&!active&&!heat&&!rescue.dispatcher.down&&!rescue.nurse.down){
-      b.append(makeButton("Check in for a walk-in","Give Cleo your name and take a seat along the west wall.","Check in",()=>{
-        if(panel!=="clinic-desk"||!onStreetFeet()||active||heat||dist(hero,clinic.desk)>=2.35||!clinicIntake.register(unit.lead))return;
-        clinicVisitHere=true;persist();closePanel();speak("Cleo Moss","I've got your name. Take a seat by the west wall and listen for Ora.");
+      const lead=unit.lead,copy=save.civic.followups[lead],followup=copy?.stage==="issued"?copy.id:0;
+      b.append(makeButton(followup?"Check in for a follow-up":"Check in for a walk-in",followup?"Show Cleo the copy Pilar gave you.":"Give Cleo your name and take a seat along the west wall.","Check in",()=>{
+        if(panel!=="clinic-desk"||rescueContact()!=="clinic-desk"||rescue.dispatcher.down||rescue.nurse.down)return;
+        syncProgress(readSave());
+        const current=save.civic.followups[unit.lead];
+        if(lead!==unit.lead||followup!==(current?.stage==="issued"?current.id:0)||!clinicIntake.register(lead,followup)){
+          openPanel("clinic-desk",true);return;
+        }
+        clinicVisitHere=true;persist();closePanel();speak("Cleo Moss",followup?"I’ve put you down for Ora. Keep that slip with you and take a seat by the west wall.":"I've got your name. Take a seat by the west wall and listen for Ora.");
       }));
     }
+    if(save.civic.followups[unit.lead]?.stage==="ward")signedNote(b,"Pilar has your discharge copy upstairs. Take the west stairs and ask at the green counter.","Cleo Moss");
+    else dischargeDeskButton(b,false);
     if(save.rescue.ward){
       const board=BayRescue.wardPatients(save.rescue.ward).flatMap((p,i)=>p?[p.name+" · Room "+(21+i)]:[]);
       const next=BayRescue.cases.find(c=>c.id===save.rescue.ward.intake);
@@ -95565,10 +95701,45 @@ window.buildBayCity = function buildBayCity(g,water) {
     const id=worn();
     if(id!=="clinicgown"&&threads.available(save.threads,save.courts,id))save.civic.effects[unit.lead]=id;
   }
+  function dischargeDeskButton(b,atPilar){
+    const lead=unit.lead,record=save.civic.followups[lead];
+    if(!record)return;
+    const issue=record.stage==="ward";
+    if(issue&&!atPilar)return;
+    b.append(makeButton(issue?"Take your discharge copy":"Read your discharge copy",
+      issue?"Pilar tears off the patient copy. Bring it to Cleo for a follow-up.":record.place+" · Day "+record.day,
+      issue?"Take slip":"Read",()=>{
+        const current=save.civic.followups[lead];
+        if(unit.lead!==lead||current?.id!==record.id)return;
+        if(atPilar?panel!=="ward-effects"||!BayWardEffects.atDesk(room)||BayCivicLife.occupants(room)[0].down:
+            panel!=="clinic-desk"||rescueContact()!=="clinic-desk"||rescue.dispatcher.down)return;
+        if(issue&&current.stage==="ward"){current.stage="issued";civicSave();}
+        openPanel("discharge-copy");
+      }));
+  }
+  function dischargeMotor(record){
+    if(!record.key||!save.motorBook.titles[record.key]?.lost||save.motorBook.titles[record.key].plate!==record.plate)return null;
+    const v=cars.find(c=>c.garageKey===record.key);
+    return privateMotor(v)&&!motorInUse(v)?v:null;
+  }
+  function showDischargeCopy(b){
+    const record=save.civic.followups[unit.lead],when=(day,minute)=>"Day "+day+" · "+BayHours.time(minute);
+    b.append(BayWardEffects.dischargeCopy({patient:BaySecondUnit.names[unit.lead],incident:record.cause,place:record.place,
+      vehicle:record.vehicle,plate:record.plate,admitted:when(record.day,record.minute),
+      reviewed:record.stage==="reviewed"?when(record.reviewDay,record.reviewMinute):""}));
+    if(!active&&dischargeMotor(record)){
+      b.append(makeButton("Mark Portside Recovery","Della has the recovery desk for "+record.plate+".","Mark map",()=>{
+        const current=save.civic.followups[unit.lead],v=current?.id===record.id&&dischargeMotor(current);
+        if(panel==="discharge-copy"&&v&&!active)clockPin(motorPin(v));
+      }));
+    }
+    b.append(makeButton("Put away the copy",record.stage==="reviewed"?"Ora has signed the follow-up.":"Cleo takes follow-ups at reception downstairs.","Fold",closePanel));
+  }
   function showWardEffects(b){
     const lead=unit.lead,coat=save.civic.effects[lead],patient=BayWardEffects.patients[lead];
+    dischargeDeskButton(b,true);
     if(!coat){
-      signedNote(b,"All clear under your name. If another parcel comes down from the ward, I’ll keep it here.","Pilar · Evening desk");
+      signedNote(b,save.civic.followups[lead]?"Your clothes have all been collected.":"All clear under your name. If another parcel comes down from the ward, I’ll keep it here.","Pilar · Evening desk");
       b.append(makeButton("Back to the ward","Discharge doors at the end of the hall.","Leave desk",closePanel));return;
     }
     const label=BayWardEffects.garment(lead,coat),canvas=document.createElement("canvas");
@@ -99796,6 +99967,13 @@ window.buildBayCity = function buildBayCity(g,water) {
       !needle&&!active?.take&&!broadcastDesk.mix&&!theatre.run&&!aprons.round&&motion.lift<1.35;
   }
   function clinicDoor(){return {x:clinic.door.x,z:clinic.door.z+1.5,yaw:0};}
+  function recordClinicAdmission(cause){
+    const p=pos(),v=car||(cause==="Struck by traffic"?streetRisk.striker:null),old=save.civic.followups[unit.lead];
+    save.civic.followups[unit.lead]={id:Math.max(Date.now(),(old?.id||0)+1),stage:"ward",cause,
+      place:BayStreetNames.through(p,p.yaw)||district(p),vehicle:v?(v.badge||genres[v.kind]?.name||"Road vehicle"):"",
+      plate:v?BayStreetCars.plateFor(v):"",key:car&&save.motorBook.titles[car.garageKey]?car.garageKey:"",
+      day:hours.day+1,minute:Math.floor(hours.minute),reviewDay:0,reviewMinute:0};
+  }
   function trafficDamage(amount,reason,custody=false,impactYaw=hero.yaw,force=1.6,side=0){
     if(!streetRisk.hit(amount))return;
     lastHud=-10;
@@ -99808,7 +99986,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     streetRisk.down=down;if(!car){hero.down=down;down.appearance=streetAppearance(hero);BayStreetAction.startFall(down,impactYaw,force,side,hero.yaw);}
     if(transit.engaged)transit.releaseForBust();
     if(custody)lockupStart();
-    else{holdWardEffects();save.civic.discharges++;save.civic.room=BayCivicLife.record(BayCivicLife.spawn("ward"));civicSave();}
+    else{recordClinicAdmission(reason);holdWardEffects();save.civic.discharges++;save.civic.room=BayCivicLife.record(BayCivicLife.spawn("ward"));civicSave();}
     // Commit the destination before the fade finishes, including a reload during the fade.
     if(heat===6)try{localStorage.setItem("sundownBay.countyWarrant.v1","");}catch{}
     keys.clear();streetAction.equip(0);if(document.pointerLockElement)releaseMouse();
@@ -104864,7 +105042,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         peds.push({...julesBody,shirt:personColors[2][1],skin:personColors[2][0]});
     }
     return {mode:modeName,airFleet:play?airFleet:null,countyCrew:play&&countyCrew.site?countyCrew:null,walkerIndex,romyHome:modeName==="street"&&play?(minutePassenger()||romyOutside()||(campaign.scene?.id==="walkHomeDoor"?homeWalk:null)):null,payroll:modeName==="street"?(active?.featurePrint?.ride||active?.payroll||payrollReceipt||printAftermath||lastPayroll()):null,streetAction:play&&modeName==="street"?streetAction:null,cx,cz,scale,solids,threads:play?{site:threads.site,strip:modeName==="street"&&dist(pos(),threads.site)<80?featuredStrip():null}:null,coffee:play?coffee:null,curbWire:play?curbWire:null,wireTV:play&&modeName==="street"?updateWireTV(streetTime):null,campana:play?campana:null,paletaHeld:play&&paletaOnFoot()?campanaHeld():null,gutters:play?gutters:null,crew:play?{lead:unit.lead,otherLook:worn(unit.other),other:otherBody,afternoon,ride:otherCar,finder:!!unit.eye,met:unit.met,desk:scoutDesk,outing:windowRide,print:scoutHouseCard()}:null,rainWalk:play?rainWalk:null,buttonwood:play?works:null,brisas:play?club:null,palmHouse:play?palm:null,palmDiner:play?BayPalmRoom.frameState(palm,pos()):null,
-      triageSeat:play&&clinicSeat(),keyPrints:play&&modeName==="street"&&save.rescue.laundry?.stage==="filed"?save.rescue.laundry:null,
+      triageSeat:play&&clinicSeat(),clinicExam:play&&walkInTriage,keyPrints:play&&modeName==="street"&&save.rescue.laundry?.stage==="filed"?save.rescue.laundry:null,
       palmPeople:play&&modeName==="street"?BayPalmRoom.nearPeople(palm,hero).map(a=>({a,opts:BayPalmRoom.poseOptions(palm,a,worn(),personColors)})):null,motorSales:play?gull.render:null,dealerCrew:play?gull:null,gullPeople:play&&modeName==="street"?gullActors.concat(gull.exchange?.ready?[hero]:[]).map(a=>({a,opts:gullPose(a)})):null,motos:play?motos:null,rescue:play?rescue:null,airLine:play?airLine:null,airCrew,airCarried:save.airmail.bag&&onStreetFeet()?hero:null,courts,pickup,valet,skate:play?skate:null,deckHand:skateCarried()?hero:null,deckSeat:stowedDeck(),keyMapActor:exchangingKey()?keyMapActor:null,streetCar:car,motorists:modeName==="street"&&play?motoristsNear(q=>Math.abs(q.x-cx)<88&&Math.abs(q.z-cz)<88,.05):[],player:{x:p.x,y:p.y,z:p.z,yaw:p.yaw,down:hero.down,kit:worn(),lead:unit.lead,neighborPose:helloPose,skin:unit.lead==="guest"?personColors[0][0]:BayExposureArt.palette[0],shirt:BayThreadsArt.colors[worn()]||BayCourtPlayers.kitColors[worn()]||(unit.lead==="guest"?personColors[0][1]:BayExposureArt.palette[1]),driving,kind:car?.kind,color:displayCar?.color||"#99ebc6",motion,damage:car?.damage,towRig:car?.towRig,
       steer:car?.steer,brakes:car?.brakes,handbrake:car?.handbrake,reversing:car?.reversing,flatSide:car?.flatSide,passengerDoor:car?.passengerDoor,inCabin:!!windowRide?.held&&windowRide.seat>.54||!!airLine.player&&!airLine.transfer||transit.aboard||(!!transfer||cabs.playerHeld)&&(motion.ride?.seat||0)>.54},skids,story:active?.story,pressVan,
       summerCaps:play?summerCaps:null,portSpur:play?spur:null,redCork:play,angling:active?.angling,coastCup:play?cup:null,oceanBeat:play?beat:null,engineCompany:play?company:null,sevenScene,starlite:play?starliteSite:null,starliteVisit:theatre.visit,starliteFrame:theatreFilm,atProjector:!!theatre.run,starliteLit:cityDusk()>.28,pavement:play?pavement:null,cabService:play?cabs:null,cineSecond:!!save.cab.reel,recovery:play?recovery:null,
@@ -107286,6 +107464,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(walkInTriage){
       const phase=walkInTriage.phase,atSeat=dist(hero,clinic.triage)<=1.15;
       if(phase==="called")contextHint(atSeat?"F":"",atSeat?"Sit in the blue triage chair":"Walk around the glass to the blue chair");
+      else if(phase==="paper")contextHint(triageNurseLeg===triageRound.length-1?"F":"E",triageNurseLeg===triageRound.length-1?"Hand Ora your discharge copy":"Ora is coming to the chair · Stand up");
       else contextHint("F",phase==="ready"?"Check complete · Stand up":"Ora is taking your vitals · Stand up");
     }
     else if(lobbyAction)contextHint(...lobbyAction);
@@ -108862,8 +109041,11 @@ window.buildBayCity = function buildBayCity(g,water) {
           control.querySelector("em").textContent="Start";control.disabled=!frameCheckId();return;
         }
         const mode=frameCheckId();if(!mode)return;
-        const device=BayFrameCheck.device(isTop()?null:view.gl,globalThis.navigator?.userAgent||"");
-        frameCheck.start(mode,view.rasterActive&&!isTop()?device+" · Street CPU raster":device);closePanel();
+        const browser=globalThis.navigator,device=BayFrameCheck.device(isTop()?null:view.gl,browser?.userAgent||"");
+        const script=document.querySelector?.('script[src^="sundown.js?v="]')?.getAttribute("src");
+        const profile={build:script?.match(/^sundown\.js\?v=([a-f0-9]{16})$/)?.[1],
+          threads:browser?.hardwareConcurrency,memoryGiB:browser?.deviceMemory};
+        frameCheck.start(mode,view.rasterDisplayed&&!isTop()?device+" · Street CPU raster":device,profile);closePanel();
         note(mode+" · Frame check","Play for one minute. Results are in Settings → Performance.",3);
       });
     control.id="start-frame-check";control.disabled=!running&&!id;fold.append(control);
@@ -108871,8 +109053,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     for(const [name,record] of records){
       const result=document.createElement("details"),heading=document.createElement("summary"),score=document.createElement("strong");
       result.className="frame-result";heading.textContent=name;score.textContent=record.fps+" FPS";heading.append(score);
-      const metrics=document.createElement("dl");
+      const metrics=document.createElement("dl"),lines=["Sundown Bay · "+name,record.fps+" FPS average"];
       function metric(label,value){
+        lines.push(label+" · "+value);
         const pair=document.createElement("div"),term=document.createElement("dt"),number=document.createElement("dd");
         term.textContent=label;number.textContent=value;pair.append(term,number);metrics.append(pair);
       }
@@ -108884,7 +109067,33 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(p&&[p.x,p.z,p.ms].every(Number.isFinite))metric("Low point",(p.ms/1000).toFixed(1)+" s, "+(BayStreetNames.mapLabel(p)||district(p)));
       metric("Distance",record.metres+" m");metric("Resolution",record.width+" × "+record.height);
       if(record.device)metric("Renderer",record.device);
-      result.append(heading,metrics);fold.append(result);
+      if(Number.isFinite(record.seconds))lines.push("Duration · "+record.seconds.toFixed(1)+" s");
+      const profile=record.profile,long=record.longest;
+      lines.push("Build · "+(profile?.build||"Unrecorded"));
+      if(Number.isFinite(profile?.threads))lines.push("Browser-reported CPU threads · "+profile.threads);
+      if(Number.isFinite(profile?.memoryGiB))lines.push("Browser-reported memory · "+profile.memoryGiB+" GiB");
+      if(Number.isFinite(record.worstMs))lines.push("Longest frame interval · "+record.worstMs.toFixed(1)+" ms"+
+        (Number.isFinite(long?.atMs)?" at "+(long.atMs/1000).toFixed(2)+" s":""));
+      if(Number.isFinite(long?.gameMs)&&Number.isFinite(long.afterDrawMs)){
+        lines.push("Game callback through scene draw · "+long.gameMs.toFixed(1)+" ms",
+          "After scene draw until next callback · "+long.afterDrawMs.toFixed(1)+" ms",
+          "Scene during that interval · "+long.path+" · "+long.width+" × "+long.height+" · "+Math.round(long.fit*100)+"% of "+long.viewportW+" × "+long.viewportH,
+          "Intervals use animation frame timestamps. Callback timings include elapsed waits. GPU completion time is unavailable.");
+      }else lines.push("Callback timing for the longest interval was unavailable.");
+      const tools=document.createElement("div"),copy=document.createElement("button"),status=document.createElement("span"),box=document.createElement("textarea");
+      tools.className="frame-export";copy.className="frame-copy";copy.type="button";copy.textContent="Copy frame report";
+      status.setAttribute("role","status");box.setAttribute("aria-label",name+" frame report");box.readOnly=true;box.hidden=true;
+      copy.addEventListener("click",async()=>{
+        const report=lines.join("\n");
+        try{
+          await globalThis.navigator.clipboard.writeText(report);
+          status.textContent="Report copied.";box.hidden=true;
+        }catch{
+          box.value=report;box.hidden=false;box.focus();box.select();
+          status.textContent="Report selected. Use your device’s Copy command.";
+        }
+      });
+      tools.append(copy,status,box);result.append(heading,metrics,tools);fold.append(result);
     }
   }
   let pickingRidePin=false,disposePauseMenu=null,menuTab="",friendTabBody=null;
@@ -109599,6 +109808,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(next==="home-deck"&&!atHomeDeck())return;
     if(next==="cart-fruit"&&!byFruitCart())return;
     if(next==="ward-effects"&&(!BayWardEffects.atDesk(room)||BayCivicLife.occupants(room)[0].down))return;
+    if(next==="discharge-copy"&&(!save.civic.followups[unit.lead]||save.civic.followups[unit.lead].stage==="ward"||
+      !(BayWardEffects.atDesk(room)||rescueContact()==="clinic-desk")))return;
     if(next==="motor-keys"&&!keyDesk())return;
     if(next==="pelican-jacket"&&(save.civic.cardsFound||!atJacketBench()))return;
     if(next==="pelican-porch"&&!atPelicanPorch())return;
@@ -109925,6 +110136,8 @@ window.buildBayCity = function buildBayCity(g,water) {
         "Mara and Dalia, the sheet’s still here. Meet me by the tide board when you can. I’ll bring the paper.","Your handwriting · Back of a ferry stub");
     }else if(next==="ward-effects"){
       title="Patient belongings";kicker="Palm County Clinic · Evening desk";showWardEffects(b);
+    }else if(next==="discharge-copy"){
+      title="Discharge copy";kicker="Palm County Clinic · Patient file";showDischargeCopy(b);
     }else if(next==="filed-soundings"){
       title="Island channel soundings";kicker=save.civic.soundingFile==="public"?"Marlin Pier":"Pelican Cut field station";
       showSoundingSheet(b);
@@ -110467,7 +110680,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(handled.has(ev.code))ev.preventDefault();
       if(!ev.repeat&&(ev.code==="KeyF"||ev.code==="KeyE")){
         if(waitingView){clinicIntake.stand();leaveWaitingSeat();persist();}
-        else endTriage();
+        else if(ev.code!=="KeyF"||!handTriageCopy())endTriage();
       }
       return;
     }
@@ -111072,6 +111285,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     return travel?(isTop()?"Overhead ":"Street ")+travel:"";
   }
   function tick(now){
+    const checkStarted=frameCheck.run?performance.now():undefined;
     requestAnimationFrame(tick);
     if(friendDrive.isShared||friendWorld.live)syncFriendWorld(now);
     if(play&&pendingCivicBooking&&!streetRisk.down&&!panel&&!campaign.scene&&!campaign.table)restoreCivicRoom();
@@ -111108,7 +111322,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       else if(frameCheckId()!==frameCheck.run.id){
         frameCheck.run=null;note("Frame check stopped","The camera view or travel mode changed.",3);
       }else{
-        const surface=!isTop()&&view.rasterActive?view.raster.canvas:lookSurface(),result=frameCheck.frame(now,pos(),surface.width,surface.height);
+        const surface=!isTop()&&view.rasterDisplayed?view.streetRaster.canvas:lookSurface(),result=frameCheck.frame(now,pos(),surface.width,surface.height,checkStarted);
         if(result)note("Frame check · "+result.fps+" FPS","Settings → Performance · "+result.metres+" metres",4);
       }
     }
@@ -111346,6 +111560,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(needle&&!panel){if(now-lastCabinetStreet<150)return;lastCabinetStreet=now;}
     if(play&&!panel)(isTop()?overheadResolution:streetResolution).sample(raw);
     renderWorld(dt,streetTime);
+    if(frameCheck.run&&frameCheck.run.tickStart!=null){
+      const end=performance.now(),top=isTop(),raster=!top&&view.rasterDisplayed;
+      const fit=raster&&innerWidth>=1000&&innerHeight>=500?(view.frameFit||1):1;
+      frameCheck.sceneDrawn(end,top?"Overhead Canvas 2D":raster?"Street CPU raster":"Street WebGL",
+        raster?view.streetRaster.canvas:lookSurface(),fit,innerWidth,innerHeight);
+    }
     if(!panel&&skateTape.active)skateTape.sample(streetTime,!isTop()&&view.rasterActive?view.raster.canvas:lookSurface(),isTop()?null:$("sky"));
     if(skateProof)BaySkateFilm.paint(skateProof.canvas,skateReel,(now-skateProof.start)/1000);
   }
