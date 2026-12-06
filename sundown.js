@@ -106509,6 +106509,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     else if(wagesHere)contextHint("G","Romy’s wage book");
     else if(atThreads())contextHint("F","Cora Vidal · Low Tide Exchange");
     else if(curbPrompt)contextHint(...curbPrompt);
+    else if(motorRun?.roomId!=null&&localRun&&!localRun[0])contextHint("","");
     else if(localRun)contextHint(...localRun);
     else if(!active&&!panel&&onStreetFeet()&&lendingSite(nearby)&&dist(hero,nearby)<2.8)contextHint("E",vehicleEntryLabel(nearby));
     else if(luggageHint)contextHint(...luggageHint);

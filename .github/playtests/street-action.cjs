@@ -288,9 +288,18 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
   await js(`m.ren=m.people.find(p=>p.name==='Ren');Object.assign(m.car,{x:148.65,z:32,yaw:0});BayDriving.settle(m.car);
     Object.assign(m.ren,{x:153.5,z:33,yaw:Math.PI,wait:90});true`);
   await tap("KeyN");await waitFor("localStorage.getItem('sundownBay.neighbors.guest.ren.met')==='1'");
-  await js("m.car.z=64;true");await waitFor("!m.ren.neighborPose&&!m.ren.neighborTalking");
-  await js("Object.assign(m.car,{x:148.65,z:43,yaw:Math.PI,speed:14,vz:-14,vx:0});true");
-  await tap("KeyH");await waitFor("m.ren.hornPose?.kind==='wave'&&m.ren.hornPose.age>.22",10000);await snap("horn-wave");
+  await js("m.car.z=64;true");
+  await waitFor("!m.ren.neighborPose&&!m.ren.neighborTalking&&!m.ren.curbAim&&m.streetTime>=(m.ren.nextHornLook||0)");
+  // An approaching fast car invites bystanders to film for Bay Wire. Sound the
+  // horn just after passing Ren so he is free to answer from the pavement.
+  await js("m.beforeRenHorn=m.car.hornAt;Object.assign(m.car,{x:m.ren.x-6.9,z:m.ren.z+.7,yaw:0,speed:13,vz:13,vx:0});true");
+  await tap("KeyH");
+  try{await waitFor("m.car.hornAt!==m.beforeRenHorn&&m.ren.hornPose?.kind==='wave'&&m.ren.hornPose.age>.22",10000);}
+  catch(error){throw Error(error.message+" · Ren pass "+JSON.stringify(await js(`({
+    horn:m.car.hornAt,previous:m.beforeRenHorn,range:Math.hypot(m.car.x-m.ren.x,m.car.z-m.ren.z),
+    speed:m.car.speed,filming:!!m.ren.curbAim,startled:!!m.ren.startle,gesture:m.ren.neighborPose?.kind,
+    nextHorn:m.ren.nextHornLook,streetTime:m.streetTime})`)));}
+  await snap("horn-wave");
   assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);
   console.log("PASS met Ren through the car window, drove on and received a recognition wave on the return pass",mode);
   const bouquet=mode==="street"?"marlin":"wheel",markOther=bouquet==="marlin"?"Digit2":"Digit1";

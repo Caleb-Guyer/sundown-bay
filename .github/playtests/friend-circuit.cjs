@@ -88,7 +88,7 @@ module.exports=async function circuit(host,driver,spectator,{wait,click}){
     }
     await spectator.tap("KeyJ");await wait(spectator,'document.querySelector("#pause-tab-motors")');
     await spectator.read('document.querySelector("#pause-tab-motors").click()');
-    await wait(spectator,'document.querySelectorAll("#palma-timing-sheet tbody tr").length===5&&document.querySelector("#palma-timing-sheet header").innerText.includes("Race result")');
+    await wait(spectator,'document.querySelectorAll("#palma-timing-sheet tbody tr").length===5&&document.querySelector("#palma-timing-sheet header span").textContent==="Race result"');
     const names=await spectator.read('[...document.querySelectorAll("#palma-timing-sheet tbody tr")].map(r=>r.cells[1].textContent)');
     for(const name of ["Ada Ríos","Leon Vale","Tess Ward"])assert(names.includes(name));
     if(round)await spectator.capture("meetup-palma-timing-sheet.jpg");
