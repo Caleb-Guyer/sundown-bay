@@ -56601,6 +56601,31 @@ window.buildBayCity = function buildBayCity(g,water) {
       x+=advance;
     }
   }
+  // Five-cell vinyl lettering for signs that must read from the public entrance.
+  const vinyl={
+    A:["010","101","111","101","101"],C:["111","100","100","100","111"],
+    D:["110","101","101","101","110"],E:["111","100","110","100","111"],
+    H:["101","101","111","101","101"],I:["111","010","010","010","111"],
+    K:["101","101","110","101","101"],L:["100","100","100","100","111"],
+    N:["1001","1101","1011","1001","1001"],O:["111","101","101","101","111"],
+    P:["111","101","111","100","100"],R:["110","101","110","101","101"],
+    T:["111","010","010","010","010"],W:["10001","10001","10101","10101","01010"],
+    2:["111","001","111","100","111"],7:["111","001","010","010","010"],
+    " ":["0","0","0","0","0"]
+  };
+  function blockLetters(g,face,text,x,y,cell,ink){
+    const letters=Array.from(text,ch=>vinyl[ch]);
+    let left=x-cell*.5*letters.reduce((n,rows)=>n+rows[0].length+1,-1);
+    for(const rows of letters){
+      for(const r of BayMesh.glyphRects(rows))panel(g,face,left+(r.x+r.w/2)*cell,y+(2.5-r.y-r.h/2)*cell,r.w*cell,r.h*cell,ink);
+      left+=(rows[0].length+1)*cell;
+    }
+  }
+  function directionArrow(g,face,x,y,side,ink){
+    panel(g,face,x-.085*side,y,.34,.126,ink);
+    g.tri(face(x+.005*side,y+.194),face(x+.28*side,y),face(x+.005*side,y-.194),ink);
+  }
+  const signWhite="#fff5d5";
   function sprig(g,f,u,v,size,c){
     const p=(a,b,d,e,w)=>line(g,f,u+a*size,v+b*size,u+d*size,v+e*size,w*size,c);
     p(0,-.42,.02,.19,.083);
@@ -56641,7 +56666,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     });
     model("palm-clinic-pulse",g=>panel(g,display,.192,1.482,.046,.032,"#e9efbd"));
     model("palm-clinic-readout",g=>{
-      word(g,display,"72",.065,1.393,.152,"#c5efbc");
+      blockLetters(g,display,"72",.075,1.393,.038,"#e0ffc9");
       line(g,display,-.224,1.386,-.168,1.386,.015,"#a3dcaf");
       line(g,display,-.168,1.386,-.141,1.432,.015,"#a3dcaf");
       line(g,display,-.141,1.432,-.111,1.361,.015,"#a3dcaf");
@@ -56780,7 +56805,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     g.box(x,.645,z,2.98,.90,.44,color.teal);g.box(x,.265,z+.224,2.96,.15,.035,color.steel);
     g.box(x,1.135,z,3.14,.09,.53,color.shell);g.box(x,1.193,z,3.18,.031,.55,color.paper);
     for(const xx of [-95.84,-95.57,-95.30])g.box(xx,.69,z+.230,.034,.58,.036,color.green);
-    g.box(-94.48,.75,z+.251,1.45,.30,.041,color.cream);word(g,north(-94.48,z+.275),"RECEPTION",0,.75,.133,color.ink);
+    g.box(x,.75,z+.251,2.58,.48,.041,signWhite);
+    blockLetters(g,north(x,z+.279),"RECEPTION",0,.75,.066,"#182f36");
     // An angled dispatch radio, spiral-bound log, call bell and brass number clip.
     g.box(-93.55,1.27,z,.35,.114,.23,color.ink);g.box(-93.55,1.344,z,.30,.035,.175,color.navy);
     for(let i=0;i<3;i++)g.box(-93.65+.082*i,1.365,z+.048,.047,.016,.033,i===0?color.pink:color.mint);
@@ -56816,18 +56842,16 @@ window.buildBayCity = function buildBayCity(g,water) {
     const clock=north(-94.25,54.785);rosette(g,clock,0,1.46,.196,color.steel);const face=north(-94.25,54.792);
     rosette(g,face,0,1.46,.16,color.paper);line(g,face,0,1.46,-.08,1.51,.019,color.navy);line(g,face,0,1.46,.01,1.58,.016,color.navy);
     // From the front doors the public stair is to the right, beyond the blue seats.
-    for(const x of [-95.96,-94.32])g.box(x,2.99,54.89,.035,.21,.035,color.steel);
-    g.box(-95.14,2.73,54.89,2.32,.43,.09,color.teal);
+    for(const x of [-96.22,-94.06])g.box(x,3.22,54.89,.035,.32,.035,color.steel);
+    g.box(-95.14,2.83,54.89,3.30,.53,.09,"#194643");
     const upstairs=north(-95.14,54.944);
-    word(g,upstairs,"WARD 2",-.17,2.73,.20,color.cream);
-    line(g,upstairs,.64,2.73,.99,2.73,.036,color.cream);
-    line(g,upstairs,.86,2.84,.99,2.73,.036,color.cream);line(g,upstairs,.99,2.73,.86,2.62,.036,color.cream);
+    blockLetters(g,upstairs,"WARD 2",-.26,2.83,.088,signWhite);
+    directionArrow(g,upstairs,1.14,2.83,1,signWhite);
     // Visitors and walk-in patients split here. This lower board matches the blue floor stripe.
-    g.box(-95.14,2.37,54.89,2.32,.29,.09,"#406981");
+    g.box(-95.14,2.285,54.89,3.30,.52,.09,"#254c65");
     const intake=north(-95.14,54.946);
-    word(g,intake,"WALK IN",.18,2.37,.15,color.cream);
-    line(g,intake,-.65,2.37,-.98,2.37,.036,color.cream);
-    line(g,intake,-.85,2.47,-.98,2.37,.036,color.cream);line(g,intake,-.98,2.37,-.85,2.27,.036,color.cream);
+    blockLetters(g,intake,"WALK IN",.27,2.285,.085,signWhite);
+    directionArrow(g,intake,-1.24,2.285,-1,signWhite);
     // Card rail faces the waiting room. Its postcards arrive after a completed shift.
     g.box(-95.54,1.28,54.795,.75,.035,.058,color.terra);
   }
@@ -56987,14 +57011,14 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(cut)return;
     // The old dispatch counter also takes walk-ins. The hanging board faces the front doors.
     const x=-92.22,z=56.60;
-    for(const u of [-.70,.70])g.box(x+u,3.23,z,.025,.47,.025,color.steel);
-    g.box(x,2.80,z,2.04,.55,.08,color.ink);
+    for(const u of [-1.04,1.04])g.box(x+u,3.23,z,.035,.47,.035,color.steel);
+    g.box(x,2.80,z,2.86,.56,.08,"#223c42");
     const f=north(x,z+.045);
-    panel(g,f,-.77,2.80,.32,.34,color.teal);
-    panel(g,north(x,z+.054),-.77,2.80,.21,.069,color.cream);
-    panel(g,north(x,z+.055),-.77,2.80,.069,.21,color.cream);
-    word(g,f,"CHECK IN",.16,2.83,.155,color.cream);
-    panel(g,f,.16,2.665,1.34,.024,color.pink);
+    panel(g,f,-1.13,2.80,.44,.44,"#356864");
+    const cross=north(x,z+.058);
+    panel(g,cross,-1.13,2.80,.34,.114,signWhite);
+    panel(g,cross,-1.13,2.80,.114,.34,signWhite);
+    blockLetters(g,f,"CHECK IN",.23,2.80,.071,signWhite);
   }
   function interior(g,cut=false){
     for(const xx of [-98.12,-95.88,-93.64,-91.40])flat(g,xx-.012,xx+.012,39.79,59.17,.165,"#b4ac9b");
