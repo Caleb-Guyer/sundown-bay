@@ -115,7 +115,10 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
       for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
     }
     assert(await js("document.activeElement==="+checkIn),"Walk-in registration is keyboard-accessible");
-    for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+    const enter={key:"Enter",code:"Enter",windowsVirtualKeyCode:13};
+    // Chromium dispatches the native button's activating keypress from the Enter text.
+    await send("Input.dispatchKeyEvent",{type:"keyDown",...enter,text:"\r",unmodifiedText:"\r"});
+    await send("Input.dispatchKeyEvent",{type:"keyUp",...enter});
     await verify("document.querySelector('#panel').hidden");
     const approach=await js("BayPalmClinic.site.waitApproach");
     await walkToward(-96.90,57.77);
