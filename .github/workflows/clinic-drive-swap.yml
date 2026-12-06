@@ -1,0 +1,95 @@
+name: Trace four seconds of Street driving
+on:
+  push:
+    branches: [perf/clinic-drive-swap]
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    name: Street launch · ${{ matrix.order }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    strategy:
+      fail-fast: false
+      matrix:
+        order: ['angle cpu cpu angle', 'cpu angle angle cpu']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c12f49fdc4dc18dd041d13a23230a3fdeff05fd6
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: b8a917f839287cd9edd7d61b8c965e0e788e2b49
+          path: baseline-release
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d392abea36da2b7f812b4beaa28a1678ffc95859
+          path: historical-trace
+          persist-credentials: false
+          sparse-checkout: .github/benchmarks
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: diagnostic
+          persist-credentials: false
+          sparse-checkout: .github/benchmarks
+      - name: Install the existing drive and compositor trace
+        run: |
+          mkdir -p "$RUNNER_TEMP/launches"
+          { lscpu | grep 'Model name'; google-chrome --version; } | tee "$RUNNER_TEMP/launches/host.txt"
+          python3 baseline-release/build_bundle.py
+          git -C baseline-release diff --exit-code -- index.html style.css sundown.js
+          cp baseline-release/.github/benchmarks/chromebook.cjs .github/benchmarks/launch-walk.cjs
+          cp baseline-release/.github/benchmarks/drive.cjs .github/benchmarks/
+          cp baseline-release/.github/playtests/{frame-check,coast-driver}.cjs .github/playtests/
+          cp historical-trace/.github/benchmarks/ocean-trace.cjs .github/benchmarks/
+          cp diagnostic/.github/benchmarks/clinic-drive-swap.cjs .github/benchmarks/chromebook.cjs
+          node .github/benchmarks/ocean-trace.cjs --install
+          node .github/benchmarks/chromebook.cjs install
+          for file in .github/benchmarks/{launch-walk,drive,ocean-trace,chromebook}.cjs .github/playtests/live.cjs; do node --check "$file"; done
+      - name: Repeat the same four-second keyboard launch
+        env:
+          ORDER: ${{ matrix.order }}
+        run: |
+          set -o pipefail
+          status=0
+          index=0
+          root="$RUNNER_TEMP/launches"
+          for arm in $ORDER; do
+            index=$((index+1))
+            dir="$root/$index-$arm"
+            mkdir -p "$dir"
+            echo "$arm" > .github/benchmarks/compositor
+            if RUNNER_TEMP="$dir" python3 .github/benchmarks/chromebook-runner.py street public 2>&1 | tee "$dir/frames.log"; then
+              if ! RUNNER_TEMP="$dir" python3 historical-trace/.github/benchmarks/ocean-trace-summary.py ||
+                 ! RUNNER_TEMP="$dir" python3 diagnostic/.github/benchmarks/clinic-drive-swap.py sample; then status=1; fi
+            else
+              status=1
+            fi
+          done
+          exit "$status"
+      - name: Compare the four launches
+        if: always()
+        env:
+          ORDER: ${{ matrix.order }}
+        run: |
+          set -o pipefail
+          python3 diagnostic/.github/benchmarks/clinic-drive-swap.py $ORDER | tee "$RUNNER_TEMP/launches/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Street launch - ${{ matrix.order }}
+          path: |
+            ${{ runner.temp }}/launches/host.txt
+            ${{ runner.temp }}/launches/summary.md
+            ${{ runner.temp }}/launches/*/result.json
+            ${{ runner.temp }}/launches/*/sample.json
+            ${{ runner.temp }}/launches/*/drive.jpg
+            ${{ runner.temp }}/launches/*/frames.log
+            ${{ runner.temp }}/launches/*/ocean-frames.json
+            ${{ runner.temp }}/launches/*/ocean-summary.json
+            ${{ runner.temp }}/launches/*/ocean-timing.json.gz
+          retention-days: 7
