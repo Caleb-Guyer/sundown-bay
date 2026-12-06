@@ -4,14 +4,23 @@ const coastKeys=require("./coast-driver.cjs");
 // The recorded route follows pavement through the five posted intersections.
 // Extend past the last flag so the pilot keeps rolling through the finish line.
 function mileRoad(){
-  const coordinates=[[1,-50],[1,-5],[1,.8],[6,1],[18,0],[65,0],[70,.6],[72.2,2],[73.2,5],
-    [73.2,66],[73.6,71.2],[76.3,73.1],[83,72.4],[133,72.5],[139,73.1],[142,74.4],
+  const coordinates=[[1,-50],[1,-8],[1.4,-4.3],[2.8,-2.6],[6.3,-1.52],[18,-1.52],[65,0],[70,.6],[72.2,2],[73.2,5],
+    [73.2,65],[73.8,68.8],[76.3,70.4],[83,70.8],[133,72.5],[139,73.1],[142,74.4],
     [143.8,77.5],[144.4,83],[143,132],[143,146],[143,153]];
   const track=BayCab.track(coordinates.map(([x,z])=>({x,z})));
   return {track,sample(at,lane=0){
     const p=track.sample(at);
     p.x+=Math.cos(p.yaw)*lane;p.z-=Math.sin(p.yaw)*lane;return p;
   }};
+}
+
+function mileInputs(map,pilot,road,keyboard){
+  const clock=map.coastCup.clock;
+  // If the lead car has stopped at the intersection, use the race pilot's
+  // passing manoeuvre until we're clear, then resume normal following distance.
+  if(clock>(pilot.anchor?.clock??clock)+2&&Math.abs(map.streetCar.speed)<.95)pilot.passUntil=clock+4.5;
+  pilot.cruise=!(clock<pilot.passUntil);
+  return keyboard(map,pilot,road);
 }
 
 async function marqueeMile({js,key,tap,verify,snap,mode}){
@@ -21,20 +30,20 @@ async function marqueeMile({js,key,tap,verify,snap,mode}){
     Object.assign(q.parkCar,p);BayDriving.settle(q.parkCar);
     const step=BayMotorPark.Run.prototype.step;
     BayMotorPark.Run.prototype.step=function(){if(this.event.id==="neon")q.mile=this;return step.apply(this,arguments);};
-    const road=(${mileRoad})();const pilot={cruise:true};
-    q.mileKeys=()=>(${coastKeys})({...q.radar,streetCar:q.parkCar,cars:q.fleet,
-      coastCup:{phase:"race",clock:q.mile.time}},pilot,road);
+    const road=(${mileRoad})();const pilot={cruise:true},keyboard=(${coastKeys}),choose=(${mileInputs});
+    q.mileKeys=()=>choose({...q.radar,streetCar:q.parkCar,cars:q.fleet,
+      coastCup:{phase:"race",clock:q.mile.time}},pilot,road,keyboard);
   }`);
   await verify("q.driver===q.parkCar&&document.querySelector('#context').innerText.includes('Marquee Mile')");
   await tap("KeyH");await verify("q.mile?.mileRival?.v?.garageKey==='marquee-mile/paz'&&document.querySelector('#objectiveTag').textContent==='Marquee Mile'");
   await verify("!document.querySelector('#motorPosition').hidden&&document.querySelector('#motorPosition').textContent.endsWith(' / 2')");
   await snap("marquee-mile-grid");
-  const held=new Set(),deadline=Date.now()+155000,gates=new Set();let photographed=false;
+  const held=new Set(),deadline=Date.now()+155000,gates=new Set();let photographed=false,latest;
   try{
     while(Date.now()<deadline){
       const step=await js(`({gate:q.mile.gate,done:q.mile.finish!==null,keys:q.mile.time<0?[]:q.mileKeys(),active:document.querySelector('#objectiveTag').textContent,
-        rival:q.mile.mileRival.at,player:q.mile.progress,x:q.parkCar.x,z:q.parkCar.z})`);
-      gates.add(step.gate);
+        elapsed:q.mile.time,rival:q.mile.mileRival.at,player:q.mile.progress,x:q.parkCar.x,z:q.parkCar.z,speed:q.parkCar.speed})`);
+      latest=step;gates.add(step.gate);
       if(step.done)break;
       assert.equal(step.active,"Marquee Mile","Race ended early: "+JSON.stringify(step));
       if(step.gate>=3&&!photographed){
@@ -46,6 +55,11 @@ async function marqueeMile({js,key,tap,verify,snap,mode}){
       await new Promise(resolve=>setTimeout(resolve,65));
     }
   }finally{for(const code of held)await key("keyUp",code);}
+  if(!latest?.done){
+    await snap("marquee-mile-stalled");
+    const traffic=await js("q.fleet.filter(v=>Math.hypot(v.x-q.parkCar.x,v.z-q.parkCar.z)<15).map(v=>[v.garageKey,v.x,v.z,v.speed])");
+    assert.fail("Marquee Mile timed out "+JSON.stringify({latest,gates:[...gates],traffic}));
+  }
   assert(gates.size>=5,"Player must pass each Marquee street gate: "+[...gates]);
   await verify(saved+".marqueeFinish?.at>"+initial+"&&document.querySelector('#motorPosition').hidden");
   const receipt=await js(saved+".marqueeFinish");
@@ -63,3 +77,4 @@ async function marqueeMile({js,key,tap,verify,snap,mode}){
 }
 module.exports=marqueeMile;
 module.exports.road=mileRoad;
+module.exports.inputs=mileInputs;
