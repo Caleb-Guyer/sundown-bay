@@ -41,6 +41,8 @@ module.exports=function observeWardCamera(initialPhase){
       }
       probe.frames.push({ms:Math.round(performance.now()),colors:tones.size,
         dominant:largest.reduce((a,b)=>a+b,0)/(64*36),
+        eye:[eye.x,eye.y,eye.z,eye.yaw,eye.pitch].map(n=>Math.round(n*100)/100),
+        player:q.h&&[q.h.x,q.h.y,q.h.z].map(n=>Math.round(n*100)/100),
         facingDoor:Math.cos(eye.yaw-Math.PI/2)>.94,signInFrame,signContrast});
     });
     return result;

@@ -18,7 +18,8 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
       await js("q.wardCamera.phase=null");
       const first=frames[0].ms,report=frames.map(f=>[f.ms-first,f.colors,Math.round(100*f.dominant)]);
       console.log("Ward landing",phase,"frames [ms, colors, top three colors %]",JSON.stringify(report));
-      assert(frames.every(f=>f.colors>=8&&f.dominant<.92),phase+" showed a wall or canopy across the frame");
+      const blocked=frames.find(f=>f.colors<8||f.dominant>=.92);
+      assert(!blocked,phase+" showed a wall or canopy across the frame: "+JSON.stringify(blocked));
       if(phase==="door"){
         const seen=frames.findIndex(f=>f.facingDoor&&f.signInFrame&&f.signContrast>36);
         assert(seen>=0&&seen<=4&&frames[seen].ms-first<=200,"Looking east should promptly frame the WARD 2 lettering");

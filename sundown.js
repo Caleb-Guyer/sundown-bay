@@ -85423,18 +85423,20 @@ window.buildBayCity = function buildBayCity(g,water) {
   const westRail=stairs.x-1.15,eastRail=stairs.x+1.16,railFoot=57.74;
   const railHeight=1.1,railRadius=.055,doorClearance=.47;
   const rails=[
+    [westRail,streetLip+.07,westRail,stairLip-.06,landing.y,landing.y],
     [westRail,streetLip+.07,wardDoor.x,streetLip+.07,landing.y,landing.y],
     [eastRail,stairLip-.06,wardDoor.x,stairLip-.06,landing.y,landing.y],
     ...[westRail,eastRail].map(x=>[x,stairLip-.06,x,railFoot,landing.y,stairFloor(stairs.x,railFoot)])
   ];
   const westWalls=[
     {x:-103.51,z:58.43,w:.15,d:2.06,bottom:.13,top:3.49},
-    {x:-103.49,z:44.9,w:.14,d:3.35,bottom:4.01,top:6.89}
+    ...[streetLip+.07,stairLip-.06].map(z=>({x:westRail,z,w:.13,d:.13,bottom:landing.y,top:7.04}))
   ];
   const stairCamera=[
     platform,
     {x:-94.65,z:49.45,w:9.86,d:18.5,bottom:3.94,top:7.30},
     ...westWalls,
+    {x:westRail,z:platform.z,w:railRadius*2,d:stairLip-streetLip-.13,bottom:landing.y,top:landing.y+railHeight},
     {x:-101.55,z:44.94,w:4,d:3.35,bottom:6.97,top:7.17},
     {x:-101.51,z:58.53,w:3.96,d:2.1,bottom:3.61,top:3.83}
   ];
@@ -85707,7 +85709,11 @@ window.buildBayCity = function buildBayCity(g,water) {
       g.box(-101.51,.105,58.40,3.88,.11,2.08,"#c4beb0");
       g.box(-101.51,3.72,58.53,3.96,.21,2.1,"#b6c7b8");
       for(const [i,wall] of westWalls.entries()){
-        g.box(wall.x,(wall.bottom+wall.top)/2,wall.z,wall.w,wall.top-wall.bottom,wall.d,i?"#8daaa2":"#789e95");
+        g.box(wall.x,(wall.bottom+wall.top)/2,wall.z,wall.w,wall.top-wall.bottom,wall.d,i?"#416c68":"#789e95");
+      }
+      g.box(westRail,6.94,platform.z,.13,.15,stairLip-streetLip-.05,"#416c68");
+      for(const [z,dir] of [[streetLip+.07,1],[stairLip-.06,-1]]){
+        g.pole([westRail,6.40,z],[westRail,6.91,z+dir*.49],.045,"#548078",5);
       }
       const x=-103.48;
       g.pole([x,3.66,57.82],[x,7.02,46.5],.09,"#416c68",5);
@@ -85731,6 +85737,13 @@ window.buildBayCity = function buildBayCity(g,water) {
           g.box(ax+(bx-ax)*t,ay+(by-ay)*t+railHeight/2,az+(bz-az)*t,width,railHeight,width,"#548078");
         }
       }
+      // Seen from the ward doorway, the descending flight is to the right (+Z).
+      const signX=westRail+.08,signY=4.87,signZ=45.05;
+      g.box(signX,signY,signZ,.055,.36,1.55,"#396a68");
+      BayCutArt.signText(g,"STAIRS",.031,"#f4e8cc",(u,v)=>[signX+.031,signY+v,signZ-.21+u]);
+      const arrow=(u,v)=>[signX+.032,signY+v,signZ+u];
+      g.quad(arrow(.28,-.025),arrow(.28,.025),arrow(.55,.025),arrow(.55,-.025),"#f4e8cc");
+      g.tri(arrow(.53,.09),arrow(.67,0),arrow(.53,-.09),"#f4e8cc");
       // A recessed opening faces the landing. The propped door leaves the passage clear.
       for(const [z,d] of [[42.07,3.74],[52.23,12.94]])g.box(-94.65,5.53,z,9.86,3.18,d,"#c0cebb");
       g.box(-93.71,5.53,44.85,7.98,3.18,2.05,"#91a8a1");
