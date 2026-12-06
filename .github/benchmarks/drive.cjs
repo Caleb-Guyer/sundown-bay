@@ -9,6 +9,16 @@ function stageDrive(map,v){
 module.exports=async({js,tap,waitFor,mode})=>{
   await js(`const driveKeys=(${require("../playtests/coast-driver.cjs").toString()});window.pair={};
     const draw=drawBayMap;window.drawBayMap=function(c,s){if(s.mode==='radar')pair.map=s;return draw(c,s);};
+    // The radar omits people. Observe the live street roster already used by
+    // bumper physics so the keyboard driver can yield at occupied crossings.
+    const bumper=BayStreetAction.Action.prototype.bumper;
+    BayStreetAction.Action.prototype.bumper=function(v,people,ground,motion){
+      pair.walkers=people;pair.ground=ground;
+      const hits=bumper.call(this,v,people,ground,motion);
+      if(hits&&v===pair.map?.streetCar&&pair.incidents?.length<8)pair.incidents.push({
+        x:v.x,z:v.z,people:this.lastFalls.map(p=>[p.id||p.role||"walker",p.y??ground(p.x,p.z)])});
+      return hits;
+    };
     const step=BayRescue.Service.prototype.step;BayRescue.Service.prototype.step=function(dt,e){pair.hero=e.hero;return step.apply(this,arguments);};true`);
   await waitFor("Boolean(pair.hero&&pair.map)");
   await js("Object.assign(pair.hero,BayExposure.pickup);true");await waitFor("document.querySelector('#context').innerText.includes('Last Exposure')");await tap("KeyF");
@@ -22,8 +32,8 @@ module.exports=async({js,tap,waitFor,mode})=>{
   await waitFor("!document.getElementById('panel').hidden");
   // Install the keyboard driver while paused. The first playable frame still
   // counts, including scene changes, input handling and presentation.
-  await js(`const memory={cruise:true},held=new Set();pair.blocks=new Set();pair.history=[];
-    let driveStart=null,nextSnapshot=0;
+  await js(`const memory={cruise:true},held=new Set();pair.blocks=new Set();pair.history=[];pair.incidents=[];
+    let driveStart=null,nextSnapshot=0,lastWanted=0;
     function releaseDriveKeys(){
       for(const code of held)dispatchEvent(new KeyboardEvent('keyup',{code}));
       held.clear();
@@ -40,15 +50,18 @@ module.exports=async({js,tap,waitFor,mode})=>{
         pair.lost={seconds:Math.round((t-driveStart)/1000),x:v.x,z:v.z,kind:v.kind,
           replacement:map.streetCar?.kind||null,wrecked:!!v.wrecked,inWater:!!map.swim,
           mode:text('mode'),message:text('toast'),fatal:!document.getElementById('fatalScreen').hidden&&text('fatalCause'),
-          history:pair.history};return;
+          history:pair.history,incidents:pair.incidents};return;
       }
       if(t>=nextSnapshot){
         nextSnapshot=t+1000;
-        pair.history.push([Math.round((t-driveStart)/1000),Math.round(v.x),Math.round(v.z),Math.round(v.speed),window.walkTest?.beat?.wanted()]);
+        const wanted=window.walkTest?.beat?.wanted(),seconds=Math.round((t-driveStart)/1000);
+        pair.history.push([seconds,Math.round(v.x),Math.round(v.z),Math.round(v.speed),wanted]);
+        if(wanted>lastWanted&&pair.incidents.length<8)pair.incidents.push({seconds,wanted,x:v.x,z:v.z,message:document.getElementById('toast').textContent});
+        lastWanted=wanted;
         if(pair.history.length>8)pair.history.shift();
       }
       pair.blocks.add(Math.floor(v.x/36)+','+Math.floor(v.z/36));
-      const want=new Set(driveKeys({...map,coastCup:{phase:'race',clock:t/1000}},memory));
+      const want=new Set(driveKeys({...map,peds:pair.walkers,ground:pair.ground,coastCup:{phase:'race',clock:t/1000}},memory));
       for(const k of held)if(!want.has(k)){dispatchEvent(new KeyboardEvent('keyup',{code:k}));held.delete(k);}
       for(const k of want)if(!held.has(k)){dispatchEvent(new KeyboardEvent('keydown',{code:k}));held.add(k);}
       pair.driverFrame=requestAnimationFrame(driver);

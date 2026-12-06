@@ -7,6 +7,9 @@ function coastKeys(map,driver,road=BayCoastCup){
   const speed=Math.abs(v.speed),ahead=Math.max(5.5,Math.min(10,4.5+speed*.24));
   const traffic=map.cars.concat(map.motos?.all||[],map.transit?.bus||[]);
   const nearby=traffic.filter(t=>t!==v&&Math.abs(t.x-v.x)<26&&Math.abs(t.z-v.z)<26);
+  const streetY=map.ground?.(v.x,v.z)??0;
+  const walkers=driver.cruise?(map.peds||[]).filter(p=>!p.down&&!p.onTour&&!p.palmManaged&&!p.palmPassenger&&
+    Math.abs(p.x-v.x)<22&&Math.abs(p.z-v.z)<22&&(!Number.isFinite(p.y)||Math.abs(p.y-streetY)<1.5)):[];
   const side=BayDriving.local(road.sample(at),v.x,v.z).x;
   if(!driver.anchor||Math.hypot(v.x-driver.anchor.x,v.z-driver.anchor.z)>1.6){
     driver.anchor={x:v.x,z:v.z,clock};driver.attempts=0;
@@ -32,7 +35,7 @@ function coastKeys(map,driver,road=BayCoastCup){
     for(const m of [2,4,7,10,15,21]){
       const blend=Math.min(1,m/(5+speed*.18)),p=road.sample(at+m,side+(lane-side)*blend);
       const seconds=Math.min(.95,m/Math.max(speed,6));
-      if(nearby.some(t=>{
+      if(walkers.some(w=>Math.abs(w.x-p.x)<5&&Math.abs(w.z-p.z)<5&&BayDriving.clearance({kind:v.kind,...p},w)<1.2)||nearby.some(t=>{
         const x=t.x+Math.sin(t.yaw)*(t.speed||0)*seconds,z=t.z+Math.cos(t.yaw)*(t.speed||0)*seconds;
         if(Math.abs(x-p.x)>7||Math.abs(z-p.z)>7)return false;
         const future={kind:t.kind,footprint:t.footprint,x,z,yaw:t.yaw};
@@ -50,8 +53,31 @@ function coastKeys(map,driver,road=BayCoastCup){
   // The campaign benchmark carries a passenger in ordinary traffic. Leave
   // braking distance and let a blocked lane clear before setting off again.
   const limit=driver.cruise?9.5:17,gap=driver.cruise?Math.max(0,room-2.2):room;
-  const desired=Math.min(limit,Math.max(6.2,limit-bend*9.6-Math.abs(error)*5),
+  let desired=Math.min(limit,Math.max(6.2,limit-bend*9.6-Math.abs(error)*5),
     gap<1?(driver.cruise?0:1.65):Math.sqrt(2*7*gap));
+  // Picking a clear lane does not move the bumper there. Leave room to brake
+  // along the car's current heading while it steers into the selected lane.
+  if(driver.cruise){
+    const aheadX=Math.sin(v.yaw),aheadZ=Math.cos(v.yaw);
+    const look=Math.max(5,2.5+speed*.4+speed*speed/10);
+    for(const p of walkers){
+      const q=BayDriving.local(v,p.x,p.z);
+      if(q.z<0||q.z>look+3||Math.abs(q.x)>2.6)continue;
+      desired=Math.min(desired,Math.sqrt(10*Math.max(0,q.z-4.8)));
+    }
+    for(const t of nearby){
+      if(Math.hypot(t.x-v.x,t.z-v.z)>look+7)continue;
+      for(let metres=1;metres<=look;metres+=1.5){
+        const secs=Math.min(1.4,metres/Math.max(3,speed));
+        const nose={kind:v.kind,x:v.x+aheadX*metres,z:v.z+aheadZ*metres,yaw:v.yaw};
+        const obstacle={kind:t.kind,footprint:t.footprint,yaw:t.yaw,
+          x:t.x+Math.sin(t.yaw)*(t.speed||0)*secs,z:t.z+Math.cos(t.yaw)*(t.speed||0)*secs};
+        if(!BayDriving.contact(nose,obstacle))continue;
+        const movingAway=Math.max(0,(t.speed||0)*Math.cos(t.yaw-v.yaw));
+        desired=Math.min(desired,movingAway+Math.sqrt(10*Math.max(0,metres-2.6)));break;
+      }
+    }
+  }
   if(driver.cruise&&desired===0&&speed<1)return ["Space"];
   const steer=error-(v.yawRate||0)*.13;
   return [speed<desired-.24?"KeyW":speed>desired+.9?"KeyS":"",steer>.038?"KeyD":steer<-.038?"KeyA":""].filter(Boolean);
