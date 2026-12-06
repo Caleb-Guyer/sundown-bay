@@ -1,0 +1,22 @@
+name: Street cadence check
+on:
+  workflow_dispatch:
+  push:
+    branches: [perf/street-cadence]
+    paths:
+      - sundown.js
+      - .github/playtests/live.cjs
+      - .github/playtests/street-cadence.cjs
+      - .github/workflows/street-cadence.yml
+permissions:
+  contents: read
+jobs:
+  cadence:
+    name: Hold full Street at measured 30 Hz and adapt during a drive
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs street --street-cadence

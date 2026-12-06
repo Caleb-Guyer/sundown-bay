@@ -84,6 +84,7 @@ async function run() {
   const compare=process.argv.includes("--compare-drive");
   const canvasStreet=process.argv.includes("--canvas-street");
   const streetFit=process.argv.includes("--street-fit");
+  const streetCadence=process.argv.includes("--street-cadence");
   const chromebook=process.argv.includes("--chromebook");
   const root=path.resolve(__dirname,"../..",(pierCheck||compare)&&process.argv.includes("--baseline")?"baseline-release":".");
   const html = fs.readFileSync(path.join(root,"index.html"), "utf8");
@@ -95,8 +96,8 @@ async function run() {
   console.log("Playtesting " + (server ? "runner checkout" : "GitHub Pages") + " · " + asset);
   const profile = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, "bay-wire-"));
   const chrome = spawn("google-chrome", [
-    "--headless", "--mute-audio", pierCheck||chromebook||streetFit?"--window-size=1366,768":"--window-size=1024,640", "--no-first-run",
-    ...(streetFit?["--disable-gpu-compositing","--disable-gpu-rasterization"]:[]),
+    "--headless", "--mute-audio", pierCheck||chromebook||streetFit||streetCadence?"--window-size=1366,768":"--window-size=1024,640", "--no-first-run",
+    ...(streetFit||streetCadence?["--disable-gpu-compositing","--disable-gpu-rasterization"]:[]),
     ...(process.argv.includes("--friend-drive")||process.argv.includes("--friend-rooms")?["--disable-background-timer-throttling","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows"]:[]),
     "--disable-sync", "--disable-extensions", "--disable-background-networking",
     "--remote-debugging-pipe", "--user-data-dir=" + profile,
@@ -178,7 +179,7 @@ async function run() {
         await send("Page.addScriptToEvaluateOnNewDocument",{source:"Object.defineProperty(navigator,'deviceMemory',{get:()=>8})"});
       }
     }
-    if(pierCheck||canvasStreet||chromebook||streetFit||privateDriver&&process.argv.includes("--two-core")||process.env.BAY_SMALL_STREET==="1"){
+    if(pierCheck||canvasStreet||chromebook||streetFit||streetCadence||privateDriver&&process.argv.includes("--two-core")||process.env.BAY_SMALL_STREET==="1"){
       await send("Emulation.setHardwareConcurrencyOverride",{hardwareConcurrency:2});
       await send("Page.addScriptToEvaluateOnNewDocument",{source:"Object.defineProperty(navigator,'deviceMemory',{get:()=>4})"});
     }
@@ -202,6 +203,7 @@ async function run() {
       sessionStorage.setItem("sundownBay.streetPresentation.v1",JSON.stringify([innerWidth,innerHeight,devicePixelRatio,.61,Date.now()]));
       localStorage.setItem("sundownBay.secondUnit.v1",JSON.stringify({solo:true,guest:{x:-94.6,z:57.8,yaw:Math.PI}}));
     `});
+    if(streetCadence)await send("Page.addScriptToEvaluateOnNewDocument",{source:"("+require("./street-cadence.cjs").install+")()"});
     await send("Page.navigate", { url: site + "?playtest=" + Date.now() });
     await waitFor("document.readyState==='complete' && typeof BayCurbWire==='object'");
     if(publicOpening){
@@ -230,6 +232,11 @@ async function run() {
     if(streetFit){
       assert.equal(mode,"street");
       await require("./street-fit.cjs")({js,send,tap,waitFor});
+      assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);return;
+    }
+    if(streetCadence){
+      assert.equal(mode,"street");
+      await require("./street-cadence.cjs")({js,send,key,tap,waitFor});
       assert.deepEqual(errors,[]);assert.equal(await js("audioStarts+cursorRequests"),0);return;
     }
     if(process.argv.includes("--soundcheck")){
