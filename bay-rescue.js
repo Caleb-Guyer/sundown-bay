@@ -710,6 +710,13 @@
       if(this.recovering&&(!this.bodyVisible||this.recovering!==this.patient))actors.push(this.recovering);
       if(this.waiting&&!actors.includes(this.waiting))actors.push(this.waiting);
       if(this.wardTransfer)actors.push(this.wardTransfer);
+      if(this.intake?.visible){
+        const visitor=this.intake.visitor;
+        if(!visitor.down&&!visitor.streetClaimLook&&visible(px(visitor.x),py(visitor.z),3*s)&&!BayPalmClinic.occludesActor(visitor,opt.player)){
+          BayRescueCrew.personMap(c,opt,px,py,s,visitor,t,visitor.role,visitor.action);
+          BayPalmClinic.visitorBagMap(c,opt,px,py,s,visitor);
+        }
+      }
       for(const a of actors)if(!a.seatMode&&visible(px(a.x),py(a.z),3*s)&&!BayPalmClinic.occludesActor(a,opt.player))BayRescueCrew.personMap(c,opt,px,py,s,a,t,a.role,a.action,cot,a.action==="transfer"?this.progress:a.progress||0);
       if(this.holding&&opt.player&&visible(px(opt.player.x),py(opt.player.z),3*s))BayRescueCrew.personMap(c,opt,px,py,s,opt.player,t,"player","push",cot);
     }

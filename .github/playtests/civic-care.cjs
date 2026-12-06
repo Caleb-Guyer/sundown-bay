@@ -30,6 +30,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     catch(error){
       const status=await js(`(()=>{const r=window.q?.r,c=${civic},a=window.q?.chase;
         return {room:r&&[r.place,r.x,r.z,r.step,r.carry,r.boarded],civic:c,hero:window.q?.h&&[q.h.x,q.h.z],
+          clinic:window.q?.desk&&[q.desk.book.phase,q.desk.book.visitor,q.desk.book.seated,q.desk.visitor.x,q.desk.visitor.z],
           officer:a?.foot?.phase,approached:window.q?.officerReached,stars:document.querySelector("#stars")?.getAttribute("aria-label"),
           objective:document.querySelector("#objective:not([hidden])")?.innerText,context:document.querySelector("#context:not([hidden])")?.innerText,
           dialog:document.querySelector("#panel:not([hidden])")?.innerText.slice(0,580)};})()`);
@@ -89,9 +90,9 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
   }
   async function triage(){
     const hint=text=>"document.querySelector('#context:not([hidden])')?.textContent.includes("+JSON.stringify(text)+")";
-    // Enter from the public pavement and walk the blue floor stripe to receiving.
+    // The ward's public exit is directly across the threshold from Cleo's desk.
     await verify("q.h&&q.rig");
-    await js("Object.assign(q.h,BayPalmClinic.site.curb);true");
+    await verify("Math.hypot(q.h.x-BayPalmClinic.site.door.x,q.h.z-BayPalmClinic.site.door.z)<2");
     async function walkToward(x,z,arrived="Math.hypot(dx,dz)<.23"){
       const steer=`(()=>{const dx=${x}-q.h.x,dz=${z}-q.h.z;
         q.rig.yaw=q.rig.wantedYaw=Math.atan2(dx,dz);return ${arrived};})()`;
@@ -101,8 +102,36 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     }
     await walkToward(-94.60,58.00);
     await verify(hint("Talk to Cleo"));await snap("reception");
+    assert.equal(await js("/take a car|punch/i.test(document.querySelector('#firstControls:not([hidden])')?.textContent||'')"),false);
+    assert.equal(await js("/step out onto Marquee/i.test(document.querySelector('#toast:not([hidden])')?.textContent||'')"),false);
+    await tap("KeyF");
+    const frontDesk="document.querySelector('#panel[data-screen=clinic-desk]:not([hidden])')";
+    const checkIn="[...document.querySelectorAll('#panelBody button')].find(b=>b.textContent.includes('Check in for a walk-in'))";
+    await verify(frontDesk+"&&"+checkIn+"?.getClientRects().length");
+    assert(await js("/Take the next call|Wait for the next shift|Release your place/.test(document.querySelector('#panelBody').textContent)"));
+    await snap("check-in");
+    // Use the desk's real focus order and activate its visible sign-in control.
+    for(let i=0;i<20&&await js("document.activeElement!=="+checkIn);i++){
+      for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+    }
+    assert(await js("document.activeElement==="+checkIn),"Walk-in registration is keyboard-accessible");
+    for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+    await verify("document.querySelector('#panel').hidden");
+    const approach=await js("BayPalmClinic.site.waitApproach");
+    await walkToward(-96.90,57.77);
+    await walkToward(approach.x,approach.z,hint("Sit in the waiting room"));
+    await verify(hint("Sit in the waiting room"));await tap("KeyF");
+    const waiting="Math.hypot(q.h.x-BayPalmClinic.site.waitSeat.x,q.h.z-BayPalmClinic.site.waitSeat.z)<.15";
+    await verify(waiting+"&&"+hint("Stand up"));await snap("waiting-room");
+    await tap("Escape");await verify("document.activeElement.matches('.resume-game')");
+    await verify("document.querySelector('.pause-place-meta').textContent.includes('Waiting room')");
+    await snap("waiting-pause");await tap("Escape");await verify("document.querySelector('#panel').hidden&&"+waiting);
+    await verify(waiting+"&&"+hint("Your turn"),45000);await snap("waiting-call");
+    assert(await js("q.sawAlmaAtOra"),"Alma left the waiting-room bench and reached Ora before our turn");
+    await tap("KeyF");await verify("!("+waiting+")");
+    await walkToward(-96.90,57.77);await walkToward(-94.60,58.00);
     await walkToward(-92.23,57.76);await walkToward(-92.23,52.21);
-    await walkToward(-97.08,52.05,hint("Ask Ora about walk-in triage"));await tap("KeyF");
+    await walkToward(-97.08,52.05,hint("Speak to Ora"));await tap("KeyF");
     await verify(hint("Walk around the glass"));
     for(const [x,z] of [[-91.67,52.31],[-91.67,48.9],[-93.05,48.15],[-93.05,46.90],[-95.55,46.90]])await walkToward(x,z);
     await walkToward(-95.55,46.05,hint("Sit in the blue triage chair"));
@@ -134,21 +163,30 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     assert.equal(await js("/Back on foot|Parked on/i.test(document.querySelector('#toast:not([hidden])')?.innerText||'')"),false);
     await snap("ward");
     await tap("Escape");
+    await send("Emulation.setDeviceMetricsOverride",{width:1024,height:576,deviceScaleFactor:1,mobile:false});
     await verify("document.querySelector('.resume-game')&&document.querySelector('#pause-view').getBoundingClientRect().width>=innerWidth*.96");
     await verify("document.querySelector('#sceneFrame').getBoundingClientRect().width>=innerWidth*.98&&document.activeElement.matches('.resume-game')");
     assert.equal(await js("document.querySelector('#closePanel').getClientRects().length"),0);
     assert.equal(await js("document.querySelector('.pause-location h3')?.textContent"),"Palm County Clinic");
     assert((await js("document.querySelector('.pause-place-meta').textContent")).includes("Recovery ward"));
-    assert.equal(await js("!!document.querySelector('#performance-tools, #start-frame-check, .pause-replays')"),false);
+    assert.equal(await js("!!document.querySelector('#performance-tools, #start-frame-check, .settings-performance-link, .pause-replays')"),false);
     assert.equal(await js("/frame check|percentile|diagnostics/i.test(document.querySelector('#pause-view').innerText)"),false);
     assert(await js("document.querySelector('.pause-tabs').getBoundingClientRect().top>=innerHeight*.72"));
+    const bounds=selector=>"document.querySelector("+JSON.stringify(selector)+").getBoundingClientRect().toJSON()";
+    const onscreen=r=>r.top>=0&&r.left>=0&&r.bottom<=576&&r.right<=1024&&r.height>0&&r.width>0;
+    const settingsTab=await js(bounds("#pause-tab-settings"));
+    assert(onscreen(settingsTab)&&onscreen(await js(bounds(".resume-game"))));
     await snap("ward-pause");
     await js("document.querySelector('#pause-tab-settings').click()");
     await verify("document.querySelector('#performance-tools')&&!document.querySelector('#performance-tools').open");
+    const after=await js(bounds("#pause-tab-settings"));
+    for(const side of ["top","left","width","height"])assert(Math.abs(after[side]-settingsTab[side])<1.5,"Settings tab moved on "+side);
+    assert(onscreen(await js(bounds("#performance-tools > summary"))),"The collapsed Performance control is visible at 1024 × 576");
     await js("document.querySelector('#performance-tools > summary').click()");
     await verify("document.querySelector('#performance-tools').open&&document.querySelector('#start-frame-check').disabled");
     await snap("ward-settings");
     await js("document.querySelector('#pause-tab-pause').click();document.querySelector('.resume-game').click()");
+    await send("Emulation.clearDeviceMetricsOverride");
     await verify("document.querySelector('#panel').hidden");
     await walk({x:24.2,z:5.8});
     await js("q.r.yaw=Math.atan2(25.95-q.r.x,4.34-q.r.z)");
@@ -161,7 +199,16 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     try{await verify(civic+".room===null");}finally{await key("keyUp","KeyW");}
     await verify(civic+".room===null&&"+data+".threads.wear.guest==='clinicgown'");
     const admitted=await js(civic+".discharges");
-    await boot("","const update=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;BayCamera.prototype.update=update;return update.apply(this,arguments);};");
+    await boot("",`const update=BayCamera.prototype.update;BayCamera.prototype.update=function(){q.rig=this;BayCamera.prototype.update=update;return update.apply(this,arguments);};
+      const desk=BayClinicIntake.Desk.prototype.step;
+      BayClinicIntake.Desk.prototype.step=function(){
+        q.desk=this;const result=desk.apply(this,arguments);
+        if(this.book.visitor==='withOra'){
+          const v=this.visitor,s=BayPalmClinic.site;
+          q.sawAlmaAtOra||=Math.hypot(v.x-s.waitVisitor.x,v.z-s.waitVisitor.z)>3&&Math.hypot(v.x-s.nurse.x,v.z-s.nurse.z)<2.5;
+        }
+        return result;
+      };`);
     await verify("!!q.h");
     await js("Object.assign(q.h,{x:-90.9,z:60.75,y:q.ground(-90.9,60.75)})");
     await tap("KeyF");
@@ -175,7 +222,7 @@ module.exports=async function care({js,send,tap,key,waitFor,mode,annex,housing,s
     await walk({x:10,z:20});await tap("KeyF");await verify(civic+".room===null");
     await triage();
     assert.equal(await js(data+".threads.wear.frankie"),"canary");assert.equal(await js(civic+".discharges"),admitted);
-    await quiet();console.log("PASS",mode,"ward admission, clean Pause, overheard bedside rounds, discharge and property return, plus Ora's walk-in exam.");
+    await quiet();console.log("PASS",mode,"ward admission, bedside rounds, discharge and property, keyboard check-in at Cleo's counter, Alma's turn at Ora, waiting-room Pause and the completed exam.");
   }
   async function county(){
     await boot(`{const s=${data};s.civic={...s.civic,bookings:1,room:null};s.wallet=400;

@@ -249,6 +249,11 @@
       const nurse=people.at(-1);
       if(!nurse.down&&gap(r,nurse)<1.55&&!BayWardEffects.atDesk(r)&&gap(r,goal(r))>=2)
         return {p:{nurse,label:"Talk to "+nurse.name},near:true,metres:0};
+      const family=r.intakeVisitor;
+      if(family&&!family.down&&gap(r,family)<1.6&&!BayWardEffects.atDesk(r)&&gap(r,goal(r))>=2){
+        family.line=BayClinicIntake.familyLine(people);
+        return {p:{patient:family,label:"Talk to "+family.name},near:true,metres:0};
+      }
     }
     const p=BayWardEffects.atDesk(r)?BayWardEffects.counter:goal(r),distance=gap(r,p);
     let contact;
@@ -299,7 +304,7 @@
         const berth=BayRecoveryWard.bays[i+1];
         return {...BayCountyVisits.incoming(r.inpatients?.[i],b),bed:b,x:berth.x,z:berth.z-.46};
       });
-      return r.actors=[{...BayWardEffects.staff},...patients,BayRecoveryWard.nurse()];
+      return r.actors=[{...BayWardEffects.staff},...patients,...(r.intakeVisitor?[r.intakeVisitor]:[]),BayRecoveryWard.nurse()];
     }
     const plan=plans[r.place];r.actors=plan.stops.map((stop,i)=>({...point(stop),y:0,yaw:0,style:i%5,role:"local",streetPost:true}));
     for(const a of r.actors){a.x+=1.20;a.z-=.50;}return r.actors;

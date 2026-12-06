@@ -8,6 +8,8 @@
     bed:point(-95.25,52.31,.16,-Math.PI/2),cot:point(-95.25,50.55,.84,-Math.PI/2),
     door:point(-94.60,59.30),curb:point(-94.60,64.40,.105),rear:point(-84.96,50.96,.12),unload:point(-84.96,52.31,.12),
     nurse:point(-97.08,50.54,.16,Math.PI/2),
+    waitSeat:point(-98.74,56.98,.6775,Math.PI/2),waitVisitor:point(-98.74,56.24,.6775,Math.PI/2),
+    waitApproach:point(-97.82,56.98,.16,-Math.PI/2),
     triage:point(-95.55,46.05,.16,Math.PI),triageChair:point(-95.55,45.10,.62)};
   const path=(pairs)=>pairs.map(([x,z])=>point(x,z));
   const intakeStripe=[[-94.65,-92.15,57.68,57.84],[-92.31,-92.15,52.12,57.68],[-97.1,-92.31,52.12,52.28]];
@@ -134,6 +136,7 @@
   }
   function buildModels(model){
     model("palm-clinic",g=>building(g,true));model("palm-clinic-far",g=>building(g,false));
+    model("palm-clinic-visitor-bag",visitorBag);
     model("palm-clinic-triage",g=>triageBay(g,false));
     const display=north(-96.68,45.011);
     model("palm-clinic-trace",g=>{
@@ -283,15 +286,21 @@
     for(const xx of [-95.84,-95.57,-95.30])g.box(xx,.69,z+.230,.034,.58,.036,color.green);
     g.box(x,.75,z+.251,2.58,.48,.041,signWhite);
     blockLetters(g,north(x,z+.279),"RECEPTION",0,.75,.066,"#182f36");
-    // An angled dispatch radio, spiral-bound log, call bell and brass number clip.
+    // The front counter still carries the dispatch radio beside the walk-in forms.
     g.box(-93.55,1.27,z,.35,.114,.23,color.ink);g.box(-93.55,1.344,z,.30,.035,.175,color.navy);
     for(let i=0;i<3;i++)g.box(-93.65+.082*i,1.365,z+.048,.047,.016,.033,i===0?color.pink:color.mint);
     g.pole([-93.68,1.32,z-.07],[-93.72,1.60,z-.12],.013,color.steel,4);
-    g.box(-94.54,1.229,z,.36,.027,.228,color.terra,.08);g.box(-94.54,1.248,z,.328,.011,.199,color.paper,.08);
-    for(let i=0;i<3;i++)g.box(-94.55,1.255,z-.035+.039*i,.19,.006,.009,color.steel,.08);
+    g.box(-94.53,1.222,z,.412,.024,.28,color.terra);
+    flat(g,-94.720,-94.341,z-.132,z+.123,1.239,"#e8bb6e");
+    flat(g,-94.712,-94.351,z-.124,z+.117,1.243,"#f3e6c6");
+    flat(g,-94.705,-94.358,z-.101,z-.072,1.245,color.teal);
+    for(const offset of [-.038,.001,.039])flat(g,-94.68,-94.405,z+offset,z+offset+.006,1.246,"#8b9383");
+    g.tri([-94.405,1.245,z+.116],[-94.351,1.245,z+.060],[-94.369,1.265,z+.100],"#cbb394");
+    g.box(-94.53,1.256,z-.12,.130,.026,.033,color.zinc);
     g.cyl(-95.55,1.231,z+.04,.078,.081,.043,8,color.umber);g.cyl(-95.55,1.277,z+.04,.028,.066,.057,8,color.zinc);
     g.cyl(-95.55,1.315,z+.04,.016,.016,.035,6,color.ink);
     g.box(-95.05,1.241,z+.07,.023,.019,.16,"#dca259",.41);
+    ticketSpool(g,-95.88,1.212,z+.026);
     // Vinyl waiting seats hang off one steel rail fixed into the terrazzo.
     g.box(-98.84,.52,56.98,.13,.13,2.1,color.steel);
     for(const zz of [56.16,57.81])g.box(-98.83,.345,zz,.48,.32,.072,color.steel);
@@ -299,6 +308,73 @@
       g.box(-98.75,.62,zz,.58,.115,.60,color.teal);g.box(-99.01,.88,zz,.105,.48,.59,color.green);
       g.box(-99.01,1.13,zz,.10,.056,.57,color.mint);
     }
+  }
+  function ticketSpool(g,x,y,z){
+    const profile=[[-.128,.047],[-.153,.144],[-.114,.225],[-.056,.261],[.062,.261],[.149,.167],[.149,.091],[.090,.047]],
+      enamel="#b36145",lip="#d28661",shadow="#774a3b",p=(side,i)=>[x+side*.127,y+profile[i][1],z+profile[i][0]];
+    g.box(x,y+.023,z,.191,.046,.181,color.ink);
+    for(let i=0;i<profile.length;i++){
+      const j=(i+1)%profile.length;g.quad(p(-1,i),p(-1,j),p(1,j),p(1,i),i<2?shadow:i<5?lip:enamel);
+      g.tri([x-.127,y+.141,z],p(-1,i),p(-1,j),enamel);g.tri([x+.127,y+.141,z],p(1,j),p(1,i),enamel);
+    }
+    const f=north(x,z+.151);panel(g,f,0,y+.133,.133,.029,color.ink);
+    g.quad([x-.046,y+.135,z+.152],[x+.046,y+.135,z+.152],[x+.046,y+.089,z+.205],[x-.046,y+.089,z+.205],"#f0cf79");
+    g.quad([x-.046,y+.089,z+.205],[x+.046,y+.089,z+.205],[x+.046,y+.038,z+.205],[x-.046,y+.038,z+.205],"#e4bd60");
+    panel(g,north(x,z+.207),0,y+.068,.061,.010,color.ink);
+    panel(g,east(x+.130,z),0,y+.15,.070,.050,color.paper);
+  }
+  // Alma has a folded Route 6 transfer tucked into the outside pocket of her canvas tote.
+  const canvasCloth="#ab7951",canvasShade="#825e45",webbing="#455951",passPaper="#f1dca0",busGreen="#367977";
+  function visitorBag(g){
+    const bottom=[[-.14,.012,-.074],[.135,.012,-.074],[.135,.012,.076],[-.14,.012,.076]],
+      top=[[-.162,.300,-.088],[.161,.290,-.080],[.148,.278,.086],[-.149,.289,.092]];
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;g.quad(bottom[i],bottom[j],top[j],top[i],i===2?canvasCloth:canvasShade);
+    }
+    g.quad(...top,"#624d3a");
+    g.quad([-.118,.045,.079],[.091,.045,.078],[.104,.211,.089],[-.121,.221,.094],"#9a6948");
+    g.quad([-.080,.213,.092],[.044,.210,.088],[.066,.310,.063],[-.056,.317,.068],passPaper);
+    g.quad([-.063,.280,.079],[.051,.275,.074],[.055,.293,.071],[-.059,.298,.076],busGreen);
+    g.quad([-.074,.237,.088],[-.024,.234,.086],[-.022,.246,.084],[-.072,.249,.086],"#805b39");
+    g.quad([-.109,.077,.082],[.097,.077,.081],[.097,.093,.083],[-.109,.093,.084],webbing);
+    for(const sign of [-1,1]){
+      const strap=[[-.093,.273,sign*.076],[-.085,.380,sign*.040],[-.045,.438,sign*.017],[.038,.438,sign*.015],[.079,.382,sign*.042],[.092,.268,sign*.073]];
+      for(let i=1;i<strap.length;i++){
+        const a=strap[i-1],b=strap[i];
+        const dx=b[0]-a[0],dy=b[1]-a[1],n=.012/Math.hypot(dx,dy),u=-dy*n,v=dx*n;
+        g.quad([a[0]-u,a[1]-v,a[2]],[b[0]-u,b[1]-v,b[2]],[b[0]+u,b[1]+v,b[2]],[a[0]+u,a[1]+v,a[2]],webbing);
+      }
+    }
+  }
+  const rightPalm=[.238,.977,.052];
+  function bagPose(actor,mesh){
+    const rise=actor.action==="sit"?0:actor.action==="rise"?clamp(actor.progress||0,0,1):1,yaw=actor.yaw||0,cs=Math.cos(yaw),sn=Math.sin(yaw);
+    let u=.36,y=.004,v=.26;
+    if(rise>0){
+      const hand=mesh?.sides?.[1]?.forearm?.map(rightPalm,[]);
+      const stride=(actor.motion?.weight||0)*Math.sin((actor.motion?.phase||0)*tau);
+      const pickup=rise*rise*(3-2*rise);u+=((hand?hand[0]+.028:.284)-u)*pickup;
+      y+=((hand?Math.max(.02,hand[1]-.44):.48)-y)*pickup;v+=((hand?hand[2]:.043+.087*stride)-v)*pickup;
+    }
+    return {x:actor.x+cs*u+sn*v,y:(actor.y??.16)+y,z:actor.z-sn*u+cs*v,yaw:yaw+.51+.83*rise};
+  }
+  function visitorBagWorld(list,actor,mesh){
+    if(!actor||actor.hidden||actor.down)return;
+    const b=bagPose(actor,mesh);list.push(["palm-clinic-visitor-bag",b.x,b.y,b.z,b.yaw]);
+  }
+  function visitorBagMap(c,opt,px,py,s,actor){
+    if(!actor||actor.hidden||actor.down||opt.mode!=="street"||occludesActor(actor,opt.player))return;
+    const b=bagPose(actor),cs=Math.cos(b.yaw),sn=Math.sin(b.yaw),ang=opt.rotation||0,liftX=.35*s*Math.sin(ang),liftY=-.35*s*Math.cos(ang);
+    const project=(u,h,v)=>[px(b.x+u*cs+v*sn)+(b.y-(actor.y??.16)+h)*liftX,py(b.z-u*sn+v*cs)+(b.y-(actor.y??.16)+h)*liftY];
+    const cheek=side=>[project(side*.14,.01,-.074),project(side*.14,.01,.076),project(side*.15,.28,.09),project(side*.16,.296,-.084)];
+    function shape(coords,paint){c.fillStyle=paint;c.beginPath();c.moveTo(...coords[0]);for(const q of coords.slice(1))c.lineTo(...q);c.closePath();c.fill();}
+    c.save();
+    shape(cheek(-1),canvasShade);shape(cheek(1),canvasShade);
+    shape([project(-.14,.01,.076),project(.14,.01,.076),project(.15,.278,.086),project(-.15,.29,.092)],canvasCloth);
+    shape([project(-.16,.30,-.088),project(.16,.29,-.08),project(.15,.278,.086),project(-.15,.29,.092)],"#674f3b");
+    shape([project(-.08,.212,.094),project(.044,.21,.09),project(.066,.31,.065),project(-.056,.317,.07)],passPaper);
+    shape([project(-.063,.28,.079),project(.051,.275,.076),project(.055,.293,.072),project(-.059,.298,.078)],busGreen);
+    c.lineWidth=Math.max(.42,.025*s);c.strokeStyle=webbing;c.beginPath();c.moveTo(...project(-.092,.273,.076));c.lineTo(...project(-.045,.438,.017));c.lineTo(...project(.038,.438,.015));c.lineTo(...project(.092,.268,.073));c.stroke();c.restore();
   }
   function rosette(g,f,u,v,r,c,n=12){
     for(let j=0;j<n;j++)g.tri(f(u,v),f(u+r*Math.cos(tau*j/n),v+r*Math.sin(tau*j/n)),f(u+r*Math.cos(tau*(j+1)/n),v+r*Math.sin(tau*(j+1)/n)),c);
@@ -594,7 +670,8 @@
       for(const x of [-98.12,-95.88,-93.64,-91.40])rect(x,49.45,.028,19.68,"#b4aa97");
       for(let z=40.84;z<59.2;z+=2.24)rect(-94.65,z,9.8,.028,"#b4aa97");
       for(const [x,z,w,d] of walls){rect(x,z,w+.085,d+.085,color.teal);rect(x,z,w,d,color.cream);}
-      rect(-94.60,56.83,3.15,.55,color.teal);rect(-94.56,56.84,.34,.21,color.paper);rect(-93.55,56.83,.34,.23,color.ink);
+      rect(-94.60,56.83,3.15,.55,color.teal);rect(-94.53,56.83,.41,.28,"#e8bb6e");rect(-94.53,56.82,.36,.22,color.paper);
+      rect(-93.55,56.83,.34,.23,color.ink);rect(-95.88,56.87,.25,.28,"#b36145");rect(-95.88,57.04,.09,.09,"#edc66b");
       rect(-98.86,56.98,.55,2.10,color.steel);for(const z of [56.24,56.98,57.72])rect(-98.78,z,.62,.58,color.green);
       rect(site.cot.x,site.cot.z,2.17,.94,color.steel);rect(site.cot.x,site.cot.z,2.03,.86,color.cream);
       rect(-94.97,50.55,1.29,.87,color.blanket);rect(-95.94,50.55,.40,.69,color.paper);
@@ -626,5 +703,5 @@
     if(atlas){const left=px(site.desk.x)>c.canvas.width*.68,k=left?-1:1;c.textAlign=left?"right":"left";c.textBaseline="middle";c.font="bold 8px system-ui";c.lineWidth=2.4;c.strokeStyle=color.ink;c.strokeText(site.name,k*8,-5);c.fillStyle="#f2dfbc";c.fillText(site.name,k*8,-5);}
     c.restore();
   }
-  window.BayPalmClinic={site,blocks,cameraBlocks,floor,receiving,occludesActor,install,world,map,cutawayPlate,wheelchair};
+  window.BayPalmClinic={site,blocks,cameraBlocks,floor,receiving,occludesActor,install,world,map,visitorBagWorld,visitorBagMap,cutawayPlate,wheelchair};
 })();

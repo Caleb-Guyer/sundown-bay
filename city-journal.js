@@ -168,7 +168,7 @@
       }
     }
     function settingsPage(){
-      view.append(heading("","Settings"));
+      const title=heading("","Settings");view.append(title);
       const layout=el("div","settings-layout"),camera=el("section","settings-group"),sidebar=el("div","settings-sidebar"),sound=el("section","settings-group");
       const list=el("div","pause-options"),audio=el("div","pause-audio");
       camera.append(el("h4","","Camera"),list);sound.append(el("h4","","Sound"),audio);
@@ -182,6 +182,13 @@
       actions.settings(list,refresh,audio);
       const controls=el("details","pause-bindings");controls.append(el("summary","","Keyboard & mouse"));actions.controls(controls);sidebar.append(controls);
       actions.performance?.(sidebar);
+      const performance=Array.from(sidebar.children).find(child=>child.id==="performance-tools");
+      if(performance){
+        const jump=button("Performance","settings-performance-link",()=>{
+          performance.open=true;performance.children[0].focus({preventScroll:true});performance.scrollIntoView?.({block:"nearest"});
+        });
+        jump.setAttribute("aria-controls",performance.id);title.append(jump);
+      }
     }
     select(initial);return ()=>{releaseMap?.();releaseMap=null;};
   }

@@ -677,14 +677,21 @@
     for(const a of people){
       if(a.bed&&!a.down)continue;
       const rounds=a.round!==undefined,walking=rounds&&!a.down&&a.waiting<=0&&!(a.talking>0);
-      const phase=walking?Math.floor(a.stride*8/(2*Math.PI))%8:0,reading=!a.down&&!walking&&!(a.talking>0);
-      const colors=a.colors||BayWardEffects.nurseColors,key="ward/person/"+colors.join("")+"/"+(reading?"chart":phase);
+      const phase=walking?Math.floor(a.stride*8/(2*Math.PI))%8:0,reading=!a.intakeFamily&&!a.down&&!walking&&!(a.talking>0);
+      const colors=a.colors||BayWardEffects.nurseColors,key="ward/person/"+colors.join("")+"/"+(a.intakeFamily?"visitor":reading?"chart":phase);
       model(key,g=>{
         buildBayPerson(g,...colors,phase*Math.PI/4,"local",reading?2:0,undefined,{distant:true,moving:walking});
-        if(!a.bed){g.box(-.106,1.35,.128,.076,.104,.018,white);g.box(-.106,1.38,.141,.060,.016,.013,blue);}
+        if(!a.bed&&!a.intakeFamily){g.box(-.106,1.35,.128,.076,.104,.018,white);g.box(-.106,1.38,.141,.060,.016,.013,blue);}
         if(reading&&!a.bed){g.box(0,1.18,.245,.28,.042,.21,"#907259");g.box(0,1.205,.24,.24,.01,.18,"#dedbc7");}
       });
       view.draw(key,a.x,a.down?.17:0,a.z,a.yaw,a.down?1.49:0);
+      if(a.intakeFamily&&!a.down){
+        if(!a.bag){
+          BayPalmClinic.install(model);
+          const list=[];BayPalmClinic.visitorBagWorld(list,a);a.bag=list[0];
+        }
+        if(a.bag)view.draw(...a.bag);
+      }
     }
   }
   const plateRegion={x:2.25,z:2.25,w:26.60,d:21.38};
@@ -718,6 +725,7 @@
       }else{
         c.save();c.translate(a.x,a.z);c.rotate(-a.yaw);
         rect(0,0,.48,.28,shirt);rect(0,.09,.27,.26,skin);rect(0,.03,.27,.18,"#574d46");
+        if(a.intakeFamily){rect(.31,.14,.22,.28,"#ac8b58");rect(.32,.17,.11,.12,"#e7d4a4");}
         rect(-.21,.18,.10,.14,skin);c.restore();
       }
     }
