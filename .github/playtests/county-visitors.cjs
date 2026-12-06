@@ -19,8 +19,14 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
       const first=frames[0].ms,report=frames.map(f=>[f.ms-first,f.colors,Math.round(100*f.dominant)]);
       console.log("Ward landing",phase,"frames [ms, colors, top three colors %]",JSON.stringify(report));
       assert(frames.every(f=>f.colors>=8&&f.dominant<.92),phase+" showed a wall or canopy across the frame");
-      if(phase==="door")assert(frames.every(f=>f.signContrast>36),
-        "The light WARD 2 lettering and dark signboard should both be visible: "+frames.map(f=>f.signContrast));
+      if(phase==="door"){
+        const seen=frames.findIndex(f=>f.facingDoor&&f.signInFrame&&f.signContrast>36);
+        assert(seen>=0&&seen<=4&&frames[seen].ms-first<=200,"Looking east should promptly frame the WARD 2 lettering");
+        assert(frames.slice(seen).every(f=>f.facingDoor&&f.signInFrame&&f.signContrast>36),
+          "The lettering should stay legible across the sign once framed: "+frames.map(f=>f.signContrast));
+        console.log("Ward landing WARD 2 in view after",frames[seen].ms-first,"ms; minimum lettering contrast",
+          Math.min(...frames.slice(seen).map(f=>f.signContrast)));
+      }
     }else await snap(shot);
   }
   const {forwardUntil,walkOutside}=require("./clinic-stairs.cjs")({js,key,waitFor:verify});

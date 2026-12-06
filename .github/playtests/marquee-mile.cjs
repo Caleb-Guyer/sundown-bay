@@ -8,7 +8,8 @@ function mileRoad(){
     [73.2,65],[73.8,68.8],[76.3,70.4],[83,70.8],[133,72.5],[139,73.1],[142,74.4],
     [143.8,77.5],[144.4,83],[143,132],[143,146],[143,153]];
   const track=BayCab.track(coordinates.map(([x,z])=>({x,z})));
-  return {track,sample(at,lane=0){
+  const gates=BayMotorPark.byId("neon").points.map(p=>track.closest(p).at);
+  return {track,gates,sample(at,lane=0){
     const p=track.sample(at);
     p.x+=Math.cos(p.yaw)*lane;p.z-=Math.sin(p.yaw)*lane;return p;
   }};
@@ -16,6 +17,20 @@ function mileRoad(){
 
 function mileInputs(map,pilot,road,keyboard){
   const clock=map.coastCup.clock;
+  const v=map.streetCar,gate=map.coastCup.gate,flag=road.gates[gate];
+  if(Number.isFinite(flag)){
+    const at=road.track.closest(v).at;
+    if(at>flag+4)pilot.missed=gate;
+    if(pilot.missed===gate){
+      if(at>flag-6){
+        // Back up the same road until we can cross the missed gate forwards.
+        const target=road.sample(at-5),heading=Math.atan2(v.x-target.x,v.z-target.z);
+        const turn=Math.sin(heading-v.yaw);
+        return ["KeyS",turn>.1?"KeyA":turn<-.1?"KeyD":""].filter(Boolean);
+      }
+      pilot.missed=null;
+    }
+  }
   // If the lead car has stopped at the intersection, use the race pilot's
   // passing manoeuvre until we're clear, then resume normal following distance.
   if(clock>(pilot.anchor?.clock??clock)+2&&Math.abs(map.streetCar.speed)<.95)pilot.passUntil=clock+4.5;
@@ -32,7 +47,7 @@ async function marqueeMile({js,key,tap,verify,snap,mode}){
     BayMotorPark.Run.prototype.step=function(){if(this.event.id==="neon")q.mile=this;return step.apply(this,arguments);};
     const road=(${mileRoad})();const pilot={cruise:true},keyboard=(${coastKeys}),choose=(${mileInputs});
     q.mileKeys=()=>choose({...q.radar,streetCar:q.parkCar,cars:q.fleet,
-      coastCup:{phase:"race",clock:q.mile.time}},pilot,road,keyboard);
+      coastCup:{phase:"race",clock:q.mile.time,gate:q.mile.gate}},pilot,road,keyboard);
   }`);
   await verify("q.driver===q.parkCar&&document.querySelector('#context').innerText.includes('Marquee Mile')");
   await tap("KeyH");await verify("q.mile?.mileRival?.v?.garageKey==='marquee-mile/paz'&&document.querySelector('#objectiveTag').textContent==='Marquee Mile'");

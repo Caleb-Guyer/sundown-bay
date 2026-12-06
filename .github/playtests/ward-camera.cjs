@@ -19,22 +19,29 @@ module.exports=function observeWardCamera(initialPhase){
         tones.set(rgb,(tones.get(rgb)||0)+1);
       }
       const largest=[...tones.values()].sort((a,b)=>b-a).slice(0,3);
-      let signContrast=0;
+      let signInFrame=false,signContrast=0;
       if(phase==="door"){
-        const ends=[this.project(-99.795,6.88,44.36),this.project(-99.795,6.60,45.44)];
-        if(ends.every(p=>p&&p.x>=0&&p.y>=0&&p.x<innerWidth&&p.y<innerHeight)){
-          const [a,b]=ends;
-          ctx.drawImage(surface,Math.min(a.x,b.x)*w/innerWidth,Math.min(a.y,b.y)*h/innerHeight,
-            Math.abs(a.x-b.x)*w/innerWidth,Math.abs(a.y-b.y)*h/innerHeight,0,0,36,12);
-          const sign=ctx.getImageData(0,0,36,12).data,brightness=[];
-          for(let i=0;i<sign.length;i+=4)brightness.push((sign[i]+2*sign[i+1]+sign[i+2])/4);
-          brightness.sort((a,b)=>a-b);
-          signContrast=brightness[Math.floor(brightness.length*.94)]-brightness[Math.floor(brightness.length*.1)];
+        // The lettering itself is 27 cells across and five high, each 0.05 m.
+        const corners=[];
+        for(const dz of [-.675,.675])for(const dy of [-.125,.125])corners.push(this.project(-99.795,6.74+dy,44.9+dz));
+        if(corners.every(Boolean)){
+          const xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
+          const l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys);
+          const x=Math.max(0,l),y=Math.max(0,t),cw=Math.max(0,Math.min(innerWidth,r)-x),ch=Math.max(0,Math.min(innerHeight,b)-y);
+          signInFrame=cw>=(r-l)*.96&&ch>=(b-t)*.96&&cw>8&&ch>3;
+          if(signInFrame){
+            ctx.drawImage(surface,x*w/innerWidth,y*h/innerHeight,cw*w/innerWidth,ch*h/innerHeight,0,0,60,12);
+            const sign=ctx.getImageData(0,0,60,12).data,thirds=[[],[],[]];
+            for(let i=0;i<sign.length;i+=4)thirds[Math.floor((i/4%60)/20)].push((sign[i]+2*sign[i+1]+sign[i+2])/4);
+            signContrast=Math.min(...thirds.map(values=>{
+              values.sort((a,b)=>a-b);return values[Math.floor(values.length*.94)]-values[Math.floor(values.length*.1)];
+            }));
+          }
         }
       }
       probe.frames.push({ms:Math.round(performance.now()),colors:tones.size,
         dominant:largest.reduce((a,b)=>a+b,0)/(64*36),
-        signContrast});
+        facingDoor:Math.cos(eye.yaw-Math.PI/2)>.94,signInFrame,signContrast});
     });
     return result;
   };
