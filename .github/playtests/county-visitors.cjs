@@ -9,22 +9,7 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
     localStorage.setItem("sundownBay.v1",JSON.stringify(s));}`;
   const cameras=`const viewUpdate=BayCamera.prototype.update;BayCamera.prototype.update=function(){
     q.rig=this;return viewUpdate.apply(this,arguments);};`;
-  async function forwardUntil(condition){
-    await key("keyDown","KeyW");
-    try{await verify(condition,15000);}finally{await key("keyUp","KeyW");}
-  }
-  async function walkOutside(x,z){
-    // Steer on rendered frames so a slow screenshot runner cannot skip a turn between polls.
-    await js(`{const goal=q.stairWalk={reached:false};(function steer(){
-      if(q.stairWalk!==goal)return;
-      const dx=${x}-q.h.x,dz=${z}-q.h.z;
-      q.rig.yaw=q.rig.wantedYaw=Math.atan2(dx,dz);
-      if(Math.hypot(dx,dz)<.23)goal.reached=true;
-      requestAnimationFrame(steer);
-    })();}`);
-    try{if(!await js("q.stairWalk.reached"))await forwardUntil("q.stairWalk.reached");}
-    finally{await js("q.stairWalk=null");}
-  }
+  const {forwardUntil,walkOutside}=require("./clinic-stairs.cjs")({js,key,waitFor:verify});
   await boot(seed,cameras+`const careStep=BayRescue.Service.prototype.step;
     BayRescue.Service.prototype.step=function(){
       const result=careStep.apply(this,arguments),patient=this.wardTransfer;

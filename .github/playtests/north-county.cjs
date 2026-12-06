@@ -12,18 +12,13 @@ module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
   const folder=path.join(__dirname,"curb-wire-proof");fs.mkdirSync(folder,{recursive:true});
   async function photo(name){const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:85});fs.writeFileSync(path.join(folder,mode+"-county-"+name+".jpg"),Buffer.from(data,"base64"));}
   await js("q.at(q.h,-94.60,62.2,Math.PI);q.rig.reset(q.h,Math.PI);true");
-  async function walkTo(x,z){
-    await js(`q.rig.reset(q.h,Math.atan2(${x}-q.h.x,${z}-q.h.z));true`);
-    await key("keyDown","KeyW");
-    try{await waitFor(`Math.hypot(q.h.x-(${x}),q.h.z-(${z}))<.37`,8000);}
-    finally{await key("keyUp","KeyW");}
-  }
+  const {walkOutside:walkTo,forwardUntil}=require("./clinic-stairs.cjs")({js,key,waitFor});
   await walkTo(-94.60,58.57);await walkTo(-102.2,58.57);
-  await js("q.rig.reset(q.h,Math.PI);true");
-  await key("keyDown","KeyW");
-  try{await waitFor('q.h.y>3.85&&document.querySelector("#context").textContent.includes("upstairs")',14000);}
-  finally{await key("keyUp","KeyW");}
-  await tap("KeyF");await waitFor('q.room?.stairs&&q.room.place==="ward"');await photo("ward");
+  await walkTo(-102.2,44.9);
+  assert(await js("q.h.y>3.85"),"The player should be on the second-floor landing");
+  await js("q.rig.yaw=q.rig.wantedYaw=Math.PI/2");
+  await forwardUntil('q.room?.stairs&&q.room.place==="ward"');
+  await photo("ward");
   await js("q.room.yaw=Math.atan2(23.8-q.room.x,5-q.room.z);true");await key("keyDown","KeyW");
   try{await waitFor('document.querySelector("#context").textContent.includes("Visit Odessa")',9000);}
   finally{await key("keyUp","KeyW");}
@@ -38,10 +33,11 @@ module.exports=async function northCounty({js,send,waitFor,tap,key,mode}){
   await tap("KeyF");await waitFor("q.room.callBay===1");await photo("call-light");
   await waitFor('q.room.callBay!==1&&document.querySelector("#speech:not([hidden]) strong")?.textContent==="Nurse Noemí"',60000);
   await photo("bedside");await bedsideWalk(24.35,6.55);
-  await js("q.room.yaw=Math.atan2(25-q.room.x,10-q.room.z);true");await key("keyDown","KeyW");
-  try{await waitFor('Math.hypot(q.room.x-25,q.room.z-10)<1.5&&BayCivicLife.brief(q.room).p.stairs',9000);}
+  await bedsideWalk(24.35,10);await js("q.room.yaw=Math.PI/2");await key("keyDown","KeyW");
+  try{await waitFor('JSON.parse(localStorage.getItem("sundownBay.v1")).civic.room===null&&q.h.y>3.85',9000);}
   finally{await key("keyUp","KeyW");}
-  await tap("KeyF");await waitFor('q.h.y>3.5&&document.querySelector("#mode").textContent.toLowerCase().includes("foot")');
+  await walkTo(-102.2,44.9);await walkTo(-102.2,59.3);
+  assert(await js("q.h.y<.45"),"The ward stairs should lead back to street level");
   await tap("KeyM");const selector='document.querySelector(\'select[aria-label="Route to a county destination"]\')';
   await waitFor(selector);
   await js(`const choices=${selector};choices.value="quarry-sheds";choices.dispatchEvent(new Event("change"));true`);
