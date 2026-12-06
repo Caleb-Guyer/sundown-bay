@@ -871,6 +871,34 @@
   window.drawBayTimingCar=(ctx,v,x,y,s)=>{
     carSprite(ctx,v,x,y,s,0);BayStreetCars.map(ctx,v,x,y,s,0);
   };
+  function drawPalmaNumbers(ctx,marks,w,h){
+    const rows=Array.from(marks.values()).sort((a,b)=>Number(b.local)-Number(a.local)||Number(b.friend)-Number(a.friend)||a.distance-b.distance);
+    const unit=Math.max(1,Math.min(1.5,h/600)),height=Math.ceil(15*unit),placed=[];
+    ctx.save();ctx.setTransform(1,0,0,1,0,0);
+    ctx.font="bold "+Math.round(11*unit)+"px monospace";ctx.textAlign="center";ctx.textBaseline="middle";
+    for(const m of rows){
+      const text=String(m.number),width=Math.ceil(ctx.measureText(text).width+9*unit);
+      let label;
+      if(placed.length<4)for(const [side,up] of [[1,-1],[-1,-1],[1,1],[-1,1]]){
+        const x=Math.round(m.x+side*(m.gap+3*unit)-(side<0?width:0)),y=Math.round(m.y+up*(m.gap+1)-(up<0?height:0));
+        if(x<2||x+width>w-2||y<2||y+height>h-2)continue;
+        if(placed.some(b=>x<b.x+b.w+2&&x+width+2>b.x&&y<b.y+height+2&&y+height+2>b.y))continue;
+        if(rows.some(v=>v!==m&&v.x+v.gap>x&&v.x-v.gap<x+width&&v.y+v.gap>y&&v.y-v.gap<y+height))continue;
+        label={x,y,w:width};break;
+      }
+      if(!label){
+        if(m.friend&&!m.local)disc(ctx,m.x,m.y-m.gap-2,2.5*unit,"#63c4ff");
+        continue;
+      }
+      placed.push(label);
+      const {x,y}=label,edge=m.x<x?x:x+width,base=m.y<y?y:y+height;
+      line(ctx,m.x+(m.x<edge?1:-1)*m.gap,m.y,edge,base,"#ece1c4",unit);
+      ctx.fillStyle="#213438";ctx.fillRect(x,y,width,height);
+      ctx.fillStyle=m.friend?"#63c4ff":m.color;ctx.fillRect(x,y,2*unit,height);
+      ctx.fillStyle="#fff3d5";ctx.fillText(text,x+width*.5+unit,y+height*.5);
+    }
+    ctx.restore();
+  }
   window.drawBayMap=function drawBayMap(ctx,opt) {
     const w=ctx.canvas.width,h=ctx.canvas.height,s=opt.scale;
     if(!(w>0 && h>0 && s>0)) return;
@@ -886,6 +914,16 @@
       const a=rotation?screenX(x,y):x,b=rotation?screenY(x,y):y;
       return a>=-pad&&a<=w+pad&&b>=-padY&&b<=h+padY;
     };
+    let palmaMarks,friendCars;
+    function palmaMark(v,x,y){
+      // Keep the painted roof at close zoom. At driving scale its two digits
+      // can occupy only four pixels, so give nearby cars one trackside number.
+      if(!v.palmaNumber||s*.84>=Math.max(13,String(v.palmaNumber).length*6))return;
+      const key=v.garageKey||v.vehicleId,local=v===opt.streetCar||!!key&&key===opt.streetCar?.garageKey;
+      const distance=Math.hypot(v.x-(player?.x??opt.cx),v.z-(player?.z??opt.cz));
+      if(!key||!visible(x,y,0)||!local&&distance>48||palmaMarks?.has(key))return;
+      (palmaMarks??=new Map()).set(key,{x:screenX(x,y),y:screenY(x,y),number:v.palmaNumber,color:v.color||"#ecd7a9",local,friend:false,distance,gap:Math.max(4,Math.min(12,s*1.35))});
+    }
     const ui=radar?Math.min(w,h)/165:atlas?Math.min(w,h)/370:Math.max(.85,h/600);
     ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.lineCap="butt";ctx.lineJoin="round";
     rect(ctx,0,0,w,h,p.land);
@@ -1366,6 +1404,7 @@
         else{BayMapTraffic.draw(ctx,car,x,y,s,streetTime,opt.lowDetail);windshieldMap(ctx,car,x,y,s,opt);}
         BayCanalTraffic.mapCargo(ctx,car,x,y,s);
         if(car.cupNumber||car.palmaNumber)BayCoastCupArt.mapCar(ctx,car,x,y,s,car.palmaNumber||car.cupNumber);
+        if(car.palmaNumber)palmaMark(car,x,y);
         if(car.beatCar)BayOceanBeatArt.carMap(ctx,car,x,y,s,streetTime,car.beatLights);
         if(car.greenId)BayOnGreenArt.carMap(ctx,px,py,s,car,car.greenGesture||0);
         if(car===opt.luggage?.lid)BayLuggageBootArt.map(ctx,px,py,s,car,opt.luggage.amount,opt.luggage.items);
@@ -1558,6 +1597,7 @@
           else{carSprite(ctx,v,x,y,s,streetTime);windshieldMap(ctx,v,x,y,s,opt);}
           BayCanalTraffic.mapCargo(ctx,opt.streetCar||v,x,y,s);
           if(v.palmaNumber||v.cupNumber)BayCoastCupArt.mapCar(ctx,v,x,y,s,v.palmaNumber||v.cupNumber);
+          if(v.palmaNumber)palmaMark(v,x,y);
           if(opt.streetCar){BayStreetCars.map(ctx,v,x,y,s,streetTime,v.mainBeam);BayRoadGlass.map(ctx,v,x,y,s,streetTime,opt.lowDetail);if(v===opt.campana?.vehicle)BayCampanaArt.overhead(ctx,px,py,s,v,opt.campana.open,opt.campana.bell,streetTime);}
           ctx.restore();
         }
@@ -1741,16 +1781,24 @@
         else if(street&&!p.sharedCar&&BayFriendDrive.cars.includes(p.kind)){
           carSprite(ctx,p,x,y,s,streetTime);BayStreetCars.map(ctx,p,x,y,s,streetTime);
           if(p.palmaNumber)BayCoastCupArt.mapCar(ctx,p,x,y,s,p.palmaNumber);
+          if(p.palmaNumber)palmaMark(p,x,y);
         }
         else if(street&&BayMarlinField.remoteGate(p))BayMarlinField.planeMap(ctx,x,y,s,{...BayMarlinField.remoteGate(p),...p,prop:streetTime*40},false,true);
         else if(street&&p.kind==="chute"){
           ctx.save();ctx.translate(x,y);ctx.rotate(p.yaw);ctx.scale(s,s);ctx.fillStyle="#e0985c";ctx.beginPath();ctx.ellipse(0,0,2.7,1.06,0,0,Math.PI*2);ctx.fill();ctx.restore();
         }
         else if(street&&p.kind==="foot")personSprite(ctx,{yaw:p.yaw,shirt:p.shirt||BayFriendDrive.paints[p.paint],skin:p.skin||"#ac795e"},x,y,Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
+        if(street&&p.vehicleId){
+          const mark=palmaMarks?.get(p.vehicleId);
+          if(mark){mark.friend=true;continue;}
+          if(friendCars?.has(p.vehicleId))continue;
+          (friendCars??=new Set()).add(p.vehicleId);
+        }
         ctx.beginPath();ctx.arc(at[0],at[1]-(street?7:0),street?3:4*ui,0,Math.PI*2);
         ctx.fillStyle="#63c4ff";ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle="#163847";ctx.stroke();
       }
     }
+    if(palmaMarks)drawPalmaNumbers(ctx,palmaMarks,w,h);
     if(focusedFilm)BayStarliteArt.focusedScreen(ctx,px,py,s,opt.starlite,focusedFilm);
     ctx.restore();return garageBounds;
   };
