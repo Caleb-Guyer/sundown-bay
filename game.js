@@ -1024,9 +1024,9 @@
   const walkingRadius=.36,footCarGap=.17;
   function leavingClinicContact(s,from,x,z){
     if(!BayPalmClinic.blocks.includes(s))return false;
-    // A fall can leave the body inside a fixture's padding. Accept only steps that reduce the overlap.
+    // After a fall into a corner, sliding along one wall lets the body clear the other.
     const before=Math.max(Math.abs(from.x-s.x)-s.w/2,Math.abs(from.z-s.z)-s.d/2);
-    return Math.max(Math.abs(x-s.x)-s.w/2,Math.abs(z-s.z)-s.d/2)>before;
+    return Math.max(Math.abs(x-s.x)-s.w/2,Math.abs(z-s.z)-s.d/2)>=before;
   }
   const valid=(x,z,r=.42,blocks=solids,rolling=false,from=null)=>(x>=-184+r&&x<=210-r&&z>=-182+r&&z<=182-r||z< -169&&BayMarlinField.land(x,z,r)||BayCityEdge.land(x,z,r)||z>176&&BayCut.land(x,z,r)||x>395&&BayNorthCounty.islandLand(x,z,r)||x>204&&BayButtonwoodYard.onRamp(x,z,r))
     &&(z<455||!BayNorthCounty.treeContact(x,z,r))&&(z<231||bridge.roadOpenAt(x,z,r))

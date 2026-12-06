@@ -175,6 +175,14 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   assert(await js("q.h.y>3.9"),"The visitor from the old fall save can get back upstairs");
   await walkOutside(-102.2,58.5);
 
+  // Start just after impact with two adjoining walls. Only forward walking input moves the visitor out.
+  for(const [x,z,dz] of [[-99.28,40.01,1],[-99.28,54.38,-1]]){
+    await js(`Object.assign(q.h,{x:${x},z:${z},y:.16});q.rig.reset(q.h,Math.atan2(1,${dz}));true`);
+    await walkOutside(x+1.25,z+dz*1.25);
+    assert(await js("q.h.y<.3&&!("+civic+".room)"),"Walk out of the corner on the ground floor");
+  }
+  console.log("PASS",mode,"walked clear of both two-wall fall contacts at the clinic.");
+
   // Approach the public jail door as a civilian. No booking should be created.
   const bookings=await js(civic+".bookings");
   await js("const jail=BayNorthCounty.jail;Object.assign(q.h,{x:jail.x,z:jail.z,y:q.ground(jail.x,jail.z)});true");
