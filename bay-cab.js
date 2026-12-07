@@ -300,6 +300,11 @@
         p.curb=leavingAt;p.path=[leavingAt.stand];
       }
     }
+    losePassenger(p){
+      if(this.privateFare===p){this.leaveFare();this.privateFare=null;}
+      if(this.trip===p){this.trip=null;this.wait=3;}
+      p.phase="return";p.path=[p.from.stand];p.cancelled=p.personal=false;p.curb=null;
+    }
     stepPeople(dt,env,emit){
       for(const p of this.people){
         if(p.down)continue;

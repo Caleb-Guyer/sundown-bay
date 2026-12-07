@@ -24,5 +24,6 @@ function recordEjections(q){
     }
   };
   record("player",q.hero);record("driver",q.oncoming.owner);
+  if(q.guest)record("shotgun",q.guest);
 }
 module.exports={headOnApproach,recordEjections};

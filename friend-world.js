@@ -8,6 +8,10 @@
   const isRider=(seats,id)=>!!id&&seats?.indexOf(id)>0;
   const within=(n,limit)=>Number.isFinite(n)&&Math.abs(n)<=limit;
   const round=(n,scale)=>Math.round((n||0)*scale)/scale;
+  const fallPose=a=>Array.isArray(a)&&(a.length===0||a.length===15)&&a.every(n=>within(n,10000));
+  const coatColor=c=>typeof c==="string"&&/^#[a-f0-9]{3}(?:[a-f0-9]{3})?$/i.test(c);
+  const fallOutfit=a=>Array.isArray(a)&&a.length===6&&chartText(a[0],120)&&a[0].length>0&&a.slice(1,4).every(coatColor)&&
+    a.slice(4).every(c=>c===null||coatColor(c));
   const chartPoint=p=>Array.isArray(p)&&p.length===2&&p.every(n=>within(n,2048));
   const chartText=(s,limit)=>typeof s==="string"&&s.length<=limit&&!/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(s);
   function validRoute(r){
@@ -60,6 +64,7 @@
       this.palma=new BayFriendPalma.Timing(this);
       this.racing=new Map();this.citySeq=0;this.citySeen=new Map();
       this.blockRequests=new Map();this.blockSeq=0;
+      this.frontSeq=0;this.frontSeen=new Map();
     }
     city(e){
       if(!this.live||!cityEvent(e))return;
@@ -82,6 +87,41 @@
     get me(){return this.session.localId;}
     key(v){return v&&this.ids.get(v)||"";}
     occupant(v,side){return this.seats.get(this.key(v))?.[seatsByName.indexOf(side)]||"";}
+    frontFlight(v,impact){
+      const key=this.key(v),rider=this.occupant(v,"passenger");
+      if(!this.live||!key||!rider)return false;
+      if(!this.host&&(this.occupant(v,"driver")!==this.me||impact.roomApproved))return false;
+      const p={op:"front-flight",key,rider,seq:++this.frontSeq,at:[v.x,v.z,v.yaw],
+        motion:[impact.vx,impact.vz,impact.afterX,impact.afterZ,impact.speed,impact.closing??impact.speed],
+        police:!!impact.policeCause};
+      if(!this.host)return this.session.sendWorld(p,"host");
+      return this.deliverFront(v,p);
+    }
+    deliverFront(v,p){
+      if(p.rider!==this.me)return this.session.sendWorld(p,p.rider);
+      const [vx,vz,,,speed]=p.motion,[x,z,yaw]=p.at;
+      return this.env.passengerFlight(v,{vx,vz,speed,origin:{x,z,yaw},injury:Math.ceil((speed-19)*7),
+        policeCause:p.police?"Patrol vehicle collision":""});
+    }
+    receiveFront(sender,p){
+      const v=this.vehicles.get(p.key);
+      if(!v||!participant(p.rider)||this.occupant(v,"passenger")!==p.rider||v.countyArmor||
+        !Number.isSafeInteger(p.seq)||p.seq<1||p.seq<=(this.frontSeen.get(sender)||0)||
+        !Array.isArray(p.at)||p.at.length!==3||!p.at.every(n=>within(n,4096))||
+        !Array.isArray(p.motion)||p.motion.length!==6||!p.motion.every(n=>within(n,180))||typeof p.police!=="boolean")return;
+      if(this.host){
+        if(sender==="host"||this.occupant(v,"driver")!==sender||Math.hypot(v.x-p.at[0],v.z-p.at[1])>36)return;
+        const [vx,vz,afterX,afterZ,speed,closing]=p.motion,yaw=p.at[2],nx=Math.sin(yaw),nz=Math.cos(yaw);
+        const loss=BayDriving.windshieldLoss({...v,yaw},nx,nz,closing,vx,vz,afterX,afterZ);
+        if(!loss||Math.abs(loss-speed)>1.5)return;
+        // A driver may release the wheel on this very tick, before another
+        // wheel snapshot can show the broken pane and the car's exit velocity.
+        this.samples.delete(p.key);
+        this.env.frontCrashPose(v,p.at,p.motion);
+      }else if(sender!=="host"||p.rider!==this.me)return;
+      this.frontSeen.set(sender,p.seq);
+      this.deliverFront(v,this.host?{...p,seq:++this.frontSeq}:p);
+    }
     available(v,preferred="",bench=true){
       const seats=this.seats.get(this.key(v))||[];
       if(!seats[0])return "driver";
@@ -196,17 +236,24 @@
       if(!this.session.sharedPeers.size)return;
       // A collision or a traffic-light stop is visible to everybody, even if
       // nobody has claimed that car. Occupied vehicles and units always lead.
-      const items=[...this.vehicles].sort(([a,v],[b,w])=>Number(this.seats.has(b)||this.env.police(w))-Number(this.seats.has(a)||this.env.police(v)));
+      const important=(k,v)=>Number(this.seats.has(k)||this.env.police(v)||!!v.ejectedPassenger||!!v.driverEjected);
+      const items=[...this.vehicles].sort(([a,v],[b,w])=>important(b,w)-important(a,v));
       const rows=items.slice(0,192).map(([key,v])=>this.row(key,v));
-      const benches=[],wrecks=[],ejections=[];
+      const benches=[],wrecks=[],ejections=[],passengerFalls=[];
       for(const row of rows){
         const v=this.vehicles.get(row[0]);
         if(row[4]&1)wrecks.push([row[0],wreckPose(v)]);
         if(v.driverEjected)ejections.push([row[0],this.env.ejectedPose?.(v)||[]]);
+        if(v.ejectedPassenger){
+          const p=v.ejectedPassenger,look=p.down?.appearance;
+          const outfit=look&&[look.id,...look.colors.slice(0,3),look.hair||null,look.cap||null];
+          if(fallOutfit(outfit))passengerFalls.push([row[0],this.env.ejectedPose(v,1),outfit]);
+        }
       }
       for(const [key,seats] of this.seats)if(seats[2]||seats[3])benches.push([key,seats[2]||"",seats[3]||""]);
       this.session.sendWorld({op:"fleet",n:++this.epoch,palma:1,rows,benches,wrecks:wrecks.length?wrecks:undefined,response:this.env.response?.(),blocks:blocks??this.env.blocks?.(),
-        city:this.env.cityState?.(),racing:[...this.racing],ejections:ejections.length?ejections:undefined},target);
+        city:this.env.cityState?.(),racing:[...this.racing],ejections:ejections.length?ejections:undefined,
+        passengerFalls:passengerFalls.length?passengerFalls:undefined},target);
     }
     claim(who,key,preferred,bench){
       const v=this.vehicles.get(key),old=this.seat(who);
@@ -266,6 +313,7 @@
       if(p.op==="palma-action"||p.op==="palma-state"||p.op==="palma-notice"){this.palma.receive(sender,p);return;}
       if(p.op==="city"){this.acceptCity(sender,p);return;}
       if(p.op==="gps"||p.op==="stop"){this.receiveCabin(sender,p);return;}
+      if(p.op==="front-flight"){this.receiveFront(sender,p);return;}
       if(this.host){
         if(!participant(sender)||sender==="host")return;
         if(p.op==="contact"){this.contacts.accept(sender,p);return;}
@@ -330,15 +378,23 @@
         present.add(key);if(driver)occupied.add(driver);if(rider)occupied.add(rider);
         if(driver||rider)nextSeats.set(key,[driver,rider]);
       }
-      const wrecks=new Map(),ejections=new Map();
+      const wrecks=new Map(),ejections=new Map(),passengerFalls=new Map();
       if(p.ejections!==undefined){
         if(!Array.isArray(p.ejections)||p.ejections.length>p.rows.length)return;
         for(const record of p.ejections){
           if(!Array.isArray(record)||record.length!==2)return;
           const [key,pose]=record;
-          if(!present.has(key)||ejections.has(key)||!Array.isArray(pose)||(pose.length!==0&&pose.length!==15)||
-            !pose.every(n=>Number.isFinite(n)&&Math.abs(n)<=10000))return;
+          if(!present.has(key)||ejections.has(key)||!fallPose(pose))return;
           ejections.set(key,pose);
+        }
+      }
+      if(p.passengerFalls!==undefined){
+        if(!Array.isArray(p.passengerFalls)||p.passengerFalls.length>p.rows.length)return;
+        for(const entry of p.passengerFalls){
+          if(!Array.isArray(entry)||entry.length!==3)return;
+          const [key,pose,outfit]=entry;
+          if(!present.has(key)||passengerFalls.has(key)||!fallPose(pose)||!fallOutfit(outfit))return;
+          passengerFalls.set(key,entry);
         }
       }
       if(p.wrecks!==undefined){
@@ -381,6 +437,10 @@
         if(!v){v=this.env.create(key,kind,color,motion,!!(flags&4));if(!v)continue;this.attach(key,v);this.spawned.add(key);}
         else if(this.env.police(v)!==!!(flags&4))this.env.reclass?.(v,!!(flags&4));
         if(ejections.has(key)||v.roomCrashGuest)this.env.readEjection?.(v,ejections.get(key));
+        if(passengerFalls.has(key)||v.roomFrontCrashGuest){
+          const event=passengerFalls.get(key);
+          this.env.readEjection(v,event?.[1],1,event?.[2]);
+        }
         if(driver===this.me){
           this.samples.delete(key);
           if(rev>this.contacts.revision(key))this.contacts.apply({key,rev,wear,wreck:!!(flags&1),wreckPose:wrecks.get(key),kick:null});
@@ -399,6 +459,7 @@
       for(const key of this.spawned)if(!present.has(key)){
         const v=this.vehicles.get(key);
         if(v?.roomCrashGuest)this.env.readEjection?.(v);
+        if(v?.roomFrontCrashGuest)this.env.readEjection?.(v,undefined,1);
         this.env.remove(v);this.spawned.delete(key);this.samples.delete(key);this.vehicles.delete(key);
       }
       this.env.readBlocks?.(p.blocks);
@@ -453,6 +514,7 @@
       this.pending=null;this.lastFrame=this.epoch=this.next=this.serial=0;
       this.receivedRoute=this.sentRoute=this.stopRequest=null;
       this.racing.clear();this.citySeen.clear();this.citySeq=0;
+      this.frontSeen.clear();this.frontSeq=0;
       this.contacts.reset();
     }
     tick(now){

@@ -317,4 +317,36 @@ async function passengerShot(host,driver,rider,wait){
     console.log("PASS a passenger opened the weapon wheel, fired a sidearm while the driver accelerated and holstered it. The driver rendered the same trace and kept the wheel.");
   }finally{await driver.key("keyUp","Space");}
 }
-module.exports={observe,check,fourSeats,passengerShot};
+async function shotgunCrash(host,driver,rider,wait){
+  const v=car("marlin-crew-wagon");
+  const approach={x:85,z:-221,yaw:0};
+  for(const p of [driver,rider]){
+    await p.read(`window.shotgunCrash={};const previousFall=BayStreetAction.stepFall;
+      BayStreetAction.stepFall=function(actor){
+        const f=actor.down?.fall;
+        if(actor===crewWalker&&f?.ejection&&!shotgunCrash.first){
+          shotgunCrash.first=[actor.x,actor.z];
+        }
+        const result=previousFall.apply(this,arguments);
+        if(actor===crewWalker&&f?.ejection){
+          shotgunCrash.peak=Math.max(shotgunCrash.peak||0,f.lift);
+          if(f.ejection.landed)shotgunCrash.landed=true;
+        }
+        return result;
+      };true`);
+  }
+  await driver.read(`BayDriving.settle(${v});Object.assign(${v},${JSON.stringify(approach)});true`);
+  for(const p of [host,rider])await wait(p,distance(v,approach)+"<.4");
+  await driver.read(`Object.assign(${v},{speed:35,vx:0,vz:35});true`);
+  await driver.key("keyDown","KeyW");
+  try{
+    await Promise.all([driver,rider].map(p=>wait(p,"window.shotgunCrash.peak>.65",10000)));
+  }finally{await driver.key("keyUp","KeyW");}
+  await rider.capture?.("meetup-shotgun-crash.jpg");
+  await Promise.all([driver,rider].map(p=>wait(p,"shotgunCrash.landed",8000)));
+  await wait(host,`${v}.windshieldBroken&&!sharedFleet.occupant(${v},"passenger")&&!sharedFleet.occupant(${v},"driver")`);
+  const left=await driver.read("shotgunCrash.first"),right=await rider.read("shotgunCrash.first");
+  assert(right[0]-left[0]>.45,"The friends leave through opposite sides of the same windshield");
+  console.log("PASS a room-code friend riding shotgun went through the right side of the windshield, landed on the road and vacated the seat on the host");
+}
+module.exports={observe,check,fourSeats,passengerShot,shotgunCrash};
