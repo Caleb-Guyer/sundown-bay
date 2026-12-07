@@ -39,11 +39,13 @@
       default:return false;
     }
   }
+  const layers=["lookout","hangar","penthouse","roof","gallery","annex","stairs","loading"];
+  function layerBelow(x,z,ceiling){
+    if(near(x,z))for(const layer of layers)if(on(layer,x,z)&&height(layer,x,z)<=ceiling)return layer;
+    return null;
+  }
   function lightFloor(x,z){
-    if(near(x,z))for(const layer of ["lookout","hangar","penthouse","roof","gallery","annex","stairs","loading"]){
-      if(on(layer,x,z))return height(layer,x,z);
-    }
-    return 0;
+    const layer=layerBelow(x,z,Infinity);return layer?height(layer,x,z):0;
   }
   const deckNames={stairs:"Marlin stairs",gallery:"Guest gallery",roof:"Marlin roof",penthouse:"Penthouse terrace",annex:"Linen room roof",loading:"Pool service",hangar:"Hangar roof",lookout:"Fire lookout deck"};
   const ledges=[
@@ -214,5 +216,5 @@
       m.step(dt,0,0);return true;
     }
   }
-  window.BayRooftops={Traversal,ladders,ledges,near,on,height,lightFloor,roofY,pentY};
+  window.BayRooftops={Traversal,ladders,ledges,near,on,height,layerBelow,lightFloor,roofY,pentY};
 })();

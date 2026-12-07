@@ -16915,6 +16915,7 @@ window.buildBayCity = function buildBayCity(g,water) {
 (() => {
   "use strict";
   const tau=Math.PI*2;
+  const jumpTakeoff=.055,jumpFlight=.67,jumpArc=3.76;
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
   const blend=(a,b,t)=>a+(b-a)*t;
   const damp=(a,b,rate,dt)=>blend(a,b,-Math.expm1(-rate*dt));
@@ -16929,13 +16930,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     reset(){
       this.vx=0;this.vz=0;this.phase=.20;this.weight=0;this.run=0;
-      this.jumpTime=-1;this.jumpBuffer=0;this.lift=0;this.airPose=0;this.crouch=0;this.lead=1;
+      this.jumpTime=-1;this.jumpBuffer=0;this.lift=0;this.liftSpeed=0;this.airPose=0;this.crouch=0;this.lead=1;
       this.stumble=0;this.stumblePose=0;this.ride=null;this.handTarget=null;this.console=null;
       this.turn=0;this.time=0;this.step(0,0,0);
     }
     jump(){
       if(this.jumpTime>=0){this.jumpBuffer=.14;return;}
-      this.jumpTime=0;this.jumpBuffer=0;
+      this.jumpTime=0;this.jumpBuffer=0;this.liftSpeed=jumpArc/jumpFlight;
       this.lead=this.feet[0].z>this.feet[1].z?-1:1;
     }
     clipRail(){this.stumble=.65;this.vx*=.48;this.vz*=.48;}
@@ -16945,18 +16946,19 @@ window.buildBayCity = function buildBayCity(g,water) {
         const remaining=this.stumble/.65;
         this.stumblePose=Math.sin(Math.PI*(1-remaining))*remaining;
       }else this.stumblePose=0;
-      this.lift=0;this.airPose=0;this.crouch=0;
+      this.lift=0;this.liftSpeed=0;this.airPose=0;this.crouch=0;
       if(this.jumpTime<0)return;
       this.jumpTime+=dt;this.jumpBuffer=Math.max(0,this.jumpBuffer-dt);
-      const takeoff=.055,flight=.67,landing=.155;
-      if(this.jumpTime<takeoff){this.crouch=smooth(0,takeoff,this.jumpTime);return;}
-      const u=(this.jumpTime-takeoff)/flight;
+      const landing=.155;
+      if(this.jumpTime<jumpTakeoff){this.crouch=smooth(0,jumpTakeoff,this.jumpTime);this.liftSpeed=jumpArc/jumpFlight;return;}
+      const u=(this.jumpTime-jumpTakeoff)/jumpFlight;
       if(u<1){
-        this.lift=3.76*u*(1-u);
+        this.lift=jumpArc*u*(1-u);
+        this.liftSpeed=jumpArc*(1-2*u)/jumpFlight;
         this.airPose=Math.sin(Math.PI*u);
         this.crouch=1-smooth(0,.17,u)+.38*smooth(.86,1,u);
       }else{
-        const land=(this.jumpTime-takeoff-flight)/landing;
+        const land=(this.jumpTime-jumpTakeoff-jumpFlight)/landing;
         this.crouch=(.38+.62*smooth(0,.29,land))*(1-smooth(.29,1,land));
         if(land>=1){this.jumpTime=-1;if(this.jumpBuffer>0)this.jump();}
       }
@@ -20049,27 +20051,60 @@ window.buildBayCity = function buildBayCity(g,water) {
     const half=s*28/38;c.save();c.translate(x,y);c.rotate(p.yaw||0);
     c.drawImage(print,-half,-half,2*half,2*half);c.restore();return true;
   }
+  let fallSkeleton;
+  const fallenSprites=new WeakMap();
+  function fallenSprite(c,p,s,bearing){
+    const d=p.down,f=d.fall,pitch=BayStreetAction.tilt(p),roll=f?.roll||0,rise=BayStreetAction.rising(d);
+    const yaw=p.yaw||0,step=f?.revision??d.age,lift=f?.lift||0;
+    let sprite=fallenSprites.get(d);
+    if(!sprite){sprite={points:new Float32Array(30)};fallenSprites.set(d,sprite);}
+    const points=sprite.points;
+    if(sprite.step!==step||sprite.pitch!==pitch||sprite.roll!==roll||sprite.rise!==rise||sprite.view!==bearing-yaw){
+      if(!fallSkeleton){fallSkeleton=BayPlayerMesh.skeleton();fallSkeleton.update(new BayPlayerMotion(),true);}
+      const rig=fallSkeleton,live=f&&(!f.settled||rise)?f:null;
+      if(!live)rig.pelvis.place([0,.957,0]);
+      BayStreetAction.poseBody(rig,null,-1,0,live?.joints,rise,live,pitch,roll);
+      const cp=Math.cos(pitch),sp=Math.sin(pitch),cr=Math.cos(roll),sr=Math.sin(roll);
+      const verticalX=Math.sin(bearing-yaw)*.32,verticalY=-Math.cos(bearing-yaw)*.32;
+      function project(j,point){
+        const x=point[0],y=point[1]*cp-point[2]*sp,z=point[1]*sp+point[2]*cp;
+        const height=x*sr+y*cr;
+        points[j*2]=x*cr-y*sr+height*verticalX;points[j*2+1]=-z+height*verticalY;
+      }
+      project(0,rig.pelvis.map(rig.pelvis.pivot,rig.pivot));
+      project(1,rig.chest.map([0,1.38,0],rig.pivot));
+      project(2,rig.head.map([0,1.625,0],rig.pivot));
+      for(let i=0;i<2;i++){
+        const l=rig.sides[i],j=3+6*i;
+        project(j,l.shoulder);project(j+1,l.elbow);project(j+2,l.forearm.map(l.handPivot,l.hand));
+        project(j+3,l.hip);project(j+4,l.knee);project(j+5,l.ankle);
+      }
+      sprite.step=step;sprite.pitch=pitch;sprite.roll=roll;sprite.rise=rise;sprite.view=bearing-yaw;
+    }
+    const skin=p.skin||d.appearance?.colors[0]||"#bb805e",shirt=p.shirt||d.appearance?.colors[1]||"#487c83";
+    const pants=p.pants||d.appearance?.colors[2]||"#485867";
+    if(lift>.12){
+      c.save();c.scale(s,s);c.globalAlpha*=.28/(1+lift*.5);c.fillStyle="#303437";
+      c.beginPath();c.ellipse(0,0,.39,.23,yaw-bearing,0,Math.PI*2);c.fill();c.restore();
+    }
+    c.translate(Math.sin(bearing)*lift*s*.83,-Math.cos(bearing)*lift*s*.83);
+    c.rotate(yaw);c.scale(s,s);c.lineCap="round";
+    function segment(i,j,color,w){line(c,points[2*i],points[2*i+1],points[2*j],points[2*j+1],color,w);}
+    for(const j of [3,9]){
+      segment(j+3,j+4,pants,.17);segment(j+4,j+5,pants,.13);
+      disc(c,points[2*j+10],points[2*j+11],.085,"#555b59");
+      segment(j,j+1,shirt,.15);segment(j+1,j+2,skin,.105);
+    }
+    segment(0,1,shirt,.36);
+    if(p.role==="photographer")rect(c,points[2]-.10,points[3]-.06,.17,.11,"#394748");
+    disc(c,points[4],points[5],.16,skin);
+    disc(c,points[4],points[5]-.038,.12,p.cap||p.hair||d.appearance?.cap||d.appearance?.hair||"#473b36");
+  }
   function personSprite(c,p,x,y,s,hero,bearing=0,ghost=false,low=false) {
     if(low&&s<=16&&!hero&&!ghost&&!p.down&&!p.startle&&!p.sprayPose&&p.gesture!==4&&(!p.stride||p.shirt)&&Math.abs(p.stride||0)<=1&&pedestrianPrint(c,p,x,y,s))return;
     c.save();c.translate(x,y);
     if(p.down){
-      const fall=p.down.fall,lift=fall?.lift||0;
-      if(lift)c.translate(Math.sin(bearing)*lift*s*.83,-Math.cos(bearing)*lift*s*.83);
-      c.rotate(p.yaw+(fall?.roll||0)*.55);c.scale(s,s);const roll=Math.sin(BayStreetAction.tilt(p));
-      const tuck=Math.sin(Math.PI*BayStreetAction.rising(p.down));
-      c.translate(0,-.55*roll);
-      const trousers=p.pants||"#485867";
-      line(c,0,.12,0,-.48*roll,p.shirt,.41);
-      for(const side of [-1,1]){
-        const j=side<0?0:1,arm=(fall?.joints?.[j]||0)+tuck*(side<0?.9:.4),knee=(fall?.joints?.[2+j]||0)+tuck*(side<0?.8:.5);
-        const elbowX=side*(.25+arm*.13),elbowZ=(-.36-arm*.09)*roll,kneeX=side*(.16+knee*.16);
-        line(c,.09*side,0,kneeX,.33*roll,trousers,.18);line(c,kneeX,.33*roll,side*(.21+knee*.07),(.65-knee*.15)*roll,trousers,.16);
-        line(c,.13*side,-.30*roll,elbowX,elbowZ,p.shirt,.13);line(c,elbowX,elbowZ,side*(.35+arm*.20),(-.31-arm*.23)*roll,p.skin,.10);
-      }
-      disc(c,.02,-.63*roll,.17,p.skin);
-      disc(c,.015,-.69*roll,.13,p.cap||p.hair||"#473b36");
-      if(p.role==="photographer")rect(c,-.13,-.40*roll,.16,.10,"#394748");
-      c.restore();return;
+      fallenSprite(c,p,s,bearing);c.restore();return;
     }
     const recoil=p.startle||p.sprayPose,lift=hero?p.motion.lift:recoil?.lift||0;
     if(ghost)c.globalAlpha*=.55;
@@ -21281,7 +21316,8 @@ window.buildBayCity = function buildBayCity(g,water) {
         else if(street&&p.kind==="chute"){
           ctx.save();ctx.translate(x,y);ctx.rotate(p.yaw);ctx.scale(s,s);ctx.fillStyle="#e0985c";ctx.beginPath();ctx.ellipse(0,0,2.7,1.06,0,0,Math.PI*2);ctx.fill();ctx.restore();
         }
-        else if(street&&p.kind==="foot")personSprite(ctx,{yaw:p.yaw,shirt:p.shirt||BayFriendDrive.paints[p.paint],skin:p.skin||"#ac795e"},x,y,Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
+        else if(street&&p.kind==="foot")personSprite(ctx,{yaw:p.yaw,shirt:p.shirt||BayFriendDrive.paints[p.paint],skin:p.skin||"#ac795e",
+          down:p.tumble?{age:3,duration:3+p.tumble.remaining,fall:p.tumble}:null},x,y,Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
         if(street&&p.vehicleId){
           const mark=palmaMarks?.get(p.vehicleId);
           if(mark){mark.friend=true;continue;}
@@ -50499,11 +50535,13 @@ window.buildBayCity = function buildBayCity(g,water) {
       default:return false;
     }
   }
+  const layers=["lookout","hangar","penthouse","roof","gallery","annex","stairs","loading"];
+  function layerBelow(x,z,ceiling){
+    if(near(x,z))for(const layer of layers)if(on(layer,x,z)&&height(layer,x,z)<=ceiling)return layer;
+    return null;
+  }
   function lightFloor(x,z){
-    if(near(x,z))for(const layer of ["lookout","hangar","penthouse","roof","gallery","annex","stairs","loading"]){
-      if(on(layer,x,z))return height(layer,x,z);
-    }
-    return 0;
+    const layer=layerBelow(x,z,Infinity);return layer?height(layer,x,z):0;
   }
   const deckNames={stairs:"Marlin stairs",gallery:"Guest gallery",roof:"Marlin roof",penthouse:"Penthouse terrace",annex:"Linen room roof",loading:"Pool service",hangar:"Hangar roof",lookout:"Fire lookout deck"};
   const ledges=[
@@ -50674,7 +50712,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       m.step(dt,0,0);return true;
     }
   }
-  window.BayRooftops={Traversal,ladders,ledges,near,on,height,lightFloor,roofY,pentY};
+  window.BayRooftops={Traversal,ladders,ledges,near,on,height,layerBelow,lightFloor,roofY,pentY};
 })();
 
 ;
@@ -79004,7 +79042,8 @@ window.buildBayCity = function buildBayCity(g,water) {
   const eligible=p=>!p.onTour&&!p.palmManaged&&!p.palmPassenger&&!p.down;
   class Action {
     constructor(){this.slot=0;this.rounds=weapons.map(w=>w?.size||0);this.cool=0;this.loading=0;this.flash=0;
-      this.traces=[];this.marks=[];this.rockets=[];this.bursts=[];this.count=0;this.lastFalls=[];this.report=0;this.witness=0;}
+      this.traces=[];this.marks=[];this.rockets=[];this.bursts=[];this.count=0;this.lastFalls=[];this.report=0;this.witness=0;
+      this.bumperTouches=new WeakMap();}
     equip(slot){if(this.slot===slot||!Number.isInteger(slot)||slot<0||slot>=weapons.length)return;this.slot=slot;this.loading=slot&&!this.rounds[slot]?weapons[slot].reload:0;this.flash=0;}
     tick(dt){
       this.cool=Math.max(0,this.cool-dt);this.flash=Math.max(0,this.flash-dt);
@@ -79139,30 +79178,120 @@ window.buildBayCity = function buildBayCity(g,water) {
       const moving=motion&&(motion.vx||motion.vz),spin=motion?.spin??motion?.yawRate??0;
       const vx=moving?motion.vx:Math.sin(v.yaw)*v.speed,vz=moving?motion.vz:Math.cos(v.yaw)*v.speed;
       for(const p of people){
-        if(Math.abs(v.x-p.x)>reach||Math.abs(v.z-p.z)>reach||!eligible(p))continue;
+        if(Math.abs(v.x-p.x)>reach||Math.abs(v.z-p.z)>reach)continue;
+        const d=p.down;
+        if(d?(!d.fall||d.seatedIn||d.inCare||d.assigned):!eligible(p))continue;
         const q=BayDriving.local(v,p.x,p.z);
         if(Math.abs(q.x)>body.track+.27||Math.abs(q.z)>body.halfLength+.18)continue;
         const feet=Number.isFinite(p.y)?p.y:ground(p.x,p.z);
-        if(Math.abs(feet-ground(v.x,v.z))>1.15)continue;
+        if(Math.abs(feet+(d?.fall.lift||0)-ground(v.x,v.z))>1.15)continue;
         // In a fishtail the tail and the nose sweep in opposite directions.
         const x=vx+spin*(p.z-v.z),z=vz-spin*(p.x-v.x),speed=Math.hypot(x,z);
-        if(speed>=5.6&&this.fall(p,Math.atan2(x,z),speed>=14,null,Math.min(7,speed*.32),q.x/body.track))hits++;
+        if(speed<5.6)continue;
+        const yaw=Math.atan2(x,z),force=Math.min(10,speed*.32),side=q.x/body.track;
+        if(d){
+          // A bumper carries a loose body once on contact. Passing over it for
+          // several frames must not count as several launches (or new victims).
+          const last=this.bumperTouches.get(d);
+          if(!last||last.v!==v||d.age-last.age>.4){
+            kickFall(p,yaw,force,side);
+            if(!d.dead)d.age=Math.min(d.age,Math.max(0,d.duration-standTime-1.5));
+          }
+          if(last){last.v=v;last.age=d.age;}else this.bumperTouches.set(d,{v,age:d.age});
+        }else if(this.fall(p,yaw,speed>=14,null,force,side))hits++;
+        if(!d&&p.down)this.bumperTouches.set(p.down,{v,age:p.down.age});
       }
       if(hits)this.scatter(people,v);return hits;
     }
   }
-  function startFall(d,yaw,force,side=0,facing=yaw){
+  const bounded=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  function startFall(d,yaw,force,side=0,facing=yaw,options={}){
     const twist=Math.max(-1,Math.min(1,side));
     const kick=Math.min(9,1+force);
     const direction=Math.cos(facing-yaw)<0?-1:1;
-    d.fall={yaw,direction,turnTo:yaw+(direction<0?Math.PI:0),turnLeft:.30,travel:force,lift:0,up:Math.max(0,force-1)*.78,pitch:0,spin:4+force*.42,
-      roll:0,twist:twist*(1+force*.6),settled:false,
-      joints:[0,0,0,0],rates:[kick*(.88-twist*.34),kick*(.88+twist*.34),kick*(.53+twist*.22),kick*(.53-twist*.22)]};
+    d.fall={yaw,direction,turnTo:yaw+(direction<0?Math.PI:0),turnLeft:.30,travel:force,lift:Math.max(0,options.lift||0),
+      up:options.up??Math.max(0,force-1)*.78,pitch:0,spin:bounded(options.spin??(4+force*.42),-12,12),
+      roll:0,twist:twist*(1+force*.6),restPitch:null,settled:false,revision:0,
+      joints:[0,0,0,0],rates:[kick*(.88-twist*.34),kick*(.88+twist*.34),kick*(.53+twist*.22),kick*(.53-twist*.22)],
+      elbows:[0,0],knees:[0,0],endRates:[kick*.43,kick*.31,-kick*.26,-kick*.18],
+      headPitch:0,headRate:-kick*.15,chestTwist:0,chestRate:twist*kick*.48,gradeAlong:0,gradeAcross:0};
+    return d.fall;
+  }
+  function kickFall(p,yaw,force,side=0){
+    const f=p.down?.fall;
+    if(!f||p.down.seatedIn||p.down.inCare||!(force>0))return false;
+    const vx=Math.sin(f.yaw)*f.travel+Math.sin(yaw)*force,vz=Math.cos(f.yaw)*f.travel+Math.cos(yaw)*force;
+    f.travel=Math.min(15,Math.hypot(vx,vz));f.yaw=Math.atan2(vx,vz);
+    f.settled=false;f.restPitch=null;f.turnLeft=0;f.revision++;
+    f.up=Math.min(9,Math.max(0,f.up)+force*.75);
+    const turn=Math.cos((p.yaw??yaw)-yaw)*f.direction;
+    f.spin=bounded(f.spin+force*.8*turn,-12,12);
+    f.twist=bounded(f.twist+bounded(side,-1,1)*force*.8,-8,8);
+    f.headRate-=force*turn*.32;
+    return true;
+  }
+  // Shoulders/hips carry the first impulse. Wrists, shins and the head
+  // lag behind their parent, then catch up or rebound at the joint limit.
+  function stepLimbs(f,h,impact,spinChange){
+    const landed=f.lift<.025,gravity=Math.sin(f.pitch)*f.direction;
+    const sideLoad=Math.sin(f.roll)+f.twist*.13;
+    const pitch=f.pitch*f.direction,torsoHeight=Math.cos(pitch),torsoForward=Math.sin(pitch);
+    for(let i=0;i<4;i++){
+      const arm=i<2,j=i%2,side=j?1:-1;
+      const joint=f.joints[i],rate=f.rates[i],end=arm?f.elbows:f.knees;
+      const landing=impact*bounded(1+side*sideLoad,.25,1.75);
+      const drive=(arm?1.25:.58)*f.spin+gravity*(arm?2:-1)+side*f.twist*.8;
+      f.rates[i]+=((drive-joint*(arm?23:31)-rate*(landed?9:2.5))*h)
+        -spinChange*(arm?.16:.09)+landing*(arm?-.48:.34);
+      const upper=arm?1.45:1.24,lower=arm?-.26:-.33;
+      f.joints[i]=bounded(joint+f.rates[i]*h,lower,upper);
+      if((f.joints[i]===upper&&f.rates[i]>0)||(f.joints[i]===lower&&f.rates[i]<0))f.rates[i]*=-.24;
+      f.endRates[i]+=(rate-f.rates[i])*(arm?.64:-.55)+landing*(arm?.38:.32)
+        +(gravity*(arm?1.6:1.1)-end[j]*(arm?21:29)-f.endRates[i]*(landed?8:2.4))*h;
+      if(f.lift<.22){
+        // Two-link contact proxy from the dressed rig's shoulder/hip. A hand
+        // catching the pavement folds the elbow before the opposite hand lands.
+        const bend=side<0?.23:.1;
+        const upperAngle=pitch+(arm?-.16-.62*f.joints[i]:-bend-.63*f.joints[i]);
+        const lowerAngle=arm?upperAngle-(side<0?.38:.15)-.34*f.joints[i]-end[j]:pitch+bend+.79*f.joints[i]+end[j];
+        const upperLen=arm?.23:.42,lowerLen=arm?.19:.38;
+        const su=Math.sin(upperAngle),cu=Math.cos(upperAngle),sl=Math.sin(lowerAngle),cl=Math.cos(lowerAngle);
+        const grade=f.gradeAlong,pelvis=f.lift+.18+.77*Math.abs(torsoHeight);
+        const socket=pelvis+(arm?.44:0)*(torsoHeight-grade*torsoForward)+side*(arm?.21:.10)*(Math.sin(f.roll)-f.gradeAcross);
+        const gap=socket-upperLen*(cu-grade*su)-lowerLen*(cl-grade*sl)-(arm?.055:.11);
+        if(gap<0){
+          const distal=lowerLen*(sl+grade*cl);
+          const upperLever=upperLen*(su+grade*cu)*(arm?-.62:-.63)+distal*(arm?-.96:.79);
+          const endLever=distal*(arm?-1:1);
+          const inward=f.rates[i]*upperLever+f.endRates[i]*endLever;
+          const impulse=Math.min(7,Math.max(0,-gap*10-inward)/(.055+upperLever*upperLever+endLever*endLever));
+          f.rates[i]+=impulse*upperLever;f.endRates[i]+=impulse*endLever;
+        }
+      }
+      const endMax=arm?1.38:1.25,endMin=arm?-.22:-.14;
+      end[j]=bounded(end[j]+f.endRates[i]*h,endMin,endMax);
+      if((end[j]===endMax&&f.endRates[i]>0)||(end[j]===endMin&&f.endRates[i]<0))f.endRates[i]*=-.20;
+    }
+    f.headRate+=(-28*f.headPitch-(landed?9:3)*f.headRate)*h-.36*spinChange-impact*.13;
+    f.headPitch=bounded(f.headPitch+f.headRate*h,-.52,.48);
+    f.chestRate+=(1.8*f.twist-24*f.chestTwist-(landed?8:3)*f.chestRate)*h+sideLoad*impact*.25;
+    f.chestTwist=bounded(f.chestTwist+f.chestRate*h,-.48,.48);
+  }
+  // Measure the grade of the surface under the body. Across a roof edge one
+  // probe can be on the pavement a storey below; that drop is not a ramp.
+  function supportGrade(before,at,after){
+    const back=at-before,front=after-at;
+    const onBack=Math.abs(back)<.32,onFront=Math.abs(front)<.32;
+    if((onBack&&onFront)||Math.abs(back-front)<.08)return (back+front)/.6;
+    if(onBack)return back/.3;
+    return onFront?front/.3:0;
   }
   function stepFall(p,dt,clear,ground){
-    const f=p.down.fall;if(!f||f.settled||p.down.seatedIn||p.down.inCare)return;
+    const f=p.down.fall;if(!(dt>0)||!f||f.settled||p.down.seatedIn||p.down.inCare)return;
+    f.revision++;
     for(let left=Math.min(dt,2);left>.00001&&!f.settled;){
       const h=Math.min(left,1/60);left-=h;
+      const oldSpin=f.spin;let wallHit=0,floorHere;
       if(f.turnLeft>0&&Number.isFinite(p.yaw)){
         const delta=f.turnTo-p.yaw;
         p.yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.min(1,h/f.turnLeft);
@@ -79194,12 +79323,25 @@ window.buildBayCity = function buildBayCity(g,water) {
             const speed=f.travel*Math.cos(hi)*.88;
             if(speed>best){best=speed;bearing=f.yaw+side*hi;}
           }
-          f.yaw=bearing;f.travel=best;
-          const run=best*h*(1-free),x=p.x+Math.sin(bearing)*run,z=p.z+Math.cos(bearing)*run;
+          const before=f.travel;
+          wallHit=Math.sqrt(Math.max(0,before*before-(best/.88)**2));
+          if(wallHit>6.2){
+            // Keep the glancing component and bounce a little along the normal.
+            const along=best/.88,reverse=.24;
+            const vx=Math.sin(bearing)*(best+reverse*along)-reverse*Math.sin(f.yaw)*before;
+            const vz=Math.cos(bearing)*(best+reverse*along)-reverse*Math.cos(f.yaw)*before;
+            f.yaw=Math.atan2(vx,vz);f.travel=Math.hypot(vx,vz);
+          }else{f.yaw=bearing;f.travel=best;}
+          if(wallHit>.7){
+            f.spin*=.78;f.twist=bounded(f.twist+wallHit*Math.sin(bearing-f.turnTo)*.52,-8,8);
+          }
+          const run=f.travel*h*(1-free),x=p.x+Math.sin(f.yaw)*run,z=p.z+Math.cos(f.yaw)*run;
           if(clear(x,z,.25)){p.x=x;p.z=z;}
         }
         // Keep airborne momentum in world space as the ground drops away.
-        if(ground&&(p.x!==oldX||p.z!==oldZ))f.lift+=ground(oldX,oldZ)-ground(p.x,p.z);
+        if(ground&&(p.x!==oldX||p.z!==oldZ)){
+          floorHere=ground(p.x,p.z);f.lift+=ground(oldX,oldZ)-floorHere;
+        }
       }
       f.lift+=(f.up-6*h)*h;f.up-=12*h;
       let impact=0;
@@ -79208,36 +79350,36 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(f.up<-.9||ground&&f.travel>.8){
           // Rebound from the ground normal. A downhill landing carries along
           // the slope and an uphill landing sheds horizontal momentum.
-          const sx=ground?(ground(p.x+.3,p.z)-ground(p.x-.3,p.z))/.6:0;
-          const sz=ground?(ground(p.x,p.z+.3)-ground(p.x,p.z-.3))/.6:0;
+          const at=floorHere??(ground?ground(p.x,p.z):0);
+          const sx=ground?supportGrade(ground(p.x-.3,p.z),at,ground(p.x+.3,p.z)):0;
+          const sz=ground?supportGrade(ground(p.x,p.z-.3),at,ground(p.x,p.z+.3)):0;
+          const sin=Math.sin(p.yaw??f.yaw),cos=Math.cos(p.yaw??f.yaw);
+          f.gradeAlong=bounded(sx*sin+sz*cos,-1,1);f.gradeAcross=bounded(sx*cos-sz*sin,-1,1);
           let vx=Math.sin(f.yaw)*f.travel,vz=Math.cos(f.yaw)*f.travel;
           const inward=Math.max(0,vx*sx+vz*sz-f.up);
-          const impulse=(inward>.9?1.21:1)*inward/(1+sx*sx+sz*sz);
+          const impulse=(inward>.9?1+Math.min(.32,.15+inward*.019):1)*inward/(1+sx*sx+sz*sz);
           impact=inward>.9?inward/Math.hypot(1,sx,sz):0;
           vx-=impulse*sx;vz-=impulse*sz;
           f.travel=Math.hypot(vx,vz);if(f.travel>.001)f.yaw=Math.atan2(vx,vz);
           f.up+=impulse;
         }else f.up=0;
       }
-      for(let i=0;i<4;i++){
-        const arm=i<2,angle=f.joints[i],limit=arm?1.05:.85;
-        if(impact)f.rates[i]+=impact*(arm?-.36:.24);
-        f.rates[i]+=((arm?1.45:.69)*f.spin-angle*(arm?35:47)-f.rates[i]*(f.lift>.02?3.6:9))*h;
-        f.joints[i]=Math.min(limit,Math.max(-.14,angle+f.rates[i]*h));
-        if(f.joints[i]===limit&&f.rates[i]>0||f.joints[i]===-.14&&f.rates[i]<0)f.rates[i]*=-.17;
-      }
-      // Keep the car's impulse through the arc. Clothing scrubs speed on contact with the ground.
+      // An airborne torso has no hinge holding it horizontal. At touchdown,
+      // catch the next broad side according to its momentum (front or back).
       f.travel*=Math.exp(-(f.lift>.005?.24:6)*h);
-      const flat=Math.PI/2,angle=f.pitch;
-      // In flight the torso can carry past horizontal. Let the landing absorb the
-      // overshoot over several frames, even on a slope or after a second bounce.
-      const grounded=f.lift<.025,over=Math.max(0,angle-flat);
-      f.spin+=(18*Math.cos(angle)-(grounded&&over?12:1.7)*f.spin-over*(grounded?75:14))*h;
-      f.pitch+=f.spin*h;
-      if(grounded&&angle<=flat&&f.pitch>=flat){f.pitch=flat;f.spin=f.spin>1?-f.spin*.21:0;}
-      f.twist+=(-22*f.roll-5*f.twist)*h;f.roll+=f.twist*h;
+      const grounded=f.lift<.025&&f.up<.65;
+      if(grounded){
+        if(f.restPitch===null)f.restPitch=Math.PI*(.5+Math.floor((f.pitch+f.spin*.10)/Math.PI));
+        f.spin+=((f.restPitch-f.pitch)*38-9*f.spin)*h;
+        f.twist+=(-20*f.roll-7*f.twist)*h;
+      }else{
+        f.restPitch=null;
+        f.spin*=Math.exp(-.34*h);f.twist*=Math.exp(-.84*h);
+      }
+      f.pitch+=f.spin*h;f.roll+=f.twist*h;
+      stepLimbs(f,h,Math.max(impact,wallHit),f.spin-oldSpin);
         // The pivot fits at a wall long before the shoulders do. Let the body turn along it.
-        if(Number.isFinite(p.yaw)&&f.pitch>.38){
+        if(Number.isFinite(p.yaw)&&Math.abs(Math.sin(f.pitch))>.36){
           const reach=f.direction*1.59*Math.sin(f.pitch);
           const fits=yaw=>{
             const x=Math.sin(yaw)*reach,z=Math.cos(yaw)*reach;
@@ -79253,8 +79395,8 @@ window.buildBayCity = function buildBayCity(g,water) {
             }
           }
         }
-      if(!f.lift&&!f.up&&f.travel<.045&&Math.abs(f.pitch-Math.PI/2)<.07&&Math.abs(f.spin)<.32&&Math.abs(f.roll)<.035&&Math.abs(f.twist)<.13){
-        f.settled=true;f.pitch=Math.PI/2;f.roll=0;
+      if(!f.lift&&!f.up&&f.travel<.045&&f.restPitch!==null&&Math.abs(f.pitch-f.restPitch)<.022&&Math.abs(f.spin)<.25&&Math.abs(f.roll)<.03&&Math.abs(f.twist)<.13){
+        f.settled=true;f.pitch=f.restPitch;f.spin=f.twist=f.roll=0;
       }
     }
   }
@@ -79276,7 +79418,11 @@ window.buildBayCity = function buildBayCity(g,water) {
     const t=Math.min(1,Math.max(0,1-(d.duration-d.age)/standTime));
     return t*t*(3-2*t);
   }
-  function tilt(p){const d=p.down;return (d.fall?.direction||1)*(d.fall?.pitch??Math.min(1,d.age/.31)*1.49)*(1-rising(d));}
+  function tilt(p){
+    const d=p.down,angle=(d.fall?.direction||1)*(d.fall?.pitch??Math.min(1,d.age/.31)*1.49),rise=rising(d);
+    // Once the shoulders land, stand from this side without unwinding completed somersaults.
+    return rise?Math.atan2(Math.sin(angle),Math.cos(angle))*(1-rise):angle;
+  }
   function bodyMesh(g,look,kind,side=-1,brace=0){
     const rig=new BayPlayerMesh(look.colors,look.role),motion=new BayPlayerMotion();
     look.dress?.(rig);
@@ -79284,28 +79430,38 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(kind)BayCarAccess.pose({kind,x:0,z:0,yaw:0,steer:0},side,1,{},motion,()=>0,0,side===1);
     rig.update(motion,true);poseBody(rig,kind,side,brace);g.vertices=rig.vertices;
   }
-  function poseBody(rig,kind,side,brace=0,joints=null,rise=0){
-    const push=Math.sin(rise*Math.PI),reach=push*push;
+  function poseBody(rig,kind,side,brace=0,joints=null,rise=0,fall=null,pitch=0,roll=0){
+    const push=Math.sin(rise*Math.PI),reach=push*push,loose=1-rise;
     const at=rig.pivot;
+    if(!kind&&fall){
+      // A body in flight spins around the hips. Blend back to a foot pivot for the get-up.
+      const air=Math.min(1,(fall.lift||0)/.50),radius=.96*air*air*(3-2*air);
+      at[0]=radius*Math.sin(roll);
+      at[1]=.957+radius*(Math.cos(pitch)*Math.cos(roll)-1);
+      at[2]=-radius*Math.sin(pitch)*Math.cos(roll);
+      rig.pelvis.place(at);
+    }
     rig.pelvis.map(rig.chest.pivot,at);
-    rig.chest.place(at,kind ? .74 : .08+push*.52,kind ? .14*side : .12+push*.15,kind ? -.27*side : .055-push*.14);
+    const twist=(fall?.chestTwist||0)*loose,nod=(fall?.headPitch||0)*loose;
+    rig.chest.place(at,kind ? .74 : .08+push*.52,kind ? .14*side : .12+push*.15+twist,kind ? -.27*side : .055-push*.14);
     if(rig.camera)rig.camera.m.set(rig.chest.m);
     rig.chest.map(rig.head.pivot,at);
-    rig.head.place(at,kind ? .99 : .11,kind ? .24*side : .38,kind ? -.32*side : .17);
+    rig.head.place(at,kind ? .99 : .11+nod,kind ? .24*side : .38+twist*.63,kind ? -.32*side : .17);
     for(const limb of rig.sides){
+      const i=limb.side<0?0:1;
       if(!kind){
-        const side=limb.side,bend=side<0?.23:.10,knee=joints?joints[side<0?2:3]:brace;
-          const tuck=reach*(side<0?1.04:.65);
-          rig.pelvis.map(limb.thigh.pivot,limb.hip);limb.thigh.place(limb.hip,-bend-.63*knee-tuck,0,side*(.11+.18*knee));
-          limb.thigh.map(limb.shin.pivot,limb.knee);limb.shin.place(limb.knee,bend+.79*knee+tuck*.79,0,side*.12);
-        limb.shin.map(limb.shoe.pivot,limb.ankle);limb.shoe.place(limb.ankle,bend+.24*knee,.08*side);
+        const side=limb.side,bend=side<0?.23:.10,hipSwing=joints?joints[2+i]*loose:brace;
+        const tuck=reach*(side<0?1.04:.65),lower=bend+.79*hipSwing+tuck*.79+(fall?.knees?.[i]||0)*loose;
+        rig.pelvis.map(limb.thigh.pivot,limb.hip);limb.thigh.place(limb.hip,-bend-.63*hipSwing-tuck,0,side*(.11+.18*hipSwing));
+        limb.thigh.map(limb.shin.pivot,limb.knee);limb.shin.place(limb.knee,lower,0,side*.12);
+        limb.shin.map(limb.shoe.pivot,limb.ankle);limb.shoe.place(limb.ankle,lower*.60,.08*side);
       }
-      const shoulder=joints?joints[limb.side<0?0:1]:brace;
+      const shoulder=joints?joints[i]*loose:brace,elbow=(fall?.elbows?.[i]||0)*loose;
       const arm=kind ? -.56 : -.16-.62*shoulder-push*(limb.side<0?.87:.35),spread=limb.side*(kind ? .04 : .31+.78*shoulder+push*.22);
       rig.chest.map(limb.arm.pivot,limb.shoulder);
       limb.arm.place(limb.shoulder,arm,0,spread);
       limb.arm.map(limb.forearm.pivot,limb.elbow);
-      limb.forearm.place(limb.elbow,arm-(limb.side<0 ? .38 : .15)-shoulder*.34,0,spread);
+      limb.forearm.place(limb.elbow,arm-(limb.side<0 ? .38 : .15)-shoulder*.34-elbow,0,spread);
     }
     rig.skin();
   }
@@ -79370,7 +79526,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     c.translate(155,100);c.rotate(-.14);c.strokeStyle=c.fillStyle=port?"#5c5850":"#a64d3c";c.lineWidth=2;c.strokeRect(-68,-22,136,35);
     c.textAlign="center";c.font="bold 18px monospace";c.fillText(port?"WEIGHED":receipt?"RECEIVED":"FRIDAY",0,1);c.restore();
   }
-  window.BayStreetAction={paper,Action,weapons,levels,level,stepPerson,startFall,stepFall,standTime,rising,tilt,bodyMesh,poseBody,install,world,gun,map};
+  window.BayStreetAction={paper,Action,weapons,levels,level,stepPerson,startFall,kickFall,stepFall,standTime,rising,tilt,bodyMesh,poseBody,install,world,gun,map};
 })();
 
 ;
@@ -82966,6 +83122,28 @@ window.buildBayCity = function buildBayCity(g,water) {
       throw Error(type==="offer"?"Paste your friend’s invitation.":"Paste the reply from the other player.");
     return {type,sdp:desc.sdp};
   }
+  // Only a loose body sends joint angles. Normal walking still uses the small foot pose.
+  function packTumble(d){
+    const f=d.fall,round=n=>Math.round(n*100)/100;
+    return {pitch:round(f.pitch),roll:round(f.roll),lift:round(f.lift),direction:f.direction,settled:f.settled,
+      remaining:round(Math.min(2,Math.max(0,d.duration-d.age))),joints:f.joints.map(round),
+      elbows:f.elbows.map(round),knees:f.knees.map(round),headPitch:round(f.headPitch),chestTwist:round(f.chestTwist)};
+  }
+  function validTumble(f){
+    if(!f)return false;
+    const within=(n,span)=>Number.isFinite(n)&&Math.abs(n)<=span;
+    const angles=(list,count)=>Array.isArray(list)&&list.length===count&&list.every(n=>within(n,4));
+    return within(f.pitch,256)&&within(f.roll,256)&&within(f.lift,200)&&f.lift>=0&&
+      (f.direction===1||f.direction===-1)&&typeof f.settled==="boolean"&&within(f.remaining,2)&&f.remaining>=0&&
+      angles(f.joints,4)&&angles(f.elbows,2)&&angles(f.knees,2)&&within(f.headPitch,4)&&within(f.chestTwist,4);
+  }
+  function blendTumble(a,b,t){
+    const mix=(x,y)=>x+(y-x)*t;
+    const out={...b};
+    for(const k of ["pitch","roll","lift","headPitch","chestTwist","remaining"])out[k]=mix(a[k],b[k]);
+    for(const k of ["joints","elbows","knees"])out[k]=b[k].map((n,i)=>mix(a[k][i],n));
+    return out;
+  }
   class Session{
     constructor(change=()=>{},event=()=>{},clock=now){
       this.change=change;this.event=event;this.clock=clock;this.phase="idle";this.code="";this.message="";
@@ -83224,6 +83402,10 @@ window.buildBayCity = function buildBayCity(g,water) {
         const t=this.clock(),prev=this.peers.get(id),wasVisible=prev&&prev.kind!=="away"&&t-prev.at<=3500;
         const meetups=m.meetups===true;
         const pose={id,x:m.x,y:m.y,z:m.z,yaw:m.yaw,kind:m.kind,paint:m.paint,paused:m.paused,at:t,meetups};
+        if(m.kind==="foot"&&validTumble(m.tumble)){
+          const {pitch,roll,lift,direction,settled,remaining,joints,elbows,knees,headPitch,chestTwist}=m.tumble;
+          pose.tumble={pitch,roll,lift,direction,settled,remaining,joints,elbows,knees,headPitch,chestTwist};
+        }
         if(m.kind==="away"&&m.club)pose.club=BayHotHeels.guestPose(m.club);
         if(m.kind==="away"&&!m.club&&m.ward)pose.ward=wardPose(m.ward);
         if(m.vehicleId&&BayFriendWorld.validVehicleId(m.vehicleId)&&["driver","passenger","rear-left","rear-right"].includes(m.seat)){
@@ -83248,7 +83430,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         this.priorPoses.set(id,prev);this.peers.set(id,pose);this.syncPrimary();
         if(this.role==="host"&&pose.seat==="driver"&&pose.vehicleId&&cars.includes(pose.kind))this.onDriverPose?.(id,pose.vehicleId);
         if(this.role==="host"&&sender&&this.links.size>1){
-          const forward={...m,from:sender,ward:pose.ward||undefined},wire=JSON.stringify(forward);
+          const forward={...m,from:sender,ward:pose.ward||undefined,tumble:pose.tumble},wire=JSON.stringify(forward);
           for(const [who,ch] of this.links)if(who!==sender&&this.sharedPeers.has(who))this.transmit(ch,forward,wire);
         }
         if(!!wasVisible!==(m.kind!=="away")||!!prev?.club!==!!pose.club||!!prev?.ward!==!!pose.ward||prev?.meetups!==meetups)this.change();
@@ -83273,8 +83455,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       const b=id?this.peers.get(id):this.remote;if(!b||b.kind==="away"||t-b.at>3500)return null;
       const a=id?this.priorPoses.get(id):this.previous;if(!a||a.kind!==b.kind||gap(a,b)>20)return b;
       const f=Math.max(0,Math.min(1,(t-b.at)/Math.max(40,Math.min(200,b.at-a.at))));
-      return {...b,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f,
+      const out={...b,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f,
         yaw:a.yaw+Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))*f};
+      if(f<1&&a.tumble&&b.tumble&&a.tumble.direction===b.tumble.direction)out.tumble=blendTumble(a.tumble,b.tumble,f);
+      return out;
     }
     drawables(t=this.clock()){
       if(!this.peers.size){const single=this.drawable(t);return single?[single]:[];}
@@ -83372,7 +83556,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     target(){return this.race?.state==="go"?gates[this.race[this.role]]:this.ready||this.theirReady||this.race?.state==="count"?grid:null;}
   }
-  window.BayFriendDrive={Session,grid,gates,cars,paints,knownCoats,nearestPaint,linkCode,joinCode,recentRoom};
+  window.BayFriendDrive={Session,grid,gates,cars,paints,knownCoats,nearestPaint,linkCode,joinCode,recentRoom,packTumble};
 })();
 
 ;
@@ -91399,7 +91583,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if((dx<6.9&&Math.abs(dz-8.3)<1.1)||(dz<6.9&&Math.abs(dx-8.3)<1.1))return .109;
     return Math.min(dx,dz)<7 ? .040 : .077;
   }
-  function resetFeet(feetY){swim=null;roofs.reset();motion.reset();hero.y=footLevel(hero.x,hero.z,feetY);}
+  function resetFeet(feetY){if(hero.down?.tumble)hero.down=null;swim=null;roofs.reset();motion.reset();hero.y=footLevel(hero.x,hero.z,feetY);}
   function roadLevel(x,z){return footLevel(x,z,0);}
   function byClinicStairs(x,z){return x>-112&&x< -92&&z>37&&z<69;}
   function clinicBikeReach(p,b){
@@ -92199,13 +92383,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     note("Marlin Motel","Room 14 is yours. "+(personalCar?"Your "+formatVehicle(personalCar)+" is marked on the map.":cars[0].color===paints[0]?"Coral coupe out front. On foot, 1 or 2 draws a weapon.":"Your "+formatVehicle(cars[0])+" is out front.")+mouseGuide(),6);
   }
   const freeFeet=()=>play&&!parachute&&!spur.aboard&&!spur.transfer&&!windowRide?.held&&!palm.match&&!palm.playerSeat&&!gull?.exchange&&!motos.player&&!motos.job?.swapping&&!rescue.holding&&!airLine.aboard&&!room&&!transit.aboard&&!cabs.playerHeld&&!cycles.riding&&!skate.rider&&!boardwalk.player&&!pickup&&!band.take&&!car&&!skiff&&!swim&&!transfer&&!deckStep;
-  const cityFootMovement=()=>freeFeet()&&!clinicSeat()&&!luz.rider&&!needle&&!broadcastDesk.mix;
+  const cityFootMovement=()=>freeFeet()&&!hero.down&&!clinicSeat()&&!luz.rider&&!needle&&!broadcastDesk.mix;
   const onStreetFeet=()=>cityFootMovement()&&!roofs.raised&&motion.jumpTime<0;
   function unitRoadCar(v){
     return !!v?.garageKey&&v!==wrecker&&v!==workTruck&&v!==unit4&&v!==taxi&&!v.serviceCar&&!v.meetCar&&!v.guestId&&!v.washGuest&&!v.onLift&&!v.recoveryOwner&&(!v.stockId||!!gull.record(v))&&works.trailer.hitched!==v;
   }
-  function canRememberStreet(){
-    return play&&!heat&&!room&&!transfer&&!deckStep&&!cabs.booking&&!transit.engaged&&!watchCrew.towing&&!rainWalk.trip&&!valet.onDuty&&!serviceVehicle&&!neon.testing&&!wash.hasWand()&&!gull.engaged&&!save.airmail.bag&&(car?unitRoadCar(car):onStreetFeet());
+  function canRememberStreet(groundTumble=false){
+    return play&&!heat&&!room&&!transfer&&!deckStep&&!cabs.booking&&!transit.engaged&&!watchCrew.towing&&!rainWalk.trip&&!valet.onDuty&&!serviceVehicle&&!neon.testing&&!wash.hasWand()&&!gull.engaged&&!save.airmail.bag&&(car?unitRoadCar(car):onStreetFeet()||groundTumble&&hero.down?.tumble&&!hero.down.rooftop);
   }
   function crewFree(){return !active&&canRememberStreet();}
   function saveCrewPlace(){
@@ -92231,7 +92415,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       const club=BayHotHeels.visit(room);if(club)unit.places[unit.lead].club=club;
       unit.save();return;
     }
-    if((!active||carryingMaster())&&canRememberStreet()&&(unit.met||campaign.book.intro&&!campaign.scene&&!campaign.table)){
+    if((!active||carryingMaster())&&canRememberStreet(true)&&(unit.met||campaign.book.intro&&!campaign.scene&&!campaign.table)){
       if(!unit.met)unit.solo=true;
       if(wakeBook.by===unit.lead&&wakeBook.mark&&waypoint?.wakeCall!==wakeBook.mark){wakeBook.mark=null;BayMarlinRoom.saveWake(wakeBook);}
       unit.remember(car||hero,car);if(afternoon.active&&afternoon.phase==="foot")unit.remember(otherBody,null,unit.other);unit.save();
@@ -100536,15 +100720,56 @@ window.buildBayCity = function buildBayCity(g,water) {
     incidentPoints=Math.min(BayStreetAction.levels[6],Math.max(incidentPoints,BayStreetAction.levels[heat])+points);
     addHeat(Math.max(0,BayStreetAction.level(incidentPoints)-heat));
   }
-  function actionFeet(){
+  function actionFeet(allowJump=false){
     if(streetRisk.down)return false;
-    return onStreetFeet()&&!panel&&!campaign.scene&&!campaign.table&&!aprons.round&&!company.holding&&!save.campana.hand&&
+    return (allowJump?cityFootMovement()&&!roofs.action:onStreetFeet())&&!panel&&!campaign.scene&&!campaign.table&&!aprons.round&&!company.holding&&!save.campana.hand&&
       !unit.eye&&!unit.transition&&!afternoon.photo&&!projector&&!voiceTake&&!rankPhones.lifted&&!neighbors.chat&&!bell.open&&!bell.pass&&
       !wash.hasWand()&&!sandBeach.pushing&&!luggage.hand(save.luggage)&&!coffee.stage&&!rainWalk.trip&&!windowRide&&!theatre.run;
   }
+  function canPlayerTumble(){
+    return actionFeet(true)&&!active?.atLever&&!active?.take&&!active?.angling&&!exchangingKey()&&!listening()&&!neon.testing&&!BaySolsChair.service.current;
+  }
+  function startPlayerTumble(type,yaw,speed,side){
+    const down={tumble:type,age:0,duration:Infinity,appearance:streetAppearance(hero)};
+    if(roofs.level)down.rooftop=true;
+    hero.down=down;
+    const lift=motion.lift,up=lift>0||motion.liftSpeed>0?motion.liftSpeed:type==="impact"?Math.min(4.3,speed*.63):speed*.26;
+    BayStreetAction.startFall(down,yaw,speed,side,hero.yaw,{lift,up,spin:3.9+Math.min(7,speed*.67)});
+    streetAction.equip(0);motion.reset();keys.clear();lastHud=-10;
+  }
+  function stepPlayerTumble(dt){
+    const d=hero.down,f=d.fall,x=hero.x,z=hero.z;
+    d.age+=dt;
+    if(d.rooftop){
+      const ceiling=hero.y+f.lift+.23;
+      // Use the highest deck below the body. A player can leave an open edge
+      // with the same horizontal velocity and catch the linen roof on the way down.
+      const floor=(x,z)=>{
+        const level=BayRooftops.layerBelow(x,z,ceiling);return level?BayRooftops.height(level,x,z):footLevel(x,z,hero.y);
+      };
+      const clear=(x,z,r)=>{
+        const level=BayRooftops.layerBelow(x,z,ceiling);
+        if(level)return roofs.clear(level,x,z,roofEnv);
+        if(roofs.level==="lookout"||roofs.level==="gallery"||roofs.level==="stairs"&&hero.y>.35)return false;
+        if(ceiling<footLevel(x,z)+.65)return footClear(x,z,r);
+        return !streetSpace.near(x,z,r).some(b=>(b.top??b.h??60)>ceiling&&(b.bottom||0)<ceiling+1.20&&
+          Math.abs(x-b.x)<b.w/2+r&&Math.abs(z-b.z)<b.d/2+r);
+      };
+      stepGroundFall(hero,dt,clear,floor);
+      roofs.level=BayRooftops.layerBelow(hero.x,hero.z,ceiling);
+      if(!roofs.level&&f.lift<.12)d.rooftop=false;
+    }else stepGroundFall(hero,dt,footClear);
+    if(f.lift<.16&&walkedIntoWater(x,z,f.lift)){
+      hero.down=null;swim.vx=Math.sin(f.yaw)*f.travel;swim.vz=Math.cos(f.yaw)*f.travel;return;
+    }
+    if((d.wantsUp||d.tumble==="impact")&&!d.recovering&&d.age>.32&&f.lift<.09&&Math.abs(f.up)<1.5&&f.travel<1.45){
+      d.recovering=true;d.duration=d.age+BayStreetAction.standTime;lastHud=-10;
+    }
+    if(d.age>=d.duration){hero.down=null;motion.reset();lastHud=-10;}
+  }
   function exposedToTraffic(){
     return freeFeet()&&!luz.rider&&!roofs.raised&&!onRaisedClinicStairs(hero)&&!unit.transition&&!unit.eye&&!afternoon.photo&&!projector&&!voiceTake&&
-      !needle&&!active?.take&&!broadcastDesk.mix&&!theatre.run&&!aprons.round&&motion.lift<1.35;
+      !needle&&!active?.take&&!broadcastDesk.mix&&!theatre.run&&!aprons.round&&(hero.down?.fall?.lift??motion.lift)<1.35;
   }
   function clinicDoor(){return {x:clinic.door.x,z:clinic.door.z+1.5,yaw:0};}
   function recordClinicAdmission(cause){
@@ -100558,7 +100783,12 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(!streetRisk.hit(amount))return;
     lastHud=-10;
     if(streetRisk.health>0){
-      if(!car)motion.stumble=.62;
+      if(!car&&(reason==="Struck by traffic"||reason==="Patrol vehicle collision")&&(hero.down?.tumble||canPlayerTumble())){
+        if(hero.down?.tumble){
+          BayStreetAction.kickFall(hero,impactYaw,force*1.8,side);
+          hero.down.duration=Infinity;hero.down.recovering=false;
+        }else startPlayerTumble("impact",impactYaw,force*1.8,side);
+      }else if(!car)motion.stumble=.62;
       note("Injured",reason+" · Health "+Math.ceil(streetRisk.health),2.4);return;
     }
     if(motorRun)withdrawMotorRace();
@@ -101237,11 +101467,16 @@ window.buildBayCity = function buildBayCity(g,water) {
         const key="fallen/"+look.id+"/moving-"+pool.length;view.add(key,rig,true);
         body={key,rig};pool.push(body);
       }
-      body.down=d;body.actor=p;fallRigs.set(d,body);activeImpactRigs.add(body);
+      body.down=d;body.actor=p;body.poseStep=null;fallRigs.set(d,body);activeImpactRigs.add(body);
     }
-    BayStreetAction.poseBody(body.rig,null,-1,0,f.joints,rise);view.updateAnimated(body.key,true);
-    const low=bodyContact(body.rig.vertices,pitch,roll,f.groundPose);
-    list.push([body.key,p.x,feet+f.lift-low,p.z,p.yaw,pitch,roll]);return true;
+    const step=f.revision??d.age;
+    if(body.poseStep!==step||body.rise!==rise||body.pitch!==pitch||body.roll!==roll||body.grade!==f.groundPose){
+      BayStreetAction.poseBody(body.rig,null,-1,0,f.joints,rise,f,pitch,roll);view.updateAnimated(body.key,true);
+      body.low=bodyContact(body.rig.vertices,pitch,roll,f.groundPose);
+      body.poseStep=step;body.rise=rise;body.pitch=pitch;body.roll=roll;body.grade=f.groundPose;
+    }
+    const air=Math.min(1,f.lift/.5),height=-body.low;
+    list.push([body.key,p.x,feet+f.lift+Math.max(height,height*(1-air)),p.z,p.yaw,pitch,roll]);return true;
   }
   function streetBodyKey(p,v,side,brace=0){
     const look=streetAppearance(p),key="fallen/"+look.id+(v?"/"+v.kind+"/"+side:brace?"/impact-"+brace:"");
@@ -101252,15 +101487,47 @@ window.buildBayCity = function buildBayCity(g,water) {
     return key;
   }
   function downOnStreet(p){return p.down&&!p.down.seatedIn&&!p.down.inCare&&(!p.down.dead||p.down.age<7);}
-  function stepGroundFall(p,dt,clear){
+  function tumbleIntoWalker(p,fromX,fromZ,feet,clear){
+    const fall=p.down.fall;
+    if(fall.travel<2.8||fall.lift>1.35||fall.passedMomentum||dist(p,hero)>33)return;
+    const dx=p.x-fromX,dz=p.z-fromZ,step=Math.hypot(dx,dz);
+    if(step<.003)return;
+    // Sweep the torso through this step so slower frames cannot skip a bystander.
+    const reach=.68*Math.sin(fall.pitch)*fall.direction;
+    const cx=fromX+Math.sin(p.yaw)*reach,cz=fromZ+Math.cos(p.yaw)*reach;
+    let target=null,first=Infinity;
+    for(let i=0;i<=walkers.length;i++){
+      const w=i===walkers.length?hero:walkers[i];
+      if(w===p||w.down||w.onTour||w.palmManaged||w.palmPassenger||w.streetPost||w.patrolFoot||w.neighborTalking)continue;
+      const x=w.x-cx,z=w.z-cz;
+      if(Math.abs(x)>step+.55||Math.abs(z)>step+.55)continue;
+      if(w===hero&&!canPlayerTumble())continue;
+      const along=(x*dx+z*dz)/step;
+      if(along<0||along>step+.55||along>=first)continue;
+      const t=Math.min(1,along/step);
+      if(Math.hypot(x-t*dx,z-t*dz)>.55||Math.abs((w.y??footLevel(w.x,w.z))-feet)>.7)continue;
+      if(!clear((p.x+w.x)*.5,(p.z+w.z)*.5,.17))continue;
+      target=w;first=along;
+    }
+    if(!target)return;
+    const yaw=Math.atan2(dx,dz),side=clamp(2*((target.x-cx)*Math.cos(yaw)-(target.z-cz)*Math.sin(yaw)),-1,1);
+    const speed=fall.travel*.62;
+    fall.passedMomentum=true;fall.travel*=.57;
+    if(target===hero){startPlayerTumble("impact",yaw,speed,side);return;}
+    target.startle=target.sprayPose=target.flee=null;target.moving=false;
+    target.down={dead:false,age:0,duration:3.8};
+    BayStreetAction.startFall(target.down,yaw,speed,side,target.yaw);
+  }
+  function stepGroundFall(p,dt,clear,floor){
     const d=p.down;if(!d?.fall||d.fall.settled||d.inCare||d.seatedIn)return;
     const x=p.x,z=p.z,feet=p.y??0;
     // The covered stairs have two walkable levels above the same pavement.
     const byStairs=x>-109&&x< -94&&z>37&&z<66;
-    const ground=byStairs?(x,z)=>footLevel(x,z,feet):footLevel;
+    const ground=floor||(byStairs?(x,z)=>footLevel(x,z,feet):footLevel);
     const free=byStairs&&clear!==footClear?(x,z,r)=>BayCountyVisits.stairClear(x,z,r,feet,p)&&clear(x,z,r):clear;
     BayStreetAction.stepFall(p,dt,free,ground);
     if((p.x!==x||p.z!==z)&&Number.isFinite(p.y))p.y+=ground(p.x,p.z)-ground(x,z);
+    if(!d.assigned&&!room)tumbleIntoWalker(p,x,z,p.y??ground(p.x,p.z),free);
   }
   function addStreetBody(list,p,feet,terrain=true){
     const fall=p.down.fall,lift=fall?.lift||0;
@@ -103449,14 +103716,18 @@ window.buildBayCity = function buildBayCity(g,water) {
       const bite=campana.biteTime>0?Math.sin(Math.PI*campana.biteTime/.5):0;
       motion.handTarget={paleta:true,x:.28-.18*bite,y:.99+.11*reach+.49*bite,z:.22+.32*reach-.08*bite,weight:.96};
     }
+    walkedIntoWater(oldX,oldZ,motion.lift);
+  }
+  function walkedIntoWater(oldX,oldZ,lift){
     if(hero.z>281&&hero.z<309&&BayDrawbridge.landingLevel(oldX,oldZ,-.3)!=null&&!bay.landing(hero.x,hero.z)&&BayDrawbridge.channel(hero.x,hero.z)){
-      enterSurf(hero.y+motion.lift);return;
+      enterSurf(hero.y+lift);return true;
     }
     if(BayCut.tidalBasin(hero.x,hero.z)&&!BayCut.land(hero.x,hero.z,-.45)&&!bay.landing(hero.x,hero.z)&&BaySwimming.water(hero.x,hero.z)){
-      enterSurf(hero.y+motion.lift);return;
+      enterSurf(hero.y+lift);return true;
     }
     if(hero.x>208&&!(BayButtonwoodYard.onRamp(hero.x,hero.z)&&hero.y>-.52)&&!bay.landing(hero.x,hero.z,-.15)&&BaySwimming.water(hero.x,hero.z)&&
-      hero.x>BaySwimming.coast(hero.z)+2.65&&motion.lift<.16)enterSurf(Math.max(0,hero.y+motion.lift));
+      hero.x>BaySwimming.coast(hero.z)+2.65&&lift<.16){enterSurf(Math.max(0,hero.y+lift));return true;}
+    return false;
   }
   function floodCar(v){
     const x=v.x,z=v.z,yaw=v.yaw;
@@ -105556,7 +105827,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       Object.assign(cam,{x:hero.x,y:hero.y+1.57+motion.lift,z:hero.z,yaw:cameraRig.yaw,pitch:.255-cameraRig.elevation,focal:1.15});
       cameraRig.hideActor=true;return;
     }
-    cameraRig.update(cam,subject,spur.aboard?spur.engine:airLine.player&&!airLine.transfer?airLine.plane:transit.aboard?transit.bus:cabs.playerHeld?taxi:windowRide?.held?windowRide.vehicle:deckStep?.v||skiff||transfer?.v||car||motos.bike||cycles.riding||skate.rider,dt,elapsed,{flight:!!(airLine.player||parachute),skate:!!skate.rider,rear:!motos.bike&&!airLine.aboard&&!skate.rider&&!transit.aboard&&!pickup&&held("KeyV"),court:!!pickup,swim,lift:pickup?pickup.human.lift:motion.lift,ground:airLine.aboard?(airLine.transfer?hero.y:airLine.plane.y):skiff?0:skate.rider?skate.rider.y+skate.rider.air*.42:parachute||boardwalk.player||roofs.raised?hero.y:cycles.riding?roadLevel(subject.x,subject.z)+cycles.riding.air*.65:footLevel(subject.x,subject.z,subject===hero?hero.y:0),
+    cameraRig.update(cam,subject,spur.aboard?spur.engine:airLine.player&&!airLine.transfer?airLine.plane:transit.aboard?transit.bus:cabs.playerHeld?taxi:windowRide?.held?windowRide.vehicle:deckStep?.v||skiff||transfer?.v||car||motos.bike||cycles.riding||skate.rider,dt,elapsed,{flight:!!(airLine.player||parachute),skate:!!skate.rider,rear:!motos.bike&&!airLine.aboard&&!skate.rider&&!transit.aboard&&!pickup&&held("KeyV"),court:!!pickup,swim,lift:pickup?pickup.human.lift:hero.down?.fall?.lift??motion.lift,ground:airLine.aboard?(airLine.transfer?hero.y:airLine.plane.y):skiff?0:skate.rider?skate.rider.y+skate.rider.air*.42:parachute||boardwalk.player||roofs.raised?hero.y:cycles.riding?roadLevel(subject.x,subject.z)+cycles.riding.air*.65:footLevel(subject.x,subject.z,subject===hero?hero.y:0),
       indoor:subject===hero&&(BaySolsChair.inside(hero)||BayPalmClinic.receiving(hero)),enclosedLanding:subject===hero&&BayCountyVisits.onUpperLanding(hero),
       terrain:subject.z>403?footLevel:null,seat:windowRide?.held?windowRide.seat:cycles.riding ? .53*cycles.riding.mount : cabs.playerHeld?cabs.booking.seat:transfer||deckStep?(motion.ride?.seat||0):streetAction.slot&&car&&passengerCar()?1:undefined});
     if(aprons.round&&!isTop()){BayApronGoal.frame(cam,hero,cameraRig);return;}
@@ -106786,6 +107057,8 @@ window.buildBayCity = function buildBayCity(g,water) {
           // The authoritative car and both seated characters are in the fleet pass.
         }else if(p.kind==="chute"){
           key=personSkin(0,"local",0);BayMarlinField.canopy(visible,model,p,1);
+        }else if(p.kind==="foot"&&p.tumble){
+          addRoomTumble(visible,p);
         }else if(p.kind==="foot"){
           const prev=friendDrive.previous,moving=prev&&friendDrive.remote&&dist(prev,friendDrive.remote)>.08;
           key=p.lead?roomFoot(p,dt):personSkin(p.paint===2?2:0,"local",moving?1+Math.floor(t*6)%4:0);
@@ -107186,7 +107459,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(side)patrolFlashes.push([side<0?"flash-red":"flash-blue",v.x,ground,v.z,v.yaw,body.pitch,body.lean]);
     }
     patrolEquipment(visible,see,t);
-    if(!unit.eye&&!motos.finder&&!motos.cockpit&&!swim&&!insideSeat()&&!hideActor&&playerMesh&&!shooting()&&!film&&(boardwalk.player?.phase!=="ride"||boardwalk.outside)){
+    if(hero.down?.tumble&&!unit.eye&&!hideActor&&!film)addStreetBody(visible,hero,hero.y);
+    else if(!unit.eye&&!motos.finder&&!motos.cockpit&&!swim&&!insideSeat()&&!hideActor&&playerMesh&&!shooting()&&!film&&(boardwalk.player?.phase!=="ride"||boardwalk.outside)){
       let changed=roofs.action?BayTraversalPose.pose(playerMesh,motion,roofs.action):playerMesh.update(motion);const b=cycles.riding;
       if(palm.playerSeat){const o=BayPalmRoom.poseOptions(palm,hero,worn(),personColors);
         changed=BayPalmPlayers.pose(playerMesh,hero,t,hero.action,o)||changed;BayPalmPlayers.props(visible,hero,t,hero.action,o,playerMesh);}
@@ -107254,7 +107528,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         else visible.push([playerModel,hero.x,hero.y+motion.lift,hero.z,hero.yaw]);
       }
     }
-    if(play&&!car&&!skiff&&!room&&!hideActor&&!unit.eye&&!film&&save.barberBook.styles[unit.lead])BayHotHeels.haircut(visible,model,playerMesh,hero,save.barberBook.styles[unit.lead]);
+    if(play&&!car&&!skiff&&!room&&!hideActor&&!unit.eye&&!film&&!hero.down&&save.barberBook.styles[unit.lead])BayHotHeels.haircut(visible,model,playerMesh,hero,save.barberBook.styles[unit.lead]);
     if(view.scale>.74&&view.beginShadow()){
       for(const a of visible)if(Math.abs(a[1]-eye.x)<65&&Math.abs(a[3]-eye.z)<65)view.draw(...a);
       BayStreetArt.draw(view,streetTime,cam,true);
@@ -107418,6 +107692,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     else if(!panel&&!streetAction.slot&&byFruitCart()&&actionFeet())fruit=save.civic.fruit.bags[unit.lead]?"Visit Beto’s cart":"Buy oranges · $6";
     if(fruit){if(label)label+="  ·  G  "+fruit;else{k="G";label=fruit;}}
     if(label&&!streetAction.slot&&passengerCar()&&shootingSeat())label+=" · Tab weapons";
+    if(hero.down?.tumble){k=hero.down.recovering?"":"5";label=hero.down.recovering?"Getting up":hero.down.wantsUp?"Getting up after landing":"Get back up";}
+    else if(!label&&canPlayerTumble()){k="5";label="Go limp";}
     const signature=k+label;if(lastHint===signature)return;lastHint=signature;
     const box=$("context");box.replaceChildren();if(!label)return;
     if(k){const key=document.createElement("kbd");key.textContent=k;box.append(key);}box.append(document.createTextNode(label));
@@ -109678,7 +109954,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     allControls.push(["Click / Esc","Capture mouse for continuous turning / release"],["Tab · 0–4","Weapon wheel · unarmed, sidearm, scattergun, sniper, RPG"],["Click / Space","Fire on foot"],["B / click","Fire from a vehicle window · B fires the cannon as tank driver"]);
     allControls.push(["Y / P","Switch characters / Frankie’s camera"],["U / G","Umbrella stand or fold / share and walk alongside"],["L","Hold beside a storm drain to clear it"],["Z / I","Driving view / wipers"],["[ / ]","Previous / next radio station"],["R","Toggle all sound"]);
     allControls.splice(6,0,["Shift + R","Play the glovebox recording or return to FM"],["A/D + Space","Steer and tap the handbrake to drift"],["B","Punch on foot with empty hands"],["→ / Enter","Next line / skip a cutscene"]);
-    allControls.push([", / .","Left / right turn signal"]);
+    allControls.push(["5","Go limp on foot / get back up"],[", / .","Left / right turn signal"]);
     allControls.push(["Shift + , / .","Check the left or right lane from the driver's seat"]);
     allControls.push(["L","Flash headlights · let a waiting driver turn"]);
     allControls.push(["Shift + Z","Five-speed / automatic for this car"],["' / ;","Manual upshift / downshift"]);
@@ -109908,9 +110184,20 @@ window.buildBayCity = function buildBayCity(g,water) {
   function roomRider(p){
     const look=roomLook(p);return {remoteRider:true,streetClaimLook:look};
   }
+  function addRoomTumble(list,p){
+    const id=p.id||"guest1",fall=p.tumble;
+    let actor=roomActors.get(id);
+    if(!actor){actor={};roomActors.set(id,actor);}
+    if(!actor.down)actor.down={age:3,appearance:roomLook(p),fall:{}};
+    Object.assign(actor,{x:p.x,y:p.y,z:p.z,yaw:p.yaw});
+    actor.down.duration=3+fall.remaining;
+    Object.assign(actor.down.fall,fall,{revision:fall});
+    addStreetBody(list,actor,p.y);
+  }
   function roomFoot(p,dt){
     const id=p.id||"guest1",look=roomLook(p),key="friend/body/"+id;
     let actor=roomActors.get(id);
+    if(actor?.down)actor.down=null;
     if(actor?.look!==look.id){
       const mesh=new BayPlayerMesh(look.colors,look.role);look.dress(mesh);
       actor={mesh,look:look.id,motion:new BayPlayerMotion(),x:p.x,z:p.z};roomActors.set(id,actor);view.add(key,mesh,true);
@@ -110020,7 +110307,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(motorRun?.roomId!=null){note(motorRun.event.name,"Room closed · Back in free roam",3);motorRun=null;}
       settledRoomRace=noticedRoomRace=null;
       for(const id of roomCalls.keys())clearRoomCall(id);
-      roomResponse.reset();patrol.push(...savedPatrol.splice(0));roomActors.clear();
+      roomResponse.reset();patrol.push(...savedPatrol.splice(0));
+      for(const a of roomActors.values())a.down=null;
+      roomActors.clear();
     }
   });
   friendDrive.onWorld=(sender,packet)=>friendWorld.receive(sender,packet);
@@ -110032,7 +110321,11 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
   };
   curbStock.onBreak=(i,angle)=>friendWorld.city(["prop",i,angle]);
-  friendDrive.onPeerLeave=id=>{friendWorld.racing.delete(id);friendWorld.citySeen.delete(id);if(friendWorld.host)friendWorld.leave(id);roomActors.delete(id);};
+  friendDrive.onPeerLeave=id=>{
+    friendWorld.racing.delete(id);friendWorld.citySeen.delete(id);if(friendWorld.host)friendWorld.leave(id);
+    const actor=roomActors.get(id);if(actor)actor.down=null;
+    roomActors.delete(id);
+  };
   friendDrive.onRoomEnd=()=>friendWorld.stop();
   function roomPatrol(dt){
     if(!friendWorld.host)return;
@@ -110189,6 +110482,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const y=kind==="foot"?(p.y??footLevel(p.x,p.z))+(motion.lift||0):BayFriendDrive.cars.includes(kind)?cabinGround(p):p.y??footLevel(p.x,p.z);
     const color=p.color||(p.jet||p.rotor?p.trim:null);
     const pose={kind,x:p.x,z:p.z,y,yaw:p.yaw||0,paint:color?BayFriendDrive.nearestPaint(color):unit.lead==="frankie"?2:1,paused:!!panel||document.hidden};
+    if(kind==="foot"&&hero.down?.tumble&&hero.down.fall){pose.y=hero.y;pose.tumble=BayFriendDrive.packTumble(hero.down);}
     pose.outfit=worn();pose.lead=unit.lead;pose.wanted=heat;
     if(room?.kind==="heels"&&!campaign.scene&&!campaign.table&&!streetRisk.down){
       pose.club=BayHotHeels.guestPose({x:room.x,z:room.z,yaw:Math.atan2(Math.sin(room.yaw),Math.cos(room.yaw)),
@@ -111401,6 +111695,18 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(["KeyJ","KeyM","Escape"].includes(ev.code)&&!unit.eye){
       ev.preventDefault();if(!ev.repeat)openPanel(ev.code==="KeyJ"?"journal":ev.code==="KeyM"?"journal-map":"pause");return;
     }
+    if((ev.code==="Digit5"||ev.code==="Numpad5")&&(hero.down?.tumble||canPlayerTumble())){
+      ev.preventDefault();if(ev.repeat)return;
+      if(hero.down?.tumble){hero.down.wantsUp=true;lastHud=-10;}
+      else{
+        const speed=Math.hypot(motion.vx,motion.vz),yaw=speed>.15?Math.atan2(motion.vx,motion.vz):hero.yaw;
+        startPlayerTumble("manual",yaw,speed,motion.lead*.43);
+      }
+      return;
+    }
+    if(hero.down?.tumble&&!["KeyR","KeyQ","KeyC","KeyV","KeyX","Equal","Minus"].includes(ev.code)){
+      if(handled.has(ev.code))ev.preventDefault();return;
+    }
     if(clinicSeat()&&!["KeyR","KeyQ","KeyC","KeyX","KeyV","Equal","Minus"].includes(ev.code)){
       if(handled.has(ev.code))ev.preventDefault();
       if(!ev.repeat&&(ev.code==="KeyF"||ev.code==="KeyE")){
@@ -112212,7 +112518,8 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(tailgateSet)stepTailgate();
         if(car!==wrecker&&tow.busy)tow.step(d,towClear,recoveryEvent);
         if(room){walkRoom(d);stepMotorPaddock(d);if(streetStep)traffic(streetStep);beat.step(d,beatEnv);cupStep(d);bandSteps(d);cabs.step(d,cabEnvironment,cabEvent);recovery.step(d,recoveryEnv,recoveryEvent);stepBeach(d);continue;}
-        if(aprons.round||aprons.phase==="collect"){/* The run-up moves the player's planted feet. */}
+        if(hero.down?.tumble)stepPlayerTumble(d);
+        else if(aprons.round||aprons.phase==="collect"){/* The run-up moves the player's planted feet. */}
         else if(voiceTake)stepVoice(d);
         else if(projector)stepProjector(d);
         else if(needle){

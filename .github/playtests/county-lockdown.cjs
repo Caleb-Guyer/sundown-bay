@@ -27,6 +27,51 @@ module.exports=async function countyLockdown({js,tap,send,key,waitFor,mode}){
     };true`);
   await waitFor("lockdownTest.hero&&lockdownTest.camera");
   await js("Object.assign(q.hero,{x:184,z:68,y:q.floor(184,68),yaw:Math.PI/2});q.camera.reset(q.hero,Math.PI/2);true");
+  // Read the physical pose after each simulation step while the player uses normal controls.
+  await js(`{const original=BayStreetAction.stepFall,jump=BayPlayerMotion.prototype.jump,record=q.tumbleCheck={steps:0,peak:0,angle:0,elbow:0,distance:0};
+    BayPlayerMotion.prototype.jump=function(){q.jumper=this;return jump.apply(this,arguments);};
+    const frames=[];
+    function frame(t){
+      if(record.steps)frames.push(t);
+      if(record.settled){
+        if(frames.length>1){
+          const gaps=frames.slice(1).map((ms,i)=>ms-frames[i]).sort((a,b)=>a-b);
+          record.fps=Math.round(1000*gaps.length/(frames.at(-1)-frames[0]));
+          record.frame95=gaps[Math.ceil(.95*gaps.length)-1];
+        }
+      }else requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    BayStreetAction.stepFall=function(p,dt,...env){
+      const result=original.call(this,p,dt,...env);
+      if(p===q.hero&&p.down?.tumble==="manual"){
+        const f=p.down.fall;record.origin??=[p.x,p.z];record.steps++;
+        record.peak=Math.max(record.peak,f.lift);record.angle=Math.max(record.angle,Math.abs(f.pitch));
+        record.elbow=Math.max(record.elbow,...f.elbows.map(Math.abs));
+        record.distance=Math.max(record.distance,Math.hypot(p.x-record.origin[0],p.z-record.origin[1]));
+        if(f.settled)record.settled=true;
+      }
+      return result;
+    };q.restoreTumbleCheck=()=>{BayStreetAction.stepFall=original;BayPlayerMotion.prototype.jump=jump;};}`);
+  await key("keyDown","KeyW");await key("keyDown","ShiftLeft");
+  try{
+    await waitFor("Math.hypot(q.hero.x-184,q.hero.z-68)>1.2");
+    await tap("Space");await waitFor("q.jumper?.lift>.2");await tap("Digit5");await waitFor("q.tumbleCheck.steps>=2");
+  }finally{await key("keyUp","KeyW");await key("keyUp","ShiftLeft");}
+  const fs=require("node:fs"),path=require("node:path"),directory=path.join(__dirname,"curb-wire-proof");
+  fs.mkdirSync(directory,{recursive:true});
+  const picture=await send("Page.captureScreenshot",{format:"jpeg",quality:88});
+  fs.writeFileSync(path.join(directory,mode+"-beach-tumble.jpg"),Buffer.from(picture.data,"base64"));
+  await waitFor("q.tumbleCheck.settled",20000);
+  const tumble=await js("q.tumbleCheck");
+  assert(tumble.peak>.18&&tumble.distance>.55&&tumble.angle>1&&tumble.elbow>.08,JSON.stringify(tumble));
+  await tap("Digit5");await waitFor("!q.hero.down");
+  const curb=await js("({x:q.hero.x,z:q.hero.z})");
+  await key("keyDown","KeyW");
+  try{await waitFor(`Math.hypot(q.hero.x-${curb.x},q.hero.z-${curb.z})>.6`);}
+  finally{await key("keyUp","KeyW");}
+  await js("q.restoreTumbleCheck();Object.assign(q.hero,{x:184,z:68,y:q.floor(184,68),yaw:Math.PI/2});q.camera.reset(q.hero,Math.PI/2);true");
+  console.log("PASS",mode,"ran, jumped, went limp, tumbled, got up and walked away on normal keys.",tumble);
   await tab();await waitFor("document.querySelector('#panel[data-screen=weapon-wheel] .weapon-dial button:last-child')");
   assert.equal(await js("document.querySelectorAll('.weapon-dial button').length"),5);
   await js("document.querySelectorAll('.weapon-dial button')[3].click()");

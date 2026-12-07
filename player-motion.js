@@ -2,6 +2,7 @@
 (() => {
   "use strict";
   const tau=Math.PI*2;
+  const jumpTakeoff=.055,jumpFlight=.67,jumpArc=3.76;
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
   const blend=(a,b,t)=>a+(b-a)*t;
   const damp=(a,b,rate,dt)=>blend(a,b,-Math.expm1(-rate*dt));
@@ -16,13 +17,13 @@
     }
     reset(){
       this.vx=0;this.vz=0;this.phase=.20;this.weight=0;this.run=0;
-      this.jumpTime=-1;this.jumpBuffer=0;this.lift=0;this.airPose=0;this.crouch=0;this.lead=1;
+      this.jumpTime=-1;this.jumpBuffer=0;this.lift=0;this.liftSpeed=0;this.airPose=0;this.crouch=0;this.lead=1;
       this.stumble=0;this.stumblePose=0;this.ride=null;this.handTarget=null;this.console=null;
       this.turn=0;this.time=0;this.step(0,0,0);
     }
     jump(){
       if(this.jumpTime>=0){this.jumpBuffer=.14;return;}
-      this.jumpTime=0;this.jumpBuffer=0;
+      this.jumpTime=0;this.jumpBuffer=0;this.liftSpeed=jumpArc/jumpFlight;
       this.lead=this.feet[0].z>this.feet[1].z?-1:1;
     }
     clipRail(){this.stumble=.65;this.vx*=.48;this.vz*=.48;}
@@ -32,18 +33,19 @@
         const remaining=this.stumble/.65;
         this.stumblePose=Math.sin(Math.PI*(1-remaining))*remaining;
       }else this.stumblePose=0;
-      this.lift=0;this.airPose=0;this.crouch=0;
+      this.lift=0;this.liftSpeed=0;this.airPose=0;this.crouch=0;
       if(this.jumpTime<0)return;
       this.jumpTime+=dt;this.jumpBuffer=Math.max(0,this.jumpBuffer-dt);
-      const takeoff=.055,flight=.67,landing=.155;
-      if(this.jumpTime<takeoff){this.crouch=smooth(0,takeoff,this.jumpTime);return;}
-      const u=(this.jumpTime-takeoff)/flight;
+      const landing=.155;
+      if(this.jumpTime<jumpTakeoff){this.crouch=smooth(0,jumpTakeoff,this.jumpTime);this.liftSpeed=jumpArc/jumpFlight;return;}
+      const u=(this.jumpTime-jumpTakeoff)/jumpFlight;
       if(u<1){
-        this.lift=3.76*u*(1-u);
+        this.lift=jumpArc*u*(1-u);
+        this.liftSpeed=jumpArc*(1-2*u)/jumpFlight;
         this.airPose=Math.sin(Math.PI*u);
         this.crouch=1-smooth(0,.17,u)+.38*smooth(.86,1,u);
       }else{
-        const land=(this.jumpTime-takeoff-flight)/landing;
+        const land=(this.jumpTime-jumpTakeoff-jumpFlight)/landing;
         this.crouch=(.38+.62*smooth(0,.29,land))*(1-smooth(.29,1,land));
         if(land>=1){this.jumpTime=-1;if(this.jumpBuffer>0)this.jump();}
       }

@@ -10,7 +10,8 @@
   const eligible=p=>!p.onTour&&!p.palmManaged&&!p.palmPassenger&&!p.down;
   class Action {
     constructor(){this.slot=0;this.rounds=weapons.map(w=>w?.size||0);this.cool=0;this.loading=0;this.flash=0;
-      this.traces=[];this.marks=[];this.rockets=[];this.bursts=[];this.count=0;this.lastFalls=[];this.report=0;this.witness=0;}
+      this.traces=[];this.marks=[];this.rockets=[];this.bursts=[];this.count=0;this.lastFalls=[];this.report=0;this.witness=0;
+      this.bumperTouches=new WeakMap();}
     equip(slot){if(this.slot===slot||!Number.isInteger(slot)||slot<0||slot>=weapons.length)return;this.slot=slot;this.loading=slot&&!this.rounds[slot]?weapons[slot].reload:0;this.flash=0;}
     tick(dt){
       this.cool=Math.max(0,this.cool-dt);this.flash=Math.max(0,this.flash-dt);
@@ -145,30 +146,120 @@
       const moving=motion&&(motion.vx||motion.vz),spin=motion?.spin??motion?.yawRate??0;
       const vx=moving?motion.vx:Math.sin(v.yaw)*v.speed,vz=moving?motion.vz:Math.cos(v.yaw)*v.speed;
       for(const p of people){
-        if(Math.abs(v.x-p.x)>reach||Math.abs(v.z-p.z)>reach||!eligible(p))continue;
+        if(Math.abs(v.x-p.x)>reach||Math.abs(v.z-p.z)>reach)continue;
+        const d=p.down;
+        if(d?(!d.fall||d.seatedIn||d.inCare||d.assigned):!eligible(p))continue;
         const q=BayDriving.local(v,p.x,p.z);
         if(Math.abs(q.x)>body.track+.27||Math.abs(q.z)>body.halfLength+.18)continue;
         const feet=Number.isFinite(p.y)?p.y:ground(p.x,p.z);
-        if(Math.abs(feet-ground(v.x,v.z))>1.15)continue;
+        if(Math.abs(feet+(d?.fall.lift||0)-ground(v.x,v.z))>1.15)continue;
         // In a fishtail the tail and the nose sweep in opposite directions.
         const x=vx+spin*(p.z-v.z),z=vz-spin*(p.x-v.x),speed=Math.hypot(x,z);
-        if(speed>=5.6&&this.fall(p,Math.atan2(x,z),speed>=14,null,Math.min(7,speed*.32),q.x/body.track))hits++;
+        if(speed<5.6)continue;
+        const yaw=Math.atan2(x,z),force=Math.min(10,speed*.32),side=q.x/body.track;
+        if(d){
+          // A bumper carries a loose body once on contact. Passing over it for
+          // several frames must not count as several launches (or new victims).
+          const last=this.bumperTouches.get(d);
+          if(!last||last.v!==v||d.age-last.age>.4){
+            kickFall(p,yaw,force,side);
+            if(!d.dead)d.age=Math.min(d.age,Math.max(0,d.duration-standTime-1.5));
+          }
+          if(last){last.v=v;last.age=d.age;}else this.bumperTouches.set(d,{v,age:d.age});
+        }else if(this.fall(p,yaw,speed>=14,null,force,side))hits++;
+        if(!d&&p.down)this.bumperTouches.set(p.down,{v,age:p.down.age});
       }
       if(hits)this.scatter(people,v);return hits;
     }
   }
-  function startFall(d,yaw,force,side=0,facing=yaw){
+  const bounded=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  function startFall(d,yaw,force,side=0,facing=yaw,options={}){
     const twist=Math.max(-1,Math.min(1,side));
     const kick=Math.min(9,1+force);
     const direction=Math.cos(facing-yaw)<0?-1:1;
-    d.fall={yaw,direction,turnTo:yaw+(direction<0?Math.PI:0),turnLeft:.30,travel:force,lift:0,up:Math.max(0,force-1)*.78,pitch:0,spin:4+force*.42,
-      roll:0,twist:twist*(1+force*.6),settled:false,
-      joints:[0,0,0,0],rates:[kick*(.88-twist*.34),kick*(.88+twist*.34),kick*(.53+twist*.22),kick*(.53-twist*.22)]};
+    d.fall={yaw,direction,turnTo:yaw+(direction<0?Math.PI:0),turnLeft:.30,travel:force,lift:Math.max(0,options.lift||0),
+      up:options.up??Math.max(0,force-1)*.78,pitch:0,spin:bounded(options.spin??(4+force*.42),-12,12),
+      roll:0,twist:twist*(1+force*.6),restPitch:null,settled:false,revision:0,
+      joints:[0,0,0,0],rates:[kick*(.88-twist*.34),kick*(.88+twist*.34),kick*(.53+twist*.22),kick*(.53-twist*.22)],
+      elbows:[0,0],knees:[0,0],endRates:[kick*.43,kick*.31,-kick*.26,-kick*.18],
+      headPitch:0,headRate:-kick*.15,chestTwist:0,chestRate:twist*kick*.48,gradeAlong:0,gradeAcross:0};
+    return d.fall;
+  }
+  function kickFall(p,yaw,force,side=0){
+    const f=p.down?.fall;
+    if(!f||p.down.seatedIn||p.down.inCare||!(force>0))return false;
+    const vx=Math.sin(f.yaw)*f.travel+Math.sin(yaw)*force,vz=Math.cos(f.yaw)*f.travel+Math.cos(yaw)*force;
+    f.travel=Math.min(15,Math.hypot(vx,vz));f.yaw=Math.atan2(vx,vz);
+    f.settled=false;f.restPitch=null;f.turnLeft=0;f.revision++;
+    f.up=Math.min(9,Math.max(0,f.up)+force*.75);
+    const turn=Math.cos((p.yaw??yaw)-yaw)*f.direction;
+    f.spin=bounded(f.spin+force*.8*turn,-12,12);
+    f.twist=bounded(f.twist+bounded(side,-1,1)*force*.8,-8,8);
+    f.headRate-=force*turn*.32;
+    return true;
+  }
+  // Shoulders/hips carry the first impulse. Wrists, shins and the head
+  // lag behind their parent, then catch up or rebound at the joint limit.
+  function stepLimbs(f,h,impact,spinChange){
+    const landed=f.lift<.025,gravity=Math.sin(f.pitch)*f.direction;
+    const sideLoad=Math.sin(f.roll)+f.twist*.13;
+    const pitch=f.pitch*f.direction,torsoHeight=Math.cos(pitch),torsoForward=Math.sin(pitch);
+    for(let i=0;i<4;i++){
+      const arm=i<2,j=i%2,side=j?1:-1;
+      const joint=f.joints[i],rate=f.rates[i],end=arm?f.elbows:f.knees;
+      const landing=impact*bounded(1+side*sideLoad,.25,1.75);
+      const drive=(arm?1.25:.58)*f.spin+gravity*(arm?2:-1)+side*f.twist*.8;
+      f.rates[i]+=((drive-joint*(arm?23:31)-rate*(landed?9:2.5))*h)
+        -spinChange*(arm?.16:.09)+landing*(arm?-.48:.34);
+      const upper=arm?1.45:1.24,lower=arm?-.26:-.33;
+      f.joints[i]=bounded(joint+f.rates[i]*h,lower,upper);
+      if((f.joints[i]===upper&&f.rates[i]>0)||(f.joints[i]===lower&&f.rates[i]<0))f.rates[i]*=-.24;
+      f.endRates[i]+=(rate-f.rates[i])*(arm?.64:-.55)+landing*(arm?.38:.32)
+        +(gravity*(arm?1.6:1.1)-end[j]*(arm?21:29)-f.endRates[i]*(landed?8:2.4))*h;
+      if(f.lift<.22){
+        // Two-link contact proxy from the dressed rig's shoulder/hip. A hand
+        // catching the pavement folds the elbow before the opposite hand lands.
+        const bend=side<0?.23:.1;
+        const upperAngle=pitch+(arm?-.16-.62*f.joints[i]:-bend-.63*f.joints[i]);
+        const lowerAngle=arm?upperAngle-(side<0?.38:.15)-.34*f.joints[i]-end[j]:pitch+bend+.79*f.joints[i]+end[j];
+        const upperLen=arm?.23:.42,lowerLen=arm?.19:.38;
+        const su=Math.sin(upperAngle),cu=Math.cos(upperAngle),sl=Math.sin(lowerAngle),cl=Math.cos(lowerAngle);
+        const grade=f.gradeAlong,pelvis=f.lift+.18+.77*Math.abs(torsoHeight);
+        const socket=pelvis+(arm?.44:0)*(torsoHeight-grade*torsoForward)+side*(arm?.21:.10)*(Math.sin(f.roll)-f.gradeAcross);
+        const gap=socket-upperLen*(cu-grade*su)-lowerLen*(cl-grade*sl)-(arm?.055:.11);
+        if(gap<0){
+          const distal=lowerLen*(sl+grade*cl);
+          const upperLever=upperLen*(su+grade*cu)*(arm?-.62:-.63)+distal*(arm?-.96:.79);
+          const endLever=distal*(arm?-1:1);
+          const inward=f.rates[i]*upperLever+f.endRates[i]*endLever;
+          const impulse=Math.min(7,Math.max(0,-gap*10-inward)/(.055+upperLever*upperLever+endLever*endLever));
+          f.rates[i]+=impulse*upperLever;f.endRates[i]+=impulse*endLever;
+        }
+      }
+      const endMax=arm?1.38:1.25,endMin=arm?-.22:-.14;
+      end[j]=bounded(end[j]+f.endRates[i]*h,endMin,endMax);
+      if((end[j]===endMax&&f.endRates[i]>0)||(end[j]===endMin&&f.endRates[i]<0))f.endRates[i]*=-.20;
+    }
+    f.headRate+=(-28*f.headPitch-(landed?9:3)*f.headRate)*h-.36*spinChange-impact*.13;
+    f.headPitch=bounded(f.headPitch+f.headRate*h,-.52,.48);
+    f.chestRate+=(1.8*f.twist-24*f.chestTwist-(landed?8:3)*f.chestRate)*h+sideLoad*impact*.25;
+    f.chestTwist=bounded(f.chestTwist+f.chestRate*h,-.48,.48);
+  }
+  // Measure the grade of the surface under the body. Across a roof edge one
+  // probe can be on the pavement a storey below; that drop is not a ramp.
+  function supportGrade(before,at,after){
+    const back=at-before,front=after-at;
+    const onBack=Math.abs(back)<.32,onFront=Math.abs(front)<.32;
+    if((onBack&&onFront)||Math.abs(back-front)<.08)return (back+front)/.6;
+    if(onBack)return back/.3;
+    return onFront?front/.3:0;
   }
   function stepFall(p,dt,clear,ground){
-    const f=p.down.fall;if(!f||f.settled||p.down.seatedIn||p.down.inCare)return;
+    const f=p.down.fall;if(!(dt>0)||!f||f.settled||p.down.seatedIn||p.down.inCare)return;
+    f.revision++;
     for(let left=Math.min(dt,2);left>.00001&&!f.settled;){
       const h=Math.min(left,1/60);left-=h;
+      const oldSpin=f.spin;let wallHit=0,floorHere;
       if(f.turnLeft>0&&Number.isFinite(p.yaw)){
         const delta=f.turnTo-p.yaw;
         p.yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.min(1,h/f.turnLeft);
@@ -200,12 +291,25 @@
             const speed=f.travel*Math.cos(hi)*.88;
             if(speed>best){best=speed;bearing=f.yaw+side*hi;}
           }
-          f.yaw=bearing;f.travel=best;
-          const run=best*h*(1-free),x=p.x+Math.sin(bearing)*run,z=p.z+Math.cos(bearing)*run;
+          const before=f.travel;
+          wallHit=Math.sqrt(Math.max(0,before*before-(best/.88)**2));
+          if(wallHit>6.2){
+            // Keep the glancing component and bounce a little along the normal.
+            const along=best/.88,reverse=.24;
+            const vx=Math.sin(bearing)*(best+reverse*along)-reverse*Math.sin(f.yaw)*before;
+            const vz=Math.cos(bearing)*(best+reverse*along)-reverse*Math.cos(f.yaw)*before;
+            f.yaw=Math.atan2(vx,vz);f.travel=Math.hypot(vx,vz);
+          }else{f.yaw=bearing;f.travel=best;}
+          if(wallHit>.7){
+            f.spin*=.78;f.twist=bounded(f.twist+wallHit*Math.sin(bearing-f.turnTo)*.52,-8,8);
+          }
+          const run=f.travel*h*(1-free),x=p.x+Math.sin(f.yaw)*run,z=p.z+Math.cos(f.yaw)*run;
           if(clear(x,z,.25)){p.x=x;p.z=z;}
         }
         // Keep airborne momentum in world space as the ground drops away.
-        if(ground&&(p.x!==oldX||p.z!==oldZ))f.lift+=ground(oldX,oldZ)-ground(p.x,p.z);
+        if(ground&&(p.x!==oldX||p.z!==oldZ)){
+          floorHere=ground(p.x,p.z);f.lift+=ground(oldX,oldZ)-floorHere;
+        }
       }
       f.lift+=(f.up-6*h)*h;f.up-=12*h;
       let impact=0;
@@ -214,36 +318,36 @@
         if(f.up<-.9||ground&&f.travel>.8){
           // Rebound from the ground normal. A downhill landing carries along
           // the slope and an uphill landing sheds horizontal momentum.
-          const sx=ground?(ground(p.x+.3,p.z)-ground(p.x-.3,p.z))/.6:0;
-          const sz=ground?(ground(p.x,p.z+.3)-ground(p.x,p.z-.3))/.6:0;
+          const at=floorHere??(ground?ground(p.x,p.z):0);
+          const sx=ground?supportGrade(ground(p.x-.3,p.z),at,ground(p.x+.3,p.z)):0;
+          const sz=ground?supportGrade(ground(p.x,p.z-.3),at,ground(p.x,p.z+.3)):0;
+          const sin=Math.sin(p.yaw??f.yaw),cos=Math.cos(p.yaw??f.yaw);
+          f.gradeAlong=bounded(sx*sin+sz*cos,-1,1);f.gradeAcross=bounded(sx*cos-sz*sin,-1,1);
           let vx=Math.sin(f.yaw)*f.travel,vz=Math.cos(f.yaw)*f.travel;
           const inward=Math.max(0,vx*sx+vz*sz-f.up);
-          const impulse=(inward>.9?1.21:1)*inward/(1+sx*sx+sz*sz);
+          const impulse=(inward>.9?1+Math.min(.32,.15+inward*.019):1)*inward/(1+sx*sx+sz*sz);
           impact=inward>.9?inward/Math.hypot(1,sx,sz):0;
           vx-=impulse*sx;vz-=impulse*sz;
           f.travel=Math.hypot(vx,vz);if(f.travel>.001)f.yaw=Math.atan2(vx,vz);
           f.up+=impulse;
         }else f.up=0;
       }
-      for(let i=0;i<4;i++){
-        const arm=i<2,angle=f.joints[i],limit=arm?1.05:.85;
-        if(impact)f.rates[i]+=impact*(arm?-.36:.24);
-        f.rates[i]+=((arm?1.45:.69)*f.spin-angle*(arm?35:47)-f.rates[i]*(f.lift>.02?3.6:9))*h;
-        f.joints[i]=Math.min(limit,Math.max(-.14,angle+f.rates[i]*h));
-        if(f.joints[i]===limit&&f.rates[i]>0||f.joints[i]===-.14&&f.rates[i]<0)f.rates[i]*=-.17;
-      }
-      // Keep the car's impulse through the arc. Clothing scrubs speed on contact with the ground.
+      // An airborne torso has no hinge holding it horizontal. At touchdown,
+      // catch the next broad side according to its momentum (front or back).
       f.travel*=Math.exp(-(f.lift>.005?.24:6)*h);
-      const flat=Math.PI/2,angle=f.pitch;
-      // In flight the torso can carry past horizontal. Let the landing absorb the
-      // overshoot over several frames, even on a slope or after a second bounce.
-      const grounded=f.lift<.025,over=Math.max(0,angle-flat);
-      f.spin+=(18*Math.cos(angle)-(grounded&&over?12:1.7)*f.spin-over*(grounded?75:14))*h;
-      f.pitch+=f.spin*h;
-      if(grounded&&angle<=flat&&f.pitch>=flat){f.pitch=flat;f.spin=f.spin>1?-f.spin*.21:0;}
-      f.twist+=(-22*f.roll-5*f.twist)*h;f.roll+=f.twist*h;
+      const grounded=f.lift<.025&&f.up<.65;
+      if(grounded){
+        if(f.restPitch===null)f.restPitch=Math.PI*(.5+Math.floor((f.pitch+f.spin*.10)/Math.PI));
+        f.spin+=((f.restPitch-f.pitch)*38-9*f.spin)*h;
+        f.twist+=(-20*f.roll-7*f.twist)*h;
+      }else{
+        f.restPitch=null;
+        f.spin*=Math.exp(-.34*h);f.twist*=Math.exp(-.84*h);
+      }
+      f.pitch+=f.spin*h;f.roll+=f.twist*h;
+      stepLimbs(f,h,Math.max(impact,wallHit),f.spin-oldSpin);
         // The pivot fits at a wall long before the shoulders do. Let the body turn along it.
-        if(Number.isFinite(p.yaw)&&f.pitch>.38){
+        if(Number.isFinite(p.yaw)&&Math.abs(Math.sin(f.pitch))>.36){
           const reach=f.direction*1.59*Math.sin(f.pitch);
           const fits=yaw=>{
             const x=Math.sin(yaw)*reach,z=Math.cos(yaw)*reach;
@@ -259,8 +363,8 @@
             }
           }
         }
-      if(!f.lift&&!f.up&&f.travel<.045&&Math.abs(f.pitch-Math.PI/2)<.07&&Math.abs(f.spin)<.32&&Math.abs(f.roll)<.035&&Math.abs(f.twist)<.13){
-        f.settled=true;f.pitch=Math.PI/2;f.roll=0;
+      if(!f.lift&&!f.up&&f.travel<.045&&f.restPitch!==null&&Math.abs(f.pitch-f.restPitch)<.022&&Math.abs(f.spin)<.25&&Math.abs(f.roll)<.03&&Math.abs(f.twist)<.13){
+        f.settled=true;f.pitch=f.restPitch;f.spin=f.twist=f.roll=0;
       }
     }
   }
@@ -282,7 +386,11 @@
     const t=Math.min(1,Math.max(0,1-(d.duration-d.age)/standTime));
     return t*t*(3-2*t);
   }
-  function tilt(p){const d=p.down;return (d.fall?.direction||1)*(d.fall?.pitch??Math.min(1,d.age/.31)*1.49)*(1-rising(d));}
+  function tilt(p){
+    const d=p.down,angle=(d.fall?.direction||1)*(d.fall?.pitch??Math.min(1,d.age/.31)*1.49),rise=rising(d);
+    // Once the shoulders land, stand from this side without unwinding completed somersaults.
+    return rise?Math.atan2(Math.sin(angle),Math.cos(angle))*(1-rise):angle;
+  }
   function bodyMesh(g,look,kind,side=-1,brace=0){
     const rig=new BayPlayerMesh(look.colors,look.role),motion=new BayPlayerMotion();
     look.dress?.(rig);
@@ -290,28 +398,38 @@
     if(kind)BayCarAccess.pose({kind,x:0,z:0,yaw:0,steer:0},side,1,{},motion,()=>0,0,side===1);
     rig.update(motion,true);poseBody(rig,kind,side,brace);g.vertices=rig.vertices;
   }
-  function poseBody(rig,kind,side,brace=0,joints=null,rise=0){
-    const push=Math.sin(rise*Math.PI),reach=push*push;
+  function poseBody(rig,kind,side,brace=0,joints=null,rise=0,fall=null,pitch=0,roll=0){
+    const push=Math.sin(rise*Math.PI),reach=push*push,loose=1-rise;
     const at=rig.pivot;
+    if(!kind&&fall){
+      // A body in flight spins around the hips. Blend back to a foot pivot for the get-up.
+      const air=Math.min(1,(fall.lift||0)/.50),radius=.96*air*air*(3-2*air);
+      at[0]=radius*Math.sin(roll);
+      at[1]=.957+radius*(Math.cos(pitch)*Math.cos(roll)-1);
+      at[2]=-radius*Math.sin(pitch)*Math.cos(roll);
+      rig.pelvis.place(at);
+    }
     rig.pelvis.map(rig.chest.pivot,at);
-    rig.chest.place(at,kind ? .74 : .08+push*.52,kind ? .14*side : .12+push*.15,kind ? -.27*side : .055-push*.14);
+    const twist=(fall?.chestTwist||0)*loose,nod=(fall?.headPitch||0)*loose;
+    rig.chest.place(at,kind ? .74 : .08+push*.52,kind ? .14*side : .12+push*.15+twist,kind ? -.27*side : .055-push*.14);
     if(rig.camera)rig.camera.m.set(rig.chest.m);
     rig.chest.map(rig.head.pivot,at);
-    rig.head.place(at,kind ? .99 : .11,kind ? .24*side : .38,kind ? -.32*side : .17);
+    rig.head.place(at,kind ? .99 : .11+nod,kind ? .24*side : .38+twist*.63,kind ? -.32*side : .17);
     for(const limb of rig.sides){
+      const i=limb.side<0?0:1;
       if(!kind){
-        const side=limb.side,bend=side<0?.23:.10,knee=joints?joints[side<0?2:3]:brace;
-          const tuck=reach*(side<0?1.04:.65);
-          rig.pelvis.map(limb.thigh.pivot,limb.hip);limb.thigh.place(limb.hip,-bend-.63*knee-tuck,0,side*(.11+.18*knee));
-          limb.thigh.map(limb.shin.pivot,limb.knee);limb.shin.place(limb.knee,bend+.79*knee+tuck*.79,0,side*.12);
-        limb.shin.map(limb.shoe.pivot,limb.ankle);limb.shoe.place(limb.ankle,bend+.24*knee,.08*side);
+        const side=limb.side,bend=side<0?.23:.10,hipSwing=joints?joints[2+i]*loose:brace;
+        const tuck=reach*(side<0?1.04:.65),lower=bend+.79*hipSwing+tuck*.79+(fall?.knees?.[i]||0)*loose;
+        rig.pelvis.map(limb.thigh.pivot,limb.hip);limb.thigh.place(limb.hip,-bend-.63*hipSwing-tuck,0,side*(.11+.18*hipSwing));
+        limb.thigh.map(limb.shin.pivot,limb.knee);limb.shin.place(limb.knee,lower,0,side*.12);
+        limb.shin.map(limb.shoe.pivot,limb.ankle);limb.shoe.place(limb.ankle,lower*.60,.08*side);
       }
-      const shoulder=joints?joints[limb.side<0?0:1]:brace;
+      const shoulder=joints?joints[i]*loose:brace,elbow=(fall?.elbows?.[i]||0)*loose;
       const arm=kind ? -.56 : -.16-.62*shoulder-push*(limb.side<0?.87:.35),spread=limb.side*(kind ? .04 : .31+.78*shoulder+push*.22);
       rig.chest.map(limb.arm.pivot,limb.shoulder);
       limb.arm.place(limb.shoulder,arm,0,spread);
       limb.arm.map(limb.forearm.pivot,limb.elbow);
-      limb.forearm.place(limb.elbow,arm-(limb.side<0 ? .38 : .15)-shoulder*.34,0,spread);
+      limb.forearm.place(limb.elbow,arm-(limb.side<0 ? .38 : .15)-shoulder*.34-elbow,0,spread);
     }
     rig.skin();
   }
@@ -376,5 +494,5 @@
     c.translate(155,100);c.rotate(-.14);c.strokeStyle=c.fillStyle=port?"#5c5850":"#a64d3c";c.lineWidth=2;c.strokeRect(-68,-22,136,35);
     c.textAlign="center";c.font="bold 18px monospace";c.fillText(port?"WEIGHED":receipt?"RECEIVED":"FRIDAY",0,1);c.restore();
   }
-  window.BayStreetAction={paper,Action,weapons,levels,level,stepPerson,startFall,stepFall,standTime,rising,tilt,bodyMesh,poseBody,install,world,gun,map};
+  window.BayStreetAction={paper,Action,weapons,levels,level,stepPerson,startFall,kickFall,stepFall,standTime,rising,tilt,bodyMesh,poseBody,install,world,gun,map};
 })();

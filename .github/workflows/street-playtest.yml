@@ -205,7 +205,9 @@ jobs:
         if: always()
         with:
           name: county-carrier-${{ matrix.view }}
-          path: .github/playtests/curb-wire-proof/*-county-carrier.jpg
+          path: |
+            .github/playtests/curb-wire-proof/*-county-carrier.jpg
+            .github/playtests/curb-wire-proof/*-beach-tumble.jpg
           retention-days: 3
           if-no-files-found: ignore
   canal-airport:

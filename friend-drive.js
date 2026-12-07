@@ -85,6 +85,28 @@
       throw Error(type==="offer"?"Paste your friend’s invitation.":"Paste the reply from the other player.");
     return {type,sdp:desc.sdp};
   }
+  // Only a loose body sends joint angles. Normal walking still uses the small foot pose.
+  function packTumble(d){
+    const f=d.fall,round=n=>Math.round(n*100)/100;
+    return {pitch:round(f.pitch),roll:round(f.roll),lift:round(f.lift),direction:f.direction,settled:f.settled,
+      remaining:round(Math.min(2,Math.max(0,d.duration-d.age))),joints:f.joints.map(round),
+      elbows:f.elbows.map(round),knees:f.knees.map(round),headPitch:round(f.headPitch),chestTwist:round(f.chestTwist)};
+  }
+  function validTumble(f){
+    if(!f)return false;
+    const within=(n,span)=>Number.isFinite(n)&&Math.abs(n)<=span;
+    const angles=(list,count)=>Array.isArray(list)&&list.length===count&&list.every(n=>within(n,4));
+    return within(f.pitch,256)&&within(f.roll,256)&&within(f.lift,200)&&f.lift>=0&&
+      (f.direction===1||f.direction===-1)&&typeof f.settled==="boolean"&&within(f.remaining,2)&&f.remaining>=0&&
+      angles(f.joints,4)&&angles(f.elbows,2)&&angles(f.knees,2)&&within(f.headPitch,4)&&within(f.chestTwist,4);
+  }
+  function blendTumble(a,b,t){
+    const mix=(x,y)=>x+(y-x)*t;
+    const out={...b};
+    for(const k of ["pitch","roll","lift","headPitch","chestTwist","remaining"])out[k]=mix(a[k],b[k]);
+    for(const k of ["joints","elbows","knees"])out[k]=b[k].map((n,i)=>mix(a[k][i],n));
+    return out;
+  }
   class Session{
     constructor(change=()=>{},event=()=>{},clock=now){
       this.change=change;this.event=event;this.clock=clock;this.phase="idle";this.code="";this.message="";
@@ -343,6 +365,10 @@
         const t=this.clock(),prev=this.peers.get(id),wasVisible=prev&&prev.kind!=="away"&&t-prev.at<=3500;
         const meetups=m.meetups===true;
         const pose={id,x:m.x,y:m.y,z:m.z,yaw:m.yaw,kind:m.kind,paint:m.paint,paused:m.paused,at:t,meetups};
+        if(m.kind==="foot"&&validTumble(m.tumble)){
+          const {pitch,roll,lift,direction,settled,remaining,joints,elbows,knees,headPitch,chestTwist}=m.tumble;
+          pose.tumble={pitch,roll,lift,direction,settled,remaining,joints,elbows,knees,headPitch,chestTwist};
+        }
         if(m.kind==="away"&&m.club)pose.club=BayHotHeels.guestPose(m.club);
         if(m.kind==="away"&&!m.club&&m.ward)pose.ward=wardPose(m.ward);
         if(m.vehicleId&&BayFriendWorld.validVehicleId(m.vehicleId)&&["driver","passenger","rear-left","rear-right"].includes(m.seat)){
@@ -367,7 +393,7 @@
         this.priorPoses.set(id,prev);this.peers.set(id,pose);this.syncPrimary();
         if(this.role==="host"&&pose.seat==="driver"&&pose.vehicleId&&cars.includes(pose.kind))this.onDriverPose?.(id,pose.vehicleId);
         if(this.role==="host"&&sender&&this.links.size>1){
-          const forward={...m,from:sender,ward:pose.ward||undefined},wire=JSON.stringify(forward);
+          const forward={...m,from:sender,ward:pose.ward||undefined,tumble:pose.tumble},wire=JSON.stringify(forward);
           for(const [who,ch] of this.links)if(who!==sender&&this.sharedPeers.has(who))this.transmit(ch,forward,wire);
         }
         if(!!wasVisible!==(m.kind!=="away")||!!prev?.club!==!!pose.club||!!prev?.ward!==!!pose.ward||prev?.meetups!==meetups)this.change();
@@ -392,8 +418,10 @@
       const b=id?this.peers.get(id):this.remote;if(!b||b.kind==="away"||t-b.at>3500)return null;
       const a=id?this.priorPoses.get(id):this.previous;if(!a||a.kind!==b.kind||gap(a,b)>20)return b;
       const f=Math.max(0,Math.min(1,(t-b.at)/Math.max(40,Math.min(200,b.at-a.at))));
-      return {...b,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f,
+      const out={...b,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f,
         yaw:a.yaw+Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))*f};
+      if(f<1&&a.tumble&&b.tumble&&a.tumble.direction===b.tumble.direction)out.tumble=blendTumble(a.tumble,b.tumble,f);
+      return out;
     }
     drawables(t=this.clock()){
       if(!this.peers.size){const single=this.drawable(t);return single?[single]:[];}
@@ -491,5 +519,5 @@
     }
     target(){return this.race?.state==="go"?gates[this.race[this.role]]:this.ready||this.theirReady||this.race?.state==="count"?grid:null;}
   }
-  window.BayFriendDrive={Session,grid,gates,cars,paints,knownCoats,nearestPaint,linkCode,joinCode,recentRoom};
+  window.BayFriendDrive={Session,grid,gates,cars,paints,knownCoats,nearestPaint,linkCode,joinCode,recentRoom,packTumble};
 })();

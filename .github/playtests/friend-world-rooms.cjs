@@ -268,6 +268,13 @@ async function fourSeats(host,guests,{wait,click,menu}){
   }
   await wait(host,"s.drawables().length===3&&!s.clubGuests().length");
   console.log("PASS all four entered Hot Heels, watched the arcade and courtyard in both views, exchanged turns and returned to the street. Visiting scores",high,ringBest);
+  const tumbler=guests[2],peer=JSON.stringify(await tumbler.read("s.localId"));
+  await tumbler.tap("Digit5");
+  await Promise.all([host,watcher].map(p=>wait(p,`s.drawable(undefined,${peer})?.tumble?.knees.length===2`)));
+  await wait(tumbler,"s.local?.tumble?.settled");
+  await tumbler.tap("Digit5");
+  for(const p of [host,watcher])await wait(p,`s.drawable(undefined,${peer})?.kind==='foot'&&!s.peers.get(${peer}).tumble`);
+  console.log("PASS a friend toppled outside the club, shared their joint pose with the other players, and stood back up with 5.");
 }
 // After every peaceful visit and both races, take the vacant motel wagon out for a separate drive.
 async function passengerShot(host,driver,rider,wait){
