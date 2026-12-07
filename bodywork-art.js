@@ -452,6 +452,78 @@
     }
     out.set(trim,written);return out.subarray(0,written+trim.length);
   }
+  function underbody(g,p){
+    const [back,front]=p.s.axles,middle=(back+front)*.5,length=front-back;
+    const rail=p.track*.56,h=p.s.wheel*.55;
+    g.box(0,h+.045,middle,p.track*1.43,.08,length+.6,"#444a49");
+    for(const x of [-rail,rail]){
+      g.box(x,h-.025,middle,.12,.13,length+.48,"#67675e");
+      for(const z of [back,front])g.pole([x,h,z],[Math.sign(x)*p.track,p.s.wheel,z],.072,"#62665f",5);
+    }
+    for(const z of [back,front])g.box(0,h-.025,z,p.track*1.16,.13,.21,"#585e5a");
+    g.box(-rail*.20,h-.035,front-.13,rail*1.34,.14,.58,"#77776c");
+    g.box(-rail*.23,h-.021,back+.46,rail*1.37,.09,.55,"#555b55");
+    for(const side of [-1,1])g.box(-rail*.23+side*rail*.43,h-.068,back+.46,.048,.024,.56,"#939181");
+    const pipe=[[rail*.24,h-.082,front-.1],[rail*.66,h-.073,middle+.12],
+      [rail*.69,h-.075,back+.18],[rail*.88,h+.01,p.rear+.10]];
+    for(let i=1;i<pipe.length;i++)g.pole(pipe[i-1],pipe[i],.047,"#9c927e",5);
+    g.box(rail*.70,h-.066,back+.31,.25,.14,.53,"#898b7f");
+  }
+  function pressedY(y,offset,sill,width,depth,support){
+    const upper=y-sill;
+    if(upper<=0)return y;
+    const fold=clamp(1-Math.abs(offset)/width);
+    // The perimeter takes the load. A diagonal valley buckles the roof skin
+    // between its rails, and the pillars and remaining glass follow the fold.
+    return Math.min(y,support)-depth*upper*(.12+.27*fold);
+  }
+  function crushedCabinY(v,y,x,z){
+    if(!v.wrecked?.roof)return y;
+    const p=profile(v.kind),g=p.s.glass,mid=(g[1]+g[2])*.5;
+    return pressedY(y,x-(z-mid)*.22,p.sill,g[7]+.045,v.wrecked.roof,BayDriving.roofSupport(v));
+  }
+  function caveRoof(v,data){
+    const p=profile(v.kind),g=p.s.glass,mid=(g[1]+g[2])*.5,width=g[7]+.045;
+    const depth=v.wrecked.roof,support=BayDriving.roofSupport(v);
+    function side(i){return data[i]-(data[i+2]-mid)*.22;}
+    function crosses(i){
+      if(Math.max(data[i+1],data[i+7],data[i+13])<=p.sill)return false;
+      const a=side(i),b=side(i+6),c=side(i+12);
+      return Math.min(a,b,c)<-.0001&&Math.max(a,b,c)>.0001;
+    }
+    let space=data.length;
+    for(let i=0;i<data.length;i+=18)if(crosses(i))space+=36;
+    const result=new Float32Array(space),point=i=>Array.from(data.subarray(i,i+6));
+    let cursor=0,highest=p.sill;
+    function put(x,y,z,r,g,b){
+      const h=pressedY(y,x-(z-mid)*.22,p.sill,width,depth,support);
+      result[cursor++]=x;result[cursor++]=h;result[cursor++]=z;
+      result[cursor++]=r;result[cursor++]=g;result[cursor++]=b;
+      highest=Math.max(highest,h);
+    }
+    // Split broad roof triangles on the crease. Interpolate the shared edge
+    // exactly so the glass, roof and door frames still meet.
+    for(let i=0;i<data.length;i+=18){
+      if(!crosses(i)){
+        for(let j=i;j<i+18;j+=6)put(data[j],data[j+1],data[j+2],data[j+3],data[j+4],data[j+5]);
+        continue;
+      }
+      const tri=[point(i),point(i+6),point(i+12)],d=[side(i),side(i+6),side(i+12)];
+      const positive=[],negative=[];
+      for(let j=0;j<3;j++){
+        const k=(j+1)%3,q=tri[j];
+        if(d[j]>=0)positive.push(q);
+        if(d[j]<=0)negative.push(q);
+        if(d[j]*d[k]>=0)continue;
+        const t=d[j]/(d[j]-d[k]),cut=q.map((n,axis)=>mix(n,tri[k][axis],t));
+        positive.push(cut);negative.push(cut);
+      }
+      for(const poly of [negative,positive])for(let j=1;j<poly.length-1;j++){put(...poly[0]);put(...poly[j]);put(...poly[j+1]);}
+    }
+    const stretch=(support-p.sill)/Math.max(.05,highest-p.sill);
+    for(let i=1;i<cursor;i+=6)if(result[i]>p.sill)result[i]=p.sill+(result[i]-p.sill)*stretch;
+    return result.subarray(0,cursor);
+  }
   function wreckMesh(v,hit,base,panes){
     const g=new BayMesh(),p=profile(v.kind);
     const paint=v.color||(v.kind==="cruiser"?"#293e52":p.s.paint);
@@ -467,6 +539,7 @@
     const end=hit.panel==="front"?1:hit.panel==="rear"?-1:0;
     const side=end?hit.corner:hit.panel==="left"?-1:1,axle=end||hit.corner;
     if(!v.countyArmor)buckledSheet(g,p,hit,end,side,hit.corner,paint);
+    if(v.countyArmor!=="tank")underbody(g,p);
     const data=wreckStream(base,panes,g.vertices),length=axle>0?p.front:-p.rear,track=p.track;
     const wheelZ=p.s.axles[axle>0?1:0],wheelR=p.s.wheel;
     for(let i=0;i<data.length;i+=18){
@@ -496,5 +569,5 @@
     }
     return data;
   }
-  window.BayBodyworkArt={deformer,buffer,world,plan,mapShadow:(c,a)=>fill(c,a.shadow,"#62645b"),mapBody,mapTrim,wreckProfile,wreckMesh};
+  window.BayBodyworkArt={deformer,buffer,world,plan,mapShadow:(c,a)=>fill(c,a.shadow,"#62645b"),mapBody,mapTrim,wreckProfile,wreckMesh,crushedCabinY,caveRoof};
 })();

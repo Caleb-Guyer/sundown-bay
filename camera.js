@@ -76,7 +76,7 @@
         if(this.reversing>.65)this.behindCar=true;
         if(vehicle.speed>2.4)this.behindCar=false;
         // A keyboard-only drive follows the road. After a look, hold that bearing until X.
-        if(options.seat===undefined&&(this.assist||!this.manualAim)&&time-this.lastLook>2.15&&(speed>2.4||changed)){
+        if(!vehicle.wrecked&&options.seat===undefined&&(this.assist||!this.manualAim)&&time-this.lastLook>2.15&&(speed>2.4||changed)){
           const direction=vehicle.yaw+(this.behindCar?Math.PI:0);
           this.wantedYaw+=turn*.34;
           this.wantedYaw+=wrap(direction-this.wantedYaw)*-Math.expm1(-(this.behindCar?1.75:2.35)*dt);
@@ -93,7 +93,11 @@
       else{anchor.x=smooth(anchor.x,subject.x,17,dt);anchor.z=smooth(anchor.z,subject.z,17,dt);}
       // Keep a lagged anchor on the subject's side when it rounds a corner.
       this.jumpLift=smooth(this.jumpLift,vehicle?0:(options.lift||0)*.39,12,dt);
-      const ground=options.ground||0,pivotY=swim?subject.y+(swim.exit?1.22:.15):ground+(options.skate ? .84 : options.court?1.59:1.26)+(.10+.43*overhang(vehicle))*b+this.jumpLift;
+      const roll=vehicle?.rollover;
+      // Keep the horizon level, tracking the rising centre of the body rather
+      // than the chassis origin that swings over the roof when it overturns.
+      const rise=roll?Math.max(0,roll.height+(Math.cos(roll.angle)-1)*bayCarLayout(vehicle.kind).glass[5]*.5):0;
+      const ground=options.ground||0,pivotY=swim?subject.y+(swim.exit?1.22:.15):ground+rise+(options.skate ? .84 : options.court?1.59:1.26)+(.10+.43*overhang(vehicle))*b+this.jumpLift;
       const realPivot={x:subject.x,y:pivotY,z:subject.z};
       const anchorEye={x:anchor.x,y:pivotY,z:anchor.z};
       const nearby=(a,b)=>this.space?this.space.near(a.x,a.z,Math.max(Math.abs(a.x-b.x),Math.abs(a.z-b.z))+.24):this.obstacles;

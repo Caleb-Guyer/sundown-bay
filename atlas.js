@@ -505,11 +505,46 @@
         const u=sign*track;
         tires.push([fold(u-.12,at-.30),fold(u+.12,at-.30),fold(u+.12,at+.30),fold(u-.12,at+.30)]);
       }
-      print={state:v.wrecked,paint:color,fire:fire&&!v.wrecked.flooded,rim,cabin,lid,quarter,tires};
+      print={state:v.wrecked,paint:color,fire:fire&&!v.wrecked.flooded,rim,cabin,lid,quarter,tires,
+        flanks:[sections.map(([z,w])=>fold(-w,z)),sections.map(([z,w])=>fold(w,z))]};
       wreckPrints.set(v,print);
     }
     c.save();c.translate(x,y);c.rotate(v.yaw||0);c.scale(scale,scale);
     if(v.wrecked.flooded)c.globalAlpha*=Math.max(0,1-v.wrecked.age/4.5);
+    const angle=v.rollover?.angle??(v.wrecked.inverted?Math.PI:0);
+    if(Math.abs(angle)>.001){
+      const co=Math.cos(angle),si=Math.sin(angle),side=si<0?-1:1;
+      const shapeAt=(pts,h)=>pts.map(([u,z])=>[u*co-h*si,z]);
+      const paintAt=(pts,h,fill,stroke,width)=>path(c,shapeAt(pts,h),fill,stroke,width);
+      const sill=shape.glass[4],roof=v.wrecked.roof?BayDriving.roofSupport(v):shape.glass[5],
+        flank=print.flanks[side<0?0:1],floor=shape.wheel*.52;
+      path(c,shapeAt(flank,sill-.09).concat(shapeAt(flank,floor).reverse()),color,"#38413e",.055);
+      const indices=side<0?[0,3]:[1,2],rail=indices.map(i=>print.lid[i]),pillar=indices.map(i=>print.cabin[i]);
+      path(c,shapeAt(pillar,sill).concat(shapeAt(rail,roof).reverse()),"#354246",color,.07);
+      if(co>=0){
+        paintAt(print.rim,sill-.10,color,"#39413e",.07);
+        paintAt(print.cabin,sill,"#324344");paintAt(print.lid,roof,color,"#51534b",.035);
+        paintAt(print.quarter,sill,print.fire?"#49423b":"#747a73");
+      }else{
+        paintAt(print.rim,floor,"#454b49",color,.085);
+        const [back,front]=shape.axles,t=shape.track;
+        function plate(left,right,lo,hi,h,ink){
+          paintAt([[left,-lo],[right,-lo],[right,-hi],[left,-hi]],h,ink);
+        }
+        for(const s of [-1,1])plate(s*t*.57-.055,s*t*.57+.055,back-.22,front+.22,floor-.04,"#838478");
+        for(const z of shape.axles)plate(-t*.78,t*.78,z-.07,z+.07,floor-.06,"#686d65");
+        plate(-t*.40,t*.28,front-.46,front+.11,floor-.09,"#939182");
+        plate(-t*.43,t*.25,back+.14,back+.69,floor-.08,"#61655e");
+        plate(t*.30,t*.38,back+.12,front-.24,floor-.11,"#b0a389");
+        plate(t*.26,t*.48,back+.12,back+.65,floor-.115,"#939589");
+      }
+      for(const tire of print.tires)paintAt(tire,shape.wheel,"#2b2f30");
+      if(Math.abs(si)>.2)for(const z of shape.axles){
+        c.fillStyle="#2b2e2d";c.beginPath();c.ellipse(side*shape.track*co-shape.wheel*si,-z,
+          Math.max(.06,shape.wheel*Math.abs(si)),shape.wheel,0,0,Math.PI*2);c.fill();
+      }
+      c.restore();return;
+    }
     for(const tire of print.tires)path(c,tire,"#292c2b");
     path(c,print.rim,color,"#39413e",.07);
     path(c,print.cabin,v.countyArmor?"#424b42":"#324344");

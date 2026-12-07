@@ -36,7 +36,7 @@
       if(this.last.size>96)for(const [id,at] of this.last)if(now-at>2500)this.last.delete(id);
       for(const [key,v,dx,dz,kick] of [[p.key,a,-p.nx,-p.nz,null],[p.other,b,p.nx,p.nz,p.kick]]){
         const who=w.occupant(v,"driver"),rev=this.revision(key)+1;this.revisions.set(key,rev);
-        if(p.speed>6)w.env.damage(v,dx,dz,p.speed);
+        if(p.speed>6)w.env.damage(v,dx,dz,p.speed,v===a?b:a);
         const ack={op:"impact",key,rev,wear:wear(v),wreck:!!v.wrecked,wreckPose:BayFriendWorld.wreckPose(v),kick};
         if(who===w.me){if(kick)w.env.kick(v,kick);}
         else w.session.sendWorld(ack,who);

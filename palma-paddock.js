@@ -33,6 +33,7 @@
         integrity:Number.isFinite(r.integrity)?Math.max(0,Math.min(100,r.integrity)):100};
       if(r.lost==="water"||r.lost==="fire")records[key].lost=r.lost;
       if(records[key].lost&&BayMotorBook.readWreck(r.wreck))records[key].wreck=r.wreck;
+      if(records[key].lost==="fire"&&records[key].wreck&&BayMotorBook.validWreckMotion(r.roll))records[key].roll=r.roll.slice();
     }
     for(const [key,r] of Object.entries(raw||{}))readCar(key,r);
     for(const [key,title] of Object.entries(titles||{})){

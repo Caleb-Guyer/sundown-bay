@@ -51,7 +51,7 @@
       reverseWait:0,reversing:false,gear:1,shift:0,wheelSpin:v.wheelSpin||0,burn:0,rearSpin:0,lean:0,rollRate:0,pitch:0,pitchRate:0,slip:0});
     v.gateTime=0;v.gateFrom=1;
     v.chalkTurn=null;
-    v.impactSlide=null;v.findLane=false;
+    v.impactSlide=null;v.rollover=null;v.findLane=false;
   }
   function signedSpeed(v){
     const forward=v.vx*Math.sin(v.yaw)+v.vz*Math.cos(v.yaw);
@@ -229,6 +229,26 @@
     if(alongB<depth){depth=alongB;nx=sbYaw;nz=cb;side=endB;}
     const sign=side<0?-1:1;return {nx:nx*sign,nz:nz*sign,depth};
   }
+  function entryContact(a,b,hit,fromX,fromZ){
+    // At speed a corner can enter through the end of a bumper, then finish
+    // the frame with less overlap at its side. Resolve the face crossed last
+    // on the way into this overlap, before either bumper is pushed apart.
+    const sa=a.footprint||bayCarLayout(a.kind),sb=b.footprint||bayCarLayout(b.kind);
+    const ca=Math.cos(a.yaw),fa=Math.sin(a.yaw),cb=Math.cos(b.yaw),fb=Math.sin(b.yaw);
+    const along=Math.abs(ca*cb+fa*fb),across=Math.abs(ca*fb-fa*cb);
+    const aw=sa.track-.08,al=sa.halfLength-.11,bw=sb.track-.08,bl=sb.halfLength-.11;
+    let entry=-1;
+    function face(nx,nz,limit){
+      const start=(fromX-b.x)*nx+(fromZ-b.z)*nz;
+      if(Math.abs(start)<=limit)return;
+      const end=(a.x-b.x)*nx+(a.z-b.z)*nz,sign=Math.sign(start);
+      const time=(start-sign*limit)/(start-end);
+      if(time<=entry||time>1)return;
+      hit.nx=sign*nx;hit.nz=sign*nz;hit.depth=Math.max(0,limit-sign*end);entry=time;
+    }
+    face(ca,-fa,aw+bw*along+bl*across);face(fa,ca,al+bw*across+bl*along);
+    face(cb,-fb,bw+aw*along+al*across);face(fb,cb,bl+aw*across+al*along);
+  }
   const tonnes={hatch:.96,caleta:1.02,coupe:1.38,cab:1.66,cruiser:1.84,van:2.27,stepside:1.9,
     estate:1.53,solena:1.8,cayo:1.57,marea:1.46,wrecker:4.65,ambulance:4.2,pumper:11.3};
   function bumper(v,nx,nz,direction){
@@ -287,6 +307,86 @@
       v.wait=v.path ? .85 : 0;v.findLane=!!v.path;
     }
   }
+  function roofSupport(v){
+    const glass=bayCarLayout(v.kind).glass;
+    const top=Math.max(glass[5]+.07,v.kind==="pumper"?2.82:v.kind==="ambulance"?2.63:0);
+    return top-(top-glass[4])*.48*(v.wrecked?.roof||0);
+  }
+  function tripSpeed(v,x,z,speed,other){
+    if(speed<20||!cars[v.kind]||v.countyArmor==="tank"||v.wrecked?.inverted||v.rollover)return 0;
+    const n=Math.hypot(x,z);if(n<.001)return 0;
+    const s=bayCarLayout(v.kind),cross=(x*Math.cos(v.yaw)-z*Math.sin(v.yaw))/n;
+    // Broadside hits trip the wheels. An end hit must catch the outer quarter;
+    // bumpers which meet across their centres only exchange forward momentum.
+    let lever=cross;
+    if(other&&Math.abs(cross)<.7){
+      const edge=local(v,other.x,other.z).x/s.track;
+      if(Math.abs(edge)>1.06){
+        const corner=Math.sign(edge)*clamp((Math.abs(edge)-1.06)*2.45,0,.92);
+        if(Math.abs(corner)>Math.abs(lever))lever=corner;
+      }
+    }
+    const threshold=18.6+2.7*s.track/roofSupport(v)+Math.sqrt(tonnes[v.kind]||1.6)*1.35;
+    const excess=speed*Math.abs(lever)-threshold;
+    return excess>=0?-Math.sign(lever)*Math.min(8.9,3.7+.15*excess):0;
+  }
+  function beginRoll(v,omega,height=0){
+    const s=bayCarLayout(v.kind);
+    v.rollover={angle:0,height,omega,vy:.48+s.track*Math.abs(omega)*.91};
+    v.jumpFlight=null;
+    v.lean=v.pitch=v.rollRate=v.pitchRate=0;
+    v.impactSlide??={vx:v.vx||0,vz:v.vz||0,spin:v.yawRate||0};
+  }
+  function rollStep(v,h){
+    const r=v.rollover,s=bayCarLayout(v.kind);
+    const pivot=s.glass[4]*.62,inertia=(s.track*s.track+(.5*s.glass[5])**2)*.44;
+    let center=r.height+pivot*Math.cos(r.angle);
+    r.vy-=9.81*h;center+=r.vy*h;
+    if(r.settling){
+      // After the roof rail catches, the collapsing pillars absorb the last
+      // turn. Rock onto the bearing face while gravity finishes the bounce.
+      const target=Math.round(r.angle/Math.PI)*Math.PI,offset=r.angle-target;
+      const rate=7,b=r.omega+rate*offset,decay=Math.exp(-rate*h);
+      r.angle=target+(offset+b*h)*decay;r.omega=(r.omega-rate*b*h)*decay;
+    }else r.angle+=r.omega*h;
+    const sin=Math.sin(r.angle),cos=Math.cos(r.angle),tilt=Math.abs(sin);
+    // Three bearing points form a rounded cross-section: tyres, door sill and
+    // roof rail. The lowest corner supplies the normal impulse and its torque.
+    const roof=roofSupport(v),sill=s.glass[4]*.72;
+    let y=0,w=s.track*.89,minimum=-tilt*w-cos*pivot;
+    const lower=cos*(sill-pivot)-tilt*s.track*1.06;
+    if(lower<minimum){minimum=lower;y=sill;w=s.track*1.06;}
+    const upper=cos*(roof-pivot)-tilt*s.glass[7];
+    if(upper<minimum){minimum=upper;y=roof;w=s.glass[7];}
+    const touching=center+minimum<=.001;
+    if(touching){
+      const arm=-(Math.sign(sin)||Math.sign(r.omega))*w*cos-(y-pivot)*sin;
+      const normal=r.vy+arm*r.omega;
+      if(normal<0){
+        const rebound=normal< -1.6?1.14:1;
+        if(r.settling)r.vy-=normal*rebound;
+        else{
+          const impulse=-normal*rebound/(1+arm*arm/inertia);
+          r.vy+=impulse;r.omega+=arm*impulse/inertia;
+        }
+        if(y===roof&&cos<-.2){
+          if(!v.wrecked.roof||normal< -3)v.wrecked.roof=normal< -3?1:Math.max(.5,v.wrecked.roof||0);
+          if(normal< -1.6)r.omega*=.65;
+          if(Math.abs(r.omega)<2.3&&Math.abs(r.vy)<2)r.settling=true;
+        }
+      }
+      center=Math.max(center,-minimum);
+      r.omega*=Math.exp(-1.35*h);
+      if(Math.abs(r.omega)<.63&&Math.abs(r.vy)<.78)r.settling=true;
+      const restAngle=Math.round(r.angle/Math.PI)*Math.PI;
+      if(Math.abs(r.angle-restAngle)<.018&&Math.abs(r.omega)<.3&&Math.abs(r.vy)<.45){
+        v.wrecked.inverted=cos<0;
+        if(cos<0)v.wrecked.roof=Math.max(.5,v.wrecked.roof||0);
+        v.rollover=null;return true;
+      }
+    }
+    r.height=center-pivot*cos;return touching;
+  }
   function disableCar(v,impact,panel){
     const sn=Math.sin(v.yaw),cs=Math.cos(v.yaw),side=impact?impact.x*cs-impact.z*sn:0;
     const end=impact?impact.x*sn+impact.z*cs:0;
@@ -312,19 +412,22 @@
     }
     if(v.speed>.01||Math.abs(spin)+Math.abs(lean)+Math.abs(pitch)+Math.abs(v.rollRate)+Math.abs(v.pitchRate)>.01)
       v.impactSlide={vx:v.vx,vz:v.vz,spin};
+    if(impact?.rollSpeed)beginRoll(v,impact.rollSpeed,impact.height);
   }
   function wreckStep(v,dt,wet,clear){
     const s=v.impactSlide;
     if(!s||dt<=0)return;
     // Sweep at most a third of a metre per test, including the rotating bumpers.
     const reach=(v.footprint||bayCarLayout(v.kind)).halfLength;
-    const count=Math.max(1,Math.ceil(dt*(Math.hypot(s.vx,s.vz)+Math.abs(s.spin)*reach)/.34));
+    const count=Math.max(1,Math.ceil(dt*Math.max(v.rollover?120:0,(Math.hypot(s.vx,s.vz)+Math.abs(s.spin)*reach)/.34)));
     const step=dt/count,grip=step*(1-.27*wet);
     const brake=(n,k)=>Math.sign(n)*Math.max(0,Math.abs(n)-k*grip);
     for(let i=0;i<count;i++){
       const sn=Math.sin(v.yaw),cs=Math.cos(v.yaw);
-      const roll=brake(s.vx*sn+s.vz*cs,4.9),scrub=brake(s.vx*cs-s.vz*sn,8.2);
-      const vx=sn*roll+cs*scrub,vz=cs*roll-sn*scrub,spin=brake(s.spin,1.35);
+      const tumbling=!!v.rollover,touching=tumbling&&rollStep(v,step);
+      const drag=tumbling?(touching?6.7:.35):v.wrecked.inverted?6.7:0;
+      const roll=brake(s.vx*sn+s.vz*cs,drag||4.9),scrub=brake(s.vx*cs-s.vz*sn,drag||8.2);
+      const vx=sn*roll+cs*scrub,vz=cs*roll-sn*scrub,spin=brake(s.spin,tumbling&&!touching?.12:1.35);
       const x=v.x+(s.vx+vx)*.5*step,z=v.z+(s.vz+vz)*.5*step,yaw=v.yaw+(s.spin+spin)*.5*step;
       s.vx=v.vx=vx;s.vz=v.vz=vz;s.spin=v.yawRate=spin;
       if(clear(v,x,z,yaw,true,step)){v.x=x;v.z=z;v.yaw=yaw;}
@@ -341,9 +444,9 @@
     }
     v.vx=s.vx;v.vz=s.vz;v.yawRate=s.spin;v.speed=Math.hypot(s.vx,s.vz);
     spring(v,"lean","rollRate",0,8.4,dt);spring(v,"pitch","pitchRate",0,10,dt);
-    if(v.speed<.12&&Math.abs(s.spin)<.04&&Math.abs(v.lean)+Math.abs(v.pitch)+Math.abs(v.rollRate)+Math.abs(v.pitchRate)<.025){
+    if(!v.rollover&&v.speed<.12&&Math.abs(s.spin)<.04&&Math.abs(v.lean)+Math.abs(v.pitch)+Math.abs(v.rollRate)+Math.abs(v.pitchRate)<.025){
       settle(v);return true;
     }
   }
-  window.BayDriving={cars,roadBoxes,powerBand,engineRpm,selectGear,rearDrive,tireState,cool,settle,step,signedSpeed,world,local,tireOnStrip,clearance,contact,exchangeImpact,slideStep,disableCar,wreckStep};
+  window.BayDriving={cars,roadBoxes,powerBand,engineRpm,selectGear,rearDrive,tireState,cool,settle,step,signedSpeed,world,local,tireOnStrip,clearance,contact,entryContact,exchangeImpact,slideStep,disableCar,wreckStep,tripSpeed,beginRoll,roofSupport};
 })();

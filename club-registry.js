@@ -111,13 +111,45 @@
   function wreckCode(v){
     if(!v.wrecked||v.wrecked.flooded&&!wreckPanels.includes(v.wrecked.panel))return 0;
     const {panel,corner,fire}=BayBodyworkArt.wreckProfile(v);
-    return 1+wreckPanels.indexOf(panel)+(corner===1?4:0)+(fire?8:0);
+    // Old saves use 1..16. Bit 5 is reserved for flooding on the room wire.
+    const crush=Math.max(0,Math.min(2,Math.round((v.wrecked.roof||0)*2)));
+    return 1+wreckPanels.indexOf(panel)+(corner===1?4:0)+(fire?8:0)+crush*64+(v.wrecked.inverted?256:0);
   }
   function readWreck(code){
-    if(!Number.isInteger(code)||code<1||code>16)return null;
-    const bits=code-1;
-    return {panel:wreckPanels[bits&3],corner:bits&4?1:-1,fire:!!(bits&8)};
+    if(!Number.isInteger(code)||code<1||code>400)return null;
+    const base=code&63,crush=(code>>6)&3;
+    if(base<1||base>16||crush>2)return null;
+    const bits=base-1,shape={panel:wreckPanels[bits&3],corner:bits&4?1:-1,fire:!!(bits&8)};
+    if(crush)shape.roof=crush/2;
+    if(code&256)shape.inverted=true;
+    return shape;
   }
+  // The same small motion record can resume a saved flip or pass it to a room host.
+  const roundMotion=(n,scale)=>Math.round((n||0)*scale)/scale;
+  function wreckMotion(v){
+    const s=v.impactSlide,r=v.rollover;
+    const a=[roundMotion(s?.vx,100),roundMotion(s?.vz,100),roundMotion(s?.spin,1000)];
+    if(r&&!v.wrecked?.flooded){
+      a.push(roundMotion(r.angle,1000),roundMotion(r.height,100),roundMotion(r.omega,1000),roundMotion(r.vy,100));
+      if(r.settling)a.push(1);
+    }
+    return a;
+  }
+  function validWreckMotion(a,i=0){
+    const finite=(j,max)=>Number.isFinite(a[j])&&Math.abs(a[j])<=max;
+    return Array.isArray(a)&&(a.length===i+3||a.length===i+7||a.length===i+8&&a[i+7]===1)&&finite(i,180)&&finite(i+1,180)&&finite(i+2,20)&&
+      (a.length===i+3||finite(i+3,512)&&finite(i+4,128)&&a[i+4]>=0&&finite(i+5,40)&&finite(i+6,80));
+  }
+  function installWreckMotion(v,a,i=0){
+    const vx=a[i],vz=a[i+1],spin=a[i+2],r=i+3;
+    v.rollover=a.length>=i+7?{angle:a[r],height:a[r+1],omega:a[r+2],vy:a[r+3],settling:a[r+4]===1}:null;
+    v.vx=vx;v.vz=vz;v.yawRate=spin;v.speed=Math.hypot(vx,vz);
+    v.impactSlide=v.rollover||vx||vz||spin||Math.abs(v.lean||0)+Math.abs(v.pitch||0)>.01?{vx,vz,spin}:null;
+  }
+  function savedRoll(v){
+    return v.rollover||v.wrecked?.inverted&&v.impactSlide?wreckMotion(v):undefined;
+  }
+  const sameMotion=(a,b)=>a===b||!!a&&!!b&&a.length===b.length&&a.every((n,i)=>n===b[i]);
   function read(raw){
     const titles=Object.create(null),claims=Object.create(null);
     for(const [key,r] of Object.entries(raw?.titles||{})){
@@ -132,6 +164,7 @@
         title.park={x:p.x,z:p.z,yaw:p.yaw,flat:[-1,1].includes(p.flat)?p.flat:0,front:p.front===true};
         if(Number.isFinite(p.integrity))title.park.integrity=Math.max(0,Math.min(strength(unit),p.integrity));
         if(title.lost&&readWreck(p.wreck))title.park.wreck=p.wreck;
+        if(title.lost==="fire"&&title.park.wreck&&validWreckMotion(p.roll))title.park.roll=p.roll.slice();
       }
     }
     for(const a of achievements)if(raw?.claims?.[a.id]===true)claims[a.id]=true;
@@ -167,9 +200,10 @@
   function record(title,v,lost){
     const previous=title.park,park={x:v.x,z:v.z,yaw:v.yaw,flat:v.flatSide||0,front:(v.flatAxle||0)>0,integrity:lost?0:v.integrity??strength(v.countyArmor)};
     const code=lost&&wreckCode(v);if(code)park.wreck=code;
-    if(previous&&previous.x===park.x&&previous.z===park.z&&previous.yaw===park.yaw&&previous.flat===park.flat&&previous.front===park.front&&previous.integrity===park.integrity&&previous.wreck===park.wreck&&title.lost===lost)return false;
+    const roll=lost==="fire"&&savedRoll(v);if(roll)park.roll=roll;
+    if(previous&&previous.x===park.x&&previous.z===park.z&&previous.yaw===park.yaw&&previous.flat===park.flat&&previous.front===park.front&&previous.integrity===park.integrity&&previous.wreck===park.wreck&&sameMotion(previous.roll,park.roll)&&title.lost===lost)return false;
     title.park=park;if(lost)title.lost=lost;else delete title.lost;
     title.rev=(title.rev||0)+1;return true;
   }
-  window.BayMotorBook={fleet,fit,world,achievements,read,loss,record,space,homeCurb,strength,patrolClasses,wreckCode,readWreck};
+  window.BayMotorBook={fleet,fit,world,achievements,read,loss,record,space,homeCurb,strength,patrolClasses,wreckCode,readWreck,wreckMotion,validWreckMotion,installWreckMotion,savedRoll,sameMotion};
 })();

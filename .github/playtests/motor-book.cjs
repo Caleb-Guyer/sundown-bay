@@ -18,6 +18,11 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
       BayRescue.Service.prototype.step=function(d,e){q.hero=e.hero;q.ground=e.ground;return step.apply(this,arguments);};
       BayLocals.animatePeople=function(ps,dt,car,cars){
         q.cars=cars;q.car=car;q.streetFeet=arguments[9];
+        if(q.rollProof&&q.faro){
+          const f=q.faro,m=q.rollProof;
+          if(f.rollover)m.peak=Math.max(m.peak,Math.abs(f.rollover.angle));
+          if(f.wrecked?.roof&&!m.hit)m.hit=[f.x,f.z];
+        }
         const feet=q.streetFeet;
         q.stillFeet=feet&&feet.x===q.feetX&&feet.z===q.feetZ?q.stillFeet+1:0;
         q.feetX=feet?.x;q.feetZ=feet?.z;
@@ -160,4 +165,26 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
     q.stillFeet=0;true`);
   await waitFor("q.stillFeet>=3");await capture("road-wreck");
   await quiet();console.log("PASS",mode,"Faro struck a worn parked cab under throttle",wreck);
+  await start();
+  await js(`q.faro=q.cars.find(v=>v.clubBuild?.id==="faro");
+    q.cab=q.cars.find(v=>v.garageKey==="cab@77.20,19.00");
+    Object.assign(q.faro,{x:51,z:-229,yaw:Math.PI/2});BayDriving.settle(q.faro);
+    Object.assign(q.cab,{x:104,z:-227.55,yaw:Math.PI/2});BayDriving.settle(q.cab);
+    const entry=BayDriving.world(q.faro,-1.42,0);
+    Object.assign(q.hero,entry,{y:q.ground(entry.x,entry.z),yaw:q.faro.yaw});
+    q.rollProof={peak:0,hit:null};true`);
+  await tap("KeyE");await waitFor("q.car===q.faro");
+  // Drive from rest into the parked cab's rear quarter at Canal Municipal.
+  await holdUntil("W","q.rollProof.peak>1.05");
+  await capture("rolling");
+  await waitFor("q.faro.wrecked?.inverted&&!q.faro.rollover&&!q.faro.impactSlide&&q.car===q.faro",20000);
+  const rolled=await js(`({angle:q.rollProof.peak,roof:q.faro.wrecked.roof,
+    slide:q.rollProof.hit?Math.hypot(q.faro.x-q.rollProof.hit[0],q.faro.z-q.rollProof.hit[1]):0,
+    rest:[q.faro.x,q.faro.z,q.faro.yaw]})`);
+  assert(rolled.angle>2.4&&rolled.roof>0&&rolled.slide>.25,JSON.stringify(rolled));
+  await capture("roof-rest");
+  await tap("KeyE");await waitFor("!q.car&&q.streetFeet===q.hero&&q.stillFeet>=2");
+  assert.deepEqual(await js("[q.faro.x,q.faro.z,q.faro.yaw]"),rolled.rest);
+  assert(await js("q.faro.wrecked.inverted&&BayDriving.clearance(q.faro,q.hero)>.28"));
+  await quiet();console.log("PASS",mode,"roof strike, inverted slide, rest and window exit",rolled);
 };
