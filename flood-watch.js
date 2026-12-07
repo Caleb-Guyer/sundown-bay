@@ -104,7 +104,7 @@
       }
     });return key;
   }
-  function roomDraw(view,model,r,t){
+  function roomDraw(view,model,r,t,drawFallen){
     model("flood-watch/lower-yard",g=>{
       for(const x of [14.65,16.25])for(const z of [13.5,14.07])g.box(x,.22,z,.09,.44,.09,"#64685b");
       for(const z of [13.52,13.76,14.00])g.box(15.45,.49,z,2.08,.11,.20,"#ae7950");
@@ -145,6 +145,7 @@
     }
     for(const p of actors(r)){
       if(p.aboard||gap(p,r)>33)continue;
+      if(p.down&&drawFallen){drawFallen(p);continue;}
       const pose=p.down?0:p.pose||0,key="flood-watch/person/"+p.id+"/"+pose;
       model(key,g=>buildBayPerson(g,p.skin,p.shirt,p.pants,0,p.role,pose));view.draw(key,p.x,p.y+(p.down?.18:0),p.z,p.yaw,p.down?1.49:0);
     }

@@ -30,7 +30,9 @@
   }
   function occupants(r){
     if(!r.cast)r.cast=[...audience,adaChair,{x:.83,z:-3.64}].map((p,i)=>({x:p.x,z:p.z,y:i===3?3.47:floorAt(p.z),yaw:0,streetPost:true,index:i,
-      name:i===2?"Ada Soler":i===3?"Walt Dunn":""}));
+      name:i===2?"Ada Soler":i===3?"Walt Dunn":"",
+      colors:i===3?["#62594f","#565651","#494744"]:i===0?["#bf9072","#526c6c","#42464a"]:["#ad795d","#666c67","#525357"],
+      hair:i===2?"#aa9e88":i===0?"#49423d":i===3?"#4a4a47":"#3a3437"}));
     return r.cast.filter(p=>p.index<2||p.index===2&&r.ada||p.index===3&&r.projectionist);
   }
   // Aisle partitions reach the booth, but the seats end below a standing player's sightline.
@@ -471,7 +473,7 @@
     const amount=view.gl.getUniform(view.program,view.u.hasShadow)||0;
     cityLighting.set(view,{city,texture:view.shadowTexture,amount});return amount;
   }
-  function world(view,room,t,hours,filmCanvas,revision){
+  function world(view,room,t,hours,filmCanvas,revision,drawFallen){
     if(view.lost)return;
     // The theater uses local coordinates. Its screen and lamps cast their own painted light,
     // while the city's baked outdoor sunlight belongs to the original street coordinates.
@@ -481,6 +483,7 @@
       view.draw("cine-luna-foyer",0,0,0,0,0,0,.73);view.draw("cine-luna-house",0,0,0,0,0,0,.65);
       for(const z of rows)view.draw("cine-luna-seats",0,floorAt(z),z,0,0,0,.60);
       for(const p of occupants(room)){
+        if(p.down&&drawFallen){drawFallen(p);continue;}
         if(p.index===3){view.draw(p.down?"cine-luna-operator-down":"cine-luna-operator",0,0,0,0,0,0,.88);continue;}
         view.draw(p.index===2?"cine-luna-ada":"cine-luna-patron-"+p.index,p.x,p.y+(p.down?.38:0),p.z,p.down?.3:0,p.down?.75:0,p.down?.55:0,.64);
       }

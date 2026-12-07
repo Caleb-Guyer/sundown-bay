@@ -130,9 +130,12 @@
       const a=this.visit?.a;
       return a?.ride===v&&a.seat>=.79?a:null;
     }
-    returnPassenger(a,env){
+    passengerHome(a){
       const base=a.base,home=base.path[base.index%base.path.length];
-      a.x=home[0]+base.offset;a.z=home[1]+base.offset;a.y=env.ground(a.x,a.z);
+      return {x:home[0]+base.offset,z:home[1]+base.offset};
+    }
+    returnPassenger(a,env){
+      Object.assign(a,this.passengerHome(a));a.y=env.ground(a.x,a.z);
       a.motion.reset();this.reset(a);env.change();
     }
     holds(v){return !!v&&this.visit?.a.ride===v&&["in","out"].includes(this.visit.a.state);}

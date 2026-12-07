@@ -155,10 +155,11 @@
       role:"local",id:"ward-"+bed.id,line:patient?.careThanks||bed.line,streetPost:true};
   }
   function bindBeds(r,ward){
-    const previous=r.inpatients;r.inpatients=BayRescue.wardPatients(ward);r.wardRev=ward?.rev||0;
+    r.inpatients=BayRescue.wardPatients(ward);r.wardRev=ward?.rev||0;
     if(!r.actors)return;
     for(const [i,bed] of beds.entries()){
-      const patient=r.inpatients[i];if(patient?.name===previous?.[i]?.name)continue;
+      const patient=r.inpatients[i],occupant=r.actors[i+1];
+      if(occupant.down||occupant.name===(patient?.name||bed.name))continue;
       const berth=BayRecoveryWard.bays[i+1];
       r.actors[i+1]={...incoming(patient,bed),bed,x:berth.x,z:berth.z-.46};
     }

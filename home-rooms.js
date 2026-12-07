@@ -301,9 +301,10 @@
     }
     if(s.phase==="morning")show(s.portion==="leona"?"packed":"recipe",h.note.x,.78,h.note.z);
   }
-  function supperDraw(view,model,r){
+  function supperDraw(view,model,r,drawFallen){
     settings(r,(type,x,y,z)=>{const key="home/supper/"+type;model(key,props[type]);view.draw(key,x,y,z);});
     const a=r.supper?.guest;if(!a)return;
+    if(a.down&&drawFallen){drawFallen(a);return;}
     const key="home/guest/"+a.id;
     model(key,g=>buildBayPerson(g,...a.colors,0,"local",0));
     if(!a.down)a.yaw=Math.atan2(r.x-a.x,r.z-a.z);

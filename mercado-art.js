@@ -223,15 +223,18 @@
       g.quad([x-w,y,0],[x+w,y,.006],[a+w,b,.012],[a-w,b,.008],"#dbceba");
     }
   }
-  function rosario(g){
-    buildBayPerson(g,"#996445","#cd7a59","#56675e",0,"local",1);
+  function rosario(g,mark){
+    buildBayPerson(g,"#996445","#cd7a59","#56675e",0,"local",mark?0:1,mark);
+    mark?.("body");
     g.quad([-.107,1.368,.129],[.105,1.368,.129],[.158,.894,.132],[-.149,.894,.132],"#8ba991");
     g.box(.009,1.046,.143,.171,.091,.009,"#6d8f7c");
     for(const s of [-1,1])g.pole([s*.090,1.363,.126],[s*.082,1.434,.024],.018,butter,4);
-    g.cyl(0,1.707,0,.110,.112,.044,9,red);
+    mark?.("head");g.cyl(0,1.707,0,.110,.112,.044,9,red);
     g.cyl(-.04,1.708,-.105,.075,.064,.095,7,"#584741");
+    mark?.("held",1);const start=g.vertices.length;
     g.pole([.313,1.335,.195],[.359,1.204,.53],.017,steel,4);
     g.quad([.326,1.206,.50],[.390,1.206,.50],[.421,1.179,.646],[.316,1.179,.650],steel);
+    if(mark)for(let i=start;i<g.vertices.length;i+=6){g.vertices[i]-=.075;g.vertices[i+1]-=.336;g.vertices[i+2]-=.151;}
   }
   // The north wall faces the pickup court. All protruding fittings sit above the rear curb.
   function receivingWall(g){
@@ -425,5 +428,6 @@
     }
     ctx.restore();
   }
-  window.BayMercadoArt={counter,vendor,blocks,receiving,receivingMap,install,world,light,map,occupants};
+  window.BayMercadoArt={counter,vendor,blocks,receiving,receivingMap,install,world,light,map,occupants,
+    dressVendor:rig=>rig.buildBody(rosario)};
 })();

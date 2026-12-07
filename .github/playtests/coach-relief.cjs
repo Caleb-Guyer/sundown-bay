@@ -60,6 +60,9 @@ module.exports=async function coachRelief({js,key,tap,waitFor:poll,mode,errors})
   await key("keyDown","KeyS");
   try{await waitFor("Math.abs(b.speed)<.40",10000);}finally{await key("keyUp","KeyS");}
   await tap("KeyE");await waitFor("!l.aboard",20000);
+  await js("d.down.age=d.down.duration-.2;true");
+  await waitFor("d.down?.dead&&d.down.fall?.settled&&d.down.age>d.down.duration");
+  await js("Object.assign(h,{x:-144,z:-216,y:q.env.ground(-144,-216)});q.rig.reset(h,0);true");
   await waitFor('!d.down&&d.seat===BayTransit.driverSeat&&d.stage==="ride"&&l.phase==="road"',85000);
   assert(await js("JSON.stringify(l.memory)===q.memory"));
   assert.equal(await js("audioStarts+cursorRequests"),0);

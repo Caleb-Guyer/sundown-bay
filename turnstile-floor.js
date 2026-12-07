@@ -145,13 +145,14 @@
     if(Math.abs(r.x-mirror.x)>mirror.w*.5+.16||r.z<mirror.z||r.z>mirror.z+7.5)return null;
     return {x:r.x,z:2*mirror.z-r.z,yaw:Math.PI-r.yaw};
   }
-  function draw(view,model,r,t,playerModel,clerk){
+  function draw(view,model,r,t,playerModel,clerk,drawFallen){
     model("turnstile/fare-office",storeMesh);view.draw("turnstile/fare-office");
     const a=occupants(r,clerk)[0];
     model("turnstile/nilo",g=>buildBayPerson(g,"#925c46","#7287ba","#ede3ba",0,"local",0));
     if(!a.down)a.yaw=Math.atan2(r.x-a.x,r.z-a.z);
     const tilt=a.down?BayStreetAction.tilt(a):0;
-    view.draw("turnstile/nilo",a.x,.13*Math.abs(Math.sin(tilt)),a.z,a.yaw,tilt);
+    if(a.down&&drawFallen)drawFallen(a);
+    else view.draw("turnstile/nilo",a.x,.13*Math.abs(Math.sin(tilt)),a.z,a.yaw,tilt);
     const twin=playerModel&&reflection(r);
     if(twin)view.draw(playerModel,twin.x,0,twin.z,twin.yaw);
   }

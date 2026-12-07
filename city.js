@@ -910,6 +910,60 @@ window.buildBayCity = function buildBayCity(g,water) {
   building(52,-108,18,15,5.3,E,"house","#aac7b5","#c48c78");
   if(neonHouseStart!==undefined)g.neonHouses=[neonHouseStart,g.vertices.length];
   building(-109,-44,36,28,9,S,"shed","#92aaa9","#648d94","PORT SOL");
+  // The city holding house occupies the narrow corner lot beside the Port Sol shed.
+  // Its east doors line up with the reception lobby and the county map's public entrance.
+  {
+    const {door,front,shell,portal}=BayLockup,{w:depth,d:width,x}=shell;
+    const f=facade(front,door.z,1,0),brick="#ac7762",stone="#dac8a6",cap="#ede0bd",
+      granite="#796d62",iron="#365055",glass="#698686",shadow="#514e49";
+    f.box(0,3.80,-depth/2,width,7.6,depth,brick);
+    f.box(0,.47,-depth/2,width+.10,.94,depth+.10,granite);
+    f.box(0,3.68,-depth/2,width+.18,.20,depth+.18,stone);
+    f.box(0,7.55,-depth/2,width+.32,.34,depth+.32,stone);
+    f.box(0,7.77,-depth/2,width+.23,.11,depth+.23,iron);
+    opaqueBuildings.push({x,y:3.8,z:door.z,hw:depth/2-.05,hh:3.75,hd:width/2-.05,r:Math.hypot(depth,7.6,width)/2});
+    function sash(wall,u,y,w,h){
+      wall.face(u,y,.015,w+.30,h+.32,shadow);
+      wall.face(u,y,.028,w,h,glass);
+      for(const bar of [-.26,.26])wall.face(u+bar*w,y,.042,.065,h,iron);
+      wall.face(u,y+h*.19,.053,w,.075,iron);
+      wall.box(u,y-h/2-.16,.045,w+.45,.16,.23,stone);
+    }
+    for(const u of [-8.75,-5.32,5.32,8.75]){
+      sash(f,u,2.13,1.91,1.47);sash(f,u,5.67,1.72,1.68);
+    }
+    for(const side of [-1,1]){
+      const end=facade(x,door.z+side*width/2,0,side);
+      for(const u of [-2.17,1.81]){sash(end,u,2.15,1.17,1.19);sash(end,u,5.65,1.33,1.55);}
+    }
+    // A raised limestone frontispiece, county seal and paired bronze lobby doors.
+    f.box(0,4.53,portal.x-front,portal.d,9.06,portal.w,stone);
+    f.box(0,9.04,-.70,7.43,.22,2.28,cap);
+    for(const u of [-3.30,3.30]){
+      f.box(u,4.65,.39,.42,8.35,.16,cap);
+      for(const y of [1.42,3.65,5.94,8.13])f.face(u,y,.478,.40,.046,granite);
+    }
+    f.face(0,5.64,.365,5.97,2.34,iron);
+    sign(f,"COUNTY",0,6.32,.39,.11,"#fff0ce");
+    sign(f,"JAIL",0,5.30,.39,.257,"#fff0ce");
+    disc(f,0,7.64,.37,.71,.71,granite);
+    disc(f,0,7.64,.39,.56,.56,"#c5a975");
+    painted(f,[[-.36,7.55],[-.10,7.58],[0,8.00],[.10,7.58],[.36,7.55],[0,7.38]],.41,iron);
+    f.face(0,1.76,.365,3.52,3.38,shadow);
+    for(const side of [-1,1]){
+      const u=side*.69;
+      f.face(u,1.37,.38,1.31,2.53,iron);
+      f.face(u,1.78,.40,1.05,1.27,glass);
+      f.face(u,.98,.42,1.08,.077,cap);
+      f.face(u,.32,.42,1.09,.29,granite);
+      f.box(side*2.55,2.41,.48,.33,.78,.28,iron);
+      f.face(side*2.55,2.43,.63,.22,.49,"#ffe6b3");
+    }
+    sign(f,"BOOKING",0,3.03,.394,.076,cap);
+    f.box(0,3.87,.87,5.32,.22,1.65,iron);
+    f.box(0,3.94,.88,5.44,.08,1.70,cap);
+    f.camera(0,.87,5.4,1.65,3.75,3.98);
+  }
   // The open tire bay shares its footprint with the service trigger and map.
   {
     const {x,z,halfWidth:w,halfDepth:d}=garage,shop=facade(x,z,0,1);
@@ -1038,7 +1092,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   for(const x of [-134.4,-81.4,9.55,62.45,134.5]) {
     for(let z=-177;z<175;z+=26) {
       if(roads.some(q=>Math.abs(q-z)<13) || (x===134.5 && z<0 && z>-50)) continue;
-      if(random()<.7) palm(x,z,between(4.8,8.6),between(0,Math.PI*2));
+      if(random()<.7) palm(x,x===-81.4&&z===-47?-38:z,between(4.8,8.6),between(0,Math.PI*2));
     }
   }
   for(let z=-165;z<175;z+=24) {

@@ -23,12 +23,19 @@
     }
     fall(p,yaw,lethal=false,cabin=null,force=1.6,side=Math.sin((p.yaw||0)-yaw)){
       if(cabin?p.down:!eligible(p))return false;
-      p.down={age:0,duration:lethal?32:12,dead:lethal};p.moving=false;p.startle=p.sprayPose=null;p.flee=null;
+      p.down={age:0,duration:lethal?32:12,dead:lethal,origin:{x:p.x,z:p.z}};p.moving=false;p.startle=p.sprayPose=null;p.flee=null;
       this.lastFalls.push(p);this.count++;
       if(cabin){p.down.seatedIn=cabin.car;p.down.side=cabin.side;return true;}
       startFall(p.down,yaw,force,side,p.yaw);
       if(this.marks.length>=20)this.marks.shift();
       this.marks.push({x:p.x+.36*Math.sin(yaw),z:p.z+.36*Math.cos(yaw),yaw,life:19});
+      return true;
+    }
+    impulse(p,yaw,force,side=0,lethal=false){
+      const d=p.down;
+      if(!d||d.assigned||!kickFall(p,yaw,force,side))return false;
+      if(lethal&&!d.dead){d.dead=true;d.age=0;d.duration=32;}
+      else if(!d.dead)d.age=Math.min(d.age,d.duration-standTime-1.5);
       return true;
     }
     scatter(people,origin){
@@ -86,11 +93,15 @@
         if(at<=limit){limit=at;vehicle=v;layer=material;seat=person;}
       }
       for(const p of people){
-        if(!eligible(p))continue;
+        const down=p.down,fall=down?.fall;
+        if(down?(!fall||down.seatedIn||down.inCare||down.assigned):!eligible(p))continue;
         if(cabin?.coachRiders&&p.stage==="ride"&&p.seat&&cabin.coachRiders.includes(p))continue;
-        const dx=p.x-eye.x,dz=p.z-eye.z,d=dx*s+dz*c;
-        const torso=(Number.isFinite(p.y)?p.y:ground(p.x,p.z))+1.13;
-        if(d<.35||d>=limit||Math.abs(dx*c-dz*s)>.46+Math.min(.37,.021*d)||Math.abs(torso-eye.y-d*rise)>1)continue;
+        const reach=fall?fall.direction*Math.sin(fall.pitch)*.72:0;
+        const dx=p.x+reach*Math.sin(p.yaw||0)-eye.x,dz=p.z+reach*Math.cos(p.yaw||0)-eye.z,d=dx*s+dz*c;
+        const upright=fall?Math.abs(Math.cos(fall.pitch)):1;
+        const torso=(Number.isFinite(p.y)?p.y:ground(p.x,p.z))+(fall?.lift||0)+.29+.84*upright;
+        const halfHeight=fall ? .32+.60*upright : 1;
+        if(d<.35||d>=limit||Math.abs(dx*c-dz*s)>.46+Math.min(.37,.021*d)||Math.abs(torso-eye.y-d*rise)>halfHeight)continue;
         hit=p;limit=d;
       }
       if(!hit&&!vehicle&&wall===reach)limit=Math.min(limit,emptyDistance);
@@ -109,7 +120,8 @@
         if(this.slot===4){
           this.launch({x:hero.x,y:hero.y+1.2,z:hero.z},ray,a,vehicle);continue;
         }
-        if(hit&&this.fall(hit,a,!!(hit.streetPost||hit.patrolFoot||this.slot>=2)))hits++;
+        if(hit?.down)this.impulse(hit,a,this.slot===3?4:2.5,Math.sin(a-(hit.yaw||0)),true);
+        else if(hit&&this.fall(hit,a,!!(hit.streetPost||hit.patrolFoot||this.slot>=2)))hits++;
         if(!hit&&vehicle){
           if(layer==="glass"){if(!panes.includes(vehicle))panes.push(vehicle);}
           else if(layer==="seat"){if(!seat.actor.down&&!seats.some(s=>s.actor===seat.actor))seats.push(seat);}
@@ -162,8 +174,7 @@
           // several frames must not count as several launches (or new victims).
           const last=this.bumperTouches.get(d);
           if(!last||last.v!==v||d.age-last.age>.4){
-            kickFall(p,yaw,force,side);
-            if(!d.dead)d.age=Math.min(d.age,Math.max(0,d.duration-standTime-1.5));
+            this.impulse(p,yaw,force,side,speed>=14);
           }
           if(last){last.v=v;last.age=d.age;}else this.bumperTouches.set(d,{v,age:d.age});
         }else if(this.fall(p,yaw,speed>=14,null,force,side))hits++;
@@ -191,6 +202,7 @@
     const vx=Math.sin(f.yaw)*f.travel+Math.sin(yaw)*force,vz=Math.cos(f.yaw)*f.travel+Math.cos(yaw)*force;
     f.travel=Math.min(15,Math.hypot(vx,vz));f.yaw=Math.atan2(vx,vz);
     f.settled=false;f.restPitch=null;f.turnLeft=0;f.revision++;
+    f.passedMomentum=false;f.struckBody=null;
     f.up=Math.min(9,Math.max(0,f.up)+force*.75);
     const turn=Math.cos((p.yaw??yaw)-yaw)*f.direction;
     f.spin=bounded(f.spin+force*.8*turn,-12,12);
@@ -368,11 +380,11 @@
       }
     }
   }
-  function stepPerson(p,dt,valid,ground,fallStep=stepFall){
+  function stepPerson(p,dt,valid,ground,fallStep=stepFall,canReturn){
     if(p.down){
       const v=p.down;if(v.inCare||v.seatedIn)return true;
       v.age=v.assigned?Math.min(v.duration-1,v.age+dt):v.age+dt;fallStep(p,dt,valid,ground);
-      if(v.age>=v.duration){p.down=null;p.wait=.9;}return true;
+      if(v.age>=v.duration&&(!v.dead||canReturn?.(p))){p.down=null;p.wait=.9;}return true;
     }
     if(!p.flee)return false;
     const f=p.flee,step=dt*3.8,x=p.x+Math.sin(f.yaw)*step,z=p.z+Math.cos(f.yaw)*step;
@@ -396,7 +408,9 @@
     look.dress?.(rig);
     // Use this car's hip height and footwell without moving its actual doors.
     if(kind)BayCarAccess.pose({kind,x:0,z:0,yaw:0,steer:0},side,1,{},motion,()=>0,0,side===1);
-    rig.update(motion,true);poseBody(rig,kind,side,brace);g.vertices=rig.vertices;
+    const reach=Math.abs(brace),follow=reach*.42;
+    const joints=brace>0?[reach,follow,follow,reach]:brace<0?[follow,reach,reach,follow]:null;
+    rig.update(motion,true);poseBody(rig,kind,side,0,joints);g.vertices=rig.vertices;
   }
   function poseBody(rig,kind,side,brace=0,joints=null,rise=0,fall=null,pitch=0,roll=0){
     const push=Math.sin(rise*Math.PI),reach=push*push,loose=1-rise;

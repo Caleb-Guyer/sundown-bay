@@ -32,11 +32,13 @@ module.exports=async function windshield({js,send,waitFor,tap,errors,mode}){
   await waitFor("document.querySelector('#streetWeapon').textContent.includes('7 / 8')");
   await waitFor("q.action&&!q.action.cool");
   await tap("Space");await waitFor("q.v.downSeats?.[-1]===q.owner && q.owner.down?.dead");
+  await js("q.clothes=q.owner.down.appearance;q.owner.down.age=q.owner.down.duration-.12;true");
+  await waitFor("q.owner.down?.age>=q.owner.down.duration");
   await snap("slumped");
   await tap("Digit0");
   await js(`const door=BayDriving.world(q.v,-1.65,-.2);Object.assign(q.hero,door,{y:q.ground(door.x,door.z)});q.rig.reset(q.hero,q.v.yaw);true`);
   await tap("KeyE");await waitFor("q.car===q.v&&!q.v.downSeats?.[-1]",20000);
-  assert(await js("q.owner.down?.dead&&!q.owner.down.seatedIn"));
+  assert(await js("q.owner.down?.dead&&!q.owner.down.seatedIn&&q.owner.down.appearance===q.clothes&&q.owner.down.fall?.joints.length===4"));
   assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);
   console.log("PASS Front glass stopped the first shot, the same driver slumped after the second, and the driver seat cleared for the player. Muted throughout.");
 };
@@ -70,10 +72,11 @@ module.exports.bus=async function busWindshield({js,send,waitFor,tap,errors,mode
   await waitFor("q.marta.down?.dead&&q.bus.downSeats?.[-1]===q.marta");
   await tap("Digit0");await snapshot(send,mode,"route-6-driver");
   const held=await js("({x:q.bus.x,z:q.bus.z,t:q.seconds})");
+  await js("q.marta.down.age=q.marta.down.duration-.2;true");
   await waitFor("q.seconds>"+(held.t+1.25));
   assert(await js(`q.marta.down?.dead&&q.bus.speed===0&&Math.hypot(q.bus.x-(${held.x}),q.bus.z-(${held.z}))<.05`),"The bus must stay at its stop without a driver");
   // Leaving the scene makes off-screen service recovery observable without holding a nearby player in a pursuit.
-  await js('Object.assign(q.hero,{x:72,z:40,y:q.ground(72,40)});q.rig.reset(q.hero,0);true');
+  await js('Object.assign(q.hero,{x:-144,z:-216,y:q.ground(-144,-216)});q.rig.reset(q.hero,0);true');
   await waitFor("!q.marta.down&&!q.bus.downSeats?.[-1]",60000);
   await waitFor(`q.line.driver===q.marta&&Math.hypot(q.bus.x-(${held.x}),q.bus.z-(${held.z}))>2`,35000);
   assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);

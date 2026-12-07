@@ -355,17 +355,19 @@
     g.pole([-.047,leverLength,0],[.047,leverLength,0],.038,umber,7);
   }
   function tenderPieces(){
-    const base=new BayMesh(),parts=[],body=[],head=[];
-    buildBayPerson(base,skin,"#52837b","#495e6a",0,"local",0,part=>parts.push([part,base.vertices.length]));
+    const base=new BayMesh(),parts=[],body=[],head=[],bodyParts=[];
+    buildBayPerson(base,skin,"#52837b","#495e6a",0,"local",0,(part,side)=>parts.push([part,base.vertices.length,side]));
     for(let i=0;i<parts.length;i++){
-      const [part,start]=parts[i];if(part==="arm")continue;
+      const [part,start,side]=parts[i];if(part==="arm")continue;
+      if(part!=="head")bodyParts.push([part,side,body.length]);
       const out=part==="head"?head:body,end=parts[i+1]?.[1]??base.vertices.length;
       for(let j=start;j<end;j+=6){const a=base.vertices;out.push(a[j],a[j+1]-(part==="head"?1.515:0),a[j+2],a[j+3],a[j+4],a[j+5]);}
     }
-    return {head,body};
+    return {head,body,bodyParts};
   }
-  function body(g,pieces){
-    g.vertices.push(...pieces.body);
+  function body(g,pieces,mark){
+    if(mark)for(const span of pieces.bodyParts)mark(...span);
+    g.vertices.push(...pieces.body);mark?.("body");
     for(const side of [-1,1]){
       const x=n=>side*n;
       g.quad([x(.036),1.422,.120],[x(.147),1.405,.109],[x(.155),.986,.108],[x(.027),.961,.119],jacket);
@@ -379,6 +381,21 @@
     g.box(.089,1.29,.13,.076,.031,.011,cream);g.box(.084,1.293,.137,.034,.005,.004,navy);
     g.box(-.12,1.30,.139,.068,.088,.035,navy);g.pole([-.142,1.331,.146],[-.152,1.411,.143],.006,navy,4);
     rope(g,[[-.128,1.258,.148],[-.157,1.197,.130],[-.161,1.084,.070],[-.162,.998,.035]],.007,dark,4);
+    if(mark){
+      for(const s of [-1,1]){
+        mark("arm",s);g.pole([s*.204,1.410,-.004],[s*.237,1.268,0],.079,"#57877f",7);
+        g.pole([s*.232,1.29,0],[s*.241,1.244,0],.076,"#91a598",7);
+        g.pole([s*.241,1.244,0],[s*.249,1.185,0],.053,skin,7);
+        g.pole([s*.249,1.185,0],[s*.235,1.004,.039],.047,skin,7);
+        g.pole([s*.235,1.016,.039],[s*.235,.958,.052],.040,skin,6);
+        if(s<0){
+          mark("held",s);g.pole([-.236,1.014,-.009],[-.232,.973,.104],.009,red,4);
+          g.pole([-.232,.976,.096],[-.232,.971,.111],.005,navy,4);
+          g.pole([-.238,1.042,.029],[-.236,1.022,.035],.051,navy,7);
+        }
+      }
+      return;
+    }
     // Her left hand holds a carpenter's pencil against the open ledger.
     const shoulder=[-.204,1.406,0],elbow=[-.254,1.17,.104],wrist=[-.157,1.125,.304];
     g.pole(shoulder,[-.237,1.276,.064],.079,"#57877f",7);
@@ -413,6 +430,14 @@
   }
   function lowerArm(g){
     g.pole([0,.022,0],[0,-.214,0],.047,skin,7);g.pole([0,-.204,0],[0,-.277,0],.040,skin,6);
+  }
+  function dressTender(rig){
+    const pieces=tenderPieces();
+    rig.buildBody((g,mark)=>{
+      body(g,pieces,mark);mark("head");
+      const start=g.vertices.length;tenderHead(g,pieces);
+      for(let i=start+1;i<g.vertices.length;i+=6)g.vertices[i]+=1.515;
+    });
   }
   function install(model){
     model("june-bug",g=>{plankHull(g);cabin(g);skipper(g);deckFittings(g);});model("june-bug-distant",distantHull);model("june-bug-wash",propWash);
@@ -606,5 +631,5 @@
       if(state.tender&&!state.tender.down&&visible(px(state.tender.x),py(state.tender.z),2*scale))place(state.tender,scale,()=>paintTender(c,state,t));
     }
   }
-  window.BayBridgePacketArt={install,world,map};
+  window.BayBridgePacketArt={install,world,map,dressTender};
 })();

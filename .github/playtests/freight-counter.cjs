@@ -54,6 +54,7 @@ module.exports=async function freightCounter({js,tap,verify,boot,quiet,snap,data
     await snap("freight-clerk-down");
     // The payroll pursuit fixture's quiet location lets the real search and
     // injury run independently, in either order, before returning to the desk.
+    assert(Math.hypot(original.x+143,original.z-126)>135,"The quiet street must be outside the clerk's block");
     await js("q.moveTo(-143,126);true");
     await verify(heat+"==='No heat'",75000);await verify("!q.clerk.down",85000);
     await js("q.moveTo(q.station.desk.x,q.station.desk.z);true");

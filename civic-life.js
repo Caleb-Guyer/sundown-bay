@@ -329,13 +329,13 @@
     if(r.place==="store")boxes.push(...BayTurnstileFloor.walls);
     return r.walls=boxes;
   }
-  function draw(view,model,r,t,playerModel){
-    if(r.place==="store"){BayTurnstileFloor.draw(view,model,r,t,playerModel,cast[0]);return;}
-    if(r.place==="ward"){BayRecoveryWard.draw(view,model,r,t,occupants(r));return;}
+  function draw(view,model,r,t,playerModel,drawFallen){
+    if(r.place==="store"){BayTurnstileFloor.draw(view,model,r,t,playerModel,cast[0],drawFallen);return;}
+    if(r.place==="ward"){BayRecoveryWard.draw(view,model,r,t,occupants(r),drawFallen);return;}
     const loc=plans[r.place],rock=r.place==="island",key="civic/"+r.place;
     if(BayHomeRooms.has(r.place)){
       model(key,g=>BayHomeRooms.draw(g,r.place));view.draw(key);
-      BayHomeRooms.supperDraw(view,model,r);BayCartFruit.counterWorld(view,model,r);return;
+      BayHomeRooms.supperDraw(view,model,r,drawFallen);BayCartFruit.counterWorld(view,model,r);return;
     }
     model(key,g=>{
       const floor=rock?"#526973":"#8e8572";
@@ -373,8 +373,8 @@
     BayCountyVisits.activityDraw(view,model,r,t);
     BayCountyVisits.callArt(view,model,r);
     if(!r.ball&&!r.tiles)drawDirections(view,model,r);
-    if(r.place==="county"){BayFloodWatch.roomDraw(view,model,r,t);BayHighWater.yard(view,model,r);}
-    else if(rock)BayAnnexGallery.draw(view,model,r);
+    if(r.place==="county"){BayFloodWatch.roomDraw(view,model,r,t,drawFallen);BayHighWater.yard(view,model,r);}
+    else if(rock)BayAnnexGallery.draw(view,model,r,drawFallen);
   }
   function drawDirections(view,model,r){
     const p=goal(r),lamp="civic/landing-lamp";
@@ -436,7 +436,6 @@
   }
   function outside(list,model,see){
     BayWardEffects.exterior(list,model,see);
-    if(see(BayLockup.door,76))BayLockup.exterior(list,model);
     BayTurnstileFloor.exterior(model,list,see,sites[0]);
     for(const s of sites){
       if(s.id==="store"||!see(s,68))continue;

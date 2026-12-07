@@ -135,7 +135,7 @@
     return stand?{line:BayRidgeWatch.latest?"Lee called about my canvas. Take him these windfalls for me?":"Lee's doing a double up at the lookout. Take him this box of windfalls?",pin:delivery}:
       {line:weighed?"Eighteen pounds? I’ll pin the packing slip by the weather log. Night shift gets half.":"My grandmother always got the split ones. Thanks. Take the west ladder if you want to call in the wind.",done:true};
   }
-  const jail={id:"city-jail",kind:"institution",x:-78,z:-52,name:"County Jail · booking desk",place:"booking"};
+  const jail={id:"city-jail",kind:"institution",x:-79.95,z:-52,name:"County Jail · booking desk",place:"booking"};
   const island={id:"alcatraz",kind:"institution",x:418,z:59,name:"Alcatraz · visitors’ landing",place:"island"};
   const islandBody={x:437,z:70,rx:25,rz:16};
   function trafficLoop(quarryRun){

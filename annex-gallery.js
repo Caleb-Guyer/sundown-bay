@@ -89,7 +89,7 @@
   ];
   const lensLit=g=>g.cyl(1.65,1.60,.92,.19,.21,.34,8,"#ffe5a1");
   const lensUnlit=g=>g.cyl(1.65,1.60,.92,.19,.21,.34,8,"#80735c");
-  function draw(view,model,r){
+  function draw(view,model,r,drawFallen){
     function part(id,build,site){
       const key="annex-gallery/"+id;model(key,build);view.draw(key,site.x,0,site.z);
     }
@@ -101,6 +101,7 @@
     }
     for(const a of actors(r)){
       if(Math.hypot(a.x-r.x,a.z-r.z)>29)continue;
+      if(a.down&&drawFallen){drawFallen(a);continue;}
       const key="annex-gallery/"+a.id;
       model(key,g=>buildBayPerson(g,a.skin,a.shirt,a.pants,0,a.role,0));
       if(!a.down)a.yaw=Math.atan2(r.x-a.x,r.z-a.z);

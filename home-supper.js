@@ -50,7 +50,7 @@
       const old=previousGuest;
       if(old?.home===r.place&&old.id===mood.id){
         guest=old;
-        if(guest.awayAt!=null&&guest.down){
+        if(guest.awayAt!=null&&guest.down&&!guest.down.roomPlace){
           guest.down.age+=Math.max(0,now-guest.awayAt);
           if(guest.down.age>=guest.down.duration)guest.down=null;
         }

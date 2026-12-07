@@ -112,27 +112,34 @@
     }
     g.tri([0,.639,.345],[.037,.706,.345],[.153,.702,.345],dark);
   }
-  function vendor(g,reach) {
+  function vendor(g,reach,mark) {
     const skin="#ad765c",shade="#936759",shirt="#edd9b8",apron="#4b9388";
     for(const side of [-1,1]){
-      link(g,[side*.096,.93,0],[side*.105,.175,.012],.163,.174,.113,.13,"#43545b");
+      mark?.("leg",side);
+      // The extra cross-section bends at the knee when Beto loses his footing.
+      const knee=[side*.101,.55,.006];
+      link(g,[side*.096,.93,0],knee,.163,.174,.138,.152,"#43545b");
+      link(g,knee,[side*.105,.175,.012],.138,.152,.113,.13,"#43545b");
       g.box(side*.105,.095,.042,.143,.138,.222,"#e2cea8");
     }
+    mark?.("body");
     link(g,[0,1.435,0],[0,.924,0],.419,.23,.316,.209,shirt,"#c1b49b");
     g.quad([-.084,1.374,.123],[.084,1.374,.123],[.156,1.005,.114],[-.161,1.005,.114],apron);
     g.quad([-.16,1.007,.113],[.156,1.007,.113],[.164,.843,.128],[-.166,.843,.128],apron);
     g.box(0,1.48,.004,.101,.122,.113,skin);
+    mark?.("head");
     link(g,[0,1.696,.001],[0,1.511,.013],.191,.174,.143,.159,skin,shade);
     g.cyl(0,1.733,0,.10,.138,.081,7,"#e8b98e");
     g.box(0,1.702,.105,.197,.029,.144,"#e8b98e");
     for(const side of [-1,1]){
+      mark?.("arm",side);
       const a=[side*.194,1.407,0], upper=[side*.239,1.25,.025];
-      const el=side<0?[side*.235,1.081,.136]:[side*.25,1.115+reach*.075,.111+reach*.057];
-      const hand=side<0?[side*.125,1.036,.276]:[side*.155,1.083+reach*.129,.271+reach*.169];
+      const el=mark?[side*.249,1.185,0]:side<0?[side*.235,1.081,.136]:[side*.25,1.115+reach*.075,.111+reach*.057];
+      const hand=mark?[side*.235,1.004,.039]:side<0?[side*.125,1.036,.276]:[side*.155,1.083+reach*.129,.271+reach*.169];
       link(g,a,upper,.146,.147,.122,.124,shirt,"#c6bba4");
       tube(g,upper,el,.052,skin);tube(g,el,hand,.046,skin);
       g.box(hand[0],hand[1],hand[2],.09,.083,.093,skin);
-      if(side>0){g.cyl(hand[0],hand[1]+.047,hand[2]+.051,.053,.041,.143,7,"#f0c28a");
+      if(side>0){mark?.("held",side);g.cyl(hand[0],hand[1]+.047,hand[2]+.051,.053,.041,.143,7,"#f0c28a");
         g.cyl(hand[0],hand[1]+.122,hand[2]+.051,.055,.055,.008,7,"#ffe6bc");}
     }
   }
@@ -292,5 +299,5 @@
     for(let i=0;i<3;i++){const {x,z,yaw}=gullAt(t,i);actors.push({x,z,yaw,type:"gull",color:"#f2e5cf"});}
     return actors;
   }
-  window.BayStreetArt={install,draw,signals,overview,seller};
+  window.BayStreetArt={install,draw,signals,overview,seller,dressSeller:rig=>rig.buildBody((g,mark)=>vendor(g,0,mark))};
 })();

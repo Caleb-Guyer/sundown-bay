@@ -51,7 +51,9 @@ module.exports = async function checkContacts({js,key,tap,verify,boot,quiet,snap
   await tap("KeyF");assert(!await js("!!"+panel));
   assert.equal(await js(data+".wallet"),120);assert.equal(await js(data+".barberBook.styles.guest"),0);
   await snap("chair-closed");
-  await js("q.place({x:72,z:-94.2});true");await verify("!BaySolsChair.sol.down",75000);
+  await verify("BaySolsChair.sol.down?.dead&&BaySolsChair.sol.down.age>=33",85000);
+  await tap("KeyF");assert(!await js("!!"+panel));await snap("chair-still-closed");
+  await js("q.place({x:-143,z:126});true");await verify("!BaySolsChair.sol.down",75000);
   await js("q.place(q.chairSide);true");
   await startCut();await verify(haircut+".age>1.2");await snap("chair-working");
   await verify(cuts+".guest===2&&"+data+".wallet===100");
@@ -85,7 +87,7 @@ module.exports = async function checkContacts({js,key,tap,verify,boot,quiet,snap
   assert.equal(await js("document.querySelector('#panelTitle').textContent"),"Lot 14 timetable");
   assert.equal(await js(record+".stage"),"return");assert.equal(await js(record+".credit"),"");await snap("lot-note");
   await tap("Escape");await verify("!"+note);
-  await js("q.place({x:q.gate.x+12,z:q.gate.z});true");
+  await js("q.place({x:84.17,z:-60.77});true");
   await verify("!q.witness.down",75000);
   await js("q.place(q.gate);true");await tap("KeyF");await verify("!"+film+".hidden&&"+line+".includes('sweep A / D')");
   await key("keyDown","Space");await key("keyDown","KeyD");

@@ -658,7 +658,7 @@
     g.box(0,-.071,.114,.085,.013,.013,"#956858");
     if(luis)g.box(0,-.048,.120,.106,.022,.015,"#77665c");
   }
-  function draw(view,model,r,t,people){
+  function draw(view,model,r,t,people,drawFallen){
     model("ward/shell",shell);view.draw("ward/shell");
     for(const [z,,side] of washRooms)if(Math.abs(r.x-21.81)<12&&Math.abs(r.z-z)<9){
       const key="ward/wash/"+side;model(key,g=>washAlcove(g,z,side,true));view.draw(key);
@@ -693,6 +693,7 @@
     }
     for(const a of people){
       if(a.bed&&!a.down)continue;
+      if(a.down&&drawFallen){drawFallen(a);continue;}
       const rounds=a.round!==undefined,walking=rounds&&!a.down&&a.waiting<=0&&!(a.talking>0);
       const phase=walking?Math.floor(a.stride*8/(2*Math.PI))%8:0,reading=!a.intakeFamily&&!a.down&&!walking&&!(a.talking>0);
       const colors=a.colors||BayWardEffects.nurseColors,key="ward/person/"+colors.join("")+"/"+(a.intakeFamily?"visitor":reading?"chart":phase);

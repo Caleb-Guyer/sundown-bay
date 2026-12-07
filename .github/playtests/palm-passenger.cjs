@@ -35,7 +35,9 @@ module.exports=async function palmPassenger({js,waitFor,tap}){
   await waitFor("q.action&&!q.action.cool");await tap("Space");
   await waitFor('q.v.downSeats?.[1]===q.guest&&q.guest.down?.appearance?.id==="palm-val"&&!q.house.visit');
   assert.equal(await js("q.house.available(q.guest)"),false);
-  await tap("Digit0");await js("q.at(q.hero,q.house.site.breaker);q.rig.reset(q.hero,0);true");
+  await tap("Digit0");await js("q.guest.down.age=q.guest.down.duration-.25;true");
+  await waitFor("q.guest.down?.dead&&q.guest.down.age>q.guest.down.duration&&q.v.downSeats[1]===q.guest");
+  await js("q.at(q.hero,{x:-144,z:216});q.rig.reset(q.hero,0);true");
   await waitFor('!q.guest.down&&!q.v.downSeats?.[1]&&q.house.available(q.guest)',60000);
   assert.equal(await js('JSON.parse(localStorage.getItem("sundownBay.v1")).palm.card.val.rides'),0);
   console.log("PASS Val boarded at Cine Luna, waited at a blocked passenger door, retained her appearance after the glass broke and returned to the league with no unearned ride credit.");

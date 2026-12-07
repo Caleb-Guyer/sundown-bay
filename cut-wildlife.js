@@ -314,16 +314,17 @@
     if(kitParts)return kitParts;
     // Keep the town's face and boot proportions. Kit's arms and field costume have their own pose.
     const base=new BayMesh(),spans=[];
-    buildBayPerson(base,kitSkin,"#bd9b63","#53676a",0,"local",0,(part)=>spans.push({part,start:base.vertices.length}));
-    const body=[],head=[];
-    spans.forEach(({part,start},i)=>{
+    buildBayPerson(base,kitSkin,"#bd9b63","#53676a",0,"local",0,(part,side)=>spans.push({part,side,start:base.vertices.length}));
+    const body=[],head=[],bodyParts=[];
+    spans.forEach(({part,side,start},i)=>{
       if(part==="arm")return;
+      if(part!=="head")bodyParts.push([part,side,body.length]);
       const end=spans[i+1]?.start??base.vertices.length,target=part==="head"?head:body;
       for(let j=start;j<end;j+=6) {
         const v=base.vertices;target.push(v[j],v[j+1]-(part==="head"?1.515:0),v[j+2],v[j+3],v[j+4],v[j+5]);
       }
     });
-    kitParts={body,head};
+    kitParts={body,head,bodyParts};
     return kitParts;
   }
   function arm(g,shoulder,elbow,wrist,hand) {
@@ -345,8 +346,10 @@
     g.box(x-.028,y+.041,z+.100,.102,.057,.009,"#c0b082");
     for(const dx of [-.059,-.013])g.box(x+dx,y+.04,z+.106,.027,.028,.007,enamel);
   }
-  function kitBody(g) {
-    g.vertices.push(...personPieces().body);
+  function kitBody(g,mark) {
+    const pieces=personPieces();
+    if(mark)for(const span of pieces.bodyParts)mark(...span);
+    g.vertices.push(...pieces.body);mark?.("body");
     const top="#607d74",shade="#4d6964",edging="#beae80";
     for(const side of [-1,1]) {
       const p=(x,y,z)=>[x*side,y,z];
@@ -362,7 +365,12 @@
     g.box(-.107,1.313,.131,.068,.049,.009,"#ded1a3");
     g.box(-.112,1.315,.139,.039,.008,.006,"#486b68");
     tapeDeck(g,.030,1.036,.187);
-    arm(g,[-.201,1.405,-.001],[-.339,1.311,.086],[-.155,1.590,.062],[-.132,1.624,.029]);
+    if(mark){
+      for(const s of [-1,1]){
+        mark("arm",s);
+        arm(g,[s*.204,1.41,-.004],[s*.249,1.185,0],[s*.235,1.004,.039],[s*.235,.964,.055]);
+      }
+    }else arm(g,[-.201,1.405,-.001],[-.339,1.311,.086],[-.155,1.590,.062],[-.132,1.624,.029]);
   }
   function kitHead(g) {
     g.vertices.push(...personPieces().head);
@@ -383,6 +391,13 @@
   const kitShoulder=[.201,1.405,-.001];
   function kitTuningArm(g) {
     arm(g,[0,0,0],[.087,-.204,.058],[-.015,-.239,.233],[-.056,-.254,.247]);
+  }
+  function dressKit(rig){
+    rig.buildBody((g,mark)=>{
+      kitBody(g,mark);mark("head");
+      const start=g.vertices.length;kitHead(g);
+      for(let i=start+1;i<g.vertices.length;i+=6)g.vertices[i]+=1.515;
+    });
   }
   function kitPose(t) {
     const listen=hum(t*tau/9.4,2.3);
@@ -614,5 +629,5 @@
     const p=boatPose(t,weather);
     if(visible(px(p.x),py(p.z),16*s))mapBoat(ctx,px,py,s,p);
   }
-  window.BayCutWildlife={sources,pose,trawlerHull,blocks,install,world,map,carryRecorder,micView,mapKit,mapMic,kit};
+  window.BayCutWildlife={sources,pose,trawlerHull,blocks,install,world,map,carryRecorder,micView,mapKit,mapMic,kit,dressKit};
 })();

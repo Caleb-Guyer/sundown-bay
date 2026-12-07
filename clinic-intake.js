@@ -174,7 +174,7 @@
       }
       room.intakeVisitor=desk.wardVisitor;
       if(room.actors)room.actors.splice(room.actors.length-1,0,room.intakeVisitor);
-    }else if(!shown&&room.intakeVisitor){
+    }else if(!shown&&room.intakeVisitor&&!room.intakeVisitor.down){
       const i=room.actors?.indexOf(room.intakeVisitor)??-1;
       if(i>=0)room.actors.splice(i,1);
       delete room.intakeVisitor;

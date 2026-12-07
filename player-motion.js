@@ -250,8 +250,12 @@
       if(role==="photographer"){this.camera=new Bone(point(-.036,1.18,.151));this.eyePoint=point();}
       this.bindings=[];this.lastRevision=-1;
       if(colors===null){this.rest=this.vertices=new Float32Array(0);return;}
+      this.buildBody((mesh,mark)=>buildBayPerson(mesh,...colors,0,role,0,mark));
+    }
+    buildBody(build){
       const mesh=new BayMesh(),parts=[];
-      buildBayPerson(mesh,...colors,0,role,0,(part,side)=>parts.push({part,side,first:mesh.vertices.length/6}));
+      build(mesh,(part,side,start=mesh.vertices.length)=>parts.push({part,side,first:start/6}));
+      this.bindings=[];this.lastRevision=-1;
       this.rest=new Float32Array(mesh.vertices);this.vertices=this.rest.slice();
       for(let j=0;j<parts.length;j++){
         const part=parts[j],end=parts[j+1]?.first??this.rest.length/6;

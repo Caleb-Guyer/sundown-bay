@@ -239,7 +239,7 @@
       this.cot.fold=1;this.rail=null;this.holding=false;this.rolling=0;this.v.rearOpen=0;this.v.responseLights=false;this.go("ready");
     }
     requestStreet(person,reason,place,berth,palette,look=null){
-      if(!berth||!person.down||person.down.assigned||this.pendingStreet||this.call.source===person||gap(person,berth)>24)return false;
+      if(!berth||!person.down||person.down.dead||person.down.assigned||this.pendingStreet||this.call.source===person||gap(person,berth)>24)return false;
       const name=person.name||person.curbName||place+" "+(person.role==="runner"?"runner":person.role==="courier"?"courier":"local");
       // Park with the rear doors facing the pickup. The cot stays alongside the patient's body.
       const yaw=berth.yaw,side=BayDriving.local(berth,person.x,person.z).x<0?1:-1;

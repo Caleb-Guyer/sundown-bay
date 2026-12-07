@@ -691,7 +691,7 @@
   function dancer(view,i,t,p){
     const d=p.down,fall=d?.fall,rise=d?BayStreetAction.rising(d):0;
     const resting=fall?.settled&&!rise,cached=resting&&restedCast.get(d);
-    if(cached){for(const row of cached)view.draw(...row);return;}
+    if(cached&&cached.revision===fall.revision){for(const row of cached.rows)view.draw(...row);return;}
     const name="heels/performer"+i,beat=d?(p.danceBeat??i):t*3.1+i*2.09,sway=Math.sin(beat);
     const tilt=d?BayStreetAction.tilt(p):0,bank=(fall?.roll||0)*(1-rise)+.045*sway;
     const base=stageHeight(p.x,p.z)+.027*(1-Math.cos(beat*2)),sn=Math.sin(p.yaw),cs=Math.cos(p.yaw);
@@ -720,7 +720,7 @@
     if(rows){
       const offset=stageContact(view,rows)+(fall?.lift||0)+.002;
       for(const row of rows){row[2]+=offset;view.draw(...row);}
-      if(resting&&view.cpu?.has(name+"/body"))restedCast.set(d,rows);
+      if(resting&&view.cpu?.has(name+"/body"))restedCast.set(d,{rows,revision:fall.revision});
     }
   }
   const vicRigs=new WeakMap();
