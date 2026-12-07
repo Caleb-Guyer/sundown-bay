@@ -66,7 +66,10 @@ function coastKeys(map,driver,road=BayCoastCup){
       if(q.z<0||q.z>look+3||Math.abs(q.x)>2.6)continue;
       desired=Math.min(desired,Math.sqrt(10*Math.max(0,q.z-4.8)));
     }
-    for(const t of driver.cruise?nearby:[]){
+    // While pulling around a queue, creep just fast enough to turn the
+    // wheels. Once moving, brake for the car still in front of the bumper.
+    const checkCars=driver.cruise||speed>2;
+    for(const t of checkCars?nearby:[]){
       if(Math.hypot(t.x-v.x,t.z-v.z)>look+7)continue;
       for(let metres=1;metres<=look;metres+=1.5){
         const secs=Math.min(1.4,metres/Math.max(3,speed));
