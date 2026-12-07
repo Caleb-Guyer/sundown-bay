@@ -172,7 +172,7 @@
         this.sighted=radioSight;
         for(const v of units){
           const eye=v.footUnit?.actor||v;
-          if(eye.down||v.wrecked||v.downSeats?.[-1]){v.sees=false;continue;}
+          if(eye.down||v.wrecked||v.driverEjected||v.downSeats?.[-1]){v.sees=false;continue;}
           const visible=!submerged&&this.canSee(eye,p,heat);
           v.spotTime=visible?(v.spotTime||0)+.12:0;
           v.sees=visible&&(!this.searching||v.spotTime>=.36||distance(eye,p)<12);

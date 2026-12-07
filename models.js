@@ -82,6 +82,10 @@
     return [u*mix(bottom,top,h),mix(sill,roof,h),mix(front,roofFront,h)+.011];
   }
   window.BayVehicleGlass={
+    point(v,u,h){
+      const shape=v.kind==="routebus"?{glass:BayCityBusArt.windshield}:window.bayCarLayout(v.kind);
+      return windshieldPoint(shape,u,h);
+    },
     ray(v,eye,yaw,rise,ground,maxDistance){
       const [o,d]=cabinRay(v,eye,yaw,rise,ground);
       const [,,roofFront,front,sill,roof,bottom,top]=v.kind==="routebus"?BayCityBusArt.windshield:window.bayCarLayout(v.kind).glass;

@@ -296,7 +296,10 @@
     s.vx=sn*roll+cs*scrub;s.vz=cs*roll-sn*scrub;
     const spin=slow(s.spin,2.3),yaw=v.yaw+(s.spin+spin)*.5*dt;
     const x=v.x+(vx+s.vx)*.5*dt,z=v.z+(vz+s.vz)*.5*dt;
-    if(clear(v,x,z,yaw)){
+    const free=clear(v,x,z,yaw);
+    // A severe contact can replace the slide with a new impact or wreck.
+    if(s!==v.impactSlide||v.wrecked)return;
+    if(free){
       v.x=x;v.z=z;v.yaw=yaw;s.spin=spin;
       v.wheelSpin=(v.wheelSpin+roll*dt/bayCarLayout(v.kind).wheel)%(Math.PI*2);
     }else{s.vx=s.vz=s.spin=0;}
@@ -329,6 +332,15 @@
     const threshold=18.6+2.7*s.track/roofSupport(v)+Math.sqrt(tonnes[v.kind]||1.6)*1.35;
     const excess=speed*Math.abs(lever)-threshold;
     return excess>=0?-Math.sign(lever)*Math.min(8.9,3.7+.15*excess):0;
+  }
+  function windshieldLoss(v,x,z,closing,vx,vz,afterX,afterZ,other){
+    if(closing<30||!cars[v.kind]||v.wrecked||v.rollover||v.countyArmor)return 0;
+    const sn=Math.sin(v.yaw),cs=Math.cos(v.yaw),normal=Math.hypot(x,z);
+    const forward=vx*sn+vz*cs,loss=(vx-afterX)*sn+(vz-afterZ)*cs;
+    // Test this cabin's own change in forward motion. A rear-ended driver
+    // gains velocity and a glancing blow leaves most of it intact.
+    if(normal<.001||x*sn+z*cs<.82*normal||forward<7||forward<Math.abs(vx*cs-vz*sn)*1.5||loss<22.5)return 0;
+    return tripSpeed(v,x,z,closing,other)?0:loss;
   }
   function beginRoll(v,omega,height=0){
     const s=bayCarLayout(v.kind);
@@ -448,5 +460,5 @@
       settle(v);return true;
     }
   }
-  window.BayDriving={cars,roadBoxes,powerBand,engineRpm,selectGear,rearDrive,tireState,cool,settle,step,signedSpeed,world,local,tireOnStrip,clearance,contact,entryContact,exchangeImpact,slideStep,disableCar,wreckStep,tripSpeed,beginRoll,roofSupport};
+  window.BayDriving={cars,roadBoxes,powerBand,engineRpm,selectGear,rearDrive,tireState,cool,settle,step,signedSpeed,world,local,tireOnStrip,clearance,contact,entryContact,exchangeImpact,slideStep,disableCar,wreckStep,tripSpeed,windshieldLoss,beginRoll,roofSupport};
 })();

@@ -198,11 +198,15 @@
       // nobody has claimed that car. Occupied vehicles and units always lead.
       const items=[...this.vehicles].sort(([a,v],[b,w])=>Number(this.seats.has(b)||this.env.police(w))-Number(this.seats.has(a)||this.env.police(v)));
       const rows=items.slice(0,192).map(([key,v])=>this.row(key,v));
-      const benches=[],wrecks=[];
-      for(const row of rows)if(row[4]&1)wrecks.push([row[0],wreckPose(this.vehicles.get(row[0]))]);
+      const benches=[],wrecks=[],ejections=[];
+      for(const row of rows){
+        const v=this.vehicles.get(row[0]);
+        if(row[4]&1)wrecks.push([row[0],wreckPose(v)]);
+        if(v.driverEjected)ejections.push([row[0],this.env.ejectedPose?.(v)||[]]);
+      }
       for(const [key,seats] of this.seats)if(seats[2]||seats[3])benches.push([key,seats[2]||"",seats[3]||""]);
       this.session.sendWorld({op:"fleet",n:++this.epoch,palma:1,rows,benches,wrecks:wrecks.length?wrecks:undefined,response:this.env.response?.(),blocks:blocks??this.env.blocks?.(),
-        city:this.env.cityState?.(),racing:[...this.racing]},target);
+        city:this.env.cityState?.(),racing:[...this.racing],ejections:ejections.length?ejections:undefined},target);
     }
     claim(who,key,preferred,bench){
       const v=this.vehicles.get(key),old=this.seat(who);
@@ -230,7 +234,9 @@
         if(this.host&&s.v?.wrecked&&last)this.place(s.v,last,last.t+125);
         this.samples.delete(s.key);if(this.host&&s.v)this.env.park?.(s.v);
       }
-      if(this.host)this.broadcast();
+      // Both bumper acknowledgements carry the accepted revision. A driver
+      // can release their seat mid-impact, before the other receipt is sent.
+      if(this.host&&!this.contacts.resolving)this.broadcast();
     }
     ask(v,done,preferred=""){
       const key=this.key(v);
@@ -263,6 +269,15 @@
       if(this.host){
         if(!participant(sender)||sender==="host")return;
         if(p.op==="contact"){this.contacts.accept(sender,p);return;}
+        if(p.op==="traffic-crash"){
+          if(!validId(p.key)||!validId(p.source)||p.key===p.source||!Array.isArray(p.motion)||p.motion.length!==6||
+            !p.motion.every(n=>within(n,180)))return;
+          const [vx,vz,afterX,afterZ,speed,closing]=p.motion,source=this.vehicles.get(p.source),v=this.vehicles.get(p.key);
+          if(!source||!v||this.occupant(source,"driver")!==sender||this.occupant(v,"driver")||v.driverEjected||v.wrecked||
+            speed<20||closing<30||Math.hypot(v.x-source.x,v.z-source.z)>24)return;
+          if(this.env.trafficCrash?.(v,source,{vx,vz,afterX,afterZ,speed,closing}))this.broadcast();
+          return;
+        }
         if(p.op==="block-hit"){
           if(!validId(p.key)||!Number.isSafeInteger(p.id)||p.id<=0||!Number.isSafeInteger(p.rev)||p.rev<=0||
             !Number.isSafeInteger(p.seq)||p.seq<1||!Number.isInteger(p.mask)||p.mask<=0||p.mask>=32||
@@ -315,7 +330,17 @@
         present.add(key);if(driver)occupied.add(driver);if(rider)occupied.add(rider);
         if(driver||rider)nextSeats.set(key,[driver,rider]);
       }
-      const wrecks=new Map();
+      const wrecks=new Map(),ejections=new Map();
+      if(p.ejections!==undefined){
+        if(!Array.isArray(p.ejections)||p.ejections.length>p.rows.length)return;
+        for(const record of p.ejections){
+          if(!Array.isArray(record)||record.length!==2)return;
+          const [key,pose]=record;
+          if(!present.has(key)||ejections.has(key)||!Array.isArray(pose)||(pose.length!==0&&pose.length!==15)||
+            !pose.every(n=>Number.isFinite(n)&&Math.abs(n)<=10000))return;
+          ejections.set(key,pose);
+        }
+      }
       if(p.wrecks!==undefined){
         if(!Array.isArray(p.wrecks)||p.wrecks.length>p.rows.length)return;
         const broken=new Set(p.rows.filter(r=>r[4]&1).map(r=>r[0]));
@@ -355,6 +380,7 @@
         if(v&&!this.env.exists(v)){this.ids.delete(v);this.vehicles.delete(key);v=null;}
         if(!v){v=this.env.create(key,kind,color,motion,!!(flags&4));if(!v)continue;this.attach(key,v);this.spawned.add(key);}
         else if(this.env.police(v)!==!!(flags&4))this.env.reclass?.(v,!!(flags&4));
+        if(ejections.has(key)||v.roomCrashGuest)this.env.readEjection?.(v,ejections.get(key));
         if(driver===this.me){
           this.samples.delete(key);
           if(rev>this.contacts.revision(key))this.contacts.apply({key,rev,wear,wreck:!!(flags&1),wreckPose:wrecks.get(key),kick:null});
@@ -370,7 +396,11 @@
         v.roomTrafficDriver=!!(flags&8);
         this.sample(key,motion,now,!!(flags&1),wrecks.get(key));
       }
-      for(const key of this.spawned)if(!present.has(key)){this.env.remove(this.vehicles.get(key));this.spawned.delete(key);this.samples.delete(key);this.vehicles.delete(key);}
+      for(const key of this.spawned)if(!present.has(key)){
+        const v=this.vehicles.get(key);
+        if(v?.roomCrashGuest)this.env.readEjection?.(v);
+        this.env.remove(v);this.spawned.delete(key);this.samples.delete(key);this.vehicles.delete(key);
+      }
       this.env.readBlocks?.(p.blocks);
     }
     sample(key,motion,now,broken,pose){

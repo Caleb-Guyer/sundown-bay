@@ -1,4 +1,5 @@
 const assert=require("node:assert/strict");
+const {headOnApproach,recordEjections}=require("./windshield-drive.cjs");
 module.exports=async({js,send,tap,waitFor,mode})=>{
   async function reloadAtTitle(){
     await js("window.leavingRegistryPage=true");
@@ -18,6 +19,7 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
       BayRescue.Service.prototype.step=function(d,e){q.hero=e.hero;q.ground=e.ground;return step.apply(this,arguments);};
       BayLocals.animatePeople=function(ps,dt,car,cars){
         q.cars=cars;q.car=car;q.streetFeet=arguments[9];
+        if(q.crashProof)(${recordEjections})(q);
         if(q.rollProof&&q.faro){
           const f=q.faro,m=q.rollProof;
           if(f.rollover)m.peak=Math.max(m.peak,Math.abs(f.rollover.angle));
@@ -187,4 +189,27 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
   assert.deepEqual(await js("[q.faro.x,q.faro.z,q.faro.yaw]"),rolled.rest);
   assert(await js("q.faro.wrecked.inverted&&BayDriving.clearance(q.faro,q.hero)>.28"));
   await quiet();console.log("PASS",mode,"roof strike, inverted slide, rest and window exit",rolled);
+  // The previous scene crushed this same Faro. Start the head-on run with intact glass.
+  await js('localStorage.setItem("sundownBay.v1",JSON.stringify({wallet:1200}));true');
+  await start();
+  await js(`q.faro=${faro};Object.assign(q.faro,{x:85,z:-229,yaw:Math.PI/2});BayDriving.settle(q.faro);
+    const entry=BayDriving.world(q.faro,-1.42,0);
+    Object.assign(q.hero,entry,{y:q.ground(entry.x,entry.z),yaw:q.faro.yaw});true`);
+  await tap("KeyE");await waitFor("q.car===q.faro");
+  await holdUntil("W","q.faro.speed>1");
+  await js(`(${headOnApproach})(q);true`);
+  try{
+    await waitFor("q.crashProof.player.air&&q.crashProof.driver.air&&!q.car");
+    await capture("windshield-flight");
+    await waitFor("q.crashProof.player.landing&&q.crashProof.driver.landing");
+  }catch(error){
+    throw Error(error.message+" "+JSON.stringify(await js("({proof:q.crashProof,car:q.car?.badge,player:q.hero.down?.tumble,npc:q.oncoming.owner?.phase,panes:[q.faro.windshieldBroken,q.oncoming.windshieldBroken],positions:[q.faro.x,q.oncoming.x]})")));
+  }
+  const collision=await js("({proof:q.crashProof,broken:!!q.faro.windshieldBroken&&!!q.oncoming.windshieldBroken})");
+  assert(collision.broken,"Both windshields opened");
+  for(const [key,m] of Object.entries(collision.proof)){
+    assert(m.peak>.65&&Math.hypot(m.landing[0]-m.start[0],m.landing[1]-m.start[1])>1.5,key+" "+JSON.stringify(m));
+  }
+  await capture("windshield-road");await quiet();
+  console.log("PASS",mode,"two occupied cars collided head-on and both drivers flew through their windshields onto the runway",collision);
 };

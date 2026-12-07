@@ -161,6 +161,7 @@
         if(Math.abs(v.x-p.x)>reach||Math.abs(v.z-p.z)>reach)continue;
         const d=p.down;
         if(d?(!d.fall||d.seatedIn||d.inCare||d.assigned):!eligible(p))continue;
+        if(d?.fall?.ejection?.vehicle===v&&!d.fall.ejection.landed)continue;
         const q=BayDriving.local(v,p.x,p.z);
         if(Math.abs(q.x)>body.track+.27||Math.abs(q.z)>body.halfLength+.18)continue;
         const feet=Number.isFinite(p.y)?p.y:ground(p.x,p.z);
@@ -327,6 +328,7 @@
       let impact=0;
       if(f.lift<=0){
         f.lift=0;
+        if(f.ejection)f.ejection.landed=true;
         if(f.up<-.9||ground&&f.travel>.8){
           // Rebound from the ground normal. A downhill landing carries along
           // the slope and an uphill landing sheds horizontal momentum.
