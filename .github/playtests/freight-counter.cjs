@@ -1,5 +1,12 @@
 const assert=require("node:assert/strict");
 
+function matchesClerkBody(entry,clerk){
+  const key=entry[0],wanted="fallen/"+clerk.down.appearance.id;
+  if(typeof key!=="string"||Math.hypot(entry[1]-clerk.x,entry[3]-clerk.z)>=.05)return false;
+  const split=key.lastIndexOf("/");
+  return key===wanted||key.slice(0,split)===wanted&&/^(moving-\d+|impact--?(1|0\.5))$/.test(key.slice(split+1));
+}
+
 module.exports=async function freightCounter({js,tap,verify,boot,quiet,snap,data,mode}){
   const side=mode==="street"?"west":"east",name=side==="west"?"Emi Soto":"Teo Barral";
   const expectedStyle=side==="west"?4:2;
@@ -21,11 +28,10 @@ module.exports=async function freightCounter({js,tap,verify,boot,quiet,snap,data
     BayStreetAction.Action.prototype.fall=function(p){
       const hit=fall.apply(this,arguments);if(hit&&p===q.clerk)q.shotAt=this.slot;return hit;
     };
-    const opaque=BayView.prototype.drawOpaque;
+    const opaque=BayView.prototype.drawOpaque,matchesClerkBody=(${matchesClerkBody.toString()});
     BayView.prototype.drawOpaque=function(entries){
       if(!q.bodySeen&&q.clerk.down?.appearance){
-        const wanted='fallen/'+q.clerk.down.appearance.id;
-        q.bodySeen=entries.some(e=>e[0]===wanted&&Math.hypot(e[1]-q.clerk.x,e[3]-q.clerk.z)<.05);
+        q.bodySeen=entries.some(e=>matchesClerkBody(e,q.clerk));
       }
       return opaque.apply(this,arguments);
     };
@@ -70,3 +76,4 @@ module.exports=async function freightCounter({js,tap,verify,boot,quiet,snap,data
     throw error;
   }
 };
+module.exports.matchesClerkBody=matchesClerkBody;

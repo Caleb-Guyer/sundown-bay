@@ -1251,12 +1251,13 @@
   }
   function playerArea(p){
     if(room?.kind==="civic")return BayCivicLife.plans[room.place].name;
-    if(room?.kind==="booking")return "County lockup";
+    if(room?.kind==="booking")return "County Jail · Booking";
     if(room?.kind==="heels")return "Hot Heels";
     if(room?.kind==="cinema")return "Cine Luna";
     if(room)return "Marlin Motel · 14";
     if(BayPalmClinic.receiving(p))
       return clinic.name+" · "+(waitingView?"Waiting room":p.z<48.16?"Walk-in triage":"Receiving");
+    if(p.x>=BayLockup.front&&p.x<=BayLockup.door.x+1&&Math.abs(p.z-BayLockup.door.z)<BayLockup.shell.d/2)return "County Jail";
     if(BayPalmDiner.contains(p.x,p.z))return "Palm Diner";
     return pickup?pickup.site.name:district(p);
   }

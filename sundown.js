@@ -9697,7 +9697,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     C:["011","100","100","100","011"], D:["110","101","101","101","110"],
     E:["111","100","110","100","111"], F:["111","100","110","100","100"],
     G:["011","100","101","101","011"], H:["101","101","111","101","101"],
-    I:["111","010","010","010","111"], K:["101","101","110","101","101"],
+    I:["111","010","010","010","111"], J:["111","001","001","101","111"], K:["101","101","110","101","101"],
     L:["100","100","100","100","111"], M:["10001","11011","10101","10001","10001"],
     N:["1001","1101","1011","1001","1001"], O:["010","101","101","101","010"],
     P:["110","101","110","100","100"], Q:["0110","1001","1001","1011","0111"],
@@ -10596,9 +10596,34 @@ window.buildBayCity = function buildBayCity(g,water) {
       f.box(u,4.65,.39,.42,8.35,.16,cap);
       for(const y of [1.42,3.65,5.94,8.13])f.face(u,y,.478,.40,.046,granite);
     }
-    f.face(0,5.64,.365,5.97,2.34,iron);
-    sign(f,"COUNTY",0,6.32,.39,.11,"#fff0ce");
-    sign(f,"JAIL",0,5.30,.39,.257,"#fff0ce");
+    f.face(0,5.64,.365,6.00,2.76,iron);
+    // Cut the enamel letters from continuous bars. Tiny individual dots on
+    // the masonry disappear at the software renderer's across-street detail.
+    function plaque(word,y,size){
+      const cream="#fff0ce",span=(word.length*4-1)*size;
+      const bars={
+        top:[0,0,3,1],base:[0,4,3,1],left:[0,0,1,5],right:[2,0,1,5],
+        spine:[1,0,1,5],cross:[0,2,3,1],hook:[0,3,1,2],stem:[1,2.25,1,2.75]
+      };
+      const letters={C:["top","left","base"],O:["top","left","right","base"],U:["left","right","base"],
+        N:["left","right"],T:["top","spine"],Y:["stem"],J:["top","right","base","hook"],
+        A:["top","left","right","cross"],I:["top","spine","base"],L:["left","base"]};
+      for(let i=0;i<word.length;i++){
+        const left=-span/2+4*i*size;
+        const bar=(col,row,w,h)=>f.face(left+(col+w/2)*size,y+(2.5-row-h/2)*size,.402,w*size,h*size,cream);
+        const diagonal=(x1,y1,x2,y2)=>{
+          const chord=Math.hypot(x2-x1,y2-y1),dx=(y2-y1)*.52/chord,dy=(x1-x2)*.52/chord;
+          const point=(x,r)=>f.at(left+x*size,y+(2.5-r)*size,.402);
+          g.quad(point(x1+dx,y1+dy),point(x2+dx,y2+dy),point(x2-dx,y2-dy),point(x1-dx,y1-dy),cream);
+        };
+        const ch=word[i];
+        for(const stroke of letters[ch])bar(...bars[stroke]);
+        if(ch==="N")diagonal(.47,.55,2.53,4.45);
+        if(ch==="Y"){diagonal(.36,.10,1.5,2.75);diagonal(2.64,.10,1.5,2.75);}
+      }
+    }
+    plaque("COUNTY",6.40,.209);
+    plaque("JAIL",5.03,.281);
     disc(f,0,7.64,.37,.71,.71,granite);
     disc(f,0,7.64,.39,.56,.56,"#c5a975");
     painted(f,[[-.36,7.55],[-.10,7.58],[0,8.00],[.10,7.58],[.36,7.55],[0,7.38]],.41,iron);
@@ -10612,7 +10637,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       f.box(side*2.55,2.41,.48,.33,.78,.28,iron);
       f.face(side*2.55,2.43,.63,.22,.49,"#ffe6b3");
     }
-    sign(f,"BOOKING",0,3.03,.394,.076,cap);
+    sign(f,"BOOKING",0,3.03,.404,.119,cap);
     f.box(0,3.87,.87,5.32,.22,1.65,iron);
     f.box(0,3.94,.88,5.44,.08,1.70,cap);
     f.camera(0,.87,5.4,1.65,3.75,3.98);
@@ -91664,12 +91689,13 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function playerArea(p){
     if(room?.kind==="civic")return BayCivicLife.plans[room.place].name;
-    if(room?.kind==="booking")return "County lockup";
+    if(room?.kind==="booking")return "County Jail · Booking";
     if(room?.kind==="heels")return "Hot Heels";
     if(room?.kind==="cinema")return "Cine Luna";
     if(room)return "Marlin Motel · 14";
     if(BayPalmClinic.receiving(p))
       return clinic.name+" · "+(waitingView?"Waiting room":p.z<48.16?"Walk-in triage":"Receiving");
+    if(p.x>=BayLockup.front&&p.x<=BayLockup.door.x+1&&Math.abs(p.z-BayLockup.door.z)<BayLockup.shell.d/2)return "County Jail";
     if(BayPalmDiner.contains(p.x,p.z))return "Palm Diner";
     return pickup?pickup.site.name:district(p);
   }

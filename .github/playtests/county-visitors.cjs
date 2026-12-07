@@ -186,13 +186,13 @@ module.exports=async function countyVisitors({js,key,tap,verify,boot,walk,quiet,
   // Approach the public jail door as a civilian. No booking should be created.
   const bookings=await js(civic+".bookings");
   const jail=await js("({x:BayNorthCounty.jail.x,z:BayNorthCounty.jail.z})");
-  await js(`Object.assign(q.h,{x:${jail.x+15},z:${jail.z-5},y:q.ground(${jail.x+15},${jail.z-5})});q.rig.reset(q.h,Math.atan2(-15,5));true`);
-  await verify("Math.abs(q.rig.yaw-Math.atan2(-15,5))<.2");
+  await js(`Object.assign(q.h,{x:${jail.x+15},z:${jail.z-5},y:q.ground(${jail.x+15},${jail.z-5}),yaw:Math.atan2(-15,5)});q.rig.reset(q.h,q.h.yaw);true`);
+  await verify("Math.abs(q.rig.yaw-Math.atan2(-15,5))<.2&&!document.querySelector('#district').textContent.includes('Clinic')");
   await snap("county-jail-front");
   // Start the walk on the jail-side sidewalk so random cross traffic cannot interrupt it.
   await js(`Object.assign(q.h,{x:${jail.x},z:${jail.z-6},y:q.ground(${jail.x},${jail.z-6})});true`);
   await walkOutside(jail.x,jail.z);
-  await verify("document.querySelector('#context').textContent.includes(BayNorthCounty.jail.name)");
+  await verify("document.querySelector('#context').textContent.includes(BayNorthCounty.jail.name)&&document.querySelector('#district').textContent==='County Jail'");
   await tap("KeyF");await verify(civic+".room?.visiting===true");
   const controls={js,waitFor:verify,tap};
   await booking.observe(controls);await booking.walk(controls,[[-1.4,4.4]]);await tap("KeyF");
