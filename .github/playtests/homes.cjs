@@ -30,7 +30,7 @@ function observeHomes(q,mode){
     });q.homeArt[place]={count,hash,colors:colors.size};return result;
   };
   rooms[supper]=function(surface,...args){
-    const r=args.at(-1);if(r.supper?.phase!=="served"||q.servedPlates===2)return food.call(this,surface,...args);
+    const r=street?args[1]:args[0];if(r.supper?.phase!=="served"||q.servedPlates===2)return food.call(this,surface,...args);
     let count=0;const result=record(surface,[street?"draw":"arc"],()=>food.call(this,surface,...args),(_,a)=>{
       if(street?a[0]==="home/supper/meal":a[2]===.19&&surface.fillStyle==="#e1e2cd")count++;
     });q.servedPlates=count;return result;
