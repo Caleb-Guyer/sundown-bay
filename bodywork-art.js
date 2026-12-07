@@ -389,5 +389,112 @@
     const n=code(car.damage);if(!n||!kinds.has(car.kind))return null;
     const p=profile(car.kind),d=levels(n);return (x,y,z,out)=>bend(x,y,z,p,d,out);
   }
-  window.BayBodyworkArt={deformer,buffer,world,plan,mapShadow:(c,a)=>fill(c,a.shadow,"#62645b"),mapBody,mapTrim};
+  const panels=["front","rear","left","right"];
+  function wreckProfile(v){
+    const state=v.wrecked||{};
+    let panel=state.panel;
+    if(!panels.includes(panel)){
+      panel="front";
+      for(const side of panels)if((v.damage?.[side]||0)>(v.damage?.[panel]||0))panel=side;
+    }
+    return {panel,corner:state.corner<0?-1:1,fire:state.fire!==false};
+  }
+  // The raised sheet has a painted top, a dark underside and a torn steel lip.
+  // Attach the hinge to the original deck. The same crush transform moves both.
+  function buckledSheet(g,p,hit,end,side,corner,paint){
+    if(hit.panel==="left"||hit.panel==="right"){
+      const z=corner*(corner>0?p.front:-p.rear)*.24,x=side*p.track,y=p.sill-.17;
+      const a=[x,y-.18,z-.72],b=[x+side*.11,y+.11,z+.06],c=[x,y+.015,z+.78];
+      g.tri(a,b,c,"#373f40");g.tri(a,[b[0]+side*.025,b[1]+.035,b[2]],b,"#aea994");
+      g.pole(b,c,.02,"#928b7d",4);return;
+    }
+    const sec=p.s.sections,w=(end>0?p.frontW:p.rearW)*.83;
+    const tip=sec[end>0?sec.length-1:0],deck=sec[end>0?sec.length-2:1];
+    const z=tip[0],hinge=mix(z,deck[0],.72),y=tip[2]+.016;
+    const a=[-w,deck[2],hinge],b=[w,deck[2],hinge];
+    const c=[w*.87,y+(corner>0?.48:.14),z],d=[-w*.89,y+(corner<0?.48:.14),z];
+    const fold=[corner*w*.28,y+.24,mix(hinge,z,.56)];
+    g.tri(a,b,fold,paint);g.tri(b,c,fold,paint);g.tri(c,d,fold,paint);g.tri(d,a,fold,paint);
+    const middle=[corner*w*.13,y+.19,z-end*.08];
+    g.tri(c,middle,d,"#c1b8a1");g.tri(c,[w*.85,y-.025,z],middle,"#444747");
+    g.tri(d,middle,[-w*.85,y-.025,z],"#494d4a");
+    g.quad([-w*.88,y-.06,z+.005*end],[w*.88,y-.06,z+.005*end],c,d,"#323839");
+    // A cooling core (or the rear crash rail) is exposed behind the torn skin.
+    const face=(u,h,depth)=>[u*w,h,z+end*depth];
+    for(let i=0;i<(end>0?3:1);i++){
+      const h=y+.04+i*.054;
+      g.quad(face(-.66,h,.021),face(.63,h-.023,.022),face(.59,h-.006,.023),face(-.68,h+.019,.021),"#7b817a");
+    }
+    const bumper=[face(-corner*.97,.39,.023),face(-corner*.12,.37,.054),
+      face(corner*.55,.285,.20),face(corner*.96,.17,.30)];
+    for(let i=1;i<bumper.length;i++){
+      const from=bumper[i-1],to=bumper[i],edge=p=>[p[0],p[1]+.068,p[2]+.012*end];
+      g.quad(from,to,edge(to),edge(from),i===2?"#9d9c90":"#777e7b");
+    }
+  }
+  function wreckStream(base,panes,trim){
+    if(!base)return new Float32Array(trim);
+    const out=new Float32Array(base.length+trim.length),detailed=base.length>1800*18;
+    let written=0,range=0;
+    for(let i=0;i<base.length;i+=18){
+      if(i===panes[range]){i=panes[range+1]-18;range+=2;continue;}
+      if(detailed){
+        const ax=base[i+6]-base[i],ay=base[i+7]-base[i+1],az=base[i+8]-base[i+2];
+        const bx=base[i+12]-base[i],by=base[i+13]-base[i+1],bz=base[i+14]-base[i+2];
+        if(ax*ax+ay*ay+az*az<.085&&bx*bx+by*by+bz*bz<.085){
+          const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;
+          if(nx*nx+ny*ny+nz*nz<.000018)continue;
+        }
+      }
+      for(let j=0;j<18;j++)out[written+j]=base[i+j];
+      for(let j=3;j<18;j+=6)out[written+j]-=2*Math.floor((out[written+j]+.25)*.5);
+      written+=18;
+    }
+    out.set(trim,written);return out.subarray(0,written+trim.length);
+  }
+  function wreckMesh(v,hit,base,panes){
+    const g=new BayMesh(),p=profile(v.kind);
+    const paint=v.color||(v.kind==="cruiser"?"#293e52":p.s.paint);
+    if(v.countyArmor){
+      base=null;
+      BayPursuit.armorModel((_name,build)=>build(g),v.countyArmor,{...v,windshieldBroken:true});
+    }else{
+      if(!base){g.frontPane=new BayMesh();buildBayCar(g,v.kind,paint);delete g.frontPane;}
+      BayVehicleGlass.remnants(g,v.kind);
+      if(v.kind==="caleta")BayCaletaArt.roof([],(_name,build)=>build(g),v,0);
+      if(v.palmaNumber||v.cupNumber)BayCoastCupArt.livery(g,v,v.palmaNumber||v.cupNumber);
+    }
+    const end=hit.panel==="front"?1:hit.panel==="rear"?-1:0;
+    const side=end?hit.corner:hit.panel==="left"?-1:1,axle=end||hit.corner;
+    if(!v.countyArmor)buckledSheet(g,p,hit,end,side,hit.corner,paint);
+    const data=wreckStream(base,panes,g.vertices),length=axle>0?p.front:-p.rear,track=p.track;
+    const wheelZ=p.s.axles[axle>0?1:0],wheelR=p.s.wheel;
+    for(let i=0;i<data.length;i+=18){
+      const oldLight=normalLight(data,i);
+      for(let j=i;j<i+18;j+=6){
+        const x=data[j],y=data[j+1],z=data[j+2],cross=side*x/track,along=axle*z/length;
+        const across=clamp((cross+1)*.5);
+        const reach=end?clamp((along-.20)/.8):clamp(1-Math.abs(z-wheelZ*.50)/(length*.87));
+        const crush=reach*(end?.40+.60*across:clamp((cross-.03)/.97));
+        const roof=clamp((y-p.sill)/(p.roof-p.sill)),deck=clamp((y-.35)/.28);
+        const fold=Math.max(0,1-Math.abs(reach-(.56+.13*cross))*3);
+        // A corner folds back along the rail. The opposite rear quarter keeps
+        // its wheelbase and paint, so the car still reads as its original model.
+        data[j]=x-side*crush*(end?.22:.64)*(1-.26*roof);
+        data[j+2]=z-axle*crush*(end?Math.min(1.34,length*.53):.19);
+        data[j+1]=Math.max(.022,y-.12*crush-.32*roof*crush
+          +(end?.29:.12)*fold*deck*across*(1-roof)-.074*across*deck);
+        const wheel=clamp((cross-.63)/.32)*clamp(1-Math.abs(z-wheelZ)/(wheelR*1.62))*clamp((wheelR*2.25-y)/(.52*wheelR));
+        data[j]+=side*wheel*(y-wheelR)*.75;
+        data[j+2]-=axle*wheel*(.18+(Math.abs(x)-track)*.48);
+        const soot=hit.fire?.15+.75*crush:.09*crush;
+        const lamp=end&&along>.965&&cross>.34&&y>(end>0?p.nose:p.tail)-.23&&y<(end>0?p.nose:p.tail)+.006;
+        for(let c=0;c<3;c++)data[j+3+c]=mix(data[j+3+c],.15+c*.007,lamp?Math.max(soot,.85):soot);
+      }
+      const shade=Math.max(.72,Math.min(1.18,1+(normalLight(data,i)-oldLight)*.53));
+      for(let j=i;j<i+18;j+=6)for(let c=3;c<6;c++)data[j+c]*=shade;
+    }
+    return data;
+  }
+  window.BayBodyworkArt={deformer,buffer,world,plan,mapShadow:(c,a)=>fill(c,a.shadow,"#62645b"),mapBody,mapTrim,wreckProfile,wreckMesh};
 })();

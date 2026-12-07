@@ -136,5 +136,17 @@
       }
     }
   }
-  window.BayPatrolArt={install,mast,tail,Searchlight};
+  function disabled(g){
+    aircraft(g);
+    for(let i=0;i<g.vertices.length;i+=6){
+      const a=g.vertices,bend=Math.max(0,-a[i+2]-2.2);
+      a[i]+=bend*.27;a[i+1]-=bend*.19;
+      const soot=.85-.43*Math.min(1,bend);
+      for(let c=i+3;c<i+6;c++)a[c]*=soot;
+    }
+    g.pole([0,1.6,-.22],[-3.8,.89,-.15],.10,metal,4);
+    g.pole([0,1.6,-.22],[1.15,1.31,-.44],.11,metal,4);
+    g.pole([0,1.6,-.22],[.25,1.34,2.65],.09,metal,4);
+  }
+  window.BayPatrolArt={install,mast,tail,Searchlight,disabled};
 })();

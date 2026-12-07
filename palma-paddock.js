@@ -32,6 +32,7 @@
         borrowed:r.borrowed===true,flat:r.flat===-1||r.flat===1?r.flat:0,front:r.front===true,
         integrity:Number.isFinite(r.integrity)?Math.max(0,Math.min(100,r.integrity)):100};
       if(r.lost==="water"||r.lost==="fire")records[key].lost=r.lost;
+      if(records[key].lost&&BayMotorBook.readWreck(r.wreck))records[key].wreck=r.wreck;
     }
     for(const [key,r] of Object.entries(raw||{}))readCar(key,r);
     for(const [key,title] of Object.entries(titles||{})){

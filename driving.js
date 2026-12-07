@@ -266,6 +266,7 @@
     const s=prev||(b.impactSlide={tires:null});
     s.vx=bx-delta*nx;s.vz=bz-delta*nz;s.spin=clamp(spin-delta*armB/bb.inertia,-2.65,2.65);
     rock(b,-delta*nx,-delta*nz);b.brakes=b.path?1:0;b.speed=Math.hypot(s.vx,s.vz);
+    return closing;
   }
   function slideStep(v,dt,wet,clear){
     const s=v.impactSlide,sn=Math.sin(v.yaw),cs=Math.cos(v.yaw);
@@ -286,5 +287,63 @@
       v.wait=v.path ? .85 : 0;v.findLane=!!v.path;
     }
   }
-  window.BayDriving={cars,roadBoxes,powerBand,engineRpm,selectGear,rearDrive,tireState,cool,settle,step,signedSpeed,world,local,tireOnStrip,clearance,contact,exchangeImpact,slideStep};
+  function disableCar(v,impact,panel){
+    const sn=Math.sin(v.yaw),cs=Math.cos(v.yaw),side=impact?impact.x*cs-impact.z*sn:0;
+    const end=impact?impact.x*sn+impact.z*cs:0;
+    if(Math.max(Math.abs(side),Math.abs(end))>.001)
+      panel=Math.abs(side)>Math.abs(end)?(side<0?"left":"right"):(end<0?"rear":"front");
+    panel=panel||"front";
+    const point=Number.isFinite(impact?.cornerX)&&Number.isFinite(impact?.cornerZ)?local(v,impact.cornerX,impact.cornerZ):null;
+    const flank=panel==="left"||panel==="right",offset=flank?(point?.z??end):(point?.x??side);
+    const slide=v.impactSlide,travel=v.speed||0;
+    const hasVelocity=Math.abs(v.vx||0)+Math.abs(v.vz||0)>.001;
+    const vx=slide?.vx??(hasVelocity?v.vx||0:sn*travel),vz=slide?.vz??(hasVelocity?v.vz||0:cs*travel);
+    const spin=slide?.spin??(v.yawRate||0);
+    const lean=v.lean||0,pitch=v.pitch||0,rollRate=v.rollRate||0,pitchRate=v.pitchRate||0;
+    settle(v);
+    Object.assign(v,{vx,vz,yawRate:spin,lean,pitch,rollRate,pitchRate,speed:Math.hypot(vx,vz),path:null,sees:false});
+    v.wrecked={age:0,panel,corner:offset<0?-1:1,fire:impact?.fire??!impact};
+    if(impact?.wallSpeed||impact?.blast){
+      const norm=Math.hypot(impact.x,impact.z)||1;
+      const jolt=impact.blast?impact.blast/(tonnes[v.kind]||1.6):impact.wallSpeed;
+      const dx=-impact.x/norm*jolt,dz=-impact.z/norm*jolt;
+      rock(v,dx,dz);
+      if(impact.blast){v.vx+=dx;v.vz+=dz;v.speed=Math.hypot(v.vx,v.vz);}
+    }
+    if(v.speed>.01||Math.abs(spin)+Math.abs(lean)+Math.abs(pitch)+Math.abs(v.rollRate)+Math.abs(v.pitchRate)>.01)
+      v.impactSlide={vx:v.vx,vz:v.vz,spin};
+  }
+  function wreckStep(v,dt,wet,clear){
+    const s=v.impactSlide;
+    if(!s||dt<=0)return;
+    // Sweep at most a third of a metre per test, including the rotating bumpers.
+    const reach=(v.footprint||bayCarLayout(v.kind)).halfLength;
+    const count=Math.max(1,Math.ceil(dt*(Math.hypot(s.vx,s.vz)+Math.abs(s.spin)*reach)/.34));
+    const step=dt/count,grip=step*(1-.27*wet);
+    const brake=(n,k)=>Math.sign(n)*Math.max(0,Math.abs(n)-k*grip);
+    for(let i=0;i<count;i++){
+      const sn=Math.sin(v.yaw),cs=Math.cos(v.yaw);
+      const roll=brake(s.vx*sn+s.vz*cs,4.9),scrub=brake(s.vx*cs-s.vz*sn,8.2);
+      const vx=sn*roll+cs*scrub,vz=cs*roll-sn*scrub,spin=brake(s.spin,1.35);
+      const x=v.x+(s.vx+vx)*.5*step,z=v.z+(s.vz+vz)*.5*step,yaw=v.yaw+(s.spin+spin)*.5*step;
+      s.vx=v.vx=vx;s.vz=v.vz=vz;s.spin=v.yawRate=spin;
+      if(clear(v,x,z,yaw,true,step)){v.x=x;v.z=z;v.yaw=yaw;}
+      else{
+        // The full sweep can transfer an impulse to another vehicle. Test the
+        // remaining motion without reapplying that contact during separation.
+        const dx=s.vx*step,dz=s.vz*step;
+        if(dx&&clear(v,v.x+dx,v.z,v.yaw,false,step))v.x+=dx;else s.vx*=-.13;
+        if(dz&&clear(v,v.x,v.z+dz,v.yaw,false,step))v.z+=dz;else s.vz*=-.13;
+        const turn=v.yaw+s.spin*step;
+        if(clear(v,v.x,v.z,turn,false,step))v.yaw=turn;else s.spin*=-.13;
+      }
+      v.wheelSpin=(v.wheelSpin+roll*step/bayCarLayout(v.kind).wheel)%(Math.PI*2);
+    }
+    v.vx=s.vx;v.vz=s.vz;v.yawRate=s.spin;v.speed=Math.hypot(s.vx,s.vz);
+    spring(v,"lean","rollRate",0,8.4,dt);spring(v,"pitch","pitchRate",0,10,dt);
+    if(v.speed<.12&&Math.abs(s.spin)<.04&&Math.abs(v.lean)+Math.abs(v.pitch)+Math.abs(v.rollRate)+Math.abs(v.pitchRate)<.025){
+      settle(v);return true;
+    }
+  }
+  window.BayDriving={cars,roadBoxes,powerBand,engineRpm,selectGear,rearDrive,tireState,cool,settle,step,signedSpeed,world,local,tireOnStrip,clearance,contact,exchangeImpact,slideStep,disableCar,wreckStep};
 })();

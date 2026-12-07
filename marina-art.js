@@ -573,5 +573,14 @@
     }
     c.restore();
   }
-  window.BayMarinaArt=Object.freeze({install,drawMap});
+  function disabledPatrol(g){
+    patrolBoat(g);
+    for(let i=0;i<g.vertices.length;i+=6){
+      const a=g.vertices,crush=Math.max(0,a[i+2]-1.35);
+      a[i]-=crush*.18;a[i+1]-=crush*.15;a[i+2]-=crush*.47;
+      const soot=.89-Math.min(.5,crush*.31);
+      for(let c=i+3;c<i+6;c++)a[c]*=soot;
+    }
+  }
+  window.BayMarinaArt=Object.freeze({install,drawMap,disabledPatrol});
 })();

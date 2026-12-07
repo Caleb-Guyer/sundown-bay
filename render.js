@@ -985,8 +985,9 @@
       else this.actors.delete(name);
       this.cpu.set(name,data);if(!this.lost)this.upload(name,data);
     }
-    replaceSurface(name,data){
-      this.surfaces.add(name);this.cpu.set(name,data);
+    replaceSurface(name,data,fixed=false){
+      if(!fixed)this.surfaces.add(name);
+      this.cpu.set(name,data);
       if(this.lost)return;
       this.upload(name,data,this.models.get(name));this.bound=null;
     }

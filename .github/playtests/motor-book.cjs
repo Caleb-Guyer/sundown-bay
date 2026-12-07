@@ -13,6 +13,8 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
     await reloadAtTitle();
     await js(`window.registryQA={};const q=registryQA;
       const step=BayRescue.Service.prototype.step,people=BayLocals.animatePeople;
+      const camera=BayCamera.prototype.update;
+      BayCamera.prototype.update=function(){q.rig=this;return camera.apply(this,arguments);};
       BayRescue.Service.prototype.step=function(d,e){q.hero=e.hero;q.ground=e.ground;return step.apply(this,arguments);};
       BayLocals.animatePeople=function(ps,dt,car,cars){
         q.cars=cars;q.car=car;q.streetFeet=arguments[9];
@@ -135,4 +137,27 @@ module.exports=async({js,send,tap,waitFor,mode})=>{
   await holdUntil("W","q.faro.speed>1");
   await quiet();
   console.log("PASS",mode,"all three Portside parking cards on a returning save, Faro's live radar and J-map destination, and getting out of the Mesa to enter and drive the parked club build.");
+  // Stage a worn cab by its usual curb. The Faro is already occupied through E.
+  await js(`q.cab=q.cars.find(v=>v.garageKey==="cab@77.20,19.00");
+    Object.assign(q.cab,{x:77.2,z:19,yaw:Math.PI,integrity:1});BayDriving.settle(q.cab);
+    Object.assign(q.faro,{x:76.55,z:26,yaw:Math.PI,vx:0,vz:-32,speed:32,yawRate:0});true`);
+  await holdUntil("W","!!q.cab.wrecked");
+  await holdUntil("S","Math.hypot(q.faro.vx,q.faro.vz)<1.1");
+  await waitFor("q.cab.wrecked.age>.7");
+  const wreck=await js("({panel:q.cab.wrecked.panel,fire:q.cab.wrecked.fire,travel:Math.hypot(q.cab.x-77.2,q.cab.z-19),stillDriving:q.car===q.faro})");
+  assert(wreck.travel>.45&&wreck.stillDriving&&!wreck.fire&&!!wreck.panel,JSON.stringify(wreck));
+  const fs=require("node:fs"),path=require("node:path"),dir=path.join(__dirname,"curb-wire-proof");
+  const capture=async name=>{
+    const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:90});
+    fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,mode+"-home-"+name+".jpg"),Buffer.from(data,"base64"));
+  };
+  await capture("road-impact");
+  await waitFor("!q.cab.impactSlide");await js("BayDriving.settle(q.faro);true");
+  await tap("KeyE");await waitFor("q.streetFeet===q.hero&&!q.car",15000);
+  await js(`const cab=q.cab,eye=BayDriving.world(cab,cab.wrecked.corner*2.2,cab.wrecked.panel==="rear"?-3.2:3.2);
+    const yaw=Math.atan2(cab.x-eye.x,cab.z-eye.z);
+    Object.assign(q.hero,eye,{y:q.ground(eye.x,eye.z),yaw});if(q.rig){q.rig.zoom=.8;q.rig.reset(q.hero,yaw);}
+    q.stillFeet=0;true`);
+  await waitFor("q.stillFeet>=3");await capture("road-wreck");
+  await quiet();console.log("PASS",mode,"Faro struck a worn parked cab under throttle",wreck);
 };

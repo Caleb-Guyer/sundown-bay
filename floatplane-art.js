@@ -690,5 +690,5 @@
     if(flags.night){dots(project(-5.53,2.81,.51),"#fa9179",.092);dots(project(5.53,2.81,.51),"#ade5ab",.092);}
     c.restore();
   }
-  window.BayFloatplaneArt=Object.freeze({install,world,map,point,seats,entry,dimensions});
+  window.BayFloatplaneArt=Object.freeze({install,world,map,point,seats,entry,dimensions,distant});
 })();

@@ -204,9 +204,39 @@
     model("canal-airport/windsock",g=>{for(let i=0;i<5;i++)g.box(0,-i*.084,i*.32,.55-i*.06,.53-i*.064,.34,i%2?"#eee5c9":"#c76040");});
     list.push(["canal-airport/ground",97,0,-215,0],["canal-airport/windsock",129,5,-211,.8+.21*Math.sin(t*.49)]);
   }
+  // Bake damage into the airframe once. A folded wing and a buckled nose keep the
+  // original livery, canopy, gear and tail visible from the ground.
+  function buckle(g){
+    const a=g.vertices;
+    for(let i=0;i<a.length;i+=6){
+      const x=a[i],y=a[i+1],z=a[i+2],wing=Math.max(0,x-1.12),nose=Math.max(0,z-.68);
+      a[i]=x-wing*.52+nose*.15;
+      a[i+1]=y*.81+wing*.37-nose*.12;
+      a[i+2]=z-nose*.54-wing*.27;
+      const scorch=.88-Math.min(.55,nose*.24+Math.max(0,x)*.055);
+      for(let c=i+3;c<i+6;c++)a[c]*=scorch;
+    }
+  }
+  function brokenRotor(g,y){
+    g.pole([0,y,0],[-3.6,y-.58,.24],.09,"#52544e",4);
+    g.pole([0,y,0],[1.23,y-.45,-.15],.10,"#68665e",4);
+    g.pole([0,y,0],[.14,y-.24,2.02],.085,"#52544e",4);
+  }
+  function aircraftWreck(list,model,line){
+    const p=line.plane;
+    if(p.wheels||p.jet||p.rotor){landPlane(list,model,p);return;}
+    const trim=line.callsign==="Coral 7"?"#ce735d":line.callsign?"#487ba6":"#488276";
+    const id="marlin-field/wreck/float/"+trim;
+    model(id,g=>{
+      BayFloatplaneArt.distant(g);
+      for(const x of [-1,1])g.box(x*.63,1.61,.05,.045,.18,2.02,trim);
+      buckle(g);
+    });
+    list.push([id,p.x,p.y,p.z,p.yaw,p.pitch||0,-(p.bank||0)]);
+  }
   function landPlane(list,model,p,insideView=false){
     if(p.jet||p.rotor){serviceCraft(list,model,p,insideView);return;}
-    const id=p.sport?"canal-airport/kestrel":"canal-airport/lark";
+    const wreck=!!p.crashed,id=(p.sport?"canal-airport/kestrel":"canal-airport/lark")+(wreck?"/wreck":"");
     if(insideView)return;
     model(id,g=>{
       const paint=p.trim,wing=p.sport?1.21:2.67;
@@ -220,15 +250,17 @@
         g.box(side*.89,.67,.15,.13,.85,.12,"#595b56");g.box(side*.89,.26,.15,.23,.51,.51,"#353a39");
       }
       g.box(0,.77,1.66,.12,.8,.13,"#595b56");g.box(0,.28,1.66,.18,.48,.48,"#353a39");
+      if(wreck)buckle(g);
     });
-    model("canal-airport/prop",g=>{g.box(0,0,0,.14,2,.10,"#5e5a50");for(const y of [-.91,.91])g.box(0,y,.015,.15,.18,.13,"#eac576");});
     list.push([id,p.x,p.y,p.z,p.yaw,p.pitch||0,-(p.bank||0)]);
+    if(wreck)return;
+    model("canal-airport/prop",g=>{g.box(0,0,0,.14,2,.10,"#5e5a50");for(const y of [-.91,.91])g.box(0,y,.015,.15,.18,.13,"#eac576");});
     const hub=BayFloatplaneArt.point(p,0,1.54,2.43);
     list.push(["canal-airport/prop",hub.x,hub.y,hub.z,p.yaw,p.pitch||0,(p.prop||0)-(p.bank||0)]);
   }
   function serviceCraft(list,model,p,inside){
     if(inside)return;
-    const rotor=p.rotor,id=rotor?"canal-airport/baywatch":"canal-airport/sierra/"+(p.trim||"steel");
+    const rotor=p.rotor,wreck=!!p.crashed,id=(rotor?"canal-airport/baywatch":"canal-airport/sierra/"+(p.trim||"steel"))+(wreck?"/wreck":"");
     model(id,g=>{
       if(rotor){
         g.box(0,1.37,.26,1.62,1.50,2.82,"#eadfc8");g.box(0,1.61,1.65,1.40,.90,.90,"#69868a");
@@ -247,9 +279,10 @@
         }
         g.box(0,.34,1.4,.13,.46,.42,"#384046");g.box(0,1.04,-2.63,.71,.45,.30,"#34434a");
       }
+      if(wreck){if(rotor)brokenRotor(g,2.65);buckle(g);}
     });
     list.push([id,p.x,p.y,p.z,p.yaw,p.pitch||0,-(p.bank||0)]);
-    if(rotor){
+    if(rotor&&!wreck){
       model("canal-airport/rotor",g=>{g.box(0,0,0,.18,.07,9.6,"#495256");g.box(0,0,0,9.6,.07,.18,"#495256");});
       const hub=BayFloatplaneArt.point(p,0,2.68,0);list.push(["canal-airport/rotor",hub.x,hub.y,hub.z,p.yaw+p.prop,p.pitch||0,-(p.bank||0)]);
     }
@@ -258,14 +291,14 @@
     c.save();c.translate(x,y);c.rotate(p.yaw);
     const scale=street?s:Math.max(1,s);c.scale(scale,scale);
     if(p.rotor||p.jet){
-      c.fillStyle=p.trim;c.beginPath();
+      c.fillStyle=p.crashed?"#697574":p.trim;c.beginPath();
       if(p.rotor){c.ellipse(0,0,1,2.05,0,0,Math.PI*2);c.fill();c.fillRect(-.2,1.5,.4,2.1);
-        c.rotate(p.prop||0);c.fillStyle="#485459";c.fillRect(-4.6,-.10,9.2,.20);c.fillRect(-.10,-4.6,.20,9.2);}
-      else{c.moveTo(0,-3);c.lineTo(3.8,1.6);c.lineTo(.5,1.35);c.lineTo(1.5,3.3);c.lineTo(-1.5,3.3);c.lineTo(-.5,1.35);c.lineTo(-3.8,1.6);c.closePath();c.fill();}
+        c.rotate(p.crashed?.26:p.prop||0);c.fillStyle="#485459";c.fillRect(-4.6,-.10,p.crashed?5.9:9.2,.20);c.fillRect(-.10,p.crashed?-2:-4.6,.20,p.crashed?2.2:9.2);}
+      else{c.moveTo(0,p.crashed?-1.8:-3);c.lineTo(p.crashed?2.3:3.8,1.6);c.lineTo(.5,1.35);c.lineTo(1.5,3.3);c.lineTo(-1.5,3.3);c.lineTo(-.5,1.35);c.lineTo(-3.8,1.6);c.closePath();c.fill();}
       c.restore();return;
     }
     c.fillStyle=p.crashed?"#875345":p.trim;
-    c.fillRect(-3.9,-.77,7.8,1.2);c.fillRect(-1.45,2.67,2.9,.62);
+    c.fillRect(-3.9,-.77,p.crashed?6.1:7.8,1.2);c.fillRect(-1.45,2.67,2.9,.62);
     c.fillStyle=p.crashed?"#574b45":active?"#f5e9c9":"#ddd8c5";
     c.fillRect(-.54,-2.34,1.08,4.11);c.fillRect(-.24,1.77,.48,1.57);
     c.fillStyle="#59777d";c.fillRect(-.41,-.91,.82,1.08);c.restore();
@@ -339,9 +372,9 @@
     for(const line of lines){
       const p=line.plane;
       if(!see(p,120))continue;
-      if(p.crashed&&line!==active){
-        model("marlin-field/burnt",g=>{g.box(0,.46,0,1.34,.82,3.57,"#515052");g.box(0,.37,.12,4.71,.14,.55,"#696469");});
-        list.push(["marlin-field/burnt",p.x,p.y||0,p.z,p.yaw]);continue;
+      if(p.crashed){
+        if(line!==active)aircraftWreck(list,model,line);
+        continue;
       }
       if(p.wheels){if(line!==active)landPlane(list,model,p);continue;}
       const close=see(p,38),trim=line.callsign==="Coral 7"?"#ce735d":line.callsign?"#487ba6":"#488276";
@@ -388,5 +421,5 @@
     });
     view.draw("marlin-field/horizon");
   }
-  window.BayMarlinField={gates,landGates,serviceGates,remoteGate,terminal,station,stationLand,runwayPin,runwayEnds,approachEnd,flightGuide,land,runway,parkedContact,footGap,canopyFloor,buildings,chart,clubDockChart,landPlane,planeMap,ClubPlane,apron,canopy,horizon};
+  window.BayMarlinField={gates,landGates,serviceGates,remoteGate,terminal,station,stationLand,runwayPin,runwayEnds,approachEnd,flightGuide,land,runway,parkedContact,footGap,canopyFloor,buildings,chart,clubDockChart,landPlane,aircraftWreck,planeMap,ClubPlane,apron,canopy,horizon};
 })();

@@ -46,7 +46,7 @@
           const k=i+","+j;if(!bins.has(k))bins.set(k,[]);bins.get(k).push(o);
         }
     }
-    return (x,z,y,yaw)=>{
+    const blocked=(x,z,y,yaw)=>{
       if(y<.10&&!BaySwimming.water(x,z))return true;
       const list=bins.get(key(x,z));if(!list)return false;
       const dx=2.65*Math.cos(yaw),dz=-2.65*Math.sin(yaw);
@@ -56,6 +56,14 @@
       }
       return false;
     };
+    blocked.floor=(x,z,y)=>{
+      let floor=-Infinity;
+      for(const o of bins.get(key(x,z))||[]){
+        if(o.top<=y+.15&&Math.abs(x-o.x)<o.w/2&&Math.abs(z-o.z)<o.d/2)floor=Math.max(floor,o.top);
+      }
+      return floor;
+    };
+    return blocked;
   }
   function water(x,z,yaw){
     if(!BayMarina.navigable(x,z))return false;
@@ -149,9 +157,7 @@
     BayGullKey.world(list,see,t,hours);
     const p=line.plane;
     if(p.crashed&&(see(p,285)||inside)){
-      model("fern3/cinders",g=>{g.box(0,.35,0,1.25,.6,4.8,"#514947");g.box(0,.47,0,8,.14,1.1,"#675752");});
-      model("fern3/fire",g=>{g.cyl(0,.7,0,.86,.08,1.4,8,"#ee984d");g.cyl(.22,1,.19,.43,0,1.9,7,"#f4bf72");});
-      list.push(["fern3/cinders",p.x,p.y,p.z,p.yaw],["fern3/fire",p.x,p.y+.2,p.z,t*4]);
+      BayMarlinField.aircraftWreck(list,model,line);
     }else if(see(p,285)||inside){
       if(p.wheels)BayMarlinField.landPlane(list,model,p,inside);
       else BayFloatplaneArt.world(list,p,t,{...flags(line,inside,see(p,59)),night:hours.night>.42});

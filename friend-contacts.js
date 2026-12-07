@@ -37,7 +37,7 @@
       for(const [key,v,dx,dz,kick] of [[p.key,a,-p.nx,-p.nz,null],[p.other,b,p.nx,p.nz,p.kick]]){
         const who=w.occupant(v,"driver"),rev=this.revision(key)+1;this.revisions.set(key,rev);
         if(p.speed>6)w.env.damage(v,dx,dz,p.speed);
-        const ack={op:"impact",key,rev,wear:wear(v),wreck:!!v.wrecked,kick};
+        const ack={op:"impact",key,rev,wear:wear(v),wreck:!!v.wrecked,wreckPose:BayFriendWorld.wreckPose(v),kick};
         if(who===w.me){if(kick)w.env.kick(v,kick);}
         else w.session.sendWorld(ack,who);
       }
@@ -46,9 +46,10 @@
     apply(p){
       const w=this.world,v=w.vehicles.get(p.key);
       if(!v||w.occupant(v,"driver")!==w.me||!Number.isSafeInteger(p.rev)||p.rev<=this.revision(p.key)||!validWear(p.wear)||
-        typeof p.wreck!=="boolean"||p.kick!==null&&(!Array.isArray(p.kick)||p.kick.length!==3||!p.kick.every(n=>bounded(n,140))))return;
+        typeof p.wreck!=="boolean"||p.wreckPose!==undefined&&(!p.wreck||!BayFriendWorld.validWreck(p.wreckPose))||
+        p.kick!==null&&(!Array.isArray(p.kick)||p.kick.length!==3||!p.kick.every(n=>bounded(n,140))))return;
       this.revisions.set(p.key,p.rev);install(v,p.wear);
-      if(p.wreck&&!v.wrecked)w.env.crash(v);
+      if(p.wreck&&!v.wrecked)w.env.crash(v,p.wreckPose);
       if(p.kick)w.env.kick(v,p.kick);w.env.record?.(v);
     }
   }

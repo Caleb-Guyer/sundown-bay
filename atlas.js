@@ -477,7 +477,48 @@
     c.save();c.translate(x,y);c.scale(s,s);parked.draw(c);c.restore();
     BayStreetCars.map(c,v,x,y,s,t);return true;
   }
+  const wreckPrints=new WeakMap();
+  function drawWreck(c,v,x,y,scale){
+    if(v.wrecked.flooded&&v.wrecked.age>=4.5)return;
+    const shape=bayCarLayout(v.kind),color=v.color||shape.paint;
+    let print=wreckPrints.get(v);
+    if(!print||print.state!==v.wrecked||print.paint!==color){
+      const {panel,corner,fire}=BayBodyworkArt.wreckProfile(v);
+      const end=panel==="front"?1:panel==="rear"?-1:0,side=end?corner:panel==="left"?-1:1,axle=end||corner;
+      const length=axle>0?shape.sections.at(-1)[0]:-shape.sections[0][0],wheel=shape.axles[axle>0?1:0],track=shape.track;
+      const clamp=t=>Math.max(0,Math.min(1,t));
+      function fold(u,z){
+        const cross=side*u/track;
+        const reach=end?clamp((axle*z/length-.20)/.8):clamp(1-Math.abs(z-wheel*.5)/(length*.87));
+        const crush=reach*(end?.40+.60*clamp((cross+1)*.5):clamp((cross-.03)/.97));
+        return [u-side*crush*(end?.22:.64),-z+axle*crush*(end?Math.min(1.34,length*.53):.19)];
+      }
+      const sections=v.countyArmor?[[-2.14,1.08],[0,1.08],[2.14,1.08]]:shape.sections;
+      const rim=sections.map(([z,w])=>fold(-w,z)).concat(sections.slice().reverse().map(([z,w])=>fold(w,z)));
+      const band=(rear,front,w1,w2)=>[fold(-w1,rear),fold(w1,rear),fold(w2,front),fold(-w2,front)];
+      const [rear,back,front,nose,,,w,roof]=shape.glass;
+      const cabin=band(rear,nose,w,w),lid=band(back,front,roof,roof);
+      const quarter=end?[fold(side*track*.96,axle*length),fold(-side*track*.58,axle*length*.94),fold(-side*track*.47,axle*length*.72),fold(side*track*.48,axle*length*.52)]:
+        [fold(side*track,wheel*.5-.85),fold(side*track*.56,wheel*.5-.33),fold(side*track*.56,wheel*.5+.38),fold(side*track,wheel*.5+.81)];
+      const tires=[];
+      for(const at of shape.axles)for(const sign of [-1,1]){
+        const u=sign*track;
+        tires.push([fold(u-.12,at-.30),fold(u+.12,at-.30),fold(u+.12,at+.30),fold(u-.12,at+.30)]);
+      }
+      print={state:v.wrecked,paint:color,fire:fire&&!v.wrecked.flooded,rim,cabin,lid,quarter,tires};
+      wreckPrints.set(v,print);
+    }
+    c.save();c.translate(x,y);c.rotate(v.yaw||0);c.scale(scale,scale);
+    if(v.wrecked.flooded)c.globalAlpha*=Math.max(0,1-v.wrecked.age/4.5);
+    for(const tire of print.tires)path(c,tire,"#292c2b");
+    path(c,print.rim,color,"#39413e",.07);
+    path(c,print.cabin,v.countyArmor?"#424b42":"#324344");
+    path(c,print.lid,color,"#51534b",.035);
+    path(c,print.quarter,print.fire?"#49423b":"#747a73","#373d3d",.058);
+    c.restore();
+  }
   function drawTraffic(c,v,x,y,s,t,lowDetail){
+    if(v.wrecked){drawWreck(c,v,x,y,s);return false;}
     if(lowDetail&&v.kind==="solena"&&parkedSolena(c,v,x,y,s,t))return true;
     const movingLamps=v.reversing||v.indicator;
     const separateLamps=movingLamps&&(v.kind==="coupe"||v.kind==="hatch"||v.kind==="cab"||v.kind==="van");
@@ -1434,6 +1475,11 @@
       }
       if(!visible(x,y,4*s+10)) continue;
       if(player && player.driving && Math.hypot(car.x-player.x,car.z-player.z)<.55) playerCar=car;
+      if(car.wrecked){
+        if(street)drawWreck(ctx,car,x,y,s);
+        else if(radar&&!car.wrecked.flooded)disc(ctx,x,y,1.18*ui,"#888d84");
+        continue;
+      }
       if(street){
         if(car.countyArmor)BayPursuit.armorMap(ctx,car,x,y,s);
         else{BayMapTraffic.draw(ctx,car,x,y,s,streetTime,opt.lowDetail);windshieldMap(ctx,car,x,y,s,opt);}
@@ -1765,7 +1811,7 @@
       for(const l of opt.airFleet||[opt.airLine]){
         const p=l.plane,radius=street?(12+.70*Math.min(48,Math.max(0,p.y||0)))*s:7*Math.max(1.54,s);
         if(!visible(px(p.x),py(p.z),radius))continue;
-        if(p.wheels)BayMarlinField.planeMap(ctx,px(p.x),py(p.z),s,p,l===opt.airLine,street);
+        if(p.wheels||p.crashed)BayMarlinField.planeMap(ctx,px(p.x),py(p.z),s,p,l===opt.airLine,street);
         else BayFloatplaneArt.map(ctx,opt,px,py,s,p,streetTime,BayAirPost.flags(l,false,l===opt.airLine));
       }
     }
