@@ -169,6 +169,7 @@
       b[0]+=ride.side*(limb.side===ride.side?.35:.12)*over;
       b[1]=blend(b[1],ride.floor+.175,tuck)+.23*over;
       b[2]=blend(b[2],limb.side===1?.46:.38,tuck)+.055*over;
+      if(ride.bench){b[0]+=ride.bench.side*.045;b[1]+=.07*Math.abs(ride.bench.arms);b[2]+=.07*ride.bench.arms;}
       pitch=blend(pitch,-.13,tuck)-.16*over;
     }
     const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],distance=Math.hypot(x,y,z);
@@ -293,16 +294,18 @@
       const hipYaw=swing*w*(.065+.046*run),hipRoll=.027*roll-motion.turn*.037;
       const at=this.pivot;
       at[0]=.024*roll+.009*Math.sin(motion.time*.79)*(1-w)+.36*desk*(motion.console?.shift||0);at[1]=height;at[2]=.25*desk;
+      const bench=ride?.bench;
+      if(bench){at[0]+=bench.x;at[1]+=bench.y;at[2]+=bench.z;}
       this.pelvis.place(at,.018*w,hipYaw,hipRoll);
       this.pelvis.map(this.chest.pivot,at);at[1]+=.004*breath*(1-w);
       const chestYaw=-swing*w*(.085+.115*run);
       const pitch=.016+(.079+.18*run)*w+.009*breath*(1-w)+motion.crouch*.22+motion.stumblePose*.46;
       const lift=ride?.windowLift||0,brace=ride?.brace||0,sway=ride?.sway||0;
       const cabinPitch=ride?ride.duck*.61+ride.seat*.055+brace*.18:.78*desk;
-      this.chest.place(at,pitch+cabinPitch,chestYaw+lift*.65,-hipRoll*.48-motion.turn*.105+(ride?ride.side*(.18*ride.duck-.24*ride.pull):0)+sway*.13);
+      this.chest.place(at,pitch+cabinPitch+(bench?.pitch||0),chestYaw+lift*.65,-hipRoll*.48-motion.turn*.105+(ride?ride.side*(.18*ride.duck-.24*ride.pull):0)+sway*.13+(bench?.roll||0));
       this.chest.map(this.head.pivot,at);
       const lensYaw=1.44+(ride?.windowPan||0),lensPitch=-(ride?.windowTilt||0);
-      this.head.place(at,.015+.034*w+.014*Math.sin(2*t-.55)*w+cabinPitch*.50+lift*lensPitch,chestYaw*.18+lift*lensYaw,-motion.turn*.036+sway*.07);
+      this.head.place(at,.015+.034*w+.014*Math.sin(2*t-.55)*w+cabinPitch*.50+lift*lensPitch+(bench?.head||0),chestYaw*.18+lift*lensYaw,-motion.turn*.036+sway*.07+(bench?.neck||0));
       if(this.camera){
         this.camera.m.set(this.chest.m);
         if(lift>.001){
@@ -325,7 +328,8 @@
         if(ride){
           const hand=side===ride.side?ride.pull:ride.reach;
           const grip=ride.seat*(1-hand),turn=ride.steer*.85;
-          if(ride.passenger)reachFor(limb,side*.12,ride.seatY+.18,.19,grip);
+          if(bench)reachFor(limb,side*.13+bench.side*.13,ride.seatY+.18+Math.abs(bench.arms)*.25,.19+bench.arms*(side===ride.side?.24:.19),grip);
+          else if(ride.passenger)reachFor(limb,side*.12,ride.seatY+.18,.19,grip);
           else reachFor(limb,side*.105*Math.cos(turn),ride.seatY+.41-side*.105*Math.sin(turn),.32,grip);
           if(hand>0)reachFor(limb,...ride.handle,hand);
           if(ride.passenger&&brace>0)reachFor(limb,side*.21,ride.seatY+.34,.35,brace*.88);

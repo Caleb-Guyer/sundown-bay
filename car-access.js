@@ -137,5 +137,36 @@
     actor.y=ground(actor.x,actor.z,actor.y);motion.step(dt,step,dt?(actor.yaw-old)/dt:0);
     if(len<=step+.001)path.shift();return !path.length;
   }
-  window.BayCarAccess={plan,pose,setDoor,outside,walkPath};
+  // A restrained occupant has a short hip excursion, a longer upper-body swing
+  // and a later head/limb rebound. Sample the damped response in cabin space so
+  // different render rates and late-arriving room snapshots give the same pose.
+  function benchImpact(v,nx,nz,speed,left,right,now){
+    const length=Math.hypot(nx,nz);
+    if(speed<17||!(left||right)||length<.001||v.rearImpact&&now-v.rearImpact.at<180)return null;
+    const sn=Math.sin(v.yaw),cs=Math.cos(v.yaw),force=Math.min(1.65,(speed-12)/18)/length;
+    const x=Math.round((cs*nx-sn*nz)*force*100)/100,z=Math.round((sn*nx+cs*nz)*force*100)/100;
+    return v.rearImpact={at:now,x,z,left:left||"",right:right||""};
+  }
+  const roofPose=Object.freeze({x:0,y:.045,z:0,pitch:.27,roll:0,head:.38,neck:0,arms:.5,side:0});
+  function benchPose(v,side,who,now){
+    if(!who)return null;
+    const hit=v.rearImpact,roll=v.rollover;
+    const age=hit&&who===(side<0?hit.left:hit.right)?Math.max(0,(now-hit.at)/1000):2;
+    if(age>=1.8&&!roll)return v.wrecked?.inverted?roofPose:null;
+    const wave=(rate,drag)=>age<1.8?Math.exp(-drag*age)*Math.sin(rate*age)*Math.min(1,(1.8-age)*5):0;
+    const hx=age<1.8?hit.x:0,hz=age<1.8?hit.z:0;
+    const angle=roll?.angle??(v.wrecked?.inverted?Math.PI:0),gravity=Math.sin(angle),inverted=(1-Math.cos(angle))*.5;
+    const hip=wave(15,4.8),chest=wave(10,3.4),head=wave(8,2.9),limb=wave(8.8,2.7);
+    const bound=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+    // Outside shoulder reaches its door first. The seat back and front seat
+    // similarly limit rearward/forward travel; knees and hands can still fold.
+    return {x:side*bound(side*(hx*hip+gravity*.35)*.12,-.15,.075),
+      y:inverted*.045-Math.abs(hz*hip)*.038,z:bound(hz*hip*.15,-.075,.18),
+      pitch:bound(hz*chest*1.2+inverted*.27,-.32,1.02),
+      roll:-side*bound(side*(hx*chest+gravity*.62),-.72,.48),
+      head:bound(hz*head*1.3+inverted*.38,-.45,1.13),
+      neck:-side*bound(side*(hx*head+gravity*.74),-.78,.52),
+      arms:bound(hz*limb+inverted*.5,-.76,1),side:bound(hx*limb+gravity*.42,-.85,.85)};
+  }
+  window.BayCarAccess={plan,pose,setDoor,outside,walkPath,benchImpact,benchPose};
 })();

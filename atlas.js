@@ -590,7 +590,25 @@
     return true;
   }
   window.BayMapTraffic={draw:drawTraffic};
+  function rearCabinMap(c,v,x,y,s,opt){
+    if(v.kind!=="estate"||!opt.rearCabinPose||!v.rearImpact&&!v.rollover&&!v.wrecked?.inverted)return;
+    const roll=v.rollover?.angle??(v.wrecked?.inverted?Math.PI:0),angle=Math.cos(roll);
+    // The overhead view catches the shoulders through the rear side windows.
+    // The floor pan covers both windows once the car is on its roof.
+    if(angle<-.5)return;
+    for(const side of [-1,1]){
+      const p=opt.rearCabinPose(v,side);if(!p)continue;
+      const a=opt.cabinActor(v,side*2);if(!a)continue;
+      const look=opt.cabinAppearance(a),seat=bayCarLayout(v.kind).rearDoor;
+      c.save();c.translate(x,y);c.rotate(v.yaw||0);c.scale(s,s);
+      c.translate(side*(.53+.13*angle)+p.x*.45-p.roll*.09,-seat.seatZ-p.z-p.pitch*.19);
+      c.rotate(p.roll*.55);
+      rect(c,-.12,-.035,.24,.13,look.colors[1]);disc(c,0,-.02,.096,look.colors[0]);
+      disc(c,.008,.005,.083,look.cap||look.hair);c.restore();
+    }
+  }
   function windshieldMap(c,v,x,y,s,options){
+    rearCabinMap(c,v,x,y,s,options);
     if(!v.windshieldBroken&&!v.downSeats)return;
     const layout=bayCarLayout(v.kind),glass=layout.glass;
     const classic=["cab","coupe","hatch","cruiser","van"].includes(v.kind);
@@ -1511,7 +1529,7 @@
       if(!visible(x,y,4*s+10)) continue;
       if(player && player.driving && Math.hypot(car.x-player.x,car.z-player.z)<.55) playerCar=car;
       if(car.wrecked){
-        if(street)drawWreck(ctx,car,x,y,s);
+        if(street){drawWreck(ctx,car,x,y,s);rearCabinMap(ctx,car,x,y,s,opt);}
         else if(radar&&!car.wrecked.flooded)disc(ctx,x,y,1.18*ui,"#888d84");
         continue;
       }

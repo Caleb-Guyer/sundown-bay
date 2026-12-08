@@ -317,9 +317,14 @@ async function passengerShot(host,driver,rider,wait){
     console.log("PASS a passenger opened the weapon wheel, fired a sidearm while the driver accelerated and holstered it. The driver rendered the same trace and kept the wheel.");
   }finally{await driver.key("keyUp","Space");}
 }
-async function shotgunCrash(host,driver,rider,wait){
+async function shotgunCrash(host,driver,rider,wait,back){
   const v=car("marlin-crew-wagon");
   const approach={x:85,z:-221,yaw:0};
+  if(await back.read('Boolean(s.local?.vehicleId)')){
+    await back.read('BayDriving.settle(sharedFleet.vehicles.get(s.local.vehicleId));true');
+    await back.tap("KeyE");
+  }
+  await wait(back,'s.local.kind==="foot"&&!s.local.seat&&document.querySelector("#mode").textContent==="On foot"');
   for(const p of [driver,rider]){
     await p.read(`window.shotgunCrash={};const previousFall=BayStreetAction.stepFall;
       BayStreetAction.stepFall=function(actor){
@@ -336,7 +341,19 @@ async function shotgunCrash(host,driver,rider,wait){
       };true`);
   }
   await driver.read(`BayDriving.settle(${v});Object.assign(${v},${JSON.stringify(approach)});true`);
-  for(const p of [host,rider])await wait(p,distance(v,approach)+"<.4");
+  for(const p of [host,rider,back])await wait(p,distance(v,approach)+"<.4");
+  await back.read(`Object.assign(crewWalker,BayDriving.world(${v},-1.85,-1.12),{yaw:${v}.yaw});true`);
+  await back.tap("KeyE");await wait(back,'s.local?.vehicleId==="marlin-crew-wagon"&&s.local.seat==="rear-left"');
+  {
+    await back.read(`window.benchPeak=0;const sample=BayCarAccess.benchPose;
+      BayCarAccess.benchPose=function(car,side,id,now){
+        const pose=sample.apply(this,arguments);
+        if(pose&&side===-1&&car===${v}&&id===sharedFleet.occupant(car,"rear-left")){
+          window.benchPeak=Math.max(benchPeak,Math.abs(pose.pitch));
+        }
+        return pose;
+      };true`);
+  }
   await driver.read(`Object.assign(${v},{speed:35,vx:0,vz:35});true`);
   await driver.key("keyDown","KeyW");
   try{
@@ -344,9 +361,13 @@ async function shotgunCrash(host,driver,rider,wait){
   }finally{await driver.key("keyUp","KeyW");}
   await rider.capture?.("meetup-shotgun-crash.jpg");
   await Promise.all([driver,rider].map(p=>wait(p,"shotgunCrash.landed",8000)));
+  await wait(back,"benchPeak>.12",8000);
+  assert.equal(await host.read(`${v}.rearImpact?.left===sharedFleet.occupant(${v},"rear-left")`),true);
+  assert.equal(await back.read("s.local.seat"),"rear-left");
+  await back.capture?.("meetup-rear-cabin.jpg");
   await wait(host,`${v}.windshieldBroken&&!sharedFleet.occupant(${v},"passenger")&&!sharedFleet.occupant(${v},"driver")`);
   const left=await driver.read("shotgunCrash.first"),right=await rider.read("shotgunCrash.first");
   assert(right[0]-left[0]>.45,"The friends leave through opposite sides of the same windshield");
-  console.log("PASS a room-code friend riding shotgun went through the right side of the windshield, landed on the road and vacated the seat on the host");
+  console.log("PASS a room-code friend riding shotgun went through the windshield and landed. The host recorded the rear-seat impact, the rear passenger saw the recoil and kept their seat.");
 }
 module.exports={observe,check,fourSeats,passengerShot,shotgunCrash};

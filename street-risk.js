@@ -11,13 +11,14 @@
         old.v=v;old.x=v.x;old.z=v.z;old.yaw=v.yaw;
       }
     }
-    strike(p,dt){
+    strike(p,dt,accept,maxSpeed=65){
       this.striker=null;
       if(!dt||Math.hypot(p.x-this.x,p.z-this.z)>2)return 0;
       let strongest=0;
       for(let i=0;i<this.count;i++){
         const o=this.near[i],v=o.v,dx=v.x-o.x,dz=v.z-o.z,travel=Math.hypot(dx,dz),speed=travel/dt;
-        if(speed<2.8||speed>65||travel>6.5||Math.abs(p.x-v.x)>9||Math.abs(p.z-v.z)>9)continue;
+        if(speed<2.8||speed>maxSpeed||travel>6.5||Math.abs(p.x-v.x)>9||Math.abs(p.z-v.z)>9)continue;
+        if(accept&&!accept(v,speed))continue;
         const s=v.footprint||bayCarLayout(v.kind),si=Math.sin(o.yaw),co=Math.cos(o.yaw);
         const x=this.x-o.x,z=this.z-o.z,rx=p.x-v.x-x,rz=p.z-v.z-z;
         const side=x*co-z*si,front=x*si+z*co,ds=rx*co-rz*si,df=rx*si+rz*co;

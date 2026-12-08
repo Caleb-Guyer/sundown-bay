@@ -79,14 +79,22 @@ module.exports=async function friendRooms({js,send,tap,site}){
   const settled=(p,n)=>wait(p,`window.s?.phase==="connected"&&s.names.size===${n}&&s.isShared`);
   try{
     await js(attach);await menu(host);await field(host,"Driver name","Airport crew");await click(host,"Save driver name");
+    const waiting=await makeGuest(1);
+    await wait(waiting,'s.phase==="idle"&&s.rows?.length===0');
     await click(host,"Quickplay");await wait(host,'s.phase==="lobby"&&s.directory?.listed',50000);
-    await field(host,"Room name","Canal night shift");await click(host,"Rename room");
     const code=await js("s.lobbyId");assert.match(code,/^[A-HJ-NP-Z2-9]{8}$/);
+    await wait(waiting,'s.rows?.some(r=>r.code==='+JSON.stringify(code)+')',30000);
+    await field(host,"Room name","Canal night shift");await click(host,"Rename room");
     for(let i=1;i<=8;i++){
-      const p=await makeGuest(i);
+      const p=i===1?waiting:await makeGuest(i);
       if(i===1||i===2||i===8){
-        await click(p,"Browse public rooms");
+        if(i!==1)await click(p,"Browse public rooms");
         await wait(p,'s.rows?.some(r=>r.name==="Canal night shift"&&r.code==='+JSON.stringify(code)+')');
+        if(i===1){
+          await wait(p,button("Canal night shift · 1/8"));
+          await p.capture("meetup-public-directory.jpg");
+          console.log("PASS the already-open public room list discovered the first host and updated its name without refreshing");
+        }
         if(i===1)await click(p,"Quickplay");
         if(i===2)await click(p,"Canal night shift · 2/8");
       }
@@ -99,6 +107,12 @@ module.exports=async function friendRooms({js,send,tap,site}){
       await settled(p,i+1);await settled(host,i+1);
       assert.equal(await p.read("s.localId"),"guest"+i);
       await wait(host,'s.names.get("guest'+i+'")==="Player '+i+'"');
+      if(i===1){
+        await host.read('s.broker.disconnect();true');
+        await wait(host,'s.phase==="connected"&&s.broker.open&&s.directory?.listed',35000);
+        await settled(p,2);
+        console.log("PASS a host signaling disconnect kept the guest online and restored public discovery under the original code");
+      }
     }
     for(const p of people.slice(0,8))await settled(p,8);
     assert.equal(await js("s.broker.connections&&Object.values(s.broker.connections).flat().filter(c=>c.label==='sundown-drive-v1'&&c.peerConnection?.connectionState==='connected').length"),7);
@@ -152,12 +166,13 @@ module.exports=async function friendRooms({js,send,tap,site}){
     await sharedWorld.fourSeats(host,crew,{wait,click,menu});
     await require("./friend-circuit.cjs")(host,crew[0],crew[1],{wait,click});
     await sharedWorld.passengerShot(host,crew[2],crew[1],wait);
-    await sharedWorld.shotgunCrash(host,crew[2],crew[1],wait);
+    await sharedWorld.shotgunCrash(host,crew[2],crew[1],wait,crew[0]);
     for(const p of crew)assert.equal(await p.read("unwanted"),0);
     await menu(host);await click(host,"Leave drive");
     for(const p of crew)await wait(p,'s.phase==="idle"&&!s.peers.size');
     assert.equal(await js("audioStarts+cursorRequests"),0);
     console.log("PASS three friends left an invite-only room, then rejoined its original code while the host was in free roam. Closing it at the host disconnected all guests.");
+    await require("./friend-road-people.cjs")(people.slice(4,7),{wait,click,field,settled,menu});
     console.log("PASS eight named players shared seven real WebRTC guest links. Public discovery, quickplay, copied code, host rename, guest movement, refusing a ninth without losing its previous invite, slot reuse and independent saves all passed. The host reloaded and reopened its named public room under the same code. Zero audio starts and cursor requests.");
   }finally{for(const browserContextId of contexts)await send("Target.disposeBrowserContext",{browserContextId},"");}
 };
@@ -236,6 +251,28 @@ module.exports.cross=async function cross({js,tap,send}){
   await open();
   await name("Driver name",side==="host"?"Cross-run host":"Cross-run guest","Save driver name");
   try{
+    if(process.argv.includes("--discover-rooms")){
+      if(side==="host"){
+        await click("Reopen room "+code);await wait("sessionQA.directory?.listed",50000);
+        console.log("PASS public host published its room",code);
+        const end=Date.now()+130000;
+        while(Date.now()<end&&!await js('sessionQA.names.get("guest1")==="Cross-run guest"'))await pause(500);
+        if(await js('sessionQA.names.get("guest1")==="Cross-run guest"'))await pause(3000);
+      }else{
+        const row=choice("Cross-run signal check · 1/8 · "+code);
+        await wait(row,100000);
+        console.log("PASS a physically separate runner saw the host's name and code in the open public Multiplayer tab",code);
+        await js(row+".click()");
+        await wait('sessionQA.names.get("host")==="Cross-run host"||sessionQA.lastFailedLobby==='+JSON.stringify(code),40000);
+        if(await js('sessionQA.names.get("host")==="Cross-run host"')){
+          console.log("PASS the separate runner also joined the public room",JSON.stringify(await stats()));
+        }else{
+          console.log("NETWORK public room was visible; gameplay link to the other VM did not open.",await js("sessionQA.message"));
+        }
+      }
+      assert.equal(await js("audioStarts+cursorRequests"),0);
+      return;
+    }
     if(side==="host"){
       await click("Reopen room "+code);await wait("sessionQA.directory?.listed",50000);
       await wait('sessionQA.names.get("guest1")==="Cross-run guest"',150000);

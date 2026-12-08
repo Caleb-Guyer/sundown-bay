@@ -20,6 +20,21 @@ env:
   SUNDOWN_PIN_PLAYTEST: "1"
 
 jobs:
+  public-room-discovery:
+    name: Discover a public room across runners (${{ matrix.side }})
+    if: ${{ contains(github.event.head_commit.message, '[cross-run]') }}
+    needs: distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [host, guest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs overhead --cross-rooms --discover-rooms ${{ matrix.side }}
   revue:
     needs: distribution
     name: Visit Lantern Ridge and play both Hot Heels rooms in ${{ matrix.view }}

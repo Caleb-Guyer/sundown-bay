@@ -3,6 +3,7 @@
   "use strict";
   const length=Math.hypot(11,14),sn=11/length,cs=14/length,heading=Math.atan2(11,14);
   const center={x:178.5,z:265},clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const halfDeck=length/2,railOffset=5.78;
   const at=(s,u)=>({x:center.x+sn*s+cs*u,z:center.z+cs*s-sn*u});
   function local(x,z){const dx=x-center.x,dz=z-center.z;return {s:dx*sn+dz*cs,u:dx*cs-dz*sn};}
   const nearby=(x,z)=>x>136&&x<252&&z>208&&z<307;
@@ -112,11 +113,18 @@
       if(Math.abs(u)>8||Math.abs(s)>49||s*forward>=0||Math.abs(forward)<.4||Math.abs(s)<bound-.09)return Infinity;
       return Math.max(0,(Math.abs(s)-bound)/Math.abs(forward));
     }
-    roadOpenAt(x,z,r){
-      if(this.phase==="road"||!nearby(x,z))return true;
+    supportsRoad(x,z){
+      if(this.lift>.012||!nearby(x,z))return false;
       const {s,u}=local(x,z);
+      return Math.abs(s)<=halfDeck&&Math.abs(u)<=railOffset;
+    }
+    roadOpenAt(x,z,r){
+      if(!nearby(x,z))return true;
+      const {s,u}=local(x,z);
+      if(this.lift<=.012&&Math.abs(s)<halfDeck+r&&Math.abs(Math.abs(u)-railOffset)<.15+r)return false;
+      if(this.phase==="road")return true;
       if(Math.abs(u)>5.8+r)return true;
-      return !(this.gates>.35&&Math.abs(Math.abs(s)-13)<.22+r||this.lift>.012&&Math.abs(s)<length/2+r);
+      return !(this.gates>.35&&Math.abs(Math.abs(s)-13)<.22+r||this.lift>.012&&Math.abs(s)<halfDeck+r);
     }
     waterOpenAt(x,z){
       return this.phase==="water"||!nearby(x,z)||Math.abs(local(x,z).u)>7.1;

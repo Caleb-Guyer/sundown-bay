@@ -983,7 +983,8 @@
       if(animated)this.animated.add(name);
       if(animated&&window.BayPlayerMesh&&mesh instanceof BayPlayerMesh)this.actors.set(name,mesh);
       else this.actors.delete(name);
-      this.cpu.set(name,data);if(!this.lost)this.upload(name,data);
+      this.cpu.set(name,data);
+      if(!this.lost)this.upload(name,data,animated?this.models.get(name):null);
     }
     replaceSurface(name,data,fixed=false){
       if(!fixed)this.surfaces.add(name);

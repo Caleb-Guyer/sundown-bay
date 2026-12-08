@@ -2,7 +2,7 @@
    Room adverts arrive over connections from the actual room's signaling ID. */
 (() => {
   "use strict";
-  const label="sundown-rooms-v1",lease=45000;
+  const label="sundown-rooms-v1",notice=label+"-notice",lease=45000;
   const codeOk=c=>typeof c==="string"&&/^[A-HJ-NP-Z2-9]{8}$/.test(c);
   function iceConfig(){
     const servers=window.peerjs?.util?.defaultConfig?.iceServers||[{urls:"stun:stun.l.google.com:19302"}];
@@ -20,41 +20,82 @@
     const name=title(p.name);return name?{code:p.code,name,count:p.count}:null;
   }
   function serve(peer){
-    const hosts=new Map();
+    const hosts=new Map(),readers=new Set();
+    function rows(){
+      const rows=[];
+      for(const [id,h] of hosts){
+        if((!h.offerOnly&&!h.ch.open)||Date.now()-h.at>(h.offerOnly?30000:lease)){hosts.delete(id);continue;}
+        if(rows.length<100)rows.push(h.room);
+      }
+      return rows;
+    }
+    function changed(){
+      if(!readers.size)return;
+      const update={t:"rooms",rows:rows(),watch:true};
+      for(const reader of readers)if(reader.open)reader.send(update);
+    }
     peer.on("connection",ch=>{
       if(ch.label!==label){ch.close();return;}
       const code=ch.peer?.slice("sb-drive-".length);
+      function record(m,offerOnly){
+        if(!codeOk(code)||ch.peer!=="sb-drive-"+code)return null;
+        const r=room(m);if(!r||r.code!==code||(!hosts.has(code)&&hosts.size>=128))return null;
+        const previous=hosts.get(code);
+        // The first of two simultaneous Quickplay hosts keeps the room.
+        const join=m.match===true&&r.count===1?(previous?.join||(!previous&&rows().find(o=>o.code!==code&&o.count<8)?.code)):null;
+        hosts.set(code,{room:r,ch,at:Date.now(),offerOnly,join});
+        if(!previous||previous.room.count!==r.count||previous.room.name!==r.name)changed();
+        return {t:"listed",join:join||undefined};
+      }
+      // PeerJS delivers connection metadata with the offer, before ICE. Friends
+      // can discover a room even when neither can open a channel to the index.
+      const hello=ch.metadata;
+      let ack=hello?.t==="advert"?record(hello,true):null;
+      if(ch.connectionId&&(hello?.t==="list"||ack)){
+        const fallback=setTimeout(()=>{
+          if(peer.destroyed||peer.disconnected||ch.open)return;
+          const reply=peer.connect(ch.peer,{label:notice,serialization:"json",reliable:true,
+            metadata:{request:ch.connectionId,...(ack||{t:"rooms",rows:rows()})}});
+          const timeout=setTimeout(()=>reply.close(),6000);
+          reply.on("close",()=>clearTimeout(timeout));reply.on("error",()=>clearTimeout(timeout));
+        },2200);
+        ch.on("open",()=>clearTimeout(fallback));
+      }
       ch.on("data",m=>{
         if(m?.t==="list"){
-          const rows=[];
-          for(const [id,h] of hosts){
-            if(!h.ch.open||Date.now()-h.at>lease){hosts.delete(id);continue;}
-            if(rows.length<100)rows.push(h.room);
-          }
-          if(ch.open)ch.send({t:"rooms",rows});return;
+          if(m.watch===true)readers.add(ch);
+          if(ch.open)ch.send({t:"rooms",rows:rows(),watch:readers.has(ch)});return;
         }
-        if(m?.t!=="advert"||!codeOk(code)||ch.peer!=="sb-drive-"+code)return;
-        const r=room(m);if(!r||r.code!==code||(!hosts.has(code)&&hosts.size>=128))return;
-        hosts.set(code,{room:r,ch,at:Date.now()});ch.send({t:"listed"});
+        if(m?.t==="advert"){ack=record(m,false);if(ack)ch.send(ack);}
       });
-      ch.on("close",()=>{if(hosts.get(code)?.ch===ch)hosts.delete(code);});
+      ch.on("close",()=>{
+        readers.delete(ch);
+        const entry=hosts.get(code);
+        if(entry?.ch===ch&&!entry.offerOnly){hosts.delete(code);changed();}
+      });
     });
   }
-  function publish(Peer,broker,read,status){
+  function publish(Peer,broker,read,status,onMatch){
     let retired=false,boss=null,link=null,retry=0,pulse=0,listed=false;
     const listing=value=>{if(value!==listed){listed=value;status?.();}};
-    function advertise(){if(link?.open)link.send({...read(),t:"advert"});}
+    function advertise(){if(link?.open)link.send({...read(),t:"advert",match:!!onMatch});}
     function again(){
       if(retired||retry)return;
       retry=setTimeout(()=>{retry=0;elect();},750+Math.floor(Math.random()*950));
     }
     function connect(){
       if(retired)return;
-      const ch=broker.connect(BayFriendDirectory.id,{label,serialization:"json",reliable:true});link=ch;
+      const ch=broker.connect(BayFriendDirectory.id,{label,serialization:"json",reliable:true,
+        metadata:{...read(),t:"advert",match:!!onMatch}});link=ch;
       ch.on("open",()=>{if(retired||link!==ch)return;advertise();});
-      ch.on("data",m=>{if(!retired&&link===ch&&m?.t==="listed")listing(true);});
+      ch.on("data",m=>{if(!retired&&link===ch&&m?.t==="listed")confirm(m);});
       const dropped=()=>{if(link===ch){link=null;listing(false);again();}};
       ch.on("close",dropped);ch.on("error",dropped);
+    }
+    function confirm(m){
+      listing(true);
+      const match=onMatch;onMatch=null;
+      if(match&&codeOk(m.join)&&m.join!==read().code)match(m.join);
     }
     function elect(){
       if(retired||link?.open)return;
@@ -77,34 +118,55 @@
     pulse=setInterval(()=>{
       if(link?.open)advertise();else if(!retry){const old=link;link=null;old?.close();again();}
     },8000);
-    return {advertise,get listed(){return listed;},close(){
+    return {advertise,get listed(){return listed;},receiveNotice(ch){
+      if(ch.label!==notice)return false;
+      const m=ch.metadata;
+      if(!retired&&ch.peer===BayFriendDirectory.id&&m?.t==="listed"&&link?.connectionId===m.request)confirm(m);
+      ch.close();return true;
+    },close(){
       retired=true;clearInterval(pulse);clearTimeout(retry);
       const old=link;link=null;old?.close();boss?.destroy();boss=null;
     }};
   }
-  function browse(Peer){
-    let finish;
+  function browse(Peer,update){
+    let finish,watching=false;
     const result=new Promise((resolve,reject)=>{
-      const peer=new Peer(undefined,{debug:0,config:iceConfig()});let ended=false,connection;
+      const peer=new Peer(undefined,{debug:0,config:iceConfig()});let ended=false,connection,pulse=0,lastReply=0;
       const timer=setTimeout(()=>finish(null,Error("Public rooms took too long to answer. Try again or join by code.")),13000);
       finish=(rows,error)=>{
-        if(ended)return;ended=true;clearTimeout(timer);connection?.close();peer.destroy();
-        if(error)reject(error);else resolve(rows||[]);
+        if(ended)return;ended=true;clearTimeout(timer);clearInterval(pulse);connection?.close();peer.destroy();
+        if(watching){watching=false;if(error)update([],error);}
+        else if(error)reject(error);else resolve(rows||[]);
       };
       peer.on("error",e=>e.type==="peer-unavailable"?finish([]):finish(null,Error("The public room directory is unavailable.")));
+      peer.on("connection",ch=>{
+        const m=ch.metadata;
+        if(!ended&&ch.label===notice&&ch.peer===BayFriendDirectory.id&&connection?.connectionId===m?.request)receive(m,false);
+        ch.close();
+      });
       peer.on("open",()=>{
-        if(ended)return;connection=peer.connect(BayFriendDirectory.id,{label,serialization:"json",reliable:true});
-        connection.on("open",()=>connection.send({t:"list"}));
-        connection.on("data",m=>{
-          if(m?.t!=="rooms"||!Array.isArray(m.rows)||m.rows.length>100)return;
-          const entries=new Map();for(const r of m.rows){const row=room(r);if(row)entries.set(row.code,row);}
-          finish([...entries.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name)));
-        });
+        if(ended)return;connection=peer.connect(BayFriendDirectory.id,{label,serialization:"json",reliable:true,metadata:{t:"list"}});
+        connection.on("open",()=>connection.send({t:"list",watch:!!update}));
+        connection.on("data",m=>receive(m,m?.watch===true));
         connection.on("close",()=>finish(null,Error("The directory host left. Refresh public rooms.")));
         connection.on("error",()=>finish(null,Error("The public room directory is unavailable.")));
       });
+      function receive(m,canWatch){
+          if(m?.t!=="rooms"||!Array.isArray(m.rows)||m.rows.length>100)return;
+          const entries=new Map();for(const r of m.rows){const row=room(r);if(row)entries.set(row.code,row);}
+          const rows=[...entries.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));
+          if(!update||!canWatch){finish(rows);return;}
+          clearTimeout(timer);lastReply=Date.now();
+          if(watching)update(rows);else{
+            watching=true;resolve(rows);
+            pulse=setInterval(()=>{
+              if(Date.now()-lastReply>25000){finish(null,Error("The public directory stopped responding."));return;}
+              if(connection.open)connection.send({t:"list",watch:true});
+            },12000);
+          }
+      }
     });
-    return {result,close:()=>finish([])};
+    return {result,get watching(){return watching;},close:()=>finish([])};
   }
   window.BayFriendDirectory={id:"sb-public-rooms-v2",title,room,iceConfig,publish,browse};
 })();

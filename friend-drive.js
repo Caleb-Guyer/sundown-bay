@@ -116,10 +116,15 @@
       this.links=new Map();this.peers=new Map();this.priorPoses=new Map();this.names=new Map();this.localId="";
       this.sharedPeers=new Set();this.confirmedRoom=false;
       this.roomName="Ocean Drive";this.name="";this.publicRoom=false;this.directory=null;this.listing=null;this.rows=null;
+      this.searchId=0;this.wantsRows=false;
       try{this.name=playerName(localStorage.getItem("sundownBay.driverName.v1"));}catch{}
     }
     close(message=""){
       this.epoch++;this.timer&&clearTimeout(this.timer);this.timer=0;this.cancelGather?.();this.cancelGather=null;
+      if(this.reconnectTimer)clearTimeout(this.reconnectTimer);
+      if(this.searchTimer)clearTimeout(this.searchTimer);
+      this.reconnectTimer=this.searchTimer=0;
+      this.signalingLost=false;this.quick=null;this.wantsRows=false;
       this.directory?.close();this.directory=null;this.listing?.close();this.listing=null;this.rows=null;this.publicRoom=false;
       const pc=this.pc,ch=this.channel;this.pc=this.channel=null;
       const links=[...this.links.values()];this.links.clear();this.peers.clear();this.priorPoses.clear();this.names.clear();this.localId="";
@@ -143,19 +148,22 @@
       }catch{}
       return this.lobby(room.code,room.role==="host",publicRoom);
     }
-    async lobby(code,reopen=false,publicRoom=false){
+    async lobby(code,reopen=false,publicRoom=false,quick=null){
       const host=code===undefined||reopen;
       const requested=code===undefined?"":joinCode(code);
       if(code!==undefined&&!requested)throw Error("Enter your friend’s eight-character code or paste the invite link.");
       this.close();const epoch=this.epoch;
-      this.lastFailedLobby="";
+      this.lastFailedLobby="";this.quick=quick;
       this.role=host?"host":"guest";this.localId=host?"host":"guest1";this.publicRoom=host&&publicRoom;
       this.phase="working";this.message=host?"Opening your lobby…":"Joining the drive…";this.change();
       const id=requested||Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>alphabet[b%alphabet.length]).join("");
       if(!host)this.lobbyId=id;
-      const fail=m=>{if(this.epoch===epoch){this.lastFailedLobby=host?"":requested;this.close(m);}};
+      const fail=(m,retry=false)=>{if(this.epoch===epoch){
+        if(retry&&!host&&this.quick&&!this.confirmedRoom){this.joinQuick(this.quick);return;}
+        this.lastFailedLobby=host?"":requested;this.close(m);
+      }};
       let hasSignaling=false;
-      this.timer=setTimeout(()=>fail(hasSignaling?"Couldn’t reach the host on this network. Try the same Wi-Fi or another network.":"Lobby service timed out. Try a fresh code or the manual invitation."),25000);
+      this.timer=setTimeout(()=>fail(hasSignaling?"Couldn’t reach the host on this network. Try the same Wi-Fi or another network.":"Lobby service timed out. Try a fresh code or the manual invitation.",hasSignaling),25000);
       try{
         const Peer=await loadBroker();if(this.epoch!==epoch)return;
         const config=BayFriendDirectory.iceConfig();
@@ -167,6 +175,7 @@
         const peer=new Peer(host?"sb-drive-"+id:undefined,{debug:0,config});
         this.broker=peer;
         const attach=conn=>{
+          if(this.epoch===epoch&&host&&this.directory?.receiveNotice?.(conn))return;
           if(this.epoch!==epoch||conn.label!=="sundown-drive-v1"){conn.close();return;}
           if(host&&conn.peer&&[...this.links.values()].some(ch=>ch.peer===conn.peer)){conn.close();return;}
           const id=host?slots.find(slot=>!this.links.has(slot)):"host";
@@ -177,41 +186,87 @@
             send:raw=>conn.send(raw),close:()=>conn.close()};
           this.bindRoom(ch,id);conn.on("open",()=>ch.onopen?.());conn.on("data",data=>ch.onmessage?.({data}));
           conn.on("close",()=>ch.onclose?.());conn.on("error",()=>ch.onerror?.());
+          if(host)this.directory?.advertise();
         };
+        let backoff=750;
+        if(host)peer.on("disconnected",()=>{
+          if(this.epoch!==epoch||!this.lobbyId||peer.destroyed)return;
+          this.directory?.close();this.directory=null;this.signalingLost=true;
+          this.message="Reconnecting your room so more friends can join…";this.change();
+          clearTimeout(this.reconnectTimer);
+          this.reconnectTimer=setTimeout(()=>{if(this.epoch===epoch&&peer.disconnected&&!peer.destroyed)peer.reconnect();},backoff);
+          backoff=Math.min(8000,backoff*2);
+        });
         peer.on("error",e=>{
-          if(host&&this.lobbyId&&e.type==="peer-unavailable")return;
+          if(host&&this.lobbyId&&["peer-unavailable","network","socket-error","socket-closed","server-error"].includes(e.type))return;
           fail(e.type==="peer-unavailable"?"That lobby is closed. Check the code with your friend.":
-            reopen&&e.type==="unavailable-id"?"That room code is in use. Create a lobby for a new code.":"Lobby service unavailable. A manual invitation is also available.");
+            reopen&&e.type==="unavailable-id"?"That room code is in use. Create a lobby for a new code.":"Lobby service unavailable. A manual invitation is also available.",e.type==="peer-unavailable");
         });
         peer.on("connection",conn=>{if(host)attach(conn);else conn.close();});
         peer.on("open",()=>{
           if(this.epoch!==epoch)return;
           hasSignaling=true;
-          if(host){clearTimeout(this.timer);this.lobbyId=id;this.phase="lobby";this.names.set("host",this.name||"Host");
+          if(host){clearTimeout(this.timer);this.lobbyId=id;this.signalingLost=false;backoff=750;
+            if(this.phase!=="connected")this.phase="lobby";
+            this.names.set("host",this.name||"Host");
             this.message="Share the link or read your friend this code.";
             this.saveHostRoom();if(this.publicRoom)rememberRoom(id,"host");
-            if(this.publicRoom)this.directory=BayFriendDirectory.publish(Peer,peer,()=>this.advert(),()=>this.change());
+            if(this.publicRoom){
+              const match=this.quick?.match?code=>{
+                if(this.epoch===epoch&&this.phase==="lobby"&&!this.links.size)this.joinQuick({codes:[code],match:false});
+              }:null;
+              this.quick=null;
+              this.directory=BayFriendDirectory.publish(Peer,peer,()=>this.advert(),()=>this.change(),match);
+            }
             this.change();}
           else attach(peer.connect("sb-drive-"+id,{label:"sundown-drive-v1",serialization:"json",reliable:true}));
         });
       }catch(e){fail(e.message||"Couldn’t open the lobby.");}
     }
-    advert(){return {code:this.lobbyId,name:this.roomName,count:1+[...this.links.values()].filter(c=>c.readyState==="open").length};}
+    advert(){return {code:this.lobbyId,name:this.roomName,count:1+this.links.size};}
     saveHostRoom(){
       if(this.role!=="host"||!this.lobbyId)return;
       try{localStorage.setItem("sundownBay.hostRoom.v2",JSON.stringify({code:this.lobbyId,name:this.roomName,public:this.publicRoom}));}catch{}
     }
-    async browse(quick=false){
+    joinQuick(plan){
+      const code=plan.codes.shift();
+      return this.lobby(code,false,!code,plan);
+    }
+    stopBrowsing(){
+      if(!this.wantsRows&&!this.listing&&this.phase!=="browsing"&&!this.rows)return;
+      this.searchId++;this.listing?.close();this.listing=null;this.rows=null;this.wantsRows=false;
+      if(this.searchTimer)clearTimeout(this.searchTimer);this.searchTimer=0;
+      this.phase="idle";this.message="";
+    }
+    async browse(quick=false,refresh=false){
+      if(this.searchTimer)clearTimeout(this.searchTimer);this.searchTimer=0;
       this.listing?.close();this.listing=null;
-      const epoch=++this.epoch;this.rows=null;this.phase="browsing";this.message="Looking for public rooms…";this.change();
+      const epoch=this.epoch,search=++this.searchId,current=()=>epoch===this.epoch&&search===this.searchId;
+      this.wantsRows=!quick;
+      if(!refresh){this.rows=null;this.phase="browsing";this.message="Looking for public rooms…";this.change();}
+      const refreshLater=()=>{if(this.wantsRows&&current())
+        this.searchTimer=setTimeout(()=>{if(current())this.browse(false,true);},3500+Math.random()*1500);};
       try{
-        const Peer=await loadBroker();if(epoch!==this.epoch)return;
-        const listing=BayFriendDirectory.browse(Peer);this.listing=listing;
-        const rows=await listing.result;if(epoch!==this.epoch)return;
-        this.listing=null;this.rows=rows;this.phase="idle";this.message=rows.length?"Public rooms":"No public rooms are open.";
-        if(quick){const row=rows.find(r=>r.count<8);return row?this.lobby(row.code):this.lobby(undefined,false,true);}
+        const Peer=await loadBroker();if(!current())return;
+        const updated=(rows,error)=>{
+          if(!current())return;
+          if(error){this.listing=null;this.rows=[];this.message="Reconnecting to public rooms…";refreshLater();}
+          else{
+            if(this.rows?.length===rows.length&&rows.every((r,i)=>{
+              const previous=this.rows[i];return previous.code===r.code&&previous.name===r.name&&previous.count===r.count;
+            }))return;
+            this.rows=rows;this.message=rows.length?"Public rooms":"No public rooms are open.";
+          }
+          this.change();
+        };
+        const listing=BayFriendDirectory.browse(Peer,quick?null:updated);this.listing=listing;
+        const rows=await listing.result;if(!current())return;
+        if(!listing.watching)this.listing=null;
+        this.rows=rows;this.phase="idle";this.message=rows.length?"Public rooms":"No public rooms are open.";
+        if(quick){const codes=rows.filter(r=>r.count<8).slice(0,3).map(r=>r.code);return this.joinQuick({codes,match:!codes.length});}
+        if(!listing.watching)refreshLater();
         this.change();
-      }catch(e){if(epoch===this.epoch){this.listing=null;this.phase="idle";this.message=e.message;this.change();}}
+      }catch(e){if(current()){this.listing=null;this.phase="idle";this.message=e.message;if(!quick){this.rows=[];refreshLater();}this.change();}}
     }
     rename(name){
       const clean=playerName(name);if(!clean)return false;this.name=clean;
@@ -254,6 +309,7 @@
         this.links.delete(id);this.names.delete(id);this.peers.delete(id);this.priorPoses.delete(id);this.onPeerLeave?.(id);
         this.sharedPeers.delete(id);
         if(this.role!=="host"){
+          if(!this.confirmedRoom&&this.quick){this.joinQuick(this.quick);return;}
           if(!this.confirmedRoom)this.lastFailedLobby=this.lobbyId;
           this.close(this.confirmedRoom?"Your friend disconnected.":"Couldn’t connect to the host. Check that the room is open and try the same Wi-Fi.");
           return;
@@ -355,7 +411,10 @@
         for(const who of this.names.keys())if(!names.has(who)){this.peers.delete(who);this.priorPoses.delete(who);this.onPeerLeave?.(who);}
         this.names=names;this.syncPrimary();this.change();return;
       }
-      if(m.t==="full"&&this.role==="guest"&&sender==="host"){this.lastFailedLobby=this.lobbyId;this.close("That room has eight players. Choose another public room or try again.");return;}
+      if(m.t==="full"&&this.role==="guest"&&sender==="host"){
+        if(this.quick&&!this.confirmedRoom){this.joinQuick(this.quick);return;}
+        this.lastFailedLobby=this.lobbyId;this.close("That room has eight players. Choose another public room or try again.");return;
+      }
       if(m.t==="p"&&validPose(m)){
         let id=sender||this.primary();
         if(sender==="host"&&!this.confirmedRoom){rememberRoom(this.lobbyId,"guest");this.confirmedRoom=true;}
