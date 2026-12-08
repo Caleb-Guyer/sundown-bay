@@ -49,6 +49,9 @@ async function borrow(host,wait){
   await host.read(`{const v=BayPalmaPaddock.people.find(p=>p.number===14).car;
     Object.assign(palmaWatch.walker,BayDriving.world(v,-1.9,0),{yaw:v.yaw});}`);
   await host.tap("KeyE");await wait(host,"palmaWatch.driver?.garageKey==='palma-grid/14'");
+  // The bay slopes away from the timing hut. Hold the handbrake while the
+  // host waits in the city for the three guests to dial the room code.
+  await host.key("keyDown","Space");
   assert(await host.read("palmaWatch.driver.palmaBorrowed"));
 }
 
@@ -66,9 +69,12 @@ async function check(host,rider,watcher,{wait,click,menu}){
     assert(!await p.read("JSON.parse(localStorage.getItem('sundownBay.v1'))?.pitBook?.['palma-grid/14']"));
   }
   await changeCamera(watcher);await wait(watcher,'!document.querySelector("#world").hidden');
-  const watchRear=`{const v=${sharedCar},spot=BayDriving.world(v,.45,-4.4);
-    Object.assign(palmaWatch.walker,spot,{yaw:Math.atan2(v.x-spot.x,v.z-spot.z)});}`;
-  await watcher.read(watchRear);await watcher.tap("KeyZ");
+  // The timing shelter is west of the active bays. A fixed observer can watch
+  // both the drive and the empty hatch without standing on the pit apron.
+  const faceHatch=`{const v=${sharedCar},p=palmaWatch.walker;p.yaw=Math.atan2(v.x-p.x,v.z-p.z);}`;
+  const timingShelter=(p,x)=>p.read(`Object.assign(palmaWatch.walker,{x:${x},z:680.3,y:BayNorthCounty.floor(${x},680.3)});`+faceHatch);
+  await timingShelter(watcher,66);await watcher.tap("KeyZ");
+  await watcher.tap("KeyX");
   await wait(watcher,"JSON.parse(localStorage.getItem('sundownBay.camera')).foot===true");
   await rider.read(`{const v=${sharedCar};Object.assign(palmaWatch.walker,BayDriving.world(v,1.85,-.1),{yaw:v.yaw});}`);
   await wait(watcher,"palmaWatch.streetFrames>0");await wait(rider,"palmaWatch.overheadFrames>0");
@@ -79,17 +85,20 @@ async function check(host,rider,watcher,{wait,click,menu}){
   for(const p of [host,watcher])await wait(p,`sharedFleet.occupant(${sharedCar},"passenger")===${JSON.stringify(riderId)}`);
   const start=await host.read(`({x:${sharedCar}.x,z:${sharedCar}.z})`);
   const moved=`Math.hypot(${sharedCar}.x-(${start.x}),${sharedCar}.z-(${start.z}))>2`;
+  await host.key("keyUp","Space");
   await host.key("keyDown","KeyW");
   try{await wait(host,moved);}finally{await host.key("keyUp","KeyW");}
   await host.key("keyDown","Space");
-  try{for(const p of [host,rider,watcher])await wait(p,moved+"&&Math.abs("+sharedCar+".speed)<1");}
-  finally{await host.key("keyUp","Space");}
-  await watcher.read(watchRear);await watcher.tap("KeyX");
-  const parkedFrame=await watcher.read("palmaWatch.streetFrames");
-  await wait(watcher,"palmaWatch.streetFrames>"+(parkedFrame+2));
-  await rider.capture("meetup-palma-number-overhead.jpg");await watcher.capture("meetup-palma-number-street.jpg");
-  await rider.tap("KeyE");await wait(rider,'s.local.kind==="foot"&&document.querySelector("#mode").textContent==="On foot"');
-  await host.tap("KeyE");await wait(host,'s.local.kind==="foot"&&document.querySelector("#mode").textContent==="On foot"');
+  try{
+    for(const p of [host,rider,watcher])await wait(p,moved+"&&Math.abs("+sharedCar+".speed)<.3");
+    await watcher.read(faceHatch);await watcher.tap("KeyX");
+    const parkedFrame=await watcher.read("palmaWatch.streetFrames");
+    await wait(watcher,"palmaWatch.streetFrames>"+(parkedFrame+2));
+    await rider.capture("meetup-palma-number-overhead.jpg");await watcher.capture("meetup-palma-number-street.jpg");
+    await rider.tap("KeyE");await wait(rider,'s.local.kind==="foot"&&document.querySelector("#mode").textContent==="On foot"');
+    await timingShelter(rider,64);
+    await host.tap("KeyE");await wait(host,'s.local.kind==="foot"&&document.querySelector("#mode").textContent==="On foot"');
+  }finally{await host.key("keyUp","Space");}
   for(const [p,view] of [[rider,"overheadFrames"],[watcher,"streetFrames"]]){
     await wait(p,`!sharedFleet.occupant(${sharedCar},"driver")&&!sharedFleet.occupant(${sharedCar},"passenger")`);
     const before=await p.read("palmaWatch."+view);

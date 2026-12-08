@@ -186,19 +186,18 @@ module.exports=async function({js,send,tap,site}){
     await settings(guest,guestMenu);await click(guest,"Route to meetup");
     await until(guest,"window.observedTarget?.kind==='friend-meetup'");
     await click(js,"Cancel meetup");await click(js,"Return to city");await until(guest,restored);
-    // The previous meetup ends in the middle of a live intersection. Start this
-    // independent map-follow check on the open playing surface at Sol Beach.
+    // Follow a pedestrian along the Ocean Drive sidewalk, within road GPS range.
     const startWalk=await js(`(()=>{
-      const site=BayCourtPlaces.sites.find(p=>p.id==="sol"),center=BayCourtPlaces.worldPoint(site,0,4.7);
-      const x=center.x-3*Math.sin(walkHeading),z=center.z-3*Math.cos(walkHeading);
-      Object.assign(drivingHero,{x,y:center.y,z});return {x,z};
+      const x=156,z=-58;Object.assign(drivingHero,{x,z,yaw:0});return {x,z};
     })()`);
+    await tap("KeyX");await until(js,"Math.cos(walkHeading)>.995");
     await until(guest,`Math.hypot(driveObservation.remote.x-(${startWalk.x}),driveObservation.remote.z-(${startWalk.z}))<.8`);
     await settings(guest,guestMenu);await click(guest,"Mark friend on GPS");
     await until(guest,"window.observedTarget?.kind==='friend'");
     await guestMenu();await until(guest,'!!document.querySelector(".pause-canvas")');
     const friendMarker="mapObservation.marks.find(m=>m.type==='friend')?.pin";
     const mark=await guest("({x:("+friendMarker+").x,z:("+friendMarker+").z})");
+    await until(guest,`window.drawnRoute?.length&&Math.hypot(drawnRoute.at(-1).x-(${mark.x}),drawnRoute.at(-1).z-(${mark.z}))<1`);
     const forward={code:"KeyW",key:"w",windowsVirtualKeyCode:87};
     try{
       await send("Input.dispatchKeyEvent",{type:"keyDown",...forward});

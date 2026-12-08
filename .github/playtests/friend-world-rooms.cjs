@@ -38,6 +38,14 @@ async function check({host,mover,spectator,wait,click,menu}){
   for(const p of [host,mover,spectator])await click(p,"Return to city");
   try{
     for(const p of [host,mover,spectator])await wait(p,'window.sharedFleet?.live&&s.local?.kind==="foot"&&!s.local.paused');
+    // Two guests are about to board beside the default spawn. Watch from the
+    // Ocean Drive sidewalk, clear of the curbside car's departure.
+    await host.read(`{const step=BayRescue.Service.prototype.step;
+      BayRescue.Service.prototype.step=function(dt,e){
+        Object.assign(e.hero,{x:156.5,z:-27});
+        BayRescue.Service.prototype.step=step;return step.apply(this,arguments);
+      };}`);
+    await wait(host,"Math.hypot(s.local.x-156.5,s.local.z+27)<.3");
     await wait(host,'[...sharedFleet.vehicles.values()].some(v=>v.path&&Math.abs(v.speed)>2)');
     const ambient=await host.read('(()=>{const [id,v]=[...sharedFleet.vehicles].find(([,v])=>v.path&&Math.abs(v.speed)>2);return {id,x:v.x,z:v.z,kind:v.kind};})()');
     for(const p of [mover,spectator]){
