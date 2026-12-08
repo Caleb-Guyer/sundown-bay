@@ -186,7 +186,7 @@ module.exports.cross=async function cross({js,tap,send}){
   await js(`BayFriendDirectory.id=${JSON.stringify(directory)};
     window.linkQA=[];window.peerQA=[];
     function inspect(ch,way){
-      const record={way,label:ch.label,who:ch.peer,ice:[],received:[],candidates:[]};linkQA.push(record);
+      const record={way,label:ch.label,who:ch.peer,notice:ch.metadata?.t,ice:[],received:[],candidates:[]};linkQA.push(record);
       const watch=setInterval(async()=>{
         const pc=ch.peerConnection;if(!pc)return;
         const state=pc.iceConnectionState;if(record.ice.at(-1)!==state)record.ice.push(state);
@@ -201,7 +201,12 @@ module.exports.cross=async function cross({js,tap,send}){
       ch.on("data",m=>{const type=typeof m==="string"?JSON.parse(m).t:m.t;if(!record.received.includes(type))record.received.push(type);});
     }
     let wrappedPeer;Object.defineProperty(window,"Peer",{configurable:true,get:()=>wrappedPeer,set:P=>{
-      wrappedPeer=class extends P{constructor(...args){super(...args);const p={asked:args[0],opened:false,errors:[]};
+      wrappedPeer=class extends P{constructor(...args){
+        if(${process.argv.includes("--discover-rooms")}&&args[0]===BayFriendDirectory.id){
+          // This test's directory can receive signaling offers but has no viable ICE candidates.
+          args[1]={...args[1],config:{...args[1].config,iceTransportPolicy:"relay",iceServers:[]}};
+        }
+        super(...args);const p={asked:args[0],opened:false,errors:[]};
         peerQA.push(p);this.on("open",id=>{p.opened=true;});this.on("error",e=>{p.errors.push(e.type);});this.on("connection",ch=>inspect(ch,"in"));}
         connect(...args){const ch=super.connect(...args);inspect(ch,"out");return ch;}};}});
     for(const k of ["browse","lobby","tick"]){const f=BayFriendDrive.Session.prototype[k];
@@ -256,11 +261,13 @@ module.exports.cross=async function cross({js,tap,send}){
         await click("Reopen room "+code);await wait("sessionQA.directory?.listed",50000);
         console.log("PASS public host published its room",code);
         const end=Date.now()+130000;
-        while(Date.now()<end&&!await js('sessionQA.names.get("guest1")==="Cross-run guest"'))await pause(500);
-        if(await js('sessionQA.names.get("guest1")==="Cross-run guest"'))await pause(3000);
+        while(Date.now()<end&&!await js('linkQA.some(c=>c.label==="sundown-drive-v1"&&c.received.includes("hello"))'))await pause(500);
+        await pause(2500);
       }else{
         const row=choice("Cross-run signal check · 1/8 · "+code);
         await wait(row,100000);
+        assert(await js('linkQA.some(c=>c.way==="in"&&c.label==="sundown-rooms-v1-notice"&&c.notice==="rooms")'),
+          "The guest must receive the public list as a signaling reply while the index data channel is blocked");
         console.log("PASS a physically separate runner saw the host's name and code in the open public Multiplayer tab",code);
         await js(row+".click()");
         await wait('sessionQA.names.get("host")==="Cross-run host"||sessionQA.lastFailedLobby==='+JSON.stringify(code),40000);

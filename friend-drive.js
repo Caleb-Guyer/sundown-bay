@@ -198,7 +198,7 @@
           backoff=Math.min(8000,backoff*2);
         });
         peer.on("error",e=>{
-          if(host&&this.lobbyId&&["peer-unavailable","network","socket-error","socket-closed","server-error"].includes(e.type))return;
+          if(host&&this.lobbyId&&["peer-unavailable","webrtc","network","socket-error","socket-closed","server-error"].includes(e.type))return;
           fail(e.type==="peer-unavailable"?"That lobby is closed. Check the code with your friend.":
             reopen&&e.type==="unavailable-id"?"That room code is in use. Create a lobby for a new code.":"Lobby service unavailable. A manual invitation is also available.",e.type==="peer-unavailable");
         });

@@ -76,7 +76,7 @@
     });
   }
   function publish(Peer,broker,read,status,onMatch){
-    let retired=false,boss=null,link=null,retry=0,pulse=0,listed=false;
+    let retired=false,boss=null,link=null,retry=0,pulse=0,listed=false,lastAck=0;
     const listing=value=>{if(value!==listed){listed=value;status?.();}};
     function advertise(){if(link?.open)link.send({...read(),t:"advert",match:!!onMatch});}
     function again(){
@@ -87,13 +87,15 @@
       if(retired)return;
       const ch=broker.connect(BayFriendDirectory.id,{label,serialization:"json",reliable:true,
         metadata:{...read(),t:"advert",match:!!onMatch}});link=ch;
-      ch.on("open",()=>{if(retired||link!==ch)return;advertise();});
+      let opened=false;
+      ch.on("open",()=>{if(retired||link!==ch)return;opened=true;advertise();});
       ch.on("data",m=>{if(!retired&&link===ch&&m?.t==="listed")confirm(m);});
-      const dropped=()=>{if(link===ch){link=null;listing(false);again();}};
+      // An offer still has a signaling receipt in flight if its data channel never opened.
+      const dropped=()=>{if(link===ch&&opened){link=null;listing(false);again();}};
       ch.on("close",dropped);ch.on("error",dropped);
     }
     function confirm(m){
-      listing(true);
+      lastAck=Date.now();listing(true);
       const match=onMatch;onMatch=null;
       if(match&&codeOk(m.join)&&m.join!==read().code)match(m.join);
     }
@@ -116,12 +118,13 @@
     }
     elect();
     pulse=setInterval(()=>{
+      if(listed&&Date.now()-lastAck>30000)listing(false);
       if(link?.open)advertise();else if(!retry){const old=link;link=null;old?.close();again();}
     },8000);
     return {advertise,get listed(){return listed;},receiveNotice(ch){
       if(ch.label!==notice)return false;
       const m=ch.metadata;
-      if(!retired&&ch.peer===BayFriendDirectory.id&&m?.t==="listed"&&link?.connectionId===m.request)confirm(m);
+      if(!retired&&ch.peer===BayFriendDirectory.id&&m?.t==="listed"&&m.request&&link?.connectionId===m.request)confirm(m);
       ch.close();return true;
     },close(){
       retired=true;clearInterval(pulse);clearTimeout(retry);
@@ -138,32 +141,36 @@
         if(watching){watching=false;if(error)update([],error);}
         else if(error)reject(error);else resolve(rows||[]);
       };
-      peer.on("error",e=>e.type==="peer-unavailable"?finish([]):finish(null,Error("The public room directory is unavailable.")));
+      peer.on("error",e=>{
+        if(e.type==="webrtc"&&connection&&!watching)return;
+        if(e.type==="peer-unavailable")finish([]);else finish(null,Error("The public room directory is unavailable."));
+      });
       peer.on("connection",ch=>{
         const m=ch.metadata;
-        if(!ended&&ch.label===notice&&ch.peer===BayFriendDirectory.id&&connection?.connectionId===m?.request)receive(m,false);
+        if(!ended&&ch.label===notice&&ch.peer===BayFriendDirectory.id&&m?.request&&connection?.connectionId===m.request)receive(m,false);
         ch.close();
       });
       peer.on("open",()=>{
         if(ended)return;connection=peer.connect(BayFriendDirectory.id,{label,serialization:"json",reliable:true,metadata:{t:"list"}});
         connection.on("open",()=>connection.send({t:"list",watch:!!update}));
         connection.on("data",m=>receive(m,m?.watch===true));
-        connection.on("close",()=>finish(null,Error("The directory host left. Refresh public rooms.")));
-        connection.on("error",()=>finish(null,Error("The public room directory is unavailable.")));
+        // Before the first reply, the server can still answer our offer over signaling.
+        connection.on("close",()=>{if(watching)finish(null,Error("The directory host left."));});
+        connection.on("error",()=>{if(watching)finish(null,Error("The public room directory is unavailable."));});
       });
       function receive(m,canWatch){
-          if(m?.t!=="rooms"||!Array.isArray(m.rows)||m.rows.length>100)return;
-          const entries=new Map();for(const r of m.rows){const row=room(r);if(row)entries.set(row.code,row);}
-          const rows=[...entries.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));
-          if(!update||!canWatch){finish(rows);return;}
-          clearTimeout(timer);lastReply=Date.now();
-          if(watching)update(rows);else{
-            watching=true;resolve(rows);
-            pulse=setInterval(()=>{
-              if(Date.now()-lastReply>25000){finish(null,Error("The public directory stopped responding."));return;}
-              if(connection.open)connection.send({t:"list",watch:true});
-            },12000);
-          }
+        if(m?.t!=="rooms"||!Array.isArray(m.rows)||m.rows.length>100)return;
+        const entries=new Map();for(const r of m.rows){const row=room(r);if(row)entries.set(row.code,row);}
+        const rows=[...entries.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));
+        if(!update||!canWatch){finish(rows);return;}
+        clearTimeout(timer);lastReply=Date.now();
+        if(watching)update(rows);else{
+          watching=true;resolve(rows);
+          pulse=setInterval(()=>{
+            if(Date.now()-lastReply>25000){finish(null,Error("The public directory stopped responding."));return;}
+            if(connection.open)connection.send({t:"list",watch:true});
+          },12000);
+        }
       }
     });
     return {result,get watching(){return watching;},close:()=>finish([])};
