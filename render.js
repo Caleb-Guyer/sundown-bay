@@ -954,7 +954,8 @@
       gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,64,64,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,grain);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.generateMipmap(gl.TEXTURE_2D);
       gl.activeTexture(gl.TEXTURE2);
-      this.printSlots=[{texture:gl.createTexture(),source:null,used:0}];this.printTick=0;this.boundPrint=this.printSlots[0];
+      this.printSlots=[{texture:gl.createTexture(),source:null,used:0}];this.staticPrints=new WeakMap();
+      this.printTick=0;this.boundPrint=this.printSlots[0];
       gl.bindTexture(gl.TEXTURE_2D,this.boundPrint.texture);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
@@ -1358,9 +1359,9 @@
       gl.enable(gl.STENCIL_TEST);gl.stencilFunc(gl.EQUAL,0,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.INCR);gl.uniform1f(this.u.castOnly,1);return true;
     }
     endShadow(){this.casting=false;const gl=this.gl;gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.STENCIL_TEST);gl.uniform1f(this.u.castOnly,0);}
-    drawEffect(name,x=0,y=0,z=0,yaw=0,pitch=0){
+    drawEffect(name,x=0,y=0,z=0,yaw=0,pitch=0,roll=0){
       this.effectPass=true;
-      try{this.draw(name,x,y,z,yaw,pitch);}finally{this.effectPass=false;}
+      try{this.draw(name,x,y,z,yaw,pitch,roll);}finally{this.effectPass=false;}
     }
     drawGhost(name,x,y,z,yaw){
       if(this.rasterActive){this.raster.draw(name,x,y,z,yaw,0,0,.2,null,0,.5);return;}
@@ -1415,28 +1416,33 @@
       const gl=this.gl,eye=this.basis.camera;gl.uniform4f(this.u.waterParams,eye.x,eye.z,t,1);
       this.drawEffect("bay-water");gl.uniform4f(this.u.waterParams,0,0,0,0);
     }
-    drawPrint(name,canvas,revision,x,y,z,yaw,tiltX=0){
-      if(this.rasterActive){this.raster.print(name,canvas,revision,x,y,z,yaw,tiltX);return;}
+    drawPrint(name,canvas,revision,x,y,z,yaw,tiltX=0,tiltZ=0){
+      if(this.rasterActive){this.raster.print(name,canvas,revision,x,y,z,yaw,tiltX,tiltZ);return;}
       const model=this.models.get(name)||this.loadModel?.(name);
       if(!this.gl||this.lost||!model)return;
       const gl=this.gl;
       // A window print and the moving curb television can share one street view.
       // Retain a few surfaces so changing which one is drawn only changes a binding.
-      let slot=this.printSlots.find(s=>s.source===canvas);
+      const fixed=canvas.pixels?this.staticPrints:null;
+      let slot=fixed?fixed.get(canvas):this.printSlots.find(s=>s.source===canvas);
       // A hidden shop window or street TV need not upload its next edition.
       // Animated bounds are refreshed by draw() before they can be culled.
-      if((!slot||slot.revision!==revision)&&!model.poseChanged&&!this.inFrame(model.bounds,x,y,z,yaw,tiltX,0))return;
+      if((!slot||slot.revision!==revision)&&!model.poseChanged&&!this.inFrame(model.bounds,x,y,z,yaw,tiltX,tiltZ))return;
       if(!slot){
-        slot=this.printSlots.find(s=>!s.source);
-        if(!slot&&this.printSlots.length<4){slot={texture:gl.createTexture()};this.printSlots.push(slot);}
-        if(!slot)slot=this.printSlots.reduce((a,b)=>a.used<b.used?a:b);
+        if(fixed){slot={texture:gl.createTexture()};fixed.set(canvas,slot);}
+        else{
+          slot=this.printSlots.find(s=>!s.source);
+          if(!slot&&this.printSlots.length<4){slot={texture:gl.createTexture()};this.printSlots.push(slot);}
+          if(!slot)slot=this.printSlots.reduce((a,b)=>a.used<b.used?a:b);
+        }
       }
       slot.used=++this.printTick;
       const changed=slot.source!==canvas||slot.revision!==revision;
       if(this.boundPrint!==slot||changed){
         gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,slot.texture);this.boundPrint=slot;
         if(changed){
-          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
+          if(canvas.pixels)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,canvas.width,canvas.height,0,gl.RGBA,gl.UNSIGNED_BYTE,canvas.pixels);
+          else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
           const mip=canvas.width>0&&!(canvas.width&(canvas.width-1))&&canvas.height>0&&!(canvas.height&(canvas.height-1));
           if(mip)gl.generateMipmap(gl.TEXTURE_2D);
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
@@ -1445,7 +1451,7 @@
         }
         gl.activeTexture(gl.TEXTURE0);
       }
-      gl.uniform1f(this.u.showPrint,1);this.drawEffect(name,x,y,z,yaw,tiltX);gl.uniform1f(this.u.showPrint,0);
+      gl.uniform1f(this.u.showPrint,1);this.drawEffect(name,x,y,z,yaw,tiltX,tiltZ);gl.uniform1f(this.u.showPrint,0);
     }
     drawSearchlight(name){
       if(this.rasterActive){this.raster.draw(name,0,0,0,0,0,0,.78,null,0,.25);return;}

@@ -149,6 +149,25 @@
     }
     return group.lods[level]=Uint32Array.from(out);
   }
+  function sampledPrint(source,revision){
+    const bytes=source.pixels.byteOffset%4?source.pixels.slice():source.pixels;
+    let w=source.width,h=source.height;
+    let colors=new Uint32Array(bytes.buffer,bytes.byteOffset,w*h);
+    const levels=[{w,h,colors}];
+    // A portrait seen from the back of the room may span just six pixels.
+    // Filter its source once so eyes and lips stay stable as the dancer turns.
+    while(w>1&&h>1&&!(w%2)&&!(h%2)){
+      const nw=w/2,nh=h/2,next=new Uint32Array(nw*nh);
+      for(let y=0;y<nh;y++)for(let x=0;x<nw;x++){
+        const i=2*(y*w+x),a=colors[i],b=colors[i+1],c=colors[i+w],d=colors[i+w+1];
+        const rb=(((a&0xff00ff)+(b&0xff00ff)+(c&0xff00ff)+(d&0xff00ff))>>>2)&0xff00ff;
+        const green=(((a&0xff00)+(b&0xff00)+(c&0xff00)+(d&0xff00))>>>2)&0xff00;
+        next[y*nw+x]=0xff000000|rb|green;
+      }
+      w=nw;h=nh;colors=next;levels.push({w,h,colors});
+    }
+    return {...levels[0],levels,revision};
+  }
   class StreetRaster{
     constructor(canvas,softwareDisplay=false){
       this.canvas=canvas;
@@ -284,7 +303,7 @@
         if(groups.length>1&&!view.inFrame(group,x,y,z,yaw,tilt,roll))continue;
         const gap=d-r,detailRange=view.softwareDisplay?gap*1.22:gap;
         // Each ambulance lens is smaller than the trim cutoff but still flashes across the street.
-        const lod=changing||detailRange<7||responseLamp&&gap<40?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
+        const lod=changing||detailRange<7||this.texture?.levels||responseLamp&&gap<40?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
         const indices=group.lods[lod]||meshIndices(group,lod),fog=clamp((gap-58)/400,0,.55),light=1-fog;
         const packed=!!group.offsets,stride=packed?1:3;
         // Adjacent faces often share their paint. Distance and lamps are constant within this group.
@@ -344,7 +363,8 @@
       const dzdx=((zb-za)*dy-(zc-za)*(by-ay))/area,dzdy=((bx-ax)*(zc-za)-(cx-ax)*(zb-za))/area;
       const long=(cx-ax)/dy,upper=by>ay?(bx-ax)/(by-ay):0,lower=cy>by?(cx-bx)/(cy-by):0;
       const depth=this.depth,pixels=this.pixels;
-      const texture=this.texture,beam=blend<0;let ua,va,ux,uy,vx,vy;
+      let texture=this.texture,ua,va,ux,uy,vx,vy;
+      const beam=blend<0;
       if(texture||beam){
         ua=a[3]*za;
         const ub=b[3]*zb-ua,uc=c[3]*zc-ua;
@@ -354,6 +374,12 @@
         va=a[4]*za;
         const vb=b[4]*zb-va,vc=c[4]*zc-va;
         vx=(vb*dy-vc*(by-ay))/area;vy=((bx-ax)*vc-(cx-ax)*vb)/area;
+        if(texture.levels){
+          const span=Math.max(Math.abs(ux-a[3]*dzdx)*texture.w,Math.abs(uy-a[3]*dzdy)*texture.w,
+            Math.abs(vx-a[4]*dzdx)*texture.h,Math.abs(vy-a[4]*dzdy)*texture.h)/za;
+          const level=clamp(Math.floor(Math.log2(Math.max(1,span))+.35),0,texture.levels.length-1);
+          texture=texture.levels[level];
+        }
       }
       for(let row=start;row<end;row++){
         const sy=row+.5,l=ax+(sy-ay)*long,r=sy<by?ax+(sy-ay)*upper:bx+(sy-by)*lower;
@@ -406,16 +432,16 @@
       probe.visible=false;this.texture=probe;
       try{this.draw(name,x,y,z,yaw);return probe.visible;}finally{this.texture=previous;}
     }
-    print(name,canvas,revision,x,y,z,yaw,tilt){
+    print(name,canvas,revision,x,y,z,yaw,tilt,roll=0){
       const model=this.view.models.get(name)||this.view.loadModel?.(name);
-      if(!model||!this.view.inFrame(model.bounds,x,y,z,yaw,tilt,0))return;
+      if(!model||!this.view.inFrame(model.bounds,x,y,z,yaw,tilt,roll))return;
       let slot=this.prints.get(canvas);
       if(!slot||slot.revision!==revision){
         const w=Math.min(192,canvas.width),h=Math.max(1,Math.round(canvas.height*w/canvas.width));if(!w)return;
-        slot={w,h,revision,canvas,colors:null};this.prints.set(canvas,slot);
+        slot=canvas.pixels?sampledPrint(canvas,revision):{w,h,revision,canvas,colors:null};this.prints.set(canvas,slot);
       }
       this.texture=slot;
-      try{this.draw(name,x,y,z,yaw,tilt);}finally{this.texture=null;}
+      try{this.draw(name,x,y,z,yaw,tilt,roll);}finally{this.texture=null;}
     }
     readPrint(slot){
       // A moving screen can be in the camera frustum but completely behind a

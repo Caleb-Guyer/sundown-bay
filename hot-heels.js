@@ -543,11 +543,64 @@
     return ["F · Slide","A/D move · Q/C angle "+(g.angle*5)+"° · Power "+Math.round(power(g)*100)+"% · "+
       (g.vic?"Red "+g.score+" · Vic "+g.house:"Puck "+(g.pucks.length+1)+"/3")];
   }
+  // Two counts between marks. Each line sets the place on the disc, facing,
+  // left and right hand cues, depth of the knee bend, and where to look.
+  const danceMarks=[
+    [[-.64,-.28,"waist","collar",.03,.23],[.04,.12,"sweep","cheek",.06,-.28],
+     [.70,.49,"offer","waist",.13,-.52],[.36,.81,"collar","high",.03,-.65],
+     [-.19,1.28,"cheek","rail",.09,-.78],[-.66,1.05,"sweep","rail",.16,-.62],
+     [-.93,.29,"high","waist",.03,-.21],[-.88,-.12,"cheek","offer",.06,.28]],
+    [[.72,-1.14,"waist","rail",.04,.69],[.41,-1.02,"cheek","rail",.09,.68],
+     [.03,-.80,"collar","rail",.22,.56],[-.22,-.62,"offer","rail",.26,.35],
+     [-.03,-.44,"reach","collar",.10,.40],[.27,-.09,"cheek","waist",.03,-.24],
+     [.66,-.34,"sweep","high",.06,.17],[.82,-.92,"collar","rail",.04,.55]],
+    [[-.60,.08,"sweep","waist",.04,-.30],[-.18,.58,"high","collar",.04,-.46],
+     [.33,1.49,"high","high",.06,-.67],[.68,2.72,"collar","high",.03,-.71],
+     [.95,-2.30,"rail","cheek",.10,.66],[.54,-1.30,"rail","sweep",.17,.71],
+     [-.08,-.49,"reach","collar",.05,.43],[-.51,.02,"waist","offer",.08,-.27]]
+  ];
+  const handCues={waist:[.22,1.04,.09],collar:[.08,1.45,.19],cheek:[.135,1.62,.16],
+    high:[.22,1.86,-.025],sweep:[.56,1.39,.13],offer:[.36,1.22,.34],reach:[.23,1.42,.42]};
+  function easeDance(u){u=Math.max(0,Math.min(1,u));return u*u*(3-2*u);}
+  function mixDance(a,b,q){return a+(b-a)*q;}
+  function turnDance(a,b,q){return a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*q;}
+  const floorMarks=danceMarks.map((score,i)=>score.map(([arc,facing],j)=>{
+    const x=poles[i]+.48*Math.sin(arc),z=3-.48*Math.cos(arc),yaw=Math.PI+facing;
+    return [-1,1].map(s=>{
+      const width=s*(i===1?.19:.17),toe=.042*s*(j%2?1:-1);
+      return [x+width*Math.cos(yaw)+toe*Math.sin(yaw),z-width*Math.sin(yaw)+toe*Math.cos(yaw),yaw+s*.16];
+    });
+  }));
   function position(i,t){
-    const beat=t*Math.PI*.92+i*2.2,step=Math.sin(beat*.5+i);
-    const turn=i===2?beat+.34*Math.sin(beat*2):i===1?-beat*.78:beat;
-    return {x:poles[i]+Math.sin(turn)*.48,z:3+Math.cos(turn)*.48,
-      y:(i===1?.90:1.36)+(i===1?.38:.53)*step,yaw:turn+Math.PI/2,pitch:(i===1?.20:.32)*Math.sin(beat*2)};
+    const count=t*1.8+[0,1.25,2.5][i],bar=Math.floor(count/2),j=bar%8,next=(j+1)%8,u=count/2-bar;
+    const a=danceMarks[i][j],b=danceMarks[i][next],q=easeDance(u);
+    const pulse=count*Math.PI,hipBeat=Math.sin(pulse),shoulderBeat=Math.sin(pulse-.7);
+    const yaw=Math.PI+turnDance(a[1],b[1],q),cs=Math.cos(yaw),sn=Math.sin(yaw);
+    const feet=floorMarks[i][j].map((from,k)=>{
+      const to=floorMarks[i][next][k],first=(j+i)%2===k;
+      const progress=easeDance((u-(first?.015:.51))/.47);
+      return {x:mixDance(from[0],to[0],progress),z:mixDance(from[1],to[1],progress),
+        y:.055+[.09,.055,.145][i]*Math.sin(progress*Math.PI)**2,yaw:turnDance(from[2],to[2],progress)};
+    });
+    const sway=hipBeat*[.073,.044,.055][i],x=(feet[0].x+feet[1].x)/2+sway*cs,z=(feet[0].z+feet[1].z)/2-sway*sn;
+    const local=(wx,wz)=>[(wx-x)*cs-(wz-z)*sn,(wx-x)*sn+(wz-z)*cs];
+    for(const f of feet){const [lx,lz]=local(f.x,f.z);f.x=lx;f.z=lz;}
+    const [railX,railZ]=local(poles[i],3),dip=mixDance(a[4],b[4],q);
+    const waistY=-.073-dip-.022*(1-Math.cos(pulse*2));
+    const pitch=.035+dip*.57+.074*Math.sin(pulse-.5),roll=-shoulderBeat*[.116,.093,.10][i];
+    function hand(cue,side){
+      if(cue==="rail")return [railX,1.43+.085*Math.cos(pulse*.5),railZ];
+      const [hx,hy,hz]=handCues[cue];
+      return [side*hx-(hy-.91)*Math.sin(roll),hy+waistY+.023*Math.sin(pulse+side*.6),hz+(hy-.91)*Math.sin(pitch)];
+    }
+    const wrists=[-1,1].map((s,k)=>{
+      const from=hand(a[k+2],s),to=hand(b[k+2],s),sweep=easeDance((u-.055*k)/(.93-.03*k));
+      return from.map((coord,axis)=>mixDance(coord,to[axis],sweep));
+    });
+    const blink=(t+i*1.39)%(3.87+i*.37);
+    return {x,z,y:.46,yaw,pitch,dance:{feet,wrists,waistY,roll,pitch,time:t,
+      look:mixDance(a[5],b[5],easeDance(Math.min(1,u*1.17)))+.083*Math.sin(pulse-.86),
+      nod:-pitch*.58+.052*Math.cos(pulse-.63),tiltHead:-roll*.64+.055*Math.sin(pulse*.5+i),blink:blink<.125}};
   }
   function install(model){
     model("heels/shop",g=>{
@@ -627,14 +680,16 @@
       const name="heels/performer"+i,skin=["#ae785b","#815444","#c38d71"][i],cloth=["#544c68","#3b5c67","#66526a"][i];
       model(name+"/body",g=>{
         g.cyl(0,1.21,0,.23,.18,.57,8,shirt);g.box(-.085,1.30,.175,.14,.04,.036,"#f8d89f");
-        g.cyl(0,1.64,0,.157,.13,.31,8,skin);g.cyl(0,1.80,-.02,.168,.16,.12,8,cloth);
-        g.cyl(0,1.86,-.02,i===1?.22:.155,.12,i===2?.14:.07,9,cloth);
+        g.cyl(0,1.519,-.024,.059,.068,.135,10,skin);
         g.cyl(0,.99,0,.193,.19,.13,8,cloth);g.box(0,1.025,.161,.065,.055,.035,"#eacd92");
       });
+      model(name+"/head",g=>BayRevueFaces.head(g,i));
+      model(name+"/face",g=>BayRevueFaces.face(g,i));
       model(name+"/sleeve",g=>g.pole([0,0,0],[0,-.28,0],.075,shirt,7));
       model(name+"/hand",g=>{g.pole([0,0,0],[0,-.25,0],.049,skin,7);g.box(0,-.255,0,.086,.09,.06,skin);});
       model(name+"/leg",g=>g.pole([0,0,0],[0,-.43,0],.088,cloth,7));
-      model(name+"/shin",g=>{g.pole([0,0,0],[0,-.39,0],.069,cloth,7);g.box(0,-.39,.064,.145,.095,.255,"#efe3c3");});
+      model(name+"/shin",g=>g.pole([0,0,0],[0,-.39,0],.069,cloth,7));
+      model(name+"/shoe",g=>g.box(0,0,.064,.145,.11,.255,"#efe3c3"));
     }
   }
   function occupants(room,t){
@@ -643,15 +698,16 @@
     room.actors.forEach((actor,i)=>{
       if(actor.down)return;
       if(i<3){
-        const pose=position(i,t),from=actor.rejoin;
+        const from=actor.rejoin;
+        if(!from&&actor.dance?.time===t)return;
+        const pose=position(i,t);
         if(from){
           from.time+=dt;const step=Math.min(1,from.time/from.duration),mix=step*step*(3-2*step);
           pose.x=from.x+(pose.x-from.x)*mix;pose.z=from.z+(pose.z-from.z)*mix;
           pose.yaw=from.yaw+Math.atan2(Math.sin(pose.yaw-from.yaw),Math.cos(pose.yaw-from.yaw))*mix;
           if(step===1)actor.rejoin=null;
         }
-        Object.assign(actor,pose,{y:.33});
-        actor.danceBeat=t*3.1+i*2.09;
+        Object.assign(actor,pose,{y:stageHeight(pose.x,pose.z)});
       }
       else{
         const home=regulars[i-3],atRail=room.game?.vic&&actor.name==="Vic";
@@ -670,6 +726,17 @@
     });return room.actors;
   }
   const restedCast=new WeakMap();
+  const contactVerts=new WeakMap();
+  function contactPoints(mesh){
+    let points=contactVerts.get(mesh);
+    if(points)return points;
+    points=[];const seen=new Set();
+    for(let k=0;k<mesh.length;k+=6){
+      const x=mesh[k],y=mesh[k+1],z=mesh[k+2],key=x+","+y+","+z;
+      if(!seen.has(key)){seen.add(key);points.push(x,y,z);}
+    }
+    contactVerts.set(mesh,points);return points;
+  }
   function stageHeight(x,z){
     if(Math.abs(x)>4.825||z<1.58||z>5.08)return 0;
     const dx=x-Math.max(-1,Math.min(1,Math.round(x/2.6)))*2.6;
@@ -680,46 +747,80 @@
     for(const [key,ox,oy,oz,yaw,pitch,roll] of parts){
       const mesh=view.cpu?.get(key);if(!mesh)continue;
       const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),cr=Math.cos(roll),sr=Math.sin(roll);
-      for(let k=0;k<mesh.length;k+=6){
-        const x=mesh[k],y=mesh[k+1],z=mesh[k+2],py=y*cp-z*sp,pz=y*sp+z*cp,rx=x*cr-py*sr;
-        const floor=stageHeight(ox+rx*cy+pz*sy,oz-rx*sy+pz*cy);
-        lift=Math.max(lift,floor-(oy+x*sr+py*cr));
+      function support(surface){
+        const xyz=contactPoints(surface);
+        for(let k=0;k<xyz.length;k+=3){
+          const x=xyz[k],y=xyz[k+1],z=xyz[k+2],py=y*cp-z*sp,pz=y*sp+z*cp,rx=x*cr-py*sr;
+          const floor=stageHeight(ox+rx*cy+pz*sy,oz-rx*sy+pz*cy);
+          lift=Math.max(lift,floor-(oy+x*sr+py*cr));
+        }
       }
+      support(mesh);
+      // The curved portrait includes the nose in front of the solid skull.
+      const face=key.endsWith("/head")&&view.cpu.get(key.slice(0,-4)+"face");
+      if(face)support(face);
     }
     return Number.isFinite(lift)?lift:0;
   }
+  // Aim a two-link limb at a planted foot or a wrist mark. The bend guide
+  // sends the knees forward and the elbows outward, including during turns.
+  function bendDanceLimb(dx,dy,dz,upper,lower,gx,gy,gz){
+    const raw=Math.max(.0001,Math.hypot(dx,dy,dz)),reach=Math.min(upper+lower-.0001,Math.max(Math.abs(upper-lower)+.0001,raw));
+    const x=dx/raw,y=dy/raw,z=dz/raw,dot=gx*x+gy*y+gz*z;
+    gx-=dot*x;gy-=dot*y;gz-=dot*z;
+    const along=(upper*upper-lower*lower+reach*reach)/(2*reach);
+    const away=Math.sqrt(Math.max(0,upper*upper-along*along))/Math.max(.0001,Math.hypot(gx,gy,gz));
+    const ex=x*along+gx*away,ey=y*along+gy*away,ez=z*along+gz*away;
+    return [-Math.atan2(ez,Math.hypot(ex,ey)),Math.atan2(ex,-ey),
+      -Math.atan2(z*reach-ez,Math.hypot(x*reach-ex,y*reach-ey)),Math.atan2(x*reach-ex,ey-y*reach)];
+  }
   function dancer(view,i,t,p){
-    const d=p.down,fall=d?.fall,rise=d?BayStreetAction.rising(d):0;
+    const d=p.down,fall=d?.fall,rise=d?BayStreetAction.rising(d):0,blend=fall?Math.min(1,d.age/.18)*(1-rise):0;
+    const phrase=p.dance||position(i,t).dance,name="heels/performer"+i,head=name+"/head";
+    const closed=d?.dead||fall&&blend>.7||phrase.blink;
+    function paint(row){
+      view.draw(...row);
+      if(row[0]===head)view.drawPrint?.(name+"/face",BayRevueFaces.texture(i,closed),0,...row.slice(1));
+    }
     const resting=fall?.settled&&!rise,cached=resting&&restedCast.get(d);
-    if(cached&&cached.revision===fall.revision){for(const row of cached.rows)view.draw(...row);return;}
-    const name="heels/performer"+i,beat=d?(p.danceBeat??i):t*3.1+i*2.09,sway=Math.sin(beat);
-    const tilt=d?BayStreetAction.tilt(p):0,bank=(fall?.roll||0)*(1-rise)+.045*sway;
-    const base=stageHeight(p.x,p.z)+.027*(1-Math.cos(beat*2)),sn=Math.sin(p.yaw),cs=Math.cos(p.yaw);
-    const rows=d?[]:null;
-    function part(id,x,y,z,pitch,roll){
-      const row=[name+"/"+id,p.x+x*cs+z*sn,base+y,p.z+z*cs-x*sn,p.yaw,pitch,roll];
-      if(rows)rows.push(row);else view.draw(...row);
+    if(cached&&cached.revision===fall.revision){for(const row of cached.rows)paint(row);return;}
+    const tilt=(d?BayStreetAction.tilt(p):0)+phrase.pitch*(1-blend),bank=(fall?.roll||0)*(1-rise)+phrase.roll*(1-blend);
+    const base=stageHeight(p.x,p.z),sn=Math.sin(p.yaw),cs=Math.cos(p.yaw),rows=d?[]:null;
+    function part(id,at,pitch,roll,yaw=p.yaw){
+      const row=[name+"/"+id,p.x+at[0]*cs+at[2]*sn,base+at[1],p.z+at[2]*cs-at[0]*sn,yaw,pitch,roll];
+      if(rows)rows.push(row);else paint(row);
     }
-    // Rotate the joint with the torso, then attach the next mesh to the
-    // actual end of its parent segment in the renderer's pitch/roll order.
-    function limb(upper,lower,x,y,length,pitch,spread,bend,twist){
-      const h=y*Math.cos(tilt),ax=x*Math.cos(bank)-h*Math.sin(bank),ay=x*Math.sin(bank)+h*Math.cos(bank),az=y*Math.sin(tilt);
-      pitch+=tilt;spread+=bank;
-      part(upper,ax,ay,az,pitch,spread);
+    function joint(x,height,pitch,roll){
+      const dy=height-.91,h=dy*Math.cos(pitch);
+      return [x*Math.cos(roll)-h*Math.sin(roll),.91+phrase.waistY+x*Math.sin(roll)+h*Math.cos(roll),dy*Math.sin(pitch)];
+    }
+    function end(at,length,pitch,roll){
       const down=length*Math.cos(pitch);
-      part(lower,ax+down*Math.sin(spread),ay-down*Math.cos(spread),az-length*Math.sin(pitch),pitch+bend,spread+twist);
+      return [at[0]+down*Math.sin(roll),at[1]-down*Math.cos(roll),at[2]-length*Math.sin(pitch)];
     }
-    part("body",0,0,0,tilt,bank);
-    const blend=fall?Math.min(1,d.age/.18)*(1-rise):0;
-    for(const s of [-1,1]){
-      const hip=s*sway*.36,arm=.64+s*.4*sway,spread=s*(.48+.29*Math.cos(beat+.6));
-      const legKick=fall?(fall.joints[s<0?2:3]-.24)*.68:hip,armKick=fall?fall.joints[s<0?0:1]:arm;
-      limb("leg","shin",s*.105,.91,.43,hip+(legKick-hip)*blend,0,-.50*Math.max(0,-s*sway),0);
-      limb("sleeve","hand",s*.197,1.44,.28,arm+(armKick-arm)*blend,spread,-1.08,s*.12);
+    part("body",joint(0,0,tilt,bank),tilt,bank);
+    part("head",joint(0,1.57,tilt,bank),tilt+phrase.nod*(1-blend),bank+phrase.tiltHead*(1-blend),p.yaw+phrase.look*(1-blend));
+    for(let k=0;k<2;k++){
+      const side=k*2-1,foot=phrase.feet[k];
+      for(const leg of [true,false]){
+        const x=side*(leg?.105:.197),h=leg?.91:1.44,at=joint(x,h,tilt,bank);
+        const aim=fall?joint(x,h,phrase.pitch,phrase.roll):at;
+        const upper=leg?.43:.28,lower=leg?.39:.25,to=leg?[foot.x,foot.y,foot.z]:phrase.wrists[k];
+        let [upPitch,upRoll,lowPitch,lowRoll]=bendDanceLimb(to[0]-aim[0],to[1]-aim[1],to[2]-aim[2],upper,lower,side*(leg?.11:1),leg?0:-.3,leg?1:-.55);
+        if(fall){
+          const kick=fall.joints[leg?k+2:k];
+          upPitch=turnDance(upPitch,tilt+kick,blend);upRoll=turnDance(upRoll,bank+side*(leg?.15:.58),blend);
+          lowPitch=turnDance(lowPitch,tilt+kick+(leg?.48:-.97),blend);lowRoll=turnDance(lowRoll,upRoll,blend);
+        }
+        part(leg?"leg":"sleeve",at,upPitch,upRoll);
+        const mid=end(at,upper,upPitch,upRoll);
+        part(leg?"shin":"hand",mid,lowPitch,lowRoll);
+        if(leg)part("shoe",end(mid,lower,lowPitch,lowRoll),lowPitch*blend,lowRoll*blend,turnDance(foot.yaw,p.yaw,blend));
+      }
     }
     if(rows){
       const offset=stageContact(view,rows)+(fall?.lift||0)+.002;
-      for(const row of rows){row[2]+=offset;view.draw(...row);}
+      for(const row of rows){row[2]+=offset;paint(row);}
       if(resting&&view.cpu?.has(name+"/body"))restedCast.set(d,{rows,revision:fall.revision});
     }
   }
@@ -1029,10 +1130,20 @@
       const p=cast[i];c.fillStyle="#dfb378";c.beginPath();c.arc(poles[i],3,.82,0,Math.PI*2);c.fill();
       if(p.down){person(p,["#ae785b","#815444","#c38d71"][i],uppers[i],["#544c68","#3b5c67","#66526a"][i]);continue;}
       c.save();c.translate(p.x,p.z);c.rotate(-p.yaw);
-      const swing=Math.sin(t*3.1+i*2.09);
-      c.strokeStyle=uppers[i];c.lineWidth=.14;c.beginPath();c.moveTo(-.44,-.1+swing*.18);c.lineTo(-.16,.02);c.lineTo(.16,.02);c.lineTo(.44,-.1-swing*.18);c.stroke();
+      const phrase=p.dance;
+      for(const f of phrase.feet){
+        c.save();c.translate(f.x,f.z);c.rotate(p.yaw-f.yaw);c.fillStyle="#efe3c3";
+        c.beginPath();c.ellipse(0,.064,.073,.127,0,0,2*Math.PI);c.fill();c.restore();
+      }
+      for(let k=0;k<2;k++){
+        const side=k*2-1,[x,,z]=phrase.wrists[k],elbow=side*.22+x*.33;
+        c.lineCap="round";c.strokeStyle=uppers[i];c.lineWidth=.14;
+        c.beginPath();c.moveTo(side*.17,.01);c.lineTo(elbow,z*.45-.055);c.stroke();
+        c.strokeStyle=["#ae785b","#815444","#c38d71"][i];c.lineWidth=.092;
+        c.beginPath();c.moveTo(elbow,z*.45-.055);c.lineTo(x,z);c.stroke();
+      }
       c.fillStyle=uppers[i];c.beginPath();c.ellipse(0,0,.245,.164,0,0,2*Math.PI);c.fill();
-      c.fillStyle=["#684c47","#514548","#77584e"][i];c.beginPath();c.arc(0,.026,.143,0,2*Math.PI);c.fill();
+      c.fillStyle=["#684c47","#514548","#77584e"][i];c.beginPath();c.ellipse(-phrase.roll*.61,.026+phrase.pitch*.60,.143,.13,-phrase.look,0,2*Math.PI);c.fill();
       c.restore();
     }
     for(const p of guests)person(p,...p.colors);

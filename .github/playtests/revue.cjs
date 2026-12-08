@@ -17,6 +17,14 @@ module.exports=async function revue({js,key,tap,send,verify,boot,quiet,snap,mode
       }
       return streetList.apply(this,arguments);};
     const beginView=BayView.prototype.begin;BayView.prototype.begin=function(){const result=beginView.apply(this,arguments);q.view=this;return result;};
+    const print=BayView.prototype.drawPrint;BayView.prototype.drawPrint=function(name,surface,version,x,y,z,yaw){
+      const result=print.apply(this,arguments);
+      if(q.watchStage&&name==="heels/performer1/face"){
+        const eye=this.basis?.camera,point=eye&&this.project(x,y,z);
+        if(point&&point.depth>0&&point.depth<4&&point.x>0&&point.x<innerWidth&&point.y>0&&point.y<innerHeight&&
+          Math.cos(yaw-eye.yaw)<-.65&&surface?.width>0)q.frontalFrames=(q.frontalFrames||0)+1;
+      }
+      return result;};
     const draw=BayHotHeels.prompt;BayHotHeels.prompt=(r,h,...args)=>{q.club=r;q.head=h;return draw(r,h,...args);};
     const traverse=BayRooftops.Traversal.prototype.step;BayRooftops.Traversal.prototype.step=function(dt,h){
       const a=this.action,result=traverse.apply(this,arguments);q.traversal=this;
@@ -172,6 +180,12 @@ module.exports=async function revue({js,key,tap,send,verify,boot,quiet,snap,mode
   await walk(0,-3.81);await js("q.club.yaw=Math.atan2(BayHotHeels.roomX(q.ride.z)-q.club.x,BayHotHeels.roomZ(q.ride.x)-q.club.z);q.curbCar=null;true");
   await verify("q.curbCar===q.ride.model&&BayHotHeels.swing>1.3");
   console.log("Parked outside Hot Heels",await js("({car:[q.ride.x,q.ride.z],door:[q.club.x,q.club.z],view:q.club.yaw})"));await snap("neon-curb");
+  if(mode==="street"){
+    await walk(0,1.12);
+    await js("Object.assign(q.club,{yaw:0,pitch:.18});q.watchStage=true;true");
+    await verify("q.frontalFrames>=2",20000);await snap("front-rail");
+    await js("q.watchStage=false;true");
+  }
   const portraitWall=async()=>{await walk(0,-1.86);await walk(-2.45,-1.86);await walk(-2.45,-3.81);await tap("KeyF");};
   await portraitWall();
   await verify("document.querySelector('.sol-print')?.getAttribute('aria-label').includes('Copper curls, Wink')");

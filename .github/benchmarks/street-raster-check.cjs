@@ -63,6 +63,18 @@ projectFilm(2);assert.equal(reads,1);assert.equal(middle(),dye);
 begin();projectFilm(2);assert.equal(reads,1);assert.equal(middle(),dye);
 begin();renderer.draw("near");backingColor[0]=0xff568a14;projectFilm(3);
 assert.equal(reads,1);begin();projectFilm(3);assert.equal(reads,2);assert.equal(middle(),backingColor[0]);
+// A face card has its original pixel data and follows the head's full rotation.
+const portrait={width:8,height:8,pixels:new Uint8Array(8*8*4)};
+for(let i=0;i<64;i++)portrait.pixels.set(i%8<4?[246,101,23,255]:[43,71,198,255],4*i);
+view.cpu.set("cheek",Float32Array.of(-.25,-.10,0,0,1,0,.26,-.10,0,1,1,0,0,.18,0,.5,0,0));
+view.models.set("cheek",{count:3,bounds:{x:0,y:.04,z:0,r:.34}});
+begin();renderer.print("cheek",portrait,0,0,0,1.3,0,.08,0);
+const upright=renderer.pixels.slice(),slot=renderer.prints.get(portrait);
+assert(upright.some(v=>v===0xff1765f6)&&upright.some(v=>v===0xffc6472b));
+begin();renderer.print("cheek",portrait,0,0,0,1.3,0,.08,.72);
+assert.notDeepEqual(renderer.pixels,upright,"rolling the head also rolls its face");
+assert.equal(renderer.prints.get(portrait),slot);assert.equal(slot.levels.at(-1).w,1);
+assert.equal(reads,2,"static RGBA art never reads canvas pixels");
 require(path.join(source,"coast-art.js"));
 begin();renderer.draw("near");const dry=renderer.pixels.slice(),depth=renderer.depth.slice();
 BayCoastArt.streetRain(renderer,{rain:0},1,0);assert.deepEqual(renderer.pixels,dry);
