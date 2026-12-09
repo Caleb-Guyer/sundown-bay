@@ -9,11 +9,11 @@
   const nearRail=r=>dist(r,rail)<1.65;
   const nearService=r=>dist(r,service)<1.25;
   const nearRoomDoor=(r,exit)=>exit==="alley"?nearService(r):dist(r,front)<1.32;
-  function walking(t,stride=0,offer=0,seated=0){
+  function walking(t,stride=0,offer=0,seated=0,yaw=0){
     const swing=Math.sin(t*7)*stride;
     return {time:t,waistY:-.05-.62*seated,look:.045*Math.sin(t*1.3),pitch:.04+seated*.08,roll:.015*swing,
       nod:.02*Math.cos(t*2.3),tiltHead:-.06*offer,blink:t%4.2<.12,
-      feet:[-1,1].map(s=>({x:s*.105,z:.18*s*swing+.27*seated,y:.057+.065*Math.max(0,s*swing),yaw:0})),
+      feet:[-1,1].map(s=>({x:s*.105,z:.18*s*swing+.27*seated,y:.057+.065*Math.max(0,s*swing),yaw})),
       wrists:[[-.23,.99+.045*swing,.035+.17*swing],[.225-.14*offer,1.01+.26*offer,.05+.42*offer-.16*swing]]};
   }
   function interior(r,a,t,dt){
@@ -35,7 +35,7 @@
     a.curtainWalk=true;a.y=.34*ease((a.z-1.39)/.38);
     a.keyOffer=take?Math.max(0,1-Math.max(0,handing-.48)*2):0;
     if(state==="encore")a.keyOffer=1;
-    a.dance=walking(t,d>.08?1:0,a.keyOffer);return true;
+    a.dance=walking(t,d>.08?1:0,a.keyOffer,0,a.yaw);return true;
   }
   function curtain(r,t){
     if(!r.lastDanceStage){delete r.lastDanceCurtainAt;return Infinity;}
@@ -115,7 +115,7 @@
   }
   function streetActor(view,model,pose,t,ground){
     if(!pose)return;
-    const a={...pose,y:ground+(pose.seatY||0),dance:walking(t,pose.stride,0,pose.seated)};
+    const a={...pose,y:ground+(pose.seatY||0),dance:walking(t,pose.stride,0,pose.seated,pose.yaw)};
     BayHotHeels.drawNessa(view,model,t,a);
   }
   const wall={x:14.24,y:1.75,z:52.2},filmSize=240;

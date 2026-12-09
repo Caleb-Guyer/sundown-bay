@@ -3,7 +3,19 @@ const assert=require("node:assert/strict");
 module.exports=async function lastDanceSolo({js,key,tap,verify,boot,quiet,snap}){
   const observe=`{
     const camera=BayCamera.prototype.update;
-    BayCamera.prototype.update=function(out,subject,car){q.rig=this;q.driver=car;return camera.apply(this,arguments);};
+    BayCamera.prototype.update=function(out,subject,car){
+      q.rig=this;q.driver=car;
+      const result=camera.apply(this,arguments),bike=q.story?.run?.bike;
+      if(q.pressCamera&&bike&&car===q.coupe){
+        const dx=car.x-bike.x,dz=car.z-bike.z,span=Math.max(1,Math.hypot(dx,dz)),boom=span*.64+2.8;
+        const x=(car.x+bike.x)/2,z=(car.z+bike.z)/2,y=q.ground(x,z);
+        // A camera on the far lane sees both profiles. From directly in front
+        // of the coupe the pursuing motorcycle can disappear behind its roof.
+        out.x=x+boom*(dx*.24-dz)/span;out.z=z+boom*(dz*.24+dx)/span;out.y=y+2.3;
+        out.yaw=Math.atan2(x-out.x,z-out.z);out.pitch=Math.atan2(y+1-out.y,Math.hypot(out.x-x,out.z-z));out.focal=1.56;
+      }
+      return result;
+    };
     const artists=BayHotHeels.occupants;
     BayHotHeels.occupants=function(r,t){q.club=r;return artists.apply(this,arguments);};
     const advance=BayLastDance.Show.prototype.step;
@@ -19,7 +31,15 @@ module.exports=async function lastDanceSolo({js,key,tap,verify,boot,quiet,snap})
     };
     const bikes=BayView.prototype.drawStreetList;
     BayView.prototype.drawStreetList=function(list){
-      if(list.some(p=>p[0]==="moto-local/late-edition"))q.bikeFrames=(q.bikeFrames||0)+1;
+      const rider=list.find(p=>p[0]==="moto-local/late-edition");
+      if(rider){
+        q.bikeFrames=(q.bikeFrames||0)+1;
+        if(q.pressCamera){
+          const photo=this.project(rider[1],rider[2]+.8,rider[3]),coupe=this.project(q.coupe.x,q.ground(q.coupe.x,q.coupe.z)+.85,q.coupe.z);
+          if([photo,coupe].every(p=>p&&p.x>.09*innerWidth&&p.x<.91*innerWidth&&p.y>.14*innerHeight&&p.y<.79*innerHeight)
+            &&Math.abs(photo.x-coupe.x)>innerWidth*.19)q.pressFrames=(q.pressFrames||0)+1;
+        }
+      }
       return bikes.apply(this,arguments);
     };
   }`;
@@ -60,8 +80,9 @@ module.exports=async function lastDanceSolo({js,key,tap,verify,boot,quiet,snap})
     await tap("KeyF");await verify("q.story.run.phase==='boarding'&&q.nessa&&q.nessa.seated<.3");
     await verify("q.coupe.revueDoor>.15||q.story.run.phase==='getaway'");
     await snap("last-dance-boarding");await verify("q.story.run.phase==='getaway'&&q.nessa?.seated===1&&q.bikeFrames>0");
-    await js("q.rig.reset(q.coupe,Math.PI);q.rig.lastLook=1e8;true");
-    await verify("q.story.run.bike?.exposure>1||q.story.run.photo");await snap("last-dance-photographer");
+    await js("q.pressCamera=true;true");
+    await verify("q.pressFrames>=2&&(q.story.run.bike?.exposure>1||q.story.run.photo)");await snap("last-dance-photographer");
+    await js("q.pressCamera=false;true");
     await verify("q.story.run.photo&&"+book+"?.poster?.plate===q.coupe.plate",40000);
     const actual=await js("({kind:q.coupe.kind,color:q.coupe.color,plate:q.coupe.plate})");
     assert.deepEqual(await js(book+".poster"),actual);

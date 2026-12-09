@@ -85360,11 +85360,11 @@ window.BayRevueInk=[
   const nearRail=r=>dist(r,rail)<1.65;
   const nearService=r=>dist(r,service)<1.25;
   const nearRoomDoor=(r,exit)=>exit==="alley"?nearService(r):dist(r,front)<1.32;
-  function walking(t,stride=0,offer=0,seated=0){
+  function walking(t,stride=0,offer=0,seated=0,yaw=0){
     const swing=Math.sin(t*7)*stride;
     return {time:t,waistY:-.05-.62*seated,look:.045*Math.sin(t*1.3),pitch:.04+seated*.08,roll:.015*swing,
       nod:.02*Math.cos(t*2.3),tiltHead:-.06*offer,blink:t%4.2<.12,
-      feet:[-1,1].map(s=>({x:s*.105,z:.18*s*swing+.27*seated,y:.057+.065*Math.max(0,s*swing),yaw:0})),
+      feet:[-1,1].map(s=>({x:s*.105,z:.18*s*swing+.27*seated,y:.057+.065*Math.max(0,s*swing),yaw})),
       wrists:[[-.23,.99+.045*swing,.035+.17*swing],[.225-.14*offer,1.01+.26*offer,.05+.42*offer-.16*swing]]};
   }
   function interior(r,a,t,dt){
@@ -85386,7 +85386,7 @@ window.BayRevueInk=[
     a.curtainWalk=true;a.y=.34*ease((a.z-1.39)/.38);
     a.keyOffer=take?Math.max(0,1-Math.max(0,handing-.48)*2):0;
     if(state==="encore")a.keyOffer=1;
-    a.dance=walking(t,d>.08?1:0,a.keyOffer);return true;
+    a.dance=walking(t,d>.08?1:0,a.keyOffer,0,a.yaw);return true;
   }
   function curtain(r,t){
     if(!r.lastDanceStage){delete r.lastDanceCurtainAt;return Infinity;}
@@ -85466,7 +85466,7 @@ window.BayRevueInk=[
   }
   function streetActor(view,model,pose,t,ground){
     if(!pose)return;
-    const a={...pose,y:ground+(pose.seatY||0),dance:walking(t,pose.stride,0,pose.seated)};
+    const a={...pose,y:ground+(pose.seatY||0),dance:walking(t,pose.stride,0,pose.seated,pose.yaw)};
     BayHotHeels.drawNessa(view,model,t,a);
   }
   const wall={x:14.24,y:1.75,z:52.2},filmSize=240;
@@ -98105,11 +98105,15 @@ window.BayRevueInk=[
     const escort=r.escort||r.starter;
     return who===escort||!danceClub(escort);
   }
+  function danceKeysAtRail(){
+    const nessa=room?.actors?.[1];
+    return room?.lastDanceStage==="encore"&&nessa?.keyOffer&&!nessa.down&&Math.abs(nessa.z-1.72)<.18;
+  }
   function lastDanceAction(who,verb){
     const r=lastDance.run,local=who===danceMe(),clubRoom=danceClub(who),driver=danceDriver();
     if(verb==="offer"){
       if(BayLastDance.live(r)||active||motorRun||heat||!clubRoom||!BayLastDanceCast.nearRail(clubRoom)||
-        local&&room.lastDanceStage!=="encore"||!local&&venueCast.heels?.[1]?.down)return false;
+        local&&!danceKeysAtRail()||!local&&venueCast.heels?.[1]?.down)return false;
       if(!resetLastDanceCoupe()){if(local)note("Last Dance","Nessa’s coupe is in use. Give it a moment.",2.6);return false;}
       const ticket=!friendWorld?.live&&save.lastDance.ticket;
       const resume=ticket&&!save.lastDance.receipts.includes(ticket.id);
@@ -98245,8 +98249,10 @@ window.BayRevueInk=[
   function danceHint(){
     const r=lastDance.run,inside=room?.kind==="heels";
     if(inside&&!room.game){
-      if(room.lastDanceStage==="encore"&&BayLastDanceCast.nearRail(room)&&!active)
+      if(room.lastDanceStage==="encore"&&BayLastDanceCast.nearRail(room)&&!active){
+        if(!danceKeysAtRail())return ["","Nessa is bringing you the keys",""];
         return ["F",!friendWorld?.live&&save.lastDance.ticket?"Resume Nessa’s pickup":"Take Nessa’s keys · Last Dance","offer"];
+      }
       if(friendWorld?.live&&r?.phase==="pickup"&&!r.ready&&!r.escort&&r.starter!==danceMe()&&BayLastDanceCast.nearRail(room)&&!active)
         return ["F","Stay with Nessa while your friend collects the coupe","join-escort"];
       if(r?.phase==="pickup"&&r.ready&&canCueDance(r,danceMe())&&BayLastDanceCast.nearRoomDoor(room,r.ready)){
@@ -114536,7 +114542,7 @@ window.BayRevueInk=[
       b.append(makeButton("Carbon Copies","See that chalk circle across Tideway? I need two tire rubbings for the shop.","Read the order",()=>readCopies("left")));
       if(save.stunt)b.append(makeButton("Use the long mark","A longer run-up for a bigger jump.","Long take",()=>startTake(true)));
     }else if(next==="take-poster"){
-      title="One Good Take";kicker="Cine Luna  /  Poster case";
+      title=save.lastDance?.poster?"Lobby posters":"One Good Take";kicker="Cine Luna  /  Poster case";
       const poster=document.createElement("canvas");poster.className="take-print";b.append(poster);BayTakePoster.paint(poster,save.stunt);
       if(save.lastDance?.poster)BayLastDanceCast.panel(b,save.lastDance.poster);
       if(stuntNegative)b.append(makeButton("Jules’s cutting bench","Two cameras ran through your landing. Jules left both rolls beside the poster.","Splice take",()=>openPanel("stunt-splice")));

@@ -18,7 +18,7 @@ module.exports=async function lastDanceRoom(driver,escort,wait){
   await escort.read("Object.assign(danceHero,BayHotHeels.door);true");
   await escort.tap("KeyF");await wait(escort,"window.danceClub&&s.local.club");
   await escort.read("Object.assign(danceClub,BayLastDanceCast.rail);true");
-  await wait(escort,'danceClub.lastDanceStage==="encore"',50000);
+  await wait(escort,'danceClub.lastDanceStage==="encore"&&document.querySelector("#context").textContent.includes("Take Nessa’s keys")',50000);
   await escort.tap("KeyF");
   await wait(driver,state+"?.starter==="+JSON.stringify(guest));
   await wait(escort,state+'?.phase==="pickup"');
