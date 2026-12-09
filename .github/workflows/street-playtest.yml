@@ -35,6 +35,21 @@ jobs:
         with:
           persist-credentials: false
       - run: node .github/playtests/live.cjs overhead --cross-rooms --discover-rooms ${{ matrix.side }}
+  last-dance-solo:
+    needs: distribution
+    name: Take Nessa home from the front curb in Street
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs street --last-dance-solo
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: last-dance-solo
+          path: .github/playtests/curb-wire-proof
   revue:
     needs: distribution
     name: Visit Lantern Ridge and play both Hot Heels rooms in ${{ matrix.view }}
@@ -263,6 +278,23 @@ jobs:
         with:
           name: windshield-street
           path: .github/playtests/curb-wire-proof/street-windshield-*.jpg
+          retention-days: 3
+          if-no-files-found: ignore
+  last-dance:
+    needs: distribution
+    name: Play Last Dance with a friend
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs street --friend-rooms --last-dance-room
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: last-dance-room
+          path: .github/playtests/curb-wire-proof/last-dance-*.jpg
           retention-days: 3
           if-no-files-found: ignore
   friend-drive:

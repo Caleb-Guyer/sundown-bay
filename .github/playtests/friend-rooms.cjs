@@ -79,6 +79,15 @@ module.exports=async function friendRooms({js,send,tap,site}){
   const settled=(p,n)=>wait(p,`window.s?.phase==="connected"&&s.names.size===${n}&&s.isShared`);
   try{
     await js(attach);await menu(host);await field(host,"Driver name","Airport crew");await click(host,"Save driver name");
+    if(process.argv.includes("--last-dance-room")){
+      const guest=await makeGuest(1);
+      await click(host,"Create lobby");await wait(host,'s.phase==="lobby"&&!s.publicRoom');
+      await field(guest,"Lobby code",await js("s.lobbyId"));await click(guest,"Join lobby");
+      for(const p of [host,guest]){await settled(p,2);await click(p,"Return to city");}
+      await require("./last-dance-room.cjs")(host,guest,wait);
+      assert.equal(await guest.read("unwanted"),0);assert.equal(await js("audioStarts+cursorRequests"),0);
+      return;
+    }
     const waiting=await makeGuest(1);
     await wait(waiting,'s.phase==="idle"&&s.rows?.length===0');
     await click(host,"Quickplay");await wait(host,'s.phase==="lobby"&&s.directory?.listed',50000);

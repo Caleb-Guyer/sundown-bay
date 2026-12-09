@@ -158,7 +158,7 @@
     if(!p||!inRange(p.x,-11.8,24)||!inRange(p.z,-4.4,20.6)||p.z>8.7&&p.x<12||!inRange(p.yaw,-Math.PI,Math.PI)||!inRange(p.stride,-1,1))return null;
     const high=Number.isInteger(p.high)&&inRange(p.high,0,250)?p.high:0;
     const ringBest=Number.isInteger(p.ringBest)&&inRange(p.ringBest,0,15)?p.ringBest:0;
-    return {x:p.x,z:p.z,yaw:p.yaw,stride:p.stride,high,roll:rollState(p.roll,p.x,p.z),
+    return {x:p.x,z:p.z,yaw:p.yaw,stride:p.stride,high,...(p.trustedDance?{trustedDance:true}:{}),roll:rollState(p.roll,p.x,p.z),
       ringBest,rings:savedRings(p.rings,p.x,p.z)};
   }
   const regulars=[
@@ -676,7 +676,10 @@
       for(const side of [-1,1])g.box(side*.86,1.28,-4.40,.12,2.56,.18,"#775b4c");
       g.box(0,2.52,-4.40,1.84,.13,.18,"#b99f7c");
     });
-    for(const [i,shirt] of uppers.entries()){
+    for(let i=0;i<uppers.length;i++)performerModels(model,i);
+  }
+  function performerModels(model,i){
+      const shirt=uppers[i];
       const name="heels/performer"+i,skin=["#ae785b","#815444","#c38d71"][i],cloth=["#544c68","#3b5c67","#66526a"][i];
       model(name+"/body",g=>{
         g.cyl(0,1.21,0,.23,.18,.57,8,shirt);g.box(-.085,1.30,.175,.14,.04,.036,"#f8d89f");
@@ -690,17 +693,18 @@
       model(name+"/leg",g=>g.pole([0,0,0],[0,-.43,0],.088,cloth,7));
       model(name+"/shin",g=>g.pole([0,0,0],[0,-.39,0],.069,cloth,7));
       model(name+"/shoe",g=>g.box(0,0,.064,.145,.11,.255,"#efe3c3"));
-    }
   }
   function occupants(room,t){
     room.actors??=poles.map((_,i)=>({role:"local",style:i,stage:true,streetPost:true})).concat(regulars.map(p=>({...p,streetPost:true})));
     const dt=Math.min(.12,Math.max(0,t-(room.lastCast??t)));room.lastCast=t;
+    const curtain=BayLastDanceCast.curtain(room,t);
     room.actors.forEach((actor,i)=>{
       if(actor.down)return;
       if(i<3){
+        if(i===1&&BayLastDanceCast.interior(room,actor,t,dt))return;
         const from=actor.rejoin;
         if(!from&&actor.dance?.time===t)return;
-        const pose=position(i,t);
+        const pose=position(i,curtain<2.3?room.lastDanceCurtainAt:t-(Number.isFinite(curtain)?2.3:0));
         if(from){
           from.time+=dt;const step=Math.min(1,from.time/from.duration),mix=step*step*(3-2*step);
           pose.x=from.x+(pose.x-from.x)*mix;pose.z=from.z+(pose.z-from.z)*mix;
@@ -785,7 +789,7 @@
     const resting=fall?.settled&&!rise,cached=resting&&restedCast.get(d);
     if(cached&&cached.revision===fall.revision){for(const row of cached.rows)paint(row);return;}
     const tilt=(d?BayStreetAction.tilt(p):0)+phrase.pitch*(1-blend),bank=(fall?.roll||0)*(1-rise)+phrase.roll*(1-blend);
-    const base=stageHeight(p.x,p.z),sn=Math.sin(p.yaw),cs=Math.cos(p.yaw),rows=d?[]:null;
+    const base=p.curtainWalk||p.outside?p.y:stageHeight(p.x,p.z),sn=Math.sin(p.yaw),cs=Math.cos(p.yaw),rows=d?[]:null;
     function part(id,at,pitch,roll,yaw=p.yaw){
       const row=[name+"/"+id,p.x+at[0]*cs+at[2]*sn,base+at[1],p.z+at[2]*cs-at[0]*sn,yaw,pitch,roll];
       if(rows)rows.push(row);else paint(row);
@@ -965,6 +969,7 @@
       view.draw(name,-2.44,1.60,-4.28);
     }
     leaf(model);view.draw("heels/swing-door",-.80,.064,innerSill,-swing);occupants(room,t).forEach((a,i)=>{
+      if(a.offStage)return;
       if(i<3){dancer(view,i,t,a);return;}
       if(a.down&&drawFallen){drawFallen(a);return;}
       if(a.name==="June"&&room.game?.type==="duet"&&drawPartner){drawPartner(a,t);return;}
@@ -973,6 +978,7 @@
       const tilt=a.down?BayStreetAction.tilt(a):0;
       view.draw(key,a.x,(a.down?.fall?.lift||0)+.18*Math.abs(Math.sin(tilt)),a.z,a.yaw,tilt,a.down?.fall?.roll||0);
     });
+    BayLastDanceCast.roomArt(view,model,room,t);
     const game=room.game;
     if(game?.type==="duet"){
       stepPrints(game,(x,z,s,ink)=>{
@@ -1128,6 +1134,7 @@
     }
     for(let i=0;i<3;i++){
       const p=cast[i];c.fillStyle="#dfb378";c.beginPath();c.arc(poles[i],3,.82,0,Math.PI*2);c.fill();
+      if(p.offStage)continue;
       if(p.down){person(p,["#ae785b","#815444","#c38d71"][i],uppers[i],["#544c68","#3b5c67","#66526a"][i]);continue;}
       c.save();c.translate(p.x,p.z);c.rotate(-p.yaw);
       const phrase=p.dance;
@@ -1146,6 +1153,7 @@
       c.fillStyle=["#684c47","#514548","#77584e"][i];c.beginPath();c.ellipse(-phrase.roll*.61,.026+phrase.pitch*.60,.143,.13,-phrase.look,0,2*Math.PI);c.fill();
       c.restore();
     }
+    BayLastDanceCast.roomMap(c,r);
     for(const p of guests)person(p,...p.colors);
     if(playerLook){
       if(r.game?.type==="duet")twoStep(r,playerLook,false);
@@ -1258,5 +1266,8 @@
   function curbMesh(g){
     for(const {x,z,w,d,y,color} of curbSurfaces)g.quad([x,y,z],[x,y,z+d],[x+w,y,z+d],[x+w,y,z],color);
   }
-  window.BayHotHeels={door,roomX,roomZ,houses,curbMesh,moveDoor,atSill,openPassage,outside,facadeMap,streetDoorMap,get swing(){return swing;},clear,walkClear,draw,map,position,occupants,music,records,Decks,barber,cuts,haircut,action,raceFlyer,begin,input,tick,prompt,visit,open,guestPose,danceFoot,scoreLine,hasPrizePuck:()=>best("rail-three")>0,hasCitrusRibbon:()=>best("citrus-ribbon")>0};
+  function drawNessa(view,model,t,actor){
+    performerModels(model,1);actor.outside=true;dancer(view,1,t,actor);
+  }
+  window.BayHotHeels={door,roomX,roomZ,houses,curbMesh,moveDoor,atSill,openPassage,outside,facadeMap,streetDoorMap,get swing(){return swing;},clear,walkClear,draw,map,drawNessa,position,occupants,music,records,Decks,barber,cuts,haircut,action,raceFlyer,begin,input,tick,prompt,visit,open,guestPose,danceFoot,scoreLine,hasPrizePuck:()=>best("rail-three")>0,hasCitrusRibbon:()=>best("citrus-ribbon")>0};
 })();

@@ -62,6 +62,7 @@
       this.spawned=new Set();this.serial=0;this.next=0;this.epoch=0;this.lastFrame=0;this.pending=null;
       this.contacts=new BayFriendContacts.Contacts(this);
       this.palma=new BayFriendPalma.Timing(this);
+      this.lastDance=new BayLastDanceRoom.Room(this);
       this.racing=new Map();this.citySeq=0;this.citySeen=new Map();
       this.blockRequests=new Map();this.blockSeq=0;
       this.frontSeq=0;this.frontSeen=new Map();
@@ -266,7 +267,7 @@
           if(age<1800&&(left||right))rearHits.push([key,age,hit.x,hit.z,left,right]);
         }
       }
-      this.session.sendWorld({op:"fleet",n:++this.epoch,palma:1,rows,benches,wrecks:wrecks.length?wrecks:undefined,response:this.env.response?.(),blocks:blocks??this.env.blocks?.(),
+      this.session.sendWorld({op:"fleet",n:++this.epoch,palma:1,dance:1,rows,benches,wrecks:wrecks.length?wrecks:undefined,response:this.env.response?.(),blocks:blocks??this.env.blocks?.(),
         city:this.env.cityState?.(),racing:[...this.racing],ejections:ejections.length?ejections:undefined,
         passengerFalls:passengerFalls.length?passengerFalls:undefined,rearHits:rearHits.length?rearHits:undefined},target);
     }
@@ -329,6 +330,7 @@
     receive(sender,p){
       if(!this.session.isShared||!p||typeof p!=="object")return;
       this.start();
+      if(p.op==="dance-input"||p.op==="dance-state"){this.lastDance.receive(sender,p);return;}
       if(p.op==="palma-action"||p.op==="palma-state"||p.op==="palma-notice"){this.palma.receive(sender,p);return;}
       if(p.op==="city"){this.acceptCity(sender,p);return;}
       if(p.op==="gps"||p.op==="stop"){this.receiveCabin(sender,p);return;}
@@ -463,6 +465,7 @@
         if(doors)for(const i of [2,3])if(old[i]!==nextSeats.get(key)?.[i])doors[i===2?-1:1]=0;
       }
       this.lastFrame=p.n;this.seats=nextSeats;this.palma.hostSupports=p.palma===1;
+      this.lastDance.supported=p.dance===1;
       if(this.receivedRoute&&!this.passengerRoute(this.vehicles.get(this.receivedRoute.key)))this.receivedRoute=null;
       if(this.stopRequest&&!this.proposedStop(this.vehicles.get(this.stopRequest.key)))this.stopRequest=null;
       this.env.readResponse?.(p.response);
@@ -531,7 +534,7 @@
       v.vx=v.wrecked&&v.impactSlide?v.impactSlide.vx:Math.sin(v.yaw)*v.speed;
       v.vz=v.wrecked&&v.impactSlide?v.impactSlide.vz:Math.cos(v.yaw)*v.speed;
     }
-    start(){if(!this.live){this.live=true;this.scan();this.env.start?.();}}
+    start(){if(!this.live){this.live=true;this.lastDance.start();this.scan();this.env.start?.();}}
     stop(){
       if(!this.live)return;
       this.palma.reset();
@@ -556,6 +559,7 @@
       this.racing.clear();this.citySeen.clear();this.citySeq=0;
       this.frontSeen.clear();this.frontSeq=0;
       this.contacts.reset();
+      this.lastDance.stop();
     }
     tick(now){
       if(!this.session.isShared){this.stop();return;}
@@ -584,6 +588,7 @@
         this.place(v,s,now);
       }
       this.palma.tick(now);
+      this.lastDance.sync();
     }
   }
   globalThis.BayFriendWorld={World,validVehicleId:validId,wreckPose,validWreck};

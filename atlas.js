@@ -431,7 +431,7 @@
       if(car.reversing)rect(c,side*(b-.56)-.055,l-.15,.11,.11,"#fff5c9");
     }
     for(const side of [-1,1]){
-      const open=Math.max(side===car.doorSide?car.doorAngle||0:0,side===1?car.passengerDoor||0:0);
+      const open=Math.max(side===car.doorSide?car.doorAngle||0:0,side===1?car.passengerDoor||0:0,side===1?car.revueDoor||0:0);
       if(open<=.015)continue;
       const s=bayCarLayout(car.kind),span=s.hingeZ-s.back;
       rect(c,side*s.hingeX-(side>0?.19:0),-s.hingeZ,.19,span,"#34464b");
@@ -462,7 +462,7 @@
   const trafficPrints=new Map(),printKinds=new Set(["coupe","cab","hatch","van","marea","cayo","estate","stepside"]);
   const parkedSolenas=new WeakMap();
   function parkedSolena(c,v,x,y,s,t){
-    if(s<3.5||s>16||v.speed||v.steer||v.lean||v.pitch||!v.hydraulic?.rest||v.doorAngle||v.passengerDoor||
+    if(s<3.5||s>16||v.speed||v.steer||v.lean||v.pitch||!v.hydraulic?.rest||v.doorAngle||v.passengerDoor||v.revueDoor||
       v.damage||v.flatSide||v.reversing||v.indicator)return false;
     const yaw=v.yaw||0,lit=v.brakes>.18||v.handbrake>.48;
     let parked=parkedSolenas.get(v);
@@ -560,7 +560,7 @@
     // The flash, damage, steer and door poses still come from this exact car.
     // At dashboard-map scale only an unchanged body can use the shared print.
     if(!lowDetail||s<2||s>16||!printKinds.has(v.kind)||v.damage||v.hydraulic||v.flatSide||
-      v.doorAngle||v.passengerDoor||v.rearDoors?.[-1]||v.rearDoors?.[1]||movingLamps&&!separateLamps||Math.abs(v.steer||0)>.0001||BayStreetReactions.hornPulse(v,t)){
+      v.doorAngle||v.passengerDoor||v.revueDoor||v.rearDoors?.[-1]||v.rearDoors?.[1]||movingLamps&&!separateLamps||Math.abs(v.steer||0)>.0001||BayStreetReactions.hornPulse(v,t)){
       carSprite(c,v,x,y,s,t);BayStreetCars.map(c,v,x,y,s,t);return false;
     }
     // Registry lenses appear at 2.2 px/m, coachwork changes at 3.5, and mirrors and plates at 4.
@@ -1644,7 +1644,12 @@
     }
     if(street&&opt.meet?.phase==="idle")BayTakeArt.inviteMap(ctx,opt.meet.rival,px,py,s,visible);
     if(opt.take)BayTakeArt.map(ctx,opt,px,py,s,ui,visible,carSprite);
-    if(street)BayTakePoster.map(ctx,opt,px,py,s,ui,visible);
+    if(street){
+      BayTakePoster.map(ctx,opt,px,py,s,ui,visible);
+      if(opt.lastDancePoster)BayLastDanceCast.mapPoster(ctx,opt.lastDancePoster,px,py,s,visible);
+      const p=opt.nessa;
+      if(p&&p.seated<.75&&visible(px(p.x),py(p.z),2*s))personSprite(ctx,{...p,skin:"#87583f",shirt:"#e3bd64",pants:"#3b5c67"},px(p.x),py(p.z),Math.max(2.3,s*1.42),false,rotation);
+    }
     if(street&&opt.inez){
       const r=opt.inez,x=px(r.x),y=py(r.z),colors=BayFerryPassengerArt.palette,lift=ferry?.motion.lift||0;
       if(visible(x,y)){
@@ -1854,6 +1859,7 @@
     if(street&&opt.palmHouse)BayPalmRoom.map(ctx,opt,px,py,s,visible,streetTime);
     if(opt.dealerCrew&&(!atlas||!opt.marina?.bayChart))BayGullSales.mapPeople(ctx,opt,px,py,s,visible,streetTime);
     if(opt.motos&&(!atlas||!opt.marina?.bayChart&&!opt.countyChart))opt.motos.drawMap(ctx,opt,px,py,s,visible,streetTime,belowWardDeck);
+    if(!atlas||!opt.marina?.bayChart&&!opt.countyChart)BayLastDanceStreet.streetMap(ctx,opt,px,py,s,visible,streetTime);
     if(street&&opt.engineCompany){
       const e=opt.engineCompany,hand=e.holding?e.hand:e.phase==="working"?{...BayDriving.world(e.mate,.15,.38),y:1.12}:null;
       if(hand&&visible(px(hand.x),py(hand.z),s*24))BayEngineSceneArt.hoseMap(ctx,px,py,s,e.socket,hand,streetTime);
