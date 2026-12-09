@@ -40,7 +40,9 @@ module.exports=async function friendRooms({js,send,tap,site}){
     await p.tap("KeyJ");await wait(p,'document.querySelector("#pause-tab-multiplayer")');
     await p.read('document.querySelector("#pause-tab-multiplayer").click()');
   }
-  async function makeGuest(n){
+  async function makeGuest(n,trustedDance=false){
+    const save={wallet:800+n,paid:n};
+    if(trustedDance)save.lastDance={trusted:true};
     const {browserContextId}=await send("Target.createBrowserContext",{},"");contexts.push(browserContextId);
     const {targetId}=await send("Target.createTarget",{url:"about:blank",browserContextId},"");
     const {sessionId}=await send("Target.attachToTarget",{targetId,flatten:true},"");
@@ -60,7 +62,7 @@ module.exports=async function friendRooms({js,send,tap,site}){
     await send("Page.addScriptToEvaluateOnNewDocument",{source:`
       localStorage.setItem("sundownBay.audio","off");localStorage.setItem("sundownBay.camera",JSON.stringify({overhead:true}));
       if(!sessionStorage.getItem("privateSave")){
-        localStorage.setItem("sundownBay.v1",JSON.stringify({wallet:${800+n},paid:${n}}));
+        localStorage.setItem("sundownBay.v1",JSON.stringify(${JSON.stringify(save)}));
         localStorage.setItem("sundownBay.publicRecord.v1",JSON.stringify({intro:true,stage:"meet"}));
         if(${n===8})localStorage.setItem("sundownBay.recentDrive.v1",JSON.stringify({code:"SEAS2222",role:"guest",at:Date.now()}));
         sessionStorage.setItem("privateSave","1");
@@ -80,7 +82,7 @@ module.exports=async function friendRooms({js,send,tap,site}){
   try{
     await js(attach);await menu(host);await field(host,"Driver name","Airport crew");await click(host,"Save driver name");
     if(process.argv.includes("--last-dance-room")){
-      const guest=await makeGuest(1);
+      const guest=await makeGuest(1,true);
       await click(host,"Create lobby");await wait(host,'s.phase==="lobby"&&!s.publicRoom');
       await field(guest,"Lobby code",await js("s.lobbyId"));await click(guest,"Join lobby");
       for(const p of [host,guest]){await settled(p,2);await click(p,"Return to city");}

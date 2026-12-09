@@ -84,6 +84,56 @@ module.exports=async function lastDanceSolo({js,key,tap,verify,boot,quiet,snap})
     try{await verify(`Math.hypot(q.club.x-(${x}),q.club.z-(${z}))<.40`);}
     finally{await key("keyUp","KeyW");}
   }
+  async function trustedSession(){
+    // A pre-session save belongs to a returning player who already earned Nessa's trust.
+    await boot(`{
+      const key="sundownBay.v1",save=JSON.parse(localStorage.getItem(key));
+      save.lastDance.trusted=true;save.lastDance.ticket=null;localStorage.setItem(key,JSON.stringify(save));
+    }`,observe);
+    await verify("q.h&&q.rig&&q.fleet");
+    const wallet="JSON.parse(localStorage.getItem('sundownBay.v1')).wallet",before=await js(wallet);
+    const oldPoster=await js(book+".poster");
+    await foot("({...BayHotHeels.door,x:86.98,yaw:Math.PI/2})");
+    await verify(hint("Come in for the late show"));await tap("KeyF");
+    await verify("q.club&&document.querySelector('#mode').textContent.includes('Revue')");
+    await clubWalk(0,.84);await js("Object.assign(q.club,{yaw:0,pitch:.12});true");
+    await verify(hint("After Hours Session"),45000);await verify("q.club.actors[1].keyOffer&&Math.abs(q.club.actors[1].z-1.72)<.15");
+    await snap("after-hours-keys");await tap("KeyF");await verify("q.story?.run?.phase==='pickup'&&q.story.run.session");
+    const id=await js("q.story.run.id");
+    await clubWalk(0,-3.78);await verify(hint("Step back outside"));await tap("KeyF");
+    await verify("!document.querySelector('#mode').textContent.includes('Revue')");
+    await js("q.coupe=q.fleet.find(v=>v.garageKey===BayLastDanceStreet.key);true");
+    await foot("BayDriving.world(q.coupe,-1.65,0)");await tap("KeyE");
+    await verify("q.driver===q.coupe&&q.story.run.driver==='solo'");
+    await js("Object.assign(q.coupe,BayLastDanceStreet.front,{z:BayLastDanceStreet.front.z-5.1});BayDriving.settle(q.coupe);true");
+    await key("keyDown","KeyW");try{await verify("q.coupe.z>BayLastDanceStreet.front.z-3.35");}finally{await key("keyUp","KeyW");}
+    await key("keyDown","Space");try{await verify("q.story.run.ready==='front'");}finally{await key("keyUp","Space");}
+    await tap("KeyF");await verify("q.story.run.phase==='getaway'&&q.nessa?.seated===1");
+    assert.equal(await js("!!q.story.run.bike||q.story.run.photo"),false);
+    await verify("document.querySelector('#objective').innerText.includes('Sol FM')");
+    await js("Object.assign(q.coupe,BayLastDanceStreet.drop);BayDriving.settle(q.coupe);q.bungalowTest=q.story.run.elapsed;true");
+    await verify("q.story.run.elapsed>q.bungalowTest+3&&q.story.run.phase==='getaway'");assert.equal(await js(wallet),before);
+    await js("Object.assign(q.coupe,BayLastDanceStreet.sessionDrop);BayDriving.settle(q.coupe);q.rig.reset(q.coupe,Math.PI/2);q.rig.lastLook=1e8;true");
+    await verify("q.story.run.phase==='handoff'");assert.equal(await js(wallet),before);await snap("after-hours-sol-fm");
+    await quiet();await boot("",observe);await verify("q.h&&q.rig&&q.story?.run?.phase==='handoff'");
+    assert.equal(await js("q.story.run.id"),id);assert.equal(await js(wallet),before);
+    await js("q.coupe=q.fleet.find(v=>v.garageKey===BayLastDanceStreet.key);true");
+    await verify("Math.hypot(q.coupe.x-BayLastDanceStreet.sessionDrop.x,q.coupe.z-BayLastDanceStreet.sessionDrop.z)<4");
+    if(await js("document.querySelector('#mode').textContent.includes('Revue')")){
+      await clubWalk(0,-3.78);await tap("KeyF");await verify("!document.querySelector('#mode').textContent.includes('Revue')");
+    }
+    // Close the final few metres on foot with the production movement and interaction controls.
+    await foot("({...BayLastDanceStreet.sessionDesk,x:BayLastDanceStreet.sessionDesk.x-3.25,yaw:Math.PI/2})");
+    await key("keyDown","KeyW");try{await verify("Math.hypot(q.h.x-BayLastDanceStreet.sessionDesk.x,q.h.z-BayLastDanceStreet.sessionDesk.z)<1.65",10000);}finally{await key("keyUp","KeyW");}
+    await verify("document.querySelector('#context:not([hidden])')?.innerText.toLowerCase().includes('reel')");
+    await snap("after-hours-engineer");await tap("KeyF");
+    await verify("q.story.run.phase==='won'&&q.story.run.pay===650&&"+book+".receipts.includes("+JSON.stringify(id)+")");
+    assert.equal(await js(wallet),before+650);assert.deepEqual(await js(book+".poster"),oldPoster);
+    await boot("",observe);await verify("q.h&&q.rig");
+    assert.equal(await js(wallet),before+650);assert.equal(await js(book+".ticket"),null);
+    assert.equal(await js(book+".receipts.filter(s=>s==="+JSON.stringify(id)+").length"),1);
+    await quiet();console.log("PASS After Hours Session: an existing trusted save received the radio fare, the bungalow paid nothing, and Nessa’s $650 reel handoff survived two page reloads with one receipt.");
+  }
   try{
     await boot("",observe);await verify("q.h&&q.rig&&q.fleet");
     await foot("({...BayHotHeels.door,x:86.98,yaw:Math.PI/2})");
@@ -134,6 +184,7 @@ module.exports=async function lastDanceSolo({js,key,tap,verify,boot,quiet,snap})
     await js("document.querySelector('.take-print[aria-label^=\"Last Dance\"]').scrollIntoView({block:'center'});true");
     await snap("last-dance-cine-luna");await quiet();
     console.log("PASS Last Dance solo: watched the closing beat, took Nessa’s keys, drove the coupe, called her to the front curb, photographed and delivered her. Both posters survived reload.",actual);
+    await trustedSession();
   }catch(error){
     await snap("last-dance-stopped");
     console.error("Last Dance state",await js("({room:window.q?.club&&[q.club.x,q.club.z,q.club.lastDanceStage],story:window.q?.story?.run,actor:window.q?.nessa,car:window.q?.coupe&&[q.coupe.x,q.coupe.z,q.coupe.speed]})").catch(()=>null));

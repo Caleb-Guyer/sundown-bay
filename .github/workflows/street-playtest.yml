@@ -37,9 +37,9 @@ jobs:
       - run: node .github/playtests/live.cjs overhead --cross-rooms --discover-rooms ${{ matrix.side }}
   last-dance-solo:
     needs: distribution
-    name: Take Nessa home from the front curb in Street
+    name: Drive Nessa home and deliver her Sol FM session in Street
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
         with:

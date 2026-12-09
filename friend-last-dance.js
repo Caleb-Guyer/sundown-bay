@@ -2,8 +2,8 @@
    draw the same ride; a new peer also gets the current scene on arrival. */
 (() => {
   "use strict";
-  const verbs=new Set(["offer","join-escort","cue-front","cue-alley","call","cancel"]);
-  const phases=new Set(["pickup","boarding","getaway","won","failed"]);
+  const verbs=new Set(["offer","offer-original","join-escort","cue-front","cue-alley","call","deliver","cancel"]);
+  const phases=new Set(["pickup","boarding","getaway","handoff","won","failed"]);
   const person=id=>id==="host"||typeof id==="string"&&/^guest[1-7]$/.test(id);
   const runId=id=>Number.isSafeInteger(id)&&id>0||typeof id==="string"&&id.length>0&&id.length<=96;
   const number=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
@@ -13,6 +13,10 @@
     if(!s||!runId(s.id)||!phases.has(s.phase)||!["","front","alley"].includes(s.exit)||
       !["starter","driver","escort"].every(k=>s[k]===""||s[k]==="solo"||person(s[k]))||
       !number(s.pay,0,100000)||!number(s.elapsed,0,86400)||typeof s.photo!=="boolean"||typeof s.lost!=="boolean")return false;
+    if(s.session!==undefined&&typeof s.session!=="boolean")return false;
+    if(s.phase==="handoff"&&
+      (s.session!==true||!number(s.handoffTime,0,12)||!number(s.arrival?.x,-3000,3000)||
+        !number(s.arrival?.z,-3000,3000)||!Number.isFinite(s.arrival?.yaw)))return false;
     const b=s.bike;
     if(b!=null&&(!number(b.x,-3000,3000)||!number(b.z,-3000,3000)||!Number.isFinite(b.yaw)))return false;
     const c=s.carLook;

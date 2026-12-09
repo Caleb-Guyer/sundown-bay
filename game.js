@@ -2132,6 +2132,12 @@
   }
   function crewFree(){return !active&&canRememberStreet();}
   function saveCrewPlace(){
+    if(!friendWorld?.live&&lastDance.run?.phase==="handoff"&&lastDance.run.session&&!room&&!heat&&
+      (car===lastDanceCoupe||onStreetFeet())&&campaign.book.intro){
+      if(!unit.met)unit.solo=true;
+      const p=car?BayDriving.world(car,1.7,0):hero;
+      unit.remember({x:p.x,z:p.z,yaw:car?.yaw??hero.yaw},null);unit.save();return;
+    }
     if(streetRisk.down)return;
     if(waitingView&&!active&&!heat&&!room){
       if(!unit.met)unit.solo=true;
@@ -5905,6 +5911,7 @@
   }
   const lastDance=new BayLastDance.Show();
   let danceRoute="alley",danceStamp="",danceWasShared=false,danceDriverPin="";
+  let danceAirId="",danceAirUntil=0;
   const danceMe=()=>friendWorld?.live?friendWorld.me:"solo";
   const danceLook=()=>({kind:lastDanceCoupe.kind,color:lastDanceCoupe.color,plate:BayStreetCars.plateFor(lastDanceCoupe)});
   function danceDriver(){
@@ -5930,21 +5937,36 @@
     const nessa=room?.actors?.[1];
     return room?.lastDanceStage==="encore"&&nessa?.keyOffer&&!nessa.down&&Math.abs(nessa.z-1.72)<.18;
   }
+  function atSessionDesk(who){
+    const p=who===danceMe()?(!panel&&onStreetFeet()&&!hero.down&&!transfer?hero:null):friendWorld?.lastDance.pose(who);
+    return !!p&&(who===danceMe()||p.kind==="foot"&&!p.paused&&!p.seat&&!p.fall)&&dist(p,BayLastDanceStreet.sessionDesk)<2.1;
+  }
+  function danceOffer(){
+    const book=save.lastDance,pending=!friendWorld?.live&&book.ticket;
+    return {session:pending?pending.session:book.trusted,pending};
+  }
   function lastDanceAction(who,verb){
     const r=lastDance.run,local=who===danceMe(),clubRoom=danceClub(who),driver=danceDriver();
-    if(verb==="offer"){
+    if(verb==="offer"||verb==="offer-original"){
       if(BayLastDance.live(r)||active||motorRun||heat||!clubRoom||!BayLastDanceCast.nearRail(clubRoom)||
         local&&!danceKeysAtRail()||!local&&venueCast.heels?.[1]?.down)return false;
-      if(!resetLastDanceCoupe()){if(local)note("Last Dance","Nessa’s coupe is in use. Give it a moment.",2.6);return false;}
       const ticket=!friendWorld?.live&&save.lastDance.ticket;
       const resume=ticket&&!save.lastDance.receipts.includes(ticket.id);
+      if(resume&&ticket.handoff)return false;
+      const trusted=resume?ticket.trusted:local?save.lastDance.trusted:clubRoom.trustedDance;
+      if(verb==="offer-original"&&(!trusted||resume))return false;
+      const session=verb!=="offer-original"&&(resume?ticket.session:trusted);
+      if(!resetLastDanceCoupe()){if(local)note("Nessa Sol","My coupe’s tied up. Give it a moment.",2.6);return false;}
       const stamp=resume?ticket.id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,9);
-      lastDance.offer(stamp,who,resume?ticket.trusted:local?save.lastDance.trusted:clubRoom.trustedDance,danceLook());
-      if(resume&&ticket.photo){lastDance.run.photo=true;lastDance.run.carLook=ticket.carLook;}
-      danceRoute="alley";lastDanceChanged(true);return true;
+      lastDance.offer(stamp,who,verb!=="offer-original"&&trusted,danceLook(),session);
+      if(resume&&ticket.photo&&!session){lastDance.run.photo=true;lastDance.run.carLook=ticket.carLook;}
+      danceRoute=session?"front":"alley";lastDanceChanged(true);return true;
     }
     if(!BayLastDance.live(r))return false;
-    if(verb==="join-escort"){
+    if(verb==="deliver"){
+      if(!r.session||r.phase!=="handoff"||!BayLastDance.participant(r,who)||!atSessionDesk(who)||
+        !BayLastDanceCast.sessionAtMic(r,!!friendWorld?.live)||!lastDance.deliver())return false;
+    }else if(verb==="join-escort"){
       if(r.phase!=="pickup"||who===driver||!clubRoom||!BayLastDanceCast.nearRail(clubRoom)||
         r.escort&&r.escort!==who&&r.escort!==driver&&danceClub(r.escort))return false;
       r.escort=who;
@@ -5961,15 +5983,21 @@
     lastDanceChanged(true);return true;
   }
   function danceActiveForMe(r){
-    return BayLastDance.participant(r,danceMe())||danceMe()===danceDriver();
+    return BayLastDance.participant(r,danceMe())||BayLastDance.live(r)&&r.phase!=="handoff"&&danceMe()===danceDriver();
   }
   function lastDanceChanged(earnedHere){
     const r=lastDance.run,joined=r&&danceActiveForMe(r),live=BayLastDance.live(r);
     if(!live||danceDriverPin!==r.id||r.phase!=="pickup"||r.driver) danceDriverPin="";
     const guiding=joined||!!danceDriverPin;
-    if(live&&guiding&&!active){active={lastDance:true,job:BayLastDance.job,stops:[],index:0};lastMap=lastHud=-10;}
+    if(live&&guiding&&!active){active={lastDance:true,job:BayLastDance.jobFor(r),stops:[],index:0};lastMap=lastHud=-10;}
     if(active?.lastDance&&(!live||!guiding)){active=null;lastMap=lastHud=-10;}
     if(!r){danceStamp="";return;}
+    if(r.session&&r.phase==="won"){
+      if(danceAirId!==r.id&&danceStamp.startsWith(r.id+"/handoff/")){
+        danceAirId=r.id;danceAirUntil=streetTime+18;
+      }
+      r.onAir=danceAirId===r.id&&streetTime<danceAirUntil;
+    }
     const stamp=[r.id,r.phase,r.photo,r.lost,r.ready,joined].join("/");
     if(stamp===danceStamp)return;
     const previous=danceStamp;danceStamp=stamp;lastMap=lastHud=-10;
@@ -5977,12 +6005,14 @@
     const clubRoom=room?.kind==="heels"&&room;
     if(r.phase==="pickup"&&!previous.startsWith(r.id+"/")){
       if(clubRoom){clubRoom.lastDanceHandoff=streetTime;clubRoom.lastDanceWatch=0;}
-      if(joined||clubRoom)speak("Nessa Sol","Blue coupe. Bring it around back. If you take the front, that photographer will see us.");
+      danceRoute=r.session?"front":"alley";
+      if(joined||clubRoom)speak("Nessa Sol",r.session?"Sol FM saved me the last slot. Bring my coupe round. The backing reel’s in the glovebox.":"Blue coupe. Bring it around back. If you take the front, that photographer will see us.");
     }
     if(!joined||!earnedHere)return;
     const book=save.lastDance;
-    if(!friendWorld?.live&&live&&(!book.ticket||book.ticket.id!==r.id||book.ticket.photo!==r.photo)){
-      book.ticket={id:r.id,trusted:r.trusted,photo:r.photo,carLook:{...r.carLook}};
+    const handoff=r.phase==="handoff";
+    if(!friendWorld?.live&&live&&(!book.ticket||book.ticket.id!==r.id||book.ticket.photo!==r.photo||book.ticket.handoff!==handoff)){
+      book.ticket={id:r.id,trusted:r.trusted,session:!!r.session,handoff,photo:r.photo,carLook:{...r.carLook}};
       book.ticketAt=Math.max(Date.now(),book.ticketAt+1);persist();
     }
     if(!live&&book.ticket?.id===r.id){
@@ -5992,18 +6022,23 @@
     if(r.photo&&r.carLook&&(save.lastDance.poster?.plate!==r.carLook.plate||save.lastDance.poster?.color!==r.carLook.color)){
       save.lastDance.poster={...r.carLook};save.lastDance.posterAt=Math.max(Date.now(),save.lastDance.posterAt+1);persist();
     }
-    if(r.phase==="boarding")speak("Nessa Sol",r.exit==="alley"?"Hold it there. I’ve got the door.":"There’s the bike. Go as soon as I’m in.");
+    if(r.phase==="boarding")speak("Nessa Sol",r.session?"There you are. Let’s get this reel to the boardwalk.":r.exit==="alley"?"Hold it there. I’ve got the door.":"There’s the bike. Go as soon as I’m in.");
     if(r.phase==="getaway"){
-      if(r.photo)note("Last Dance","He got the shot. Get Nessa to the Hibiscus gate.",4);
+      if(r.session)speak("Nessa Sol","Ocean Drive. Pull up facing north beside the Sol FM van. Ivo’s running sound.");
+      else if(r.photo)note("Last Dance","He got the shot. Get Nessa to the Hibiscus gate.",4);
       else if(r.lost)note("Last Dance",r.exit==="alley"?"A clean exit. Take Nessa to the Hibiscus gate.":"You lost the photographer. Head for the Hibiscus gate.",4);
       else speak("Nessa Sol","He’s on us. Put a corner between us before he gets a picture.");
     }
-    if(r.phase==="won"&&!save.lastDance.receipts.includes(r.id)){
+    if(handoff){
+      if(!friendWorld?.live)saveCrewPlace();
+      speak("Nessa Sol","I’ll take the mic. Bring the reel over to the mixing desk.");
+    }
+    if(r.phase==="won"&&BayLastDance.participant(r,danceMe())&&!save.lastDance.receipts.includes(r.id)){
       save.lastDance.receipts.push(r.id);if(save.lastDance.receipts.length>40)save.lastDance.receipts.shift();
       if(!r.photo)save.lastDance.trusted=true;
       save.wallet+=r.pay;save.paid++;persist();sound.cue("paid");
-      note("Last Dance · "+cash(r.pay),r.photo?"Your coupe made the Cine Luna poster.":"Nessa trusts you. Her next clean pickup pays $650.",6);
-    }else if(r.phase==="failed")note("Last Dance",r.reason,4);
+      note(BayLastDance.jobFor(r).name+" · "+cash(r.pay),r.session?"Reel delivered. Nessa’s on the air at Sol FM.":r.photo?"Your coupe made the Cine Luna poster.":"Nessa trusts you. Catch her next set for a $650 recording session.",6);
+    }else if(r.phase==="failed")note(BayLastDance.jobFor(r).name,r.reason,4);
   }
   function lastDanceReceive(state,earnedHere){
     lastDance.run=state;lastDanceChanged(earnedHere);
@@ -6021,17 +6056,30 @@
   function lastDanceDetach(id){
     const r=lastDance.run;danceWasShared=false;
     if(!BayLastDance.live(r)||!BayLastDance.participant(r,id)){lastDanceReceive(null,false);return;}
+    if(r.session&&r.phase==="handoff"){
+      r.starter="solo";r.driver="";r.escort="";danceStamp="";lastDanceChanged(true);return;
+    }
     r.starter="solo";r.driver="";r.escort="";r.phase="pickup";r.exit="";r.ready="";r.bike=null;
     r.lost=false;r.doorTime=r.dropTime=0;danceRoute="alley";danceStamp="";
-    note("Last Dance","Your friend left. You can finish the pickup on your own.",4);
+    note(BayLastDance.jobFor(r).name,"Your friend left. You can finish the pickup on your own.",4);
   }
   function stepLastDance(dt){
     const shared=!!friendWorld?.live,local=danceMe();
+    const ticket=save.lastDance.ticket;
+    if(!shared&&ticket?.handoff&&ticket.session&&!active&&!BayLastDance.live(lastDance.run)&&(!room||room.kind==="heels")&&!heat&&
+      !campaign.scene&&!campaign.table&&!streetRisk.down&&!motorRun&&!save.lastDance.receipts.includes(ticket.id)){
+      const bay=BayLastDanceStreet.sessionDrop;
+      resetLastDanceCoupe(bay);
+      lastDance.offer(ticket.id,local,true,ticket.carLook,true);
+      Object.assign(lastDance.run,{phase:"handoff",exit:"front",arrival:{x:bay.x,z:bay.z,yaw:bay.yaw},handoffTime:12,doorTime:2.6,dropTime:2.2});
+      lastDanceChanged(true);
+    }
     if(shared&&!danceWasShared&&BayLastDance.live(lastDance.run)&&lastDance.run.starter==="solo"){
       if(friendWorld.host)lastDance.run.starter=local;else lastDanceReceive(null,false);
     }
     danceWasShared=shared;
     const r=lastDance.run;
+    if(r?.onAir&&streetTime>=danceAirUntil)r.onAir=false;
     if(room?.kind==="heels"){
       const was=room.lastDanceStage;
       if(BayLastDance.live(r)){
@@ -6047,7 +6095,8 @@
           const pending=!shared&&save.lastDance.ticket;
           if(pending||room.lastDanceWatch>=5&&room.lastDancePhrase!==undefined&&room.lastDancePhrase!==phrase){
             room.lastDanceStage="encore";room.lastDanceOfferUntil=streetTime+20;
-            speak("Nessa Sol",pending?"You still have my keys. Meet me at the rail if you’re ready.":"One last favor. Meet me at the rail when the lights come up.");
+            speak("Nessa Sol",pending?"You still have my keys. Meet me at the rail if you’re ready.":
+              save.lastDance.trusted?"I’ve got a slot on Sol FM tonight. Come see me about a ride.":"One last favor. Meet me at the rail when the lights come up.");
           }
           room.lastDancePhrase=phrase;
         }
@@ -6056,13 +6105,18 @@
     }
     if(!BayLastDance.live(r)||shared&&!friendWorld.host)return;
     lastDance.step(dt,lastDanceCoupe,danceDriver(),{pickup:lastDancePickup,bike:BayLastDanceStreet.newChase,
-      follow:stepDanceBike,look:danceLook,drop:BayLastDanceStreet.drop});
+      follow:stepDanceBike,look:danceLook,drop:BayLastDanceStreet.drop,sessionParked:BayLastDanceStreet.sessionParked});
     lastDanceChanged(true);
   }
   function danceTarget(){
     const r=lastDance.run,site=BayLastDanceStreet;
     if(!r)return null;
-    if(r.phase==="getaway")return danceMe()===r.driver||car===lastDanceCoupe?site.drop:{...lastDanceCoupe,name:"Nessa’s coupe"};
+    if(r.session&&r.phase==="handoff")return site.sessionDesk;
+    if(r.phase==="getaway"){
+      if(r.session&&BayLastDance.participant(r,danceMe()))return site.sessionDrop;
+      if(danceMe()===r.driver||car===lastDanceCoupe)return r.session?site.sessionDrop:site.drop;
+      return {...lastDanceCoupe,name:"Nessa’s coupe"};
+    }
     if(r.phase==="boarding"||r.ready&&room?.kind==="heels")return site[r.exit||r.ready];
     if(car===lastDanceCoupe)return site[danceRoute];
     return {...lastDanceCoupe,name:"Nessa’s blue coupe"};
@@ -6072,7 +6126,9 @@
     if(inside&&!room.game){
       if(room.lastDanceStage==="encore"&&BayLastDanceCast.nearRail(room)&&!active){
         if(!danceKeysAtRail())return ["","Nessa is bringing you the keys",""];
-        return ["F",!friendWorld?.live&&save.lastDance.ticket?"Resume Nessa’s pickup":"Take Nessa’s keys · Last Dance","offer"];
+        const {session,pending}=danceOffer();
+        return ["F",session?(pending?"Resume After Hours Session":"After Hours Session · $650   /   G Replay Last Dance"):
+          pending?"Resume Nessa’s pickup":"Take Nessa’s keys · Last Dance","offer"];
       }
       if(friendWorld?.live&&r?.phase==="pickup"&&!r.ready&&!r.escort&&r.starter!==danceMe()&&BayLastDanceCast.nearRail(room)&&!active)
         return ["F","Stay with Nessa while your friend collects the coupe","join-escort"];
@@ -6085,7 +6141,15 @@
     }
     if(!inside&&r?.phase==="pickup"&&car===lastDanceCoupe&&danceDriver()===danceMe()){
       if(r.ready)return otherAtShow(danceMe())?["","Parked · Your friend can give Nessa the signal inside",""]:["F","Call Nessa to the "+(r.ready==="alley"?"service door":"front curb"),"call"];
+      if(r.session)return ["G",danceRoute==="front"?"GPS to service alley · Or collect Nessa out front":"GPS to front curb · Or reverse into the service bay","route"];
       return ["G",danceRoute==="alley"?"GPS to front curb · Reverse into the alley for a quiet pickup":"GPS to service alley · Pull up at the front for a quick pickup","route"];
+    }
+    if(r?.session&&r.phase==="getaway"&&car===lastDanceCoupe&&dist(car,BayLastDanceStreet.sessionDrop)<16)
+      return ["","Face north and stop in the Sol FM loading bay",""];
+    if(r?.session&&r.phase==="handoff"&&BayLastDance.participant(r,danceMe())){
+      if(car&&dist(car,BayLastDanceStreet.sessionDesk)<15)return ["E","Get out with the session reel",""];
+      if(atSessionDesk(danceMe()))return BayLastDanceCast.sessionAtMic(r,!!friendWorld?.live)?
+        ["F",radioSite.dj.down?"Leave Nessa’s reel on the console":"Hand the session reel to Ivo","deliver"]:["","Wait for Nessa to reach the microphone",""];
     }
     return null;
   }
@@ -14599,7 +14663,7 @@
     if(car&&car===roomPassenger){
       BayCarAccess.pose(car,riderSide(roomRiderSeat),1,hero,motion,footLevel,dt,true,rearSeat(roomRiderSeat));return;
     }
-    if(active?.lastDance&&car===lastDanceCoupe&&(lastDance.run?.phase==="boarding"||lastDance.run?.dropTime>0))parking=true;
+    if(active?.lastDance&&car===lastDanceCoupe&&(lastDance.run?.phase==="boarding"||lastDance.run?.phase==="getaway"&&lastDance.run.dropTime>0))parking=true;
     if(active?.minute?.ride.holding&&car===active.minute.vehicle)parking=true;
     const v=car,oldX=v.x,oldZ=v.z,oldYaw=v.yaw;
     const tr=works.trailer,towing=tr.hitched===v;
@@ -18378,7 +18442,7 @@
     if(marketArtReady)BayMercadoArt.light(view,see,hours);
     if(play){BayTakePoster.world(view,model,save.stunt,see);BayCoastCamera.prints(view,model,motos.prints,see,save.moto.wheel);}
     if(play&&save.lastDance?.poster)BayLastDanceCast.worldPoster(view,model,save.lastDance.poster,see);
-    if(play&&lastDance.run&&see(lastDanceCoupe,70)){
+    if(play&&lastDance.run&&see(lastDance.run.phase==="handoff"||lastDance.run.onAir?BayLastDanceStreet.sessionDesk:lastDanceCoupe,70)){
       const a=BayLastDanceCast.exterior(lastDance.run,lastDanceCoupe,friendWorld.live);
       if(a)BayLastDanceCast.streetActor(view,model,a,t,roadLevel(a.x,a.z));
     }
@@ -18877,8 +18941,9 @@
       if(active?.lastDance){
         const r=lastDance.run;
         $("objectiveText").textContent=(r.phase==="boarding"?"Hold still while Nessa gets in":
-          r.phase==="getaway"&&!r.photo&&!r.lost?"Break the photographer’s line of sight":
-          r.phase==="getaway"&&r.dropTime>0?"Hold still at the gate":tar.name+" · "+meters+" m");
+          r.phase==="handoff"?"Take the reel to the Sol FM mixing desk · "+meters+" m":
+          r.phase==="getaway"&&!r.session&&!r.photo&&!r.lost?"Break the photographer’s line of sight":
+          r.phase==="getaway"&&r.dropTime>0?(r.session?"Hold still while Nessa unloads":"Hold still at the gate"):tar.name+" · "+meters+" m");
       }
       if(tar.kind==="waiting-ride")$("objectiveText").textContent="Return to your passenger’s car  ·  "+meters+" m";
       if(!active&&tar.kind==="rent-case"){
@@ -19441,9 +19506,9 @@
       $("objective").hidden=true;$("mode").textContent="Hot Heels Revue";$("speed").textContent="";
       const hint=danceHint();
       if(BayLastDance.live(lastDance.run)&&!room.game){
-        const r=lastDance.run;$("objective").hidden=false;$("objectiveTag").textContent="Last Dance";
+        const r=lastDance.run;$("objective").hidden=false;$("objectiveTag").textContent=BayLastDance.jobFor(r).name;
         $("objectiveText").textContent=r.phase==="pickup"?(r.ready?"Meet Nessa at the "+(r.ready==="alley"?"service door":"front door")+" · F to cue her":
-          "Fetch the blue coupe, or stay with Nessa while a friend parks"):"Nessa is outside · Meet the coupe";
+          "Fetch the blue coupe, or stay with Nessa while a friend parks"):r.session&&r.phase==="handoff"?"Meet Nessa at the Sol FM mixing desk":"Nessa is outside · Meet the coupe";
       }
       if(hint)contextHint(hint[0],hint[1]);else contextHint(...BayHotHeels.prompt(room,recordRack.floor(),friendDrive.clubGuests(),save.green.cards));
     }else if(atPackingScale())contextHint("F",BayNorthCounty.carrying&&!BayNorthCounty.hasTicket?"Weigh Lee’s orange crate":BayNorthCounty.hasTicket?"Read Lee’s 18 lb ticket":"Read the packing scale ticket");
@@ -21075,12 +21140,12 @@
   BayFriendDrive.knownCoats.add(danceStreet.coat);
   const lastDanceCoupe=addCar("coupe",danceStreet.coat,danceStreet.park.x,danceStreet.park.z,danceStreet.park.yaw,null,0,danceStreet.key);
   lastDanceCoupe.plate="LATE SET";lastDanceCoupe.badge="Marlin GT · Nessa Sol";streetFleet.add(lastDanceCoupe);
-  function resetLastDanceCoupe(){
+  function resetLastDanceCoupe(home=danceStreet.park){
     const v=lastDanceCoupe;
-    if(v===car||v===transfer?.v||friendWorld?.seats.get(danceStreet.key)?.some(Boolean))return !v.wrecked;
+    if(v===car||v===transfer?.v||friendWorld?.seats.get(danceStreet.key)?.some(Boolean))return home===danceStreet.park&&!v.wrecked;
     danceStreet.resetPickup(v);
-    if(!v.wrecked&&!v.rollover&&!v.impactSlide&&dist(v,danceStreet.park)<10)return true;
-    const p=[0,7,-7,14].map(d=>({...danceStreet.park,z:danceStreet.park.z+d})).find(bay=>{
+    if(home===danceStreet.park&&!v.wrecked&&!v.rollover&&!v.impactSlide&&dist(v,home)<10)return true;
+    const p=(home===danceStreet.park?[0,7,-7,14]:[0,1.2,-1.2]).map(d=>({...home,z:home.z+d})).find(bay=>{
       const test={kind:v.kind,...bay};
       return fitsCar(v,bay.x,bay.z,bay.yaw)&&![...cars,...patrol,transit.bus].some(o=>o!==v&&dist(o,bay)<7&&BayDriving.contact(test,o));
     });
@@ -22883,6 +22948,9 @@
     if(ev.code==="KeyF"&&atBarber()){ev.preventDefault();if(!ev.repeat){speak("Sol",save.barberBook.styles[unit.lead]?"Same as last time, or something different?":"Chair’s yours. What are we doing?");openPanel("sols-chair");}return;}
     if((ev.code==="KeyF"||ev.code==="KeyG")&&(room?.kind==="heels"||active?.lastDance)){
       const hint=danceHint();
+      if(ev.code==="KeyG"&&hint?.[2]==="offer"&&save.lastDance.trusted&&!danceOffer().pending){
+        ev.preventDefault();if(!ev.repeat)danceVerb("offer-original");return;
+      }
       if(hint?.[0]&&ev.code==="Key"+hint[0]){
         ev.preventDefault();if(ev.repeat)return;
         if(hint[2]==="service")leaveRoom(false,true);
@@ -23473,7 +23541,7 @@
       return;
     }
     const raw=Math.max(0,(now-last)/1000),dt=clamp(raw,0,.10)*(transit.waitFast&&!panel?4:1);last=now;
-    if(play&&(!panel||friendWorld.live&&friendWorld.host)&&(room?.kind==="heels"||lastDance.run||danceWasShared))
+    if(play&&(!panel||friendWorld.live&&friendWorld.host)&&(room?.kind==="heels"||lastDance.run||danceWasShared||save.lastDance.ticket?.handoff))
       stepLastDance(dt);
     if(play&&!panel){
       const door=BayHotHeels.door;

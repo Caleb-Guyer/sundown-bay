@@ -83317,8 +83317,8 @@ window.buildBayCity = function buildBayCity(g,water) {
    draw the same ride; a new peer also gets the current scene on arrival. */
 (() => {
   "use strict";
-  const verbs=new Set(["offer","join-escort","cue-front","cue-alley","call","cancel"]);
-  const phases=new Set(["pickup","boarding","getaway","won","failed"]);
+  const verbs=new Set(["offer","offer-original","join-escort","cue-front","cue-alley","call","deliver","cancel"]);
+  const phases=new Set(["pickup","boarding","getaway","handoff","won","failed"]);
   const person=id=>id==="host"||typeof id==="string"&&/^guest[1-7]$/.test(id);
   const runId=id=>Number.isSafeInteger(id)&&id>0||typeof id==="string"&&id.length>0&&id.length<=96;
   const number=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
@@ -83328,6 +83328,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(!s||!runId(s.id)||!phases.has(s.phase)||!["","front","alley"].includes(s.exit)||
       !["starter","driver","escort"].every(k=>s[k]===""||s[k]==="solo"||person(s[k]))||
       !number(s.pay,0,100000)||!number(s.elapsed,0,86400)||typeof s.photo!=="boolean"||typeof s.lost!=="boolean")return false;
+    if(s.session!==undefined&&typeof s.session!=="boolean")return false;
+    if(s.phase==="handoff"&&
+      (s.session!==true||!number(s.handoffTime,0,12)||!number(s.arrival?.x,-3000,3000)||
+        !number(s.arrival?.z,-3000,3000)||!Number.isFinite(s.arrival?.yaw)))return false;
     const b=s.bike;
     if(b!=null&&(!number(b.x,-3000,3000)||!number(b.z,-3000,3000)||!Number.isFinite(b.yaw)))return false;
     const c=s.carLook;
@@ -85288,7 +85292,9 @@ window.BayRevueInk=[
 (() => {
   "use strict";
   const job={id:"last-dance",name:"Last Dance",by:"Nessa Sol"};
-  const live=r=>!!r&&["pickup","boarding","getaway"].includes(r.phase);
+  const sessionJob={id:"after-hours-session",name:"After Hours Session",by:"Nessa Sol"};
+  const jobFor=r=>r?.session?sessionJob:job;
+  const live=r=>!!r&&["pickup","boarding","getaway","handoff"].includes(r.phase);
   const participant=(r,id)=>!!id&&!!r&&[r.starter,r.escort,r.driver].includes(id);
   function carLook(raw){
     if(raw?.kind!=="coupe"||typeof raw.plate!=="string"||raw.plate.length>24)return null;
@@ -85299,7 +85305,8 @@ window.BayRevueInk=[
     const ticket=raw?.ticket,look=carLook(ticket?.carLook);
     return {trusted:raw?.trusted===true,receipts:Array.isArray(raw?.receipts)?raw.receipts.filter(s=>typeof s==="string"&&s.length<=96).slice(-40):[],
       ticket:ticket&&typeof ticket.id==="string"&&ticket.id.length>0&&ticket.id.length<=96&&look?
-        {id:ticket.id,trusted:ticket.trusted===true,photo:ticket.photo===true,carLook:look}:null,
+        {id:ticket.id,trusted:ticket.trusted===true,session:ticket.session===true&&ticket.trusted===true,
+          handoff:ticket.handoff===true&&ticket.session===true&&ticket.trusted===true,photo:ticket.photo===true,carLook:look}:null,
       ticketAt:Number.isSafeInteger(raw?.ticketAt)?raw.ticketAt:0,
       poster:carLook(raw?.poster),posterAt:Number.isSafeInteger(raw?.posterAt)?raw.posterAt:0};
   }
@@ -85312,10 +85319,10 @@ window.BayRevueInk=[
   }
   class Show{
     constructor(){this.run=null;}
-    offer(id,who,trusted,look){
+    offer(id,who,trusted,look,session=false){
       if(live(this.run))return false;
       this.run={id,phase:"pickup",starter:who,driver:"",escort:"",exit:"",ready:"",elapsed:0,
-        exposure:0,doorTime:0,dropTime:0,photo:false,lost:false,bike:null,pay:0,trusted:!!trusted,carLook:look,reason:""};
+        exposure:0,doorTime:0,dropTime:0,photo:false,lost:false,bike:null,pay:0,trusted:!!trusted,session:!!trusted&&session===true,carLook:look,reason:""};
       return true;
     }
     cue(exit,who){
@@ -85327,8 +85334,14 @@ window.BayRevueInk=[
       if(!live(this.run))return false;
       this.run.phase="failed";this.run.reason=reason;this.run.pay=0;return true;
     }
+    deliver(){
+      const r=this.run;
+      if(!r?.session||r.phase!=="handoff")return false;
+      r.phase="won";r.pay=650;return true;
+    }
     step(dt,car,driver,env){
       const r=this.run;if(!live(r))return;
+      if(r.phase==="handoff"){r.handoffTime=Math.min(12,r.handoffTime+dt);return;}
       if(car.wrecked||car.sunk||car.submerged===true){this.fail("The coupe is out of action. Nessa will ask again after another set.");return;}
       r.elapsed+=dt;
       if(driver)r.driver=driver;
@@ -85341,7 +85354,7 @@ window.BayRevueInk=[
         r.doorTime+=dt;
         if(r.doorTime>=2.6){
           r.doorTime=2.6;r.phase="getaway";r.lost=r.exit==="alley";
-          r.bike=r.exit==="front"?env.bike():null;
+          r.bike=!r.session&&r.exit==="front"?env.bike():null;
         }
         return;
       }
@@ -85350,13 +85363,18 @@ window.BayRevueInk=[
         if(result==="shot"&&!r.lost&&!r.photo){r.photo=true;r.carLook=env.look();}
         if(result==="lost"&&!r.photo)r.lost=true;
       }
-      const safe=r.lost||r.photo;
-      const stopped=driver&&safe&&Math.abs(car.speed)<.9&&Math.hypot(car.x-env.drop.x,car.z-env.drop.z)<7;
+      const stopped=driver&&(r.session?env.sessionParked(car):
+        (r.lost||r.photo)&&Math.abs(car.speed)<.9&&Math.hypot(car.x-env.drop.x,car.z-env.drop.z)<7);
       r.dropTime=stopped?r.dropTime+dt:0;
-      if(r.dropTime>=2.2){r.dropTime=2.2;r.phase="won";r.pay=r.photo?180:r.trusted?650:420;}
+      if(r.dropTime>=2.2){
+        r.dropTime=2.2;
+        if(r.session){
+          r.arrival={x:car.x,z:car.z,yaw:car.yaw};r.handoffTime=0;r.phase="handoff";
+        }else{r.phase="won";r.pay=r.photo?180:r.trusted?650:420;}
+      }
     }
   }
-  window.BayLastDance={job,Show,live,participant,read,merge};
+  window.BayLastDance={job,jobFor,Show,live,participant,read,merge};
 })();
 
 ;
@@ -85457,7 +85475,31 @@ window.BayRevueInk=[
     if(!passenger.down){passenger.x=v.x;passenger.z=v.z;passenger.yaw=v.yaw;}
     return passenger;
   }
+  // Start at the last point of the door animation. The socket is on the east
+  // sidewalk; pass the south end of the turntables to stay clear of the gear.
+  function walkToSession(r,shared){
+    const site=BayLastDanceStreet,shape=bayCarLayout("coupe"),s=shared&&shape.rearDoor||shape;
+    const curb=BayDriving.world(r.arrival||site.sessionDrop,shape.track+1.8,s.seatZ+1);
+    const elbow={x:site.sessionDesk.x-.9,z:site.sessionMic.z-.40},mic=site.sessionMic;
+    let travel=(r.handoffTime||0)*1.82,from=curb;
+    for(const to of [elbow,mic]){
+      const d=dist(from,to);
+      if(travel<d){
+        const p=travel/d;
+        return {x:from.x+(to.x-from.x)*p,z:from.z+(to.z-from.z)*p,
+          yaw:Math.atan2(to.x-from.x,to.z-from.z),stride:1,seated:0,atMic:false};
+      }
+      travel-=d;from=to;
+    }
+    return {...mic,stride:0,seated:0,atMic:true};
+  }
+  function sessionAtMic(r,shared){
+    if(!r?.session||r.phase!=="handoff")return false;
+    return walkToSession(r,shared).atMic;
+  }
   function exterior(r,v,shared){
+    if(r?.session&&r.phase==="won"&&r.onAir)return {...BayLastDanceStreet.sessionMic,stride:0,seated:0,atMic:true,onAir:true};
+    if(r?.session&&r.phase==="handoff")return walkToSession(r,shared);
     if(!r||!v||!r.exit||!["boarding","getaway"].includes(r.phase))return null;
     const shape=bayCarLayout(v.kind),towardRear=shared ? .55 : 0,s=shape.rearDoor&&shared?shape.rearDoor:shape;
     const door=BayDriving.world(v,shape.track+.67,s.seatZ-(s===shape?towardRear:0));
@@ -85478,7 +85520,14 @@ window.BayRevueInk=[
   }
   function streetActor(view,model,pose,t,ground){
     if(!pose)return;
-    const a={...pose,y:ground+(pose.seatY||0),dance:walking(t,pose.stride,0,pose.seated,pose.yaw)};
+    const dance=walking(t,pose.stride,pose.atMic ? .57 : 0,pose.seated,pose.yaw);
+    if(pose.onAir){
+      const beat=t*2.64,phrase=Math.sin(beat*.5);
+      dance.nod=.038*Math.sin(beat);dance.roll=.017*phrase;dance.look=.065*Math.sin(beat*.25);
+      dance.wrists[0]=[-.20,1.45+.025*phrase,.016];
+      dance.wrists[1]=[.19,1.14+.12*phrase,.26+.055*Math.cos(beat)];
+    }
+    const a={...pose,y:ground+(pose.seatY||0),dance};
     BayHotHeels.drawNessa(view,model,t,a);
   }
   const wall={x:14.24,y:1.75,z:52.2},filmSize=240;
@@ -85534,7 +85583,7 @@ window.BayRevueInk=[
     c.getContext("2d").drawImage(image,0,0);b.append(c);
   }
   window.BayLastDanceCast={rail,service,front,colors,nearRail,nearService,nearRoomDoor,walking,interior,curtain,recordGain,roomArt,roomMap,
-    doorAngle,exterior,frontRider,streetActor,poster,worldPoster,mapPoster,panel};
+    doorAngle,exterior,frontRider,sessionAtMic,streetActor,poster,worldPoster,mapPoster,panel};
 })();
 
 ;
@@ -85548,11 +85597,21 @@ window.BayRevueInk=[
   const door={x:87.25,z:-89,yaw:-Math.PI/2,name:"Hot Heels · marquee"};
   const backDoor={x:102.08,z:-88.5,yaw:Math.PI/2,name:"Hot Heels · stage door"};
   const drop={x:-77.3,z:59.5,yaw:Math.PI,name:"Hibiscus Bungalow · garden gate"};
+  const sessionDrop={x:149.45,z:110.8,yaw:0,name:"Sol FM · northbound loading curb"};
+  const booth=BayAirwavesBooth.site;
+  const sessionDesk={x:booth.x-.72,z:booth.z-1.93,yaw:Math.PI/2,name:"Sol FM · hand the reel to Ivo"};
+  const sessionMic={x:booth.x+.71,z:booth.z-2.76,yaw:-.58};
+  const micStand={x:sessionMic.x+.56*Math.sin(sessionMic.yaw),z:sessionMic.z+.56*Math.cos(sessionMic.yaw)};
+  const sessionSet=r=>r?.session&&(r.phase==="getaway"||r.phase==="handoff"||r.phase==="won"&&r.onAir);
   const key="last-dance-coupe",coat="#427da7";
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
   const turn=a=>Math.atan2(Math.sin(a),Math.cos(a));
   const samples=new WeakMap();
+  function sessionParked(v){
+    return !!v&&!v.wrecked&&!v.rollover&&Math.abs(v.x-sessionDrop.x)<1.48&&Math.abs(v.z-sessionDrop.z)<3.15&&
+      Math.cos(v.yaw)>.77&&Math.max(Math.abs(v.speed||0),Math.hypot(v.vx||0,v.vz||0))<1.2;
+  }
   function pickup(v,clear){
     if(!v||v.wrecked||v.rollover)return "";
     const inLane=Math.abs(v.x-alley.x)<2&&v.z>-108&&v.z<alley.z+3&&Math.cos(v.yaw)<-.82;
@@ -85615,6 +85674,46 @@ window.BayRevueInk=[
     return b.unseen>4.5?"lost":"";
   }
   function streetFurniture(list,model,see,run){
+    if(sessionSet(run)&&see(sessionDesk,60)){
+      model("last-dance/session-bay",g=>{
+        for(const sign of [-1,1]){
+          g.box(sign*.92,0,-2.65,.7,.012,.09,"#e4c890");
+          g.box(sign*1.23,0,-2.36,.087,.012,.62,"#e4c890");
+          g.box(sign*.92,0,2.65,.7,.012,.09,"#e4c890");
+          g.box(sign*1.23,0,2.36,.087,.012,.62,"#e4c890");
+        }
+      });
+      model("last-dance/session-mic",g=>{
+        for(const yaw of [0,2.09,4.19])g.pole([0,.19,0],[Math.sin(yaw)*.31,.035,Math.cos(yaw)*.31],.023,"#66716c",5);
+        g.pole([0,.07,0],[0,1.48,0],.032,"#92968b",6);
+        g.pole([0,1.40,0],[0,1.50,-.25],.023,"#455055",6);
+        g.box(0,1.51,-.23,.15,.13,.13,"#e6c78f");
+        g.box(0,1.52,-.352,.12,.13,.14,"#985039");
+      });
+      model("last-dance/session-recorder",g=>{
+        for(const side of [-1,1])g.box(side*.17,-.094,.13,.033,.026,.26,"#818d88");
+        g.box(0,0,0,.52,.16,.32,"#305c57");
+        g.box(0,.079,0,.49,.024,.296,"#b5b4a2");
+        for(const x of [-.132,.132]){
+          g.cyl(x,.101,.018,.097,.097,.022,10,"#d9cda8");
+          g.cyl(x,.115,.018,.031,.031,.012,6,"#39494b");
+        }
+        g.box(-.16,.035,-.166,.057,.028,.012,"#ed9b67");
+      });
+      list.push(["last-dance/session-bay",sessionDrop.x,.063,sessionDrop.z,0],
+        ["last-dance/session-mic",micStand.x,.077,micStand.z,sessionMic.yaw],
+        ["last-dance/session-recorder",booth.x,1.075,booth.z-1.23,0]);
+      const lit=run.phase==="won"&&run.onAir,light=lit?"last-dance/on-air":"last-dance/studio-light";
+      model(light,g=>{
+        g.box(0,.33,0,.037,.66,.038,"#65726d");
+        g.box(0,.66,0,.79,.24,.097,"#374e49");
+        for(const side of [-1,1]){
+          g.box(0,.66,side*.052,.74,.201,.017,lit?"#a24938":"#614a42");
+          BayCutArt.signText(g,"ON AIR",.024,lit?"#ffeab0":"#c3af93",(u,v)=>[-side*u,.66+v,side*.063]);
+        }
+      });
+      list.push([light,booth.x-.09,1.15,booth.z-1.08,-Math.PI/2]);
+    }
     if(!see(alley,64))return;
     model("last-dance/receiving",g=>{
       g.box(0,1.12,0,.09,2.24,1.49,"#74414d");
@@ -85637,7 +85736,7 @@ window.BayRevueInk=[
     list.push(["last-dance/loading-bay",alley.x,.106,alley.z,0]);
   }
   function shownBike(run){
-    if(!run)return null;
+    if(!run||run.session)return null;
     if(run.bike)return !run.bike.retired&&run.bike;
     return run.phase==="pickup"||run.phase==="boarding"||run.phase==="getaway"&&run.exit==="alley"?waiting:null;
   }
@@ -85705,6 +85804,15 @@ window.BayRevueInk=[
     list.length=next;
   }
   function streetMap(ctx,opt,px,py,s,visible,t){
+    if(opt.mode==="street"&&sessionSet(opt.lastDance)&&visible(px(sessionDesk.x),py(sessionDesk.z),s*8)){
+      ctx.strokeStyle="#dec58f";ctx.lineWidth=Math.max(.5,s*.075);
+      for(const dz of [-2.65,2.65]){
+        ctx.beginPath();ctx.moveTo(px(sessionDrop.x-1.23),py(sessionDrop.z+dz));ctx.lineTo(px(sessionDrop.x+1.23),py(sessionDrop.z+dz));ctx.stroke();
+      }
+      ctx.fillStyle="#315550";ctx.fillRect(px(micStand.x-.1),py(micStand.z+.12),Math.max(1,.20*s),Math.max(1,.24*s));
+      ctx.fillStyle="#c9bc96";ctx.fillRect(px(booth.x-.26),py(booth.z-1.07),Math.max(1,.52*s),Math.max(1,.32*s));
+      if(opt.lastDance.onAir){ctx.fillStyle="#e59062";ctx.fillRect(px(booth.x-.15),py(booth.z-.72),Math.max(1,.13*s),Math.max(1,.71*s));}
+    }
     if(opt.mode==="street"&&visible(px(alley.x),py(alley.z),s*5)){
       ctx.strokeStyle="#bd985f";ctx.lineWidth=Math.max(.55,s*.075);
       ctx.strokeRect(px(alley.x-1.25),py(alley.z+2.62),s*2.5,s*5.24);
@@ -85722,7 +85830,7 @@ window.BayRevueInk=[
     BayMotoRiders.map(ctx,opt,px,py,s,rider,bike,"pilot",t,{helmet:true});
     if(b.flash>0){ctx.fillStyle="#ffedb7";ctx.beginPath();ctx.arc(px(b.x),py(b.z),Math.max(2,.48*s),0,2*Math.PI);ctx.fill();}
   }
-  window.BayLastDanceStreet={key,coat,park,front,alley,door,backDoor,drop,pickup,newChase,advance,shownBike,streetFurniture,streetMap,compactPressModels,useCompactPressParts,
+  window.BayLastDanceStreet={key,coat,park,front,alley,door,backDoor,drop,sessionDrop,sessionDesk,sessionMic,sessionParked,pickup,newChase,advance,shownBike,streetFurniture,streetMap,compactPressModels,useCompactPressParts,
     resetPickup:v=>samples.delete(v)};
 })();
 
@@ -94389,6 +94497,12 @@ window.BayRevueInk=[
   }
   function crewFree(){return !active&&canRememberStreet();}
   function saveCrewPlace(){
+    if(!friendWorld?.live&&lastDance.run?.phase==="handoff"&&lastDance.run.session&&!room&&!heat&&
+      (car===lastDanceCoupe||onStreetFeet())&&campaign.book.intro){
+      if(!unit.met)unit.solo=true;
+      const p=car?BayDriving.world(car,1.7,0):hero;
+      unit.remember({x:p.x,z:p.z,yaw:car?.yaw??hero.yaw},null);unit.save();return;
+    }
     if(streetRisk.down)return;
     if(waitingView&&!active&&!heat&&!room){
       if(!unit.met)unit.solo=true;
@@ -98162,6 +98276,7 @@ window.BayRevueInk=[
   }
   const lastDance=new BayLastDance.Show();
   let danceRoute="alley",danceStamp="",danceWasShared=false,danceDriverPin="";
+  let danceAirId="",danceAirUntil=0;
   const danceMe=()=>friendWorld?.live?friendWorld.me:"solo";
   const danceLook=()=>({kind:lastDanceCoupe.kind,color:lastDanceCoupe.color,plate:BayStreetCars.plateFor(lastDanceCoupe)});
   function danceDriver(){
@@ -98187,21 +98302,36 @@ window.BayRevueInk=[
     const nessa=room?.actors?.[1];
     return room?.lastDanceStage==="encore"&&nessa?.keyOffer&&!nessa.down&&Math.abs(nessa.z-1.72)<.18;
   }
+  function atSessionDesk(who){
+    const p=who===danceMe()?(!panel&&onStreetFeet()&&!hero.down&&!transfer?hero:null):friendWorld?.lastDance.pose(who);
+    return !!p&&(who===danceMe()||p.kind==="foot"&&!p.paused&&!p.seat&&!p.fall)&&dist(p,BayLastDanceStreet.sessionDesk)<2.1;
+  }
+  function danceOffer(){
+    const book=save.lastDance,pending=!friendWorld?.live&&book.ticket;
+    return {session:pending?pending.session:book.trusted,pending};
+  }
   function lastDanceAction(who,verb){
     const r=lastDance.run,local=who===danceMe(),clubRoom=danceClub(who),driver=danceDriver();
-    if(verb==="offer"){
+    if(verb==="offer"||verb==="offer-original"){
       if(BayLastDance.live(r)||active||motorRun||heat||!clubRoom||!BayLastDanceCast.nearRail(clubRoom)||
         local&&!danceKeysAtRail()||!local&&venueCast.heels?.[1]?.down)return false;
-      if(!resetLastDanceCoupe()){if(local)note("Last Dance","Nessa’s coupe is in use. Give it a moment.",2.6);return false;}
       const ticket=!friendWorld?.live&&save.lastDance.ticket;
       const resume=ticket&&!save.lastDance.receipts.includes(ticket.id);
+      if(resume&&ticket.handoff)return false;
+      const trusted=resume?ticket.trusted:local?save.lastDance.trusted:clubRoom.trustedDance;
+      if(verb==="offer-original"&&(!trusted||resume))return false;
+      const session=verb!=="offer-original"&&(resume?ticket.session:trusted);
+      if(!resetLastDanceCoupe()){if(local)note("Nessa Sol","My coupe’s tied up. Give it a moment.",2.6);return false;}
       const stamp=resume?ticket.id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,9);
-      lastDance.offer(stamp,who,resume?ticket.trusted:local?save.lastDance.trusted:clubRoom.trustedDance,danceLook());
-      if(resume&&ticket.photo){lastDance.run.photo=true;lastDance.run.carLook=ticket.carLook;}
-      danceRoute="alley";lastDanceChanged(true);return true;
+      lastDance.offer(stamp,who,verb!=="offer-original"&&trusted,danceLook(),session);
+      if(resume&&ticket.photo&&!session){lastDance.run.photo=true;lastDance.run.carLook=ticket.carLook;}
+      danceRoute=session?"front":"alley";lastDanceChanged(true);return true;
     }
     if(!BayLastDance.live(r))return false;
-    if(verb==="join-escort"){
+    if(verb==="deliver"){
+      if(!r.session||r.phase!=="handoff"||!BayLastDance.participant(r,who)||!atSessionDesk(who)||
+        !BayLastDanceCast.sessionAtMic(r,!!friendWorld?.live)||!lastDance.deliver())return false;
+    }else if(verb==="join-escort"){
       if(r.phase!=="pickup"||who===driver||!clubRoom||!BayLastDanceCast.nearRail(clubRoom)||
         r.escort&&r.escort!==who&&r.escort!==driver&&danceClub(r.escort))return false;
       r.escort=who;
@@ -98218,15 +98348,21 @@ window.BayRevueInk=[
     lastDanceChanged(true);return true;
   }
   function danceActiveForMe(r){
-    return BayLastDance.participant(r,danceMe())||danceMe()===danceDriver();
+    return BayLastDance.participant(r,danceMe())||BayLastDance.live(r)&&r.phase!=="handoff"&&danceMe()===danceDriver();
   }
   function lastDanceChanged(earnedHere){
     const r=lastDance.run,joined=r&&danceActiveForMe(r),live=BayLastDance.live(r);
     if(!live||danceDriverPin!==r.id||r.phase!=="pickup"||r.driver) danceDriverPin="";
     const guiding=joined||!!danceDriverPin;
-    if(live&&guiding&&!active){active={lastDance:true,job:BayLastDance.job,stops:[],index:0};lastMap=lastHud=-10;}
+    if(live&&guiding&&!active){active={lastDance:true,job:BayLastDance.jobFor(r),stops:[],index:0};lastMap=lastHud=-10;}
     if(active?.lastDance&&(!live||!guiding)){active=null;lastMap=lastHud=-10;}
     if(!r){danceStamp="";return;}
+    if(r.session&&r.phase==="won"){
+      if(danceAirId!==r.id&&danceStamp.startsWith(r.id+"/handoff/")){
+        danceAirId=r.id;danceAirUntil=streetTime+18;
+      }
+      r.onAir=danceAirId===r.id&&streetTime<danceAirUntil;
+    }
     const stamp=[r.id,r.phase,r.photo,r.lost,r.ready,joined].join("/");
     if(stamp===danceStamp)return;
     const previous=danceStamp;danceStamp=stamp;lastMap=lastHud=-10;
@@ -98234,12 +98370,14 @@ window.BayRevueInk=[
     const clubRoom=room?.kind==="heels"&&room;
     if(r.phase==="pickup"&&!previous.startsWith(r.id+"/")){
       if(clubRoom){clubRoom.lastDanceHandoff=streetTime;clubRoom.lastDanceWatch=0;}
-      if(joined||clubRoom)speak("Nessa Sol","Blue coupe. Bring it around back. If you take the front, that photographer will see us.");
+      danceRoute=r.session?"front":"alley";
+      if(joined||clubRoom)speak("Nessa Sol",r.session?"Sol FM saved me the last slot. Bring my coupe round. The backing reel’s in the glovebox.":"Blue coupe. Bring it around back. If you take the front, that photographer will see us.");
     }
     if(!joined||!earnedHere)return;
     const book=save.lastDance;
-    if(!friendWorld?.live&&live&&(!book.ticket||book.ticket.id!==r.id||book.ticket.photo!==r.photo)){
-      book.ticket={id:r.id,trusted:r.trusted,photo:r.photo,carLook:{...r.carLook}};
+    const handoff=r.phase==="handoff";
+    if(!friendWorld?.live&&live&&(!book.ticket||book.ticket.id!==r.id||book.ticket.photo!==r.photo||book.ticket.handoff!==handoff)){
+      book.ticket={id:r.id,trusted:r.trusted,session:!!r.session,handoff,photo:r.photo,carLook:{...r.carLook}};
       book.ticketAt=Math.max(Date.now(),book.ticketAt+1);persist();
     }
     if(!live&&book.ticket?.id===r.id){
@@ -98249,18 +98387,23 @@ window.BayRevueInk=[
     if(r.photo&&r.carLook&&(save.lastDance.poster?.plate!==r.carLook.plate||save.lastDance.poster?.color!==r.carLook.color)){
       save.lastDance.poster={...r.carLook};save.lastDance.posterAt=Math.max(Date.now(),save.lastDance.posterAt+1);persist();
     }
-    if(r.phase==="boarding")speak("Nessa Sol",r.exit==="alley"?"Hold it there. I’ve got the door.":"There’s the bike. Go as soon as I’m in.");
+    if(r.phase==="boarding")speak("Nessa Sol",r.session?"There you are. Let’s get this reel to the boardwalk.":r.exit==="alley"?"Hold it there. I’ve got the door.":"There’s the bike. Go as soon as I’m in.");
     if(r.phase==="getaway"){
-      if(r.photo)note("Last Dance","He got the shot. Get Nessa to the Hibiscus gate.",4);
+      if(r.session)speak("Nessa Sol","Ocean Drive. Pull up facing north beside the Sol FM van. Ivo’s running sound.");
+      else if(r.photo)note("Last Dance","He got the shot. Get Nessa to the Hibiscus gate.",4);
       else if(r.lost)note("Last Dance",r.exit==="alley"?"A clean exit. Take Nessa to the Hibiscus gate.":"You lost the photographer. Head for the Hibiscus gate.",4);
       else speak("Nessa Sol","He’s on us. Put a corner between us before he gets a picture.");
     }
-    if(r.phase==="won"&&!save.lastDance.receipts.includes(r.id)){
+    if(handoff){
+      if(!friendWorld?.live)saveCrewPlace();
+      speak("Nessa Sol","I’ll take the mic. Bring the reel over to the mixing desk.");
+    }
+    if(r.phase==="won"&&BayLastDance.participant(r,danceMe())&&!save.lastDance.receipts.includes(r.id)){
       save.lastDance.receipts.push(r.id);if(save.lastDance.receipts.length>40)save.lastDance.receipts.shift();
       if(!r.photo)save.lastDance.trusted=true;
       save.wallet+=r.pay;save.paid++;persist();sound.cue("paid");
-      note("Last Dance · "+cash(r.pay),r.photo?"Your coupe made the Cine Luna poster.":"Nessa trusts you. Her next clean pickup pays $650.",6);
-    }else if(r.phase==="failed")note("Last Dance",r.reason,4);
+      note(BayLastDance.jobFor(r).name+" · "+cash(r.pay),r.session?"Reel delivered. Nessa’s on the air at Sol FM.":r.photo?"Your coupe made the Cine Luna poster.":"Nessa trusts you. Catch her next set for a $650 recording session.",6);
+    }else if(r.phase==="failed")note(BayLastDance.jobFor(r).name,r.reason,4);
   }
   function lastDanceReceive(state,earnedHere){
     lastDance.run=state;lastDanceChanged(earnedHere);
@@ -98278,17 +98421,30 @@ window.BayRevueInk=[
   function lastDanceDetach(id){
     const r=lastDance.run;danceWasShared=false;
     if(!BayLastDance.live(r)||!BayLastDance.participant(r,id)){lastDanceReceive(null,false);return;}
+    if(r.session&&r.phase==="handoff"){
+      r.starter="solo";r.driver="";r.escort="";danceStamp="";lastDanceChanged(true);return;
+    }
     r.starter="solo";r.driver="";r.escort="";r.phase="pickup";r.exit="";r.ready="";r.bike=null;
     r.lost=false;r.doorTime=r.dropTime=0;danceRoute="alley";danceStamp="";
-    note("Last Dance","Your friend left. You can finish the pickup on your own.",4);
+    note(BayLastDance.jobFor(r).name,"Your friend left. You can finish the pickup on your own.",4);
   }
   function stepLastDance(dt){
     const shared=!!friendWorld?.live,local=danceMe();
+    const ticket=save.lastDance.ticket;
+    if(!shared&&ticket?.handoff&&ticket.session&&!active&&!BayLastDance.live(lastDance.run)&&(!room||room.kind==="heels")&&!heat&&
+      !campaign.scene&&!campaign.table&&!streetRisk.down&&!motorRun&&!save.lastDance.receipts.includes(ticket.id)){
+      const bay=BayLastDanceStreet.sessionDrop;
+      resetLastDanceCoupe(bay);
+      lastDance.offer(ticket.id,local,true,ticket.carLook,true);
+      Object.assign(lastDance.run,{phase:"handoff",exit:"front",arrival:{x:bay.x,z:bay.z,yaw:bay.yaw},handoffTime:12,doorTime:2.6,dropTime:2.2});
+      lastDanceChanged(true);
+    }
     if(shared&&!danceWasShared&&BayLastDance.live(lastDance.run)&&lastDance.run.starter==="solo"){
       if(friendWorld.host)lastDance.run.starter=local;else lastDanceReceive(null,false);
     }
     danceWasShared=shared;
     const r=lastDance.run;
+    if(r?.onAir&&streetTime>=danceAirUntil)r.onAir=false;
     if(room?.kind==="heels"){
       const was=room.lastDanceStage;
       if(BayLastDance.live(r)){
@@ -98304,7 +98460,8 @@ window.BayRevueInk=[
           const pending=!shared&&save.lastDance.ticket;
           if(pending||room.lastDanceWatch>=5&&room.lastDancePhrase!==undefined&&room.lastDancePhrase!==phrase){
             room.lastDanceStage="encore";room.lastDanceOfferUntil=streetTime+20;
-            speak("Nessa Sol",pending?"You still have my keys. Meet me at the rail if you’re ready.":"One last favor. Meet me at the rail when the lights come up.");
+            speak("Nessa Sol",pending?"You still have my keys. Meet me at the rail if you’re ready.":
+              save.lastDance.trusted?"I’ve got a slot on Sol FM tonight. Come see me about a ride.":"One last favor. Meet me at the rail when the lights come up.");
           }
           room.lastDancePhrase=phrase;
         }
@@ -98313,13 +98470,18 @@ window.BayRevueInk=[
     }
     if(!BayLastDance.live(r)||shared&&!friendWorld.host)return;
     lastDance.step(dt,lastDanceCoupe,danceDriver(),{pickup:lastDancePickup,bike:BayLastDanceStreet.newChase,
-      follow:stepDanceBike,look:danceLook,drop:BayLastDanceStreet.drop});
+      follow:stepDanceBike,look:danceLook,drop:BayLastDanceStreet.drop,sessionParked:BayLastDanceStreet.sessionParked});
     lastDanceChanged(true);
   }
   function danceTarget(){
     const r=lastDance.run,site=BayLastDanceStreet;
     if(!r)return null;
-    if(r.phase==="getaway")return danceMe()===r.driver||car===lastDanceCoupe?site.drop:{...lastDanceCoupe,name:"Nessa’s coupe"};
+    if(r.session&&r.phase==="handoff")return site.sessionDesk;
+    if(r.phase==="getaway"){
+      if(r.session&&BayLastDance.participant(r,danceMe()))return site.sessionDrop;
+      if(danceMe()===r.driver||car===lastDanceCoupe)return r.session?site.sessionDrop:site.drop;
+      return {...lastDanceCoupe,name:"Nessa’s coupe"};
+    }
     if(r.phase==="boarding"||r.ready&&room?.kind==="heels")return site[r.exit||r.ready];
     if(car===lastDanceCoupe)return site[danceRoute];
     return {...lastDanceCoupe,name:"Nessa’s blue coupe"};
@@ -98329,7 +98491,9 @@ window.BayRevueInk=[
     if(inside&&!room.game){
       if(room.lastDanceStage==="encore"&&BayLastDanceCast.nearRail(room)&&!active){
         if(!danceKeysAtRail())return ["","Nessa is bringing you the keys",""];
-        return ["F",!friendWorld?.live&&save.lastDance.ticket?"Resume Nessa’s pickup":"Take Nessa’s keys · Last Dance","offer"];
+        const {session,pending}=danceOffer();
+        return ["F",session?(pending?"Resume After Hours Session":"After Hours Session · $650   /   G Replay Last Dance"):
+          pending?"Resume Nessa’s pickup":"Take Nessa’s keys · Last Dance","offer"];
       }
       if(friendWorld?.live&&r?.phase==="pickup"&&!r.ready&&!r.escort&&r.starter!==danceMe()&&BayLastDanceCast.nearRail(room)&&!active)
         return ["F","Stay with Nessa while your friend collects the coupe","join-escort"];
@@ -98342,7 +98506,15 @@ window.BayRevueInk=[
     }
     if(!inside&&r?.phase==="pickup"&&car===lastDanceCoupe&&danceDriver()===danceMe()){
       if(r.ready)return otherAtShow(danceMe())?["","Parked · Your friend can give Nessa the signal inside",""]:["F","Call Nessa to the "+(r.ready==="alley"?"service door":"front curb"),"call"];
+      if(r.session)return ["G",danceRoute==="front"?"GPS to service alley · Or collect Nessa out front":"GPS to front curb · Or reverse into the service bay","route"];
       return ["G",danceRoute==="alley"?"GPS to front curb · Reverse into the alley for a quiet pickup":"GPS to service alley · Pull up at the front for a quick pickup","route"];
+    }
+    if(r?.session&&r.phase==="getaway"&&car===lastDanceCoupe&&dist(car,BayLastDanceStreet.sessionDrop)<16)
+      return ["","Face north and stop in the Sol FM loading bay",""];
+    if(r?.session&&r.phase==="handoff"&&BayLastDance.participant(r,danceMe())){
+      if(car&&dist(car,BayLastDanceStreet.sessionDesk)<15)return ["E","Get out with the session reel",""];
+      if(atSessionDesk(danceMe()))return BayLastDanceCast.sessionAtMic(r,!!friendWorld?.live)?
+        ["F",radioSite.dj.down?"Leave Nessa’s reel on the console":"Hand the session reel to Ivo","deliver"]:["","Wait for Nessa to reach the microphone",""];
     }
     return null;
   }
@@ -106856,7 +107028,7 @@ window.BayRevueInk=[
     if(car&&car===roomPassenger){
       BayCarAccess.pose(car,riderSide(roomRiderSeat),1,hero,motion,footLevel,dt,true,rearSeat(roomRiderSeat));return;
     }
-    if(active?.lastDance&&car===lastDanceCoupe&&(lastDance.run?.phase==="boarding"||lastDance.run?.dropTime>0))parking=true;
+    if(active?.lastDance&&car===lastDanceCoupe&&(lastDance.run?.phase==="boarding"||lastDance.run?.phase==="getaway"&&lastDance.run.dropTime>0))parking=true;
     if(active?.minute?.ride.holding&&car===active.minute.vehicle)parking=true;
     const v=car,oldX=v.x,oldZ=v.z,oldYaw=v.yaw;
     const tr=works.trailer,towing=tr.hitched===v;
@@ -110635,7 +110807,7 @@ window.BayRevueInk=[
     if(marketArtReady)BayMercadoArt.light(view,see,hours);
     if(play){BayTakePoster.world(view,model,save.stunt,see);BayCoastCamera.prints(view,model,motos.prints,see,save.moto.wheel);}
     if(play&&save.lastDance?.poster)BayLastDanceCast.worldPoster(view,model,save.lastDance.poster,see);
-    if(play&&lastDance.run&&see(lastDanceCoupe,70)){
+    if(play&&lastDance.run&&see(lastDance.run.phase==="handoff"||lastDance.run.onAir?BayLastDanceStreet.sessionDesk:lastDanceCoupe,70)){
       const a=BayLastDanceCast.exterior(lastDance.run,lastDanceCoupe,friendWorld.live);
       if(a)BayLastDanceCast.streetActor(view,model,a,t,roadLevel(a.x,a.z));
     }
@@ -111134,8 +111306,9 @@ window.BayRevueInk=[
       if(active?.lastDance){
         const r=lastDance.run;
         $("objectiveText").textContent=(r.phase==="boarding"?"Hold still while Nessa gets in":
-          r.phase==="getaway"&&!r.photo&&!r.lost?"Break the photographer’s line of sight":
-          r.phase==="getaway"&&r.dropTime>0?"Hold still at the gate":tar.name+" · "+meters+" m");
+          r.phase==="handoff"?"Take the reel to the Sol FM mixing desk · "+meters+" m":
+          r.phase==="getaway"&&!r.session&&!r.photo&&!r.lost?"Break the photographer’s line of sight":
+          r.phase==="getaway"&&r.dropTime>0?(r.session?"Hold still while Nessa unloads":"Hold still at the gate"):tar.name+" · "+meters+" m");
       }
       if(tar.kind==="waiting-ride")$("objectiveText").textContent="Return to your passenger’s car  ·  "+meters+" m";
       if(!active&&tar.kind==="rent-case"){
@@ -111698,9 +111871,9 @@ window.BayRevueInk=[
       $("objective").hidden=true;$("mode").textContent="Hot Heels Revue";$("speed").textContent="";
       const hint=danceHint();
       if(BayLastDance.live(lastDance.run)&&!room.game){
-        const r=lastDance.run;$("objective").hidden=false;$("objectiveTag").textContent="Last Dance";
+        const r=lastDance.run;$("objective").hidden=false;$("objectiveTag").textContent=BayLastDance.jobFor(r).name;
         $("objectiveText").textContent=r.phase==="pickup"?(r.ready?"Meet Nessa at the "+(r.ready==="alley"?"service door":"front door")+" · F to cue her":
-          "Fetch the blue coupe, or stay with Nessa while a friend parks"):"Nessa is outside · Meet the coupe";
+          "Fetch the blue coupe, or stay with Nessa while a friend parks"):r.session&&r.phase==="handoff"?"Meet Nessa at the Sol FM mixing desk":"Nessa is outside · Meet the coupe";
       }
       if(hint)contextHint(hint[0],hint[1]);else contextHint(...BayHotHeels.prompt(room,recordRack.floor(),friendDrive.clubGuests(),save.green.cards));
     }else if(atPackingScale())contextHint("F",BayNorthCounty.carrying&&!BayNorthCounty.hasTicket?"Weigh Lee’s orange crate":BayNorthCounty.hasTicket?"Read Lee’s 18 lb ticket":"Read the packing scale ticket");
@@ -113332,12 +113505,12 @@ window.BayRevueInk=[
   BayFriendDrive.knownCoats.add(danceStreet.coat);
   const lastDanceCoupe=addCar("coupe",danceStreet.coat,danceStreet.park.x,danceStreet.park.z,danceStreet.park.yaw,null,0,danceStreet.key);
   lastDanceCoupe.plate="LATE SET";lastDanceCoupe.badge="Marlin GT · Nessa Sol";streetFleet.add(lastDanceCoupe);
-  function resetLastDanceCoupe(){
+  function resetLastDanceCoupe(home=danceStreet.park){
     const v=lastDanceCoupe;
-    if(v===car||v===transfer?.v||friendWorld?.seats.get(danceStreet.key)?.some(Boolean))return !v.wrecked;
+    if(v===car||v===transfer?.v||friendWorld?.seats.get(danceStreet.key)?.some(Boolean))return home===danceStreet.park&&!v.wrecked;
     danceStreet.resetPickup(v);
-    if(!v.wrecked&&!v.rollover&&!v.impactSlide&&dist(v,danceStreet.park)<10)return true;
-    const p=[0,7,-7,14].map(d=>({...danceStreet.park,z:danceStreet.park.z+d})).find(bay=>{
+    if(home===danceStreet.park&&!v.wrecked&&!v.rollover&&!v.impactSlide&&dist(v,home)<10)return true;
+    const p=(home===danceStreet.park?[0,7,-7,14]:[0,1.2,-1.2]).map(d=>({...home,z:home.z+d})).find(bay=>{
       const test={kind:v.kind,...bay};
       return fitsCar(v,bay.x,bay.z,bay.yaw)&&![...cars,...patrol,transit.bus].some(o=>o!==v&&dist(o,bay)<7&&BayDriving.contact(test,o));
     });
@@ -115140,6 +115313,9 @@ window.BayRevueInk=[
     if(ev.code==="KeyF"&&atBarber()){ev.preventDefault();if(!ev.repeat){speak("Sol",save.barberBook.styles[unit.lead]?"Same as last time, or something different?":"Chair’s yours. What are we doing?");openPanel("sols-chair");}return;}
     if((ev.code==="KeyF"||ev.code==="KeyG")&&(room?.kind==="heels"||active?.lastDance)){
       const hint=danceHint();
+      if(ev.code==="KeyG"&&hint?.[2]==="offer"&&save.lastDance.trusted&&!danceOffer().pending){
+        ev.preventDefault();if(!ev.repeat)danceVerb("offer-original");return;
+      }
       if(hint?.[0]&&ev.code==="Key"+hint[0]){
         ev.preventDefault();if(ev.repeat)return;
         if(hint[2]==="service")leaveRoom(false,true);
@@ -115730,7 +115906,7 @@ window.BayRevueInk=[
       return;
     }
     const raw=Math.max(0,(now-last)/1000),dt=clamp(raw,0,.10)*(transit.waitFast&&!panel?4:1);last=now;
-    if(play&&(!panel||friendWorld.live&&friendWorld.host)&&(room?.kind==="heels"||lastDance.run||danceWasShared))
+    if(play&&(!panel||friendWorld.live&&friendWorld.host)&&(room?.kind==="heels"||lastDance.run||danceWasShared||save.lastDance.ticket?.handoff))
       stepLastDance(dt);
     if(play&&!panel){
       const door=BayHotHeels.door;

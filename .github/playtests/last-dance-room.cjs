@@ -14,22 +14,29 @@ module.exports=async function lastDanceRoom(driver,escort,wait){
   }`;
   for(const p of [driver,escort]){await p.read(observe);await wait(p,"window.danceHero&&sharedFleet.live&&!s.local.paused");}
   const guest=await escort.read("s.localId");
-  const wallets=await Promise.all([driver,escort].map(p=>p.read(money)));
-  await escort.read("Object.assign(danceHero,BayHotHeels.door);true");
-  await escort.tap("KeyF");await wait(escort,"window.danceClub&&s.local.club");
-  await escort.read("Object.assign(danceClub,BayLastDanceCast.rail);true");
-  await wait(escort,'danceClub.lastDanceStage==="encore"&&document.querySelector("#context").textContent.includes("Take Nessa’s keys")',50000);
-  await escort.tap("KeyF");
-  await wait(driver,state+"?.starter==="+JSON.stringify(guest));
-  await wait(escort,state+'?.phase==="pickup"');
-  await driver.read("Object.assign(danceHero,BayDriving.world("+car+",-1.75,-.1),{yaw:"+car+".yaw});true");
-  await driver.tap("KeyE");await wait(driver,'s.local?.seat==="driver"&&s.local?.vehicleId===BayLastDanceStreet.key');
+  const book='JSON.parse(localStorage.getItem("sundownBay.v1")).lastDance';
+  assert(await escort.read(book+".trusted"),"Only the returning guest brings Nessa’s trust into this room");
+  async function takeKeys(session){
+    const previous=await driver.read(state+"?.id??null");
+    if(!await escort.read("!!s.local.club")){
+      await escort.read("Object.assign(danceHero,BayHotHeels.door);true");
+      await escort.tap("KeyF");await wait(escort,"window.danceClub&&s.local.club");
+    }
+    await escort.read("Object.assign(danceClub,BayLastDanceCast.rail);true");
+    await wait(escort,'danceClub.lastDanceStage==="encore"&&danceClub.actors[1].keyOffer&&Math.abs(danceClub.actors[1].z-1.72)<.18',50000);
+    await wait(driver,"s.peers.get("+JSON.stringify(guest)+")?.club?.trustedDance");
+    await escort.tap(session?"KeyF":"KeyG");
+    for(const p of [driver,escort])await wait(p,state+"?.starter==="+JSON.stringify(guest)+"&&"+state+".phase==='pickup'&&"+
+      state+".id!=="+JSON.stringify(previous)+"&&!!"+state+".session==="+session);
+    await driver.read("Object.assign(danceHero,BayDriving.world("+car+",-1.75,-.1),{yaw:"+car+".yaw});true");
+    await driver.tap("KeyE");await wait(driver,'s.local?.seat==="driver"&&s.local?.vehicleId===BayLastDanceStreet.key');
+  }
   // Stage outside the bay, then drive in short pulses and brake. Polling two
   // browser profiles while holding the accelerator can overshoot the curb.
   const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-  await driver.read(`{const v=${car},p=BayLastDanceStreet.front;Object.assign(v,{x:p.x,z:p.z-4.7,yaw:p.yaw});BayDriving.settle(v);}`);
-  await driver.key("keyDown","Space");
-  try{
+  async function parkAndCue(){
+    await driver.read(`{const v=${car},p=BayLastDanceStreet.front;Object.assign(v,{x:p.x,z:p.z-4.7,yaw:p.yaw});BayDriving.settle(v);}`);
+    await driver.key("keyDown","Space");
     const positions=[];
     let target=0;
     for(let attempt=0;attempt<16;attempt++){
@@ -52,22 +59,45 @@ module.exports=async function lastDanceRoom(driver,escort,wait){
     await wait(driver,"s.peers.get("+JSON.stringify(guest)+")?.club?.z<-3");
     await wait(escort,'document.querySelector("#context").textContent.includes("Give Nessa the signal")');
     await escort.tap("KeyF");
-    await wait(driver,state+'?.phase==="getaway"&&!!'+state+'.bike');
-    await wait(escort,state+'?.phase==="getaway"&&'+state+'.escort==='+JSON.stringify(guest)+"&&!!"+state+".bike");
+    await Promise.all([driver,escort].map(p=>wait(p,state+'?.phase==="getaway"&&'+state+'.escort==='+JSON.stringify(guest))));
+  }
+  async function fare(delta,from){
+    await Promise.all([driver,escort].map((p,i)=>wait(p,money+"==="+(from[i]+delta))));
+    const id=await driver.read(state+".id");
+    for(const p of [driver,escort])assert.equal(await p.read(book+".receipts.filter(r=>r==="+JSON.stringify(id)+").length"),1);
+  }
+  const wallets=await Promise.all([driver,escort].map(p=>p.read(money)));
+  try{
+    await takeKeys(false);await parkAndCue();
+    for(const p of [driver,escort])await wait(p,"!!"+state+".bike");
     await escort.capture?.("last-dance-friends.jpg");
     await wait(driver,state+".photo",27000);
     await wait(escort,state+".photo");
     const plate=await driver.read(state+".carLook.plate");
     assert(plate);assert.equal(await escort.read(state+".carLook.plate"),plate);
     await driver.read(`{const v=${car};BayDriving.settle(v);Object.assign(v,BayLastDanceStreet.drop);}`);
-    await Promise.all([driver,escort].map((p,i)=>wait(p,money+">"+wallets[i])));
-    const totals=await Promise.all([driver,escort].map(p=>p.read(money)));
-    assert.deepEqual(totals.map((v,i)=>v-wallets[i]),[180,180],"Both partners receive the single photographed fare");
+    await fare(180,wallets);
+    await driver.key("keyUp","Space");await driver.tap("KeyE");await wait(driver,'s.local?.kind==="foot"&&!s.local.seat');
+    const before=await Promise.all([driver,escort].map(p=>p.read(money)));
+    await takeKeys(true);await parkAndCue();
+    await escort.tap("KeyF");await wait(escort,'s.local?.kind==="foot"&&!s.local.club');
+    await escort.read("Object.assign(danceHero,BayDriving.world("+car+",1.85,-.1),{yaw:"+car+".yaw});true");
+    await escort.tap("KeyE");await wait(escort,'s.local?.seat==="passenger"&&s.local?.vehicleId===BayLastDanceStreet.key');
+    await wait(driver,'sharedFleet.occupant('+car+',"passenger")==='+JSON.stringify(guest));
+    await driver.read(`{const v=${car};Object.assign(v,BayLastDanceStreet.sessionDrop);BayDriving.settle(v);}`);
+    for(const p of [driver,escort])await wait(p,state+'.phase==="handoff"&&'+state+'.pay===0');
+    await escort.tap("KeyE");await wait(escort,'s.local?.kind==="foot"&&!s.local.seat');
+    await escort.read("Object.assign(danceHero,{x:BayLastDanceStreet.sessionDesk.x,z:BayLastDanceStreet.sessionDesk.z});true");
+    await wait(driver,'s.peers.get('+JSON.stringify(guest)+')?.kind==="foot"&&Math.hypot(s.peers.get('+JSON.stringify(guest)+').x-BayLastDanceStreet.sessionDesk.x,s.peers.get('+JSON.stringify(guest)+').z-BayLastDanceStreet.sessionDesk.z)<1.5');
+    await wait(escort,'BayLastDanceCast.sessionAtMic('+state+',true)&&document.querySelector("#context:not([hidden])")?.textContent.includes("F")');
+    await escort.capture?.("last-dance-friends-sol-fm.jpg");
+    await escort.tap("KeyF");await fare(650,before);
+    assert(await driver.read(state+'.session&&'+state+'.phase==="won"'));
   }catch(error){
     const details=`(()=>{const v=${car},r=${state};return {phase:r?.phase,ready:r?.ready,driver:r?.driver,seat:s.local?.seat,
       x:v?.x,z:v?.z,yaw:v?.yaw,speed:v?.speed,context:document.querySelector("#context")?.textContent};})()`;
     for(const [label,p] of [["driver",driver],["escort",escort]])console.error("Last Dance "+label,await p.read(details).catch(()=>null));
     throw error;
   }finally{await driver.key("keyUp","Space");}
-  console.log("PASS a guest watched the curtain call and cued Nessa inside while the host drove the blue coupe to the front curb. Both browsers saw the camera bike and its shot, then received the same one-time photographed fare.");
+  console.log("PASS a returning guest chose both fares at the rail, signaled Nessa inside and then rode shotgun to Sol FM. Each browser received the original $180 photo fare and a separate $650 receipt after the guest delivered at the microphone.");
 };

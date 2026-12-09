@@ -94,7 +94,31 @@
     if(!passenger.down){passenger.x=v.x;passenger.z=v.z;passenger.yaw=v.yaw;}
     return passenger;
   }
+  // Start at the last point of the door animation. The socket is on the east
+  // sidewalk; pass the south end of the turntables to stay clear of the gear.
+  function walkToSession(r,shared){
+    const site=BayLastDanceStreet,shape=bayCarLayout("coupe"),s=shared&&shape.rearDoor||shape;
+    const curb=BayDriving.world(r.arrival||site.sessionDrop,shape.track+1.8,s.seatZ+1);
+    const elbow={x:site.sessionDesk.x-.9,z:site.sessionMic.z-.40},mic=site.sessionMic;
+    let travel=(r.handoffTime||0)*1.82,from=curb;
+    for(const to of [elbow,mic]){
+      const d=dist(from,to);
+      if(travel<d){
+        const p=travel/d;
+        return {x:from.x+(to.x-from.x)*p,z:from.z+(to.z-from.z)*p,
+          yaw:Math.atan2(to.x-from.x,to.z-from.z),stride:1,seated:0,atMic:false};
+      }
+      travel-=d;from=to;
+    }
+    return {...mic,stride:0,seated:0,atMic:true};
+  }
+  function sessionAtMic(r,shared){
+    if(!r?.session||r.phase!=="handoff")return false;
+    return walkToSession(r,shared).atMic;
+  }
   function exterior(r,v,shared){
+    if(r?.session&&r.phase==="won"&&r.onAir)return {...BayLastDanceStreet.sessionMic,stride:0,seated:0,atMic:true,onAir:true};
+    if(r?.session&&r.phase==="handoff")return walkToSession(r,shared);
     if(!r||!v||!r.exit||!["boarding","getaway"].includes(r.phase))return null;
     const shape=bayCarLayout(v.kind),towardRear=shared ? .55 : 0,s=shape.rearDoor&&shared?shape.rearDoor:shape;
     const door=BayDriving.world(v,shape.track+.67,s.seatZ-(s===shape?towardRear:0));
@@ -115,7 +139,14 @@
   }
   function streetActor(view,model,pose,t,ground){
     if(!pose)return;
-    const a={...pose,y:ground+(pose.seatY||0),dance:walking(t,pose.stride,0,pose.seated,pose.yaw)};
+    const dance=walking(t,pose.stride,pose.atMic ? .57 : 0,pose.seated,pose.yaw);
+    if(pose.onAir){
+      const beat=t*2.64,phrase=Math.sin(beat*.5);
+      dance.nod=.038*Math.sin(beat);dance.roll=.017*phrase;dance.look=.065*Math.sin(beat*.25);
+      dance.wrists[0]=[-.20,1.45+.025*phrase,.016];
+      dance.wrists[1]=[.19,1.14+.12*phrase,.26+.055*Math.cos(beat)];
+    }
+    const a={...pose,y:ground+(pose.seatY||0),dance};
     BayHotHeels.drawNessa(view,model,t,a);
   }
   const wall={x:14.24,y:1.75,z:52.2},filmSize=240;
@@ -171,5 +202,5 @@
     c.getContext("2d").drawImage(image,0,0);b.append(c);
   }
   window.BayLastDanceCast={rail,service,front,colors,nearRail,nearService,nearRoomDoor,walking,interior,curtain,recordGain,roomArt,roomMap,
-    doorAngle,exterior,frontRider,streetActor,poster,worldPoster,mapPoster,panel};
+    doorAngle,exterior,frontRider,sessionAtMic,streetActor,poster,worldPoster,mapPoster,panel};
 })();
