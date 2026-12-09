@@ -126,6 +126,8 @@ module.exports=async function lastDanceSolo({js,key,tap,verify,boot,quiet,snap})
     await foot("({...BayLastDanceStreet.sessionDesk,x:BayLastDanceStreet.sessionDesk.x-3.25,yaw:Math.PI/2})");
     await key("keyDown","KeyW");try{await verify("Math.hypot(q.h.x-BayLastDanceStreet.sessionDesk.x,q.h.z-BayLastDanceStreet.sessionDesk.z)<1.65",10000);}finally{await key("keyUp","KeyW");}
     await verify("document.querySelector('#context:not([hidden])')?.innerText.toLowerCase().includes('reel')");
+    await verify(`(()=>{const distance=Math.round(Math.hypot(q.h.x-BayLastDanceStreet.sessionDesk.x,q.h.z-BayLastDanceStreet.sessionDesk.z));
+      return distance<=2&&document.querySelector("#objectiveText").textContent.endsWith(" · "+distance+" m");})()`);
     await snap("after-hours-engineer");await tap("KeyF");
     await verify("q.story.run.phase==='won'&&q.story.run.pay===650&&"+book+".receipts.includes("+JSON.stringify(id)+")");
     assert.equal(await js(wallet),before+650);assert.deepEqual(await js(book+".poster"),oldPoster);

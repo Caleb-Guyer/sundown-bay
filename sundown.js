@@ -105308,6 +105308,10 @@ window.BayRevueInk=[
   }
   function roadGuide(target){
     if(!target)return null;
+    if(target===BayLastDanceStreet.sessionDesk&&lastDance.run?.phase==="handoff"){
+      const p=pos();
+      if(dist(p,target)<18)return visitorLeg([p,target],car?"Get out on the boardwalk":"Mixing desk beside the broadcast van");
+    }
     if(target.kind==="race-gate"&&motorRun){
       if(!car)return null;
       if(motorRun.track)return streetDirections(car,target,false,motorRun);
