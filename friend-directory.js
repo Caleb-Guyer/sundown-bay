@@ -135,7 +135,10 @@
     let finish,watching=false;
     const result=new Promise((resolve,reject)=>{
       const peer=new Peer(undefined,{debug:0,config:iceConfig()});let ended=false,connection,pulse=0,lastReply=0;
-      const timer=setTimeout(()=>finish(null,Error("Public rooms took too long to answer. Try again or join by code.")),13000);
+      const timer=setTimeout(()=>{
+        const error=Error("Public rooms took too long to answer. Try again or join by code.");
+        error.code="directory-timeout";finish(null,error);
+      },13000);
       finish=(rows,error)=>{
         if(ended)return;ended=true;clearTimeout(timer);clearInterval(pulse);connection?.close();peer.destroy();
         if(watching){watching=false;if(error)update([],error);}

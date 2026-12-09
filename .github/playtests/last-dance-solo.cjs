@@ -1,5 +1,31 @@
 const assert=require("node:assert/strict");
 
+// Sent to the isolated browser. Read the production framebuffer between the
+// opaque street, the motorcycle and the photographer on one exposure.
+function pressExposure(view,draw,items,bike){
+  const parts={bike:[],rider:[],street:[]};
+  for(const row of items){
+    const name=row[0],near=Math.hypot(row[1]-bike.x,row[3]-bike.z)<2.5;
+    const person=name==="moto-local/late-edition"||name.startsWith("coast-riders/")||["last-dance/press-helmet","last-dance/press-camera"].includes(name);
+    const machine=name.startsWith("moto/heron")||name.startsWith("last-dance/press-");
+    parts[near&&person?"rider":near&&machine?"bike":"street"].push(row);
+  }
+  const cpu=view.rasterActive,gl=view.gl,w=cpu?view.raster.width:gl.drawingBufferWidth,h=cpu?view.raster.height:gl.drawingBufferHeight;
+  const read=()=>{
+    if(cpu)return view.raster.pixels.slice();
+    const bytes=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,bytes);return new Uint32Array(bytes.buffer);
+  };
+  const difference=(a,b)=>{let n=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])n++;return n;};
+  draw.call(view,parts.street);const road=read();draw.call(view,parts.bike);const metal=read();
+  draw.call(view,parts.rider);const frame=read(),bikePixels=difference(road,metal),riderPixels=difference(metal,frame);
+  if(bikePixels<18||riderPixels<18)return null;
+  const plate=document.createElement("canvas");plate.width=w;plate.height=h;
+  const ink=plate.getContext("2d"),image=ink.createImageData(w,h),out=new Uint32Array(image.data.buffer);
+  for(let y=0;y<h;y++)out.set(frame.subarray(y*w,(y+1)*w),(cpu?y:h-y-1)*w);
+  ink.putImageData(image,0,0);
+  return {bikePixels,riderPixels,renderer:cpu?"Street raster":"WebGL",negative:plate.toDataURL("image/jpeg",.93)};
+}
+
 module.exports=async function lastDanceSolo({js,key,tap,verify,boot,quiet,snap}){
   const observe=`{
     const camera=BayCamera.prototype.update;
@@ -30,6 +56,7 @@ module.exports=async function lastDanceSolo({js,key,tap,verify,boot,quiet,snap})
       return draw.apply(this,arguments);
     };
     const bikes=BayView.prototype.drawStreetList;
+    const exposePress=(${pressExposure.toString()});
     BayView.prototype.drawStreetList=function(list){
       const rider=list.find(p=>p[0]==="moto-local/late-edition");
       if(rider){
@@ -37,7 +64,12 @@ module.exports=async function lastDanceSolo({js,key,tap,verify,boot,quiet,snap})
         if(q.pressCamera){
           const photo=this.project(rider[1],rider[2]+.8,rider[3]),coupe=this.project(q.coupe.x,q.ground(q.coupe.x,q.coupe.z)+.85,q.coupe.z);
           if([photo,coupe].every(p=>p&&p.x>.09*innerWidth&&p.x<.91*innerWidth&&p.y>.14*innerHeight&&p.y<.79*innerHeight)
-            &&Math.abs(photo.x-coupe.x)>innerWidth*.19)q.pressFrames=(q.pressFrames||0)+1;
+            &&Math.abs(photo.x-coupe.x)>innerWidth*.19){
+            q.pressFrames=(q.pressFrames||0)+1;
+            if(!q.pressProof&&q.story.run.bike?.exposure>2.5){
+              q.pressProof=exposePress(this,bikes,list,q.story.run.bike);return;
+            }
+          }
         }
       }
       return bikes.apply(this,arguments);
@@ -81,7 +113,9 @@ module.exports=async function lastDanceSolo({js,key,tap,verify,boot,quiet,snap})
     await verify("q.coupe.revueDoor>.15||q.story.run.phase==='getaway'");
     await snap("last-dance-boarding");await verify("q.story.run.phase==='getaway'&&q.nessa?.seated===1&&q.bikeFrames>0");
     await js("q.pressCamera=true;true");
-    await verify("q.pressFrames>=2&&(q.story.run.bike?.exposure>1||q.story.run.photo)");await snap("last-dance-photographer");
+    await verify("q.pressFrames>=2&&q.pressProof");
+    await snap("last-dance-photographer");await snap("last-dance-press-negative",await js("q.pressProof.negative"));
+    console.log("Photographer on the road",await js("({bike:q.pressProof.bikePixels,rider:q.pressProof.riderPixels,renderer:q.pressProof.renderer})"));
     await js("q.pressCamera=false;true");
     await verify("q.story.run.photo&&"+book+"?.poster?.plate===q.coupe.plate",40000);
     const actual=await js("({kind:q.coupe.kind,color:q.coupe.color,plate:q.coupe.plate})");

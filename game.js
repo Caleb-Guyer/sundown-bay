@@ -3897,21 +3897,24 @@
     const list=()=>{box.replaceChildren();for(const c of BaySecondSeat.briefs)box.append(makeButton(c.title,c.credit+(save.moto.count[c.id]?" · Best "+save.moto.best[c.id]+"/100":""),cash(c.pay)+" + print",()=>choose(c)));};list();
   }
   const motoBodies=new Map();let motoArt=false,motoShopArt=false;
-  const danceRider={role:"photographer"};
+  const danceRider={role:"photographer"};let compactPressReady=false;
   function drawDanceBike(list,see,t){
     const run=lastDance.run;
     BayLastDanceStreet.streetFurniture(list,model,see,run);
     const state=BayLastDanceStreet.shownBike(run);
     if(!state||!see(state,100))return;
-    if(!motoArt){BayMotorcyclesArt.install(model);BayMotoRiders.install(model);motoArt=true;}
     const b={...state,kind:"heron",engine:true,y:roadLevel(state.x,state.z)};
-    BayMotorcyclesArt.world(list,b,b.y,t,see(b,45));
+    const first=list.length,compact=view.rasterActive;
+    if(!compact&&!motoArt){BayMotorcyclesArt.install(model);BayMotoRiders.install(model);motoArt=true;}
+    if(compact&&!compactPressReady){BayLastDanceStreet.compactPressModels(model,view);compactPressReady=true;}
+    BayMotorcyclesArt.world(list,b,b.y,t,compact||see(b,45));
     const key="moto-local/late-edition";let mesh=motoBodies.get(key);
     if(!mesh){mesh=new BayPlayerMesh(BayMotoRiders.colors.photographer,"local");BayMotoRiders.dress(mesh,"photographer");view.add(key,mesh,true);motoBodies.set(key,mesh);}
     Object.assign(danceRider,BayMotoRiders.placement(b,"pilot",-1,1,b.y));
     const opts={helmet:true,shutter:b.flash>0?1:0};
     if(BayMotoRiders.pose(mesh,danceRider,b,"pilot",b.y,t,opts))view.updateAnimated(key);
     list.push([key,danceRider.x,danceRider.y,danceRider.z,danceRider.yaw]);BayMotoRiders.props(list,danceRider,b,"pilot",b.y,t,opts,mesh);
+    if(compact)BayLastDanceStreet.useCompactPressParts(list,first);
     model("last-dance/press-box",g=>{
       g.box(0,0,0,.48,.24,.34,"#424b4e");g.box(0,.13,0,.50,.034,.36,"#a9ac98");
       g.box(0,.022,-.176,.36,.098,.012,"#e3d5a9");g.box(.165,.018,-.184,.038,.098,.012,"#a7594f");

@@ -100,6 +100,69 @@
     if(run.bike)return !run.bike.retired&&run.bike;
     return run.phase==="pickup"||run.phase==="boarding"||run.phase==="getaway"&&run.exit==="alley"?waiting:null;
   }
+  // The full Heron uses spoke and tread facets narrower than one pixel on a
+  // Chromebook. These parts attach to the same moving hubs, yoke and head.
+  const pressMeshes={
+    "press-wheel"(g){
+      const points=(side,r,i)=>[side,r*Math.cos(i*Math.PI/4),r*Math.sin(i*Math.PI/4)];
+      for(let i=0;i<8;i++){
+        g.quad(points(-.075,.32,i),points(.075,.32,i),points(.075,.32,i+1),points(-.075,.32,i+1),"#333c40");
+        for(const side of [-1,1]){
+          const x=side*.075,p=(r,j)=>points(x,r,j);
+          g.quad(p(.32,i),p(.32,i+1),p(.205,i+1),p(.205,i),"#283036");
+          g.quad(p(.205,i),p(.205,i+1),p(.157,i+1),p(.157,i),"#bbc1ad");
+          if(i%2===0)g.tri(p(.163,i),p(.163,i+1),[x,0,0],"#949b92");
+        }
+      }
+    },
+    "press-frame"(g){
+      const profile=[[-.78,.59,.69,.13],[-.19,.41,.74,.20],[.14,.46,.93,.21],[.38,.57,.88,.14]];
+      for(let i=1;i<profile.length;i++){
+        const [za,ba,ta,wa]=profile[i-1],[zb,bb,tb,wb]=profile[i];
+        for(const s of [-1,1])g.quad([s*wa,ba,za],[s*wb,bb,zb],[s*wb,tb,zb],[s*wa,ta,za],"#366778",s>0?1:.87);
+        g.quad([-wa,ta,za],[wa,ta,za],[wb,tb,zb],[-wb,tb,zb],"#527e88");
+      }
+      g.box(0,.72,-.34,.38,.112,.80,"#694a3a");
+      g.box(0,.406,.01,.30,.24,.40,"#667377");
+      for(const s of [-1,1])g.pole([s*.13,.34,-.73],[s*.13,.43,.01],.055,"#8d9794",5);
+    },
+    "press-fork"(g){
+      for(const s of [-1,1]){
+        g.pole([s*.105,.04,-.015],[s*.105,-.56,.31],.034,"#c0c5b4",5);
+        g.pole([s*.09,.13,-.02],[s*.33,.14,-.15],.028,"#778786",5);
+      }
+      g.box(0,.054,.059,.19,.16,.13,"#e5d6a6");
+    },
+    "press-helmet"(g){
+      g.cyl(0,.028,-.005,.108,.152,.155,8,"#9c5f54");
+      g.cyl(0,-.063,-.005,.153,.140,.050,8,"#dcc49b");
+      g.box(0,-.034,.105,.222,.068,.102,"#41474b");
+    },
+    "press-camera"(g){
+      g.box(0,0,0,.178,.115,.079,"#c8be98");
+      g.box(0,0,.055,.083,.072,.065,"#354447");
+    }
+  };
+  function compactPressModels(model,view){
+    for(const [name,build] of Object.entries(pressMeshes)){
+      const key="last-dance/"+name;model(key,build);
+      const entry=view.models.get(key);
+      if(entry)entry.keepSilhouette=true;
+    }
+  }
+  const pressPart={"moto/heron/366778/frame":"press-frame","moto/heron/366778/fork":"press-fork",
+    "moto/heron/rear-wheel":"press-wheel","moto/heron/front-wheel":"press-wheel",
+    "coast-riders/helmet-photographer":"press-helmet","coast-riders/rangefinder":"press-camera"};
+  function useCompactPressParts(list,start){
+    let next=start;
+    for(let i=start;i<list.length;i++){
+      const item=list[i],name=pressPart[item[0]];
+      if(name)item[0]="last-dance/"+name;
+      else if(item[0]!=="moto-local/late-edition")continue;
+      list[next++]=item;
+    }
+    list.length=next;
+  }
   function streetMap(ctx,opt,px,py,s,visible,t){
     if(opt.mode==="street"&&visible(px(alley.x),py(alley.z),s*5)){
       ctx.strokeStyle="#bd985f";ctx.lineWidth=Math.max(.55,s*.075);
@@ -118,6 +181,6 @@
     BayMotoRiders.map(ctx,opt,px,py,s,rider,bike,"pilot",t,{helmet:true});
     if(b.flash>0){ctx.fillStyle="#ffedb7";ctx.beginPath();ctx.arc(px(b.x),py(b.z),Math.max(2,.48*s),0,2*Math.PI);ctx.fill();}
   }
-  window.BayLastDanceStreet={key,coat,park,front,alley,door,backDoor,drop,pickup,newChase,advance,shownBike,streetFurniture,streetMap,
+  window.BayLastDanceStreet={key,coat,park,front,alley,door,backDoor,drop,pickup,newChase,advance,shownBike,streetFurniture,streetMap,compactPressModels,useCompactPressParts,
     resetPickup:v=>samples.delete(v)};
 })();

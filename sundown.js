@@ -1871,7 +1871,7 @@
         if(groups.length>1&&!view.inFrame(group,x,y,z,yaw,tilt,roll))continue;
         const gap=d-r,detailRange=view.softwareDisplay?gap*1.22:gap;
         // Each ambulance lens is smaller than the trim cutoff but still flashes across the street.
-        const lod=changing||detailRange<7||this.texture?.levels||responseLamp&&gap<40?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
+        const lod=changing||detailRange<7||this.texture?.levels||responseLamp&&gap<40||model.keepSilhouette&&gap<75?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
         const indices=group.lods[lod]||meshIndices(group,lod),fog=clamp((gap-58)/400,0,.55),light=1-fog;
         const packed=!!group.offsets,stride=packed?1:3;
         // Adjacent faces often share their paint. Distance and lamps are constant within this group.
@@ -82943,7 +82943,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     let finish,watching=false;
     const result=new Promise((resolve,reject)=>{
       const peer=new Peer(undefined,{debug:0,config:iceConfig()});let ended=false,connection,pulse=0,lastReply=0;
-      const timer=setTimeout(()=>finish(null,Error("Public rooms took too long to answer. Try again or join by code.")),13000);
+      const timer=setTimeout(()=>{
+        const error=Error("Public rooms took too long to answer. Try again or join by code.");
+        error.code="directory-timeout";finish(null,error);
+      },13000);
       finish=(rows,error)=>{
         if(ended)return;ended=true;clearTimeout(timer);clearInterval(pulse);connection?.close();peer.destroy();
         if(watching){watching=false;if(error)update([],error);}
@@ -84422,7 +84425,16 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(quick){const codes=rows.filter(r=>r.count<8).slice(0,3).map(r=>r.code);return this.joinQuick({codes,match:!codes.length});}
         if(!listing.watching)refreshLater();
         this.change();
-      }catch(e){if(current()){this.listing=null;this.phase="idle";this.message=e.message;if(!quick){this.rows=[];refreshLater();}this.change();}}
+      }catch(e){
+        if(!current())return;
+        this.listing=null;
+        // An empty directory can go silent while its last host leaves. Publish
+        // a matching room: if another host survived, its advert directs us there.
+        if(quick&&e.code==="directory-timeout")return this.joinQuick({codes:[],match:true});
+        this.phase="idle";this.message=e.message;
+        if(!quick){this.rows=[];refreshLater();}
+        this.change();
+      }
     }
     rename(name){
       const clean=playerName(name);if(!clean)return false;this.name=clean;
@@ -85629,6 +85641,69 @@ window.BayRevueInk=[
     if(run.bike)return !run.bike.retired&&run.bike;
     return run.phase==="pickup"||run.phase==="boarding"||run.phase==="getaway"&&run.exit==="alley"?waiting:null;
   }
+  // The full Heron uses spoke and tread facets narrower than one pixel on a
+  // Chromebook. These parts attach to the same moving hubs, yoke and head.
+  const pressMeshes={
+    "press-wheel"(g){
+      const points=(side,r,i)=>[side,r*Math.cos(i*Math.PI/4),r*Math.sin(i*Math.PI/4)];
+      for(let i=0;i<8;i++){
+        g.quad(points(-.075,.32,i),points(.075,.32,i),points(.075,.32,i+1),points(-.075,.32,i+1),"#333c40");
+        for(const side of [-1,1]){
+          const x=side*.075,p=(r,j)=>points(x,r,j);
+          g.quad(p(.32,i),p(.32,i+1),p(.205,i+1),p(.205,i),"#283036");
+          g.quad(p(.205,i),p(.205,i+1),p(.157,i+1),p(.157,i),"#bbc1ad");
+          if(i%2===0)g.tri(p(.163,i),p(.163,i+1),[x,0,0],"#949b92");
+        }
+      }
+    },
+    "press-frame"(g){
+      const profile=[[-.78,.59,.69,.13],[-.19,.41,.74,.20],[.14,.46,.93,.21],[.38,.57,.88,.14]];
+      for(let i=1;i<profile.length;i++){
+        const [za,ba,ta,wa]=profile[i-1],[zb,bb,tb,wb]=profile[i];
+        for(const s of [-1,1])g.quad([s*wa,ba,za],[s*wb,bb,zb],[s*wb,tb,zb],[s*wa,ta,za],"#366778",s>0?1:.87);
+        g.quad([-wa,ta,za],[wa,ta,za],[wb,tb,zb],[-wb,tb,zb],"#527e88");
+      }
+      g.box(0,.72,-.34,.38,.112,.80,"#694a3a");
+      g.box(0,.406,.01,.30,.24,.40,"#667377");
+      for(const s of [-1,1])g.pole([s*.13,.34,-.73],[s*.13,.43,.01],.055,"#8d9794",5);
+    },
+    "press-fork"(g){
+      for(const s of [-1,1]){
+        g.pole([s*.105,.04,-.015],[s*.105,-.56,.31],.034,"#c0c5b4",5);
+        g.pole([s*.09,.13,-.02],[s*.33,.14,-.15],.028,"#778786",5);
+      }
+      g.box(0,.054,.059,.19,.16,.13,"#e5d6a6");
+    },
+    "press-helmet"(g){
+      g.cyl(0,.028,-.005,.108,.152,.155,8,"#9c5f54");
+      g.cyl(0,-.063,-.005,.153,.140,.050,8,"#dcc49b");
+      g.box(0,-.034,.105,.222,.068,.102,"#41474b");
+    },
+    "press-camera"(g){
+      g.box(0,0,0,.178,.115,.079,"#c8be98");
+      g.box(0,0,.055,.083,.072,.065,"#354447");
+    }
+  };
+  function compactPressModels(model,view){
+    for(const [name,build] of Object.entries(pressMeshes)){
+      const key="last-dance/"+name;model(key,build);
+      const entry=view.models.get(key);
+      if(entry)entry.keepSilhouette=true;
+    }
+  }
+  const pressPart={"moto/heron/366778/frame":"press-frame","moto/heron/366778/fork":"press-fork",
+    "moto/heron/rear-wheel":"press-wheel","moto/heron/front-wheel":"press-wheel",
+    "coast-riders/helmet-photographer":"press-helmet","coast-riders/rangefinder":"press-camera"};
+  function useCompactPressParts(list,start){
+    let next=start;
+    for(let i=start;i<list.length;i++){
+      const item=list[i],name=pressPart[item[0]];
+      if(name)item[0]="last-dance/"+name;
+      else if(item[0]!=="moto-local/late-edition")continue;
+      list[next++]=item;
+    }
+    list.length=next;
+  }
   function streetMap(ctx,opt,px,py,s,visible,t){
     if(opt.mode==="street"&&visible(px(alley.x),py(alley.z),s*5)){
       ctx.strokeStyle="#bd985f";ctx.lineWidth=Math.max(.55,s*.075);
@@ -85647,7 +85722,7 @@ window.BayRevueInk=[
     BayMotoRiders.map(ctx,opt,px,py,s,rider,bike,"pilot",t,{helmet:true});
     if(b.flash>0){ctx.fillStyle="#ffedb7";ctx.beginPath();ctx.arc(px(b.x),py(b.z),Math.max(2,.48*s),0,2*Math.PI);ctx.fill();}
   }
-  window.BayLastDanceStreet={key,coat,park,front,alley,door,backDoor,drop,pickup,newChase,advance,shownBike,streetFurniture,streetMap,
+  window.BayLastDanceStreet={key,coat,park,front,alley,door,backDoor,drop,pickup,newChase,advance,shownBike,streetFurniture,streetMap,compactPressModels,useCompactPressParts,
     resetPickup:v=>samples.delete(v)};
 })();
 
@@ -96079,21 +96154,24 @@ window.BayRevueInk=[
     const list=()=>{box.replaceChildren();for(const c of BaySecondSeat.briefs)box.append(makeButton(c.title,c.credit+(save.moto.count[c.id]?" · Best "+save.moto.best[c.id]+"/100":""),cash(c.pay)+" + print",()=>choose(c)));};list();
   }
   const motoBodies=new Map();let motoArt=false,motoShopArt=false;
-  const danceRider={role:"photographer"};
+  const danceRider={role:"photographer"};let compactPressReady=false;
   function drawDanceBike(list,see,t){
     const run=lastDance.run;
     BayLastDanceStreet.streetFurniture(list,model,see,run);
     const state=BayLastDanceStreet.shownBike(run);
     if(!state||!see(state,100))return;
-    if(!motoArt){BayMotorcyclesArt.install(model);BayMotoRiders.install(model);motoArt=true;}
     const b={...state,kind:"heron",engine:true,y:roadLevel(state.x,state.z)};
-    BayMotorcyclesArt.world(list,b,b.y,t,see(b,45));
+    const first=list.length,compact=view.rasterActive;
+    if(!compact&&!motoArt){BayMotorcyclesArt.install(model);BayMotoRiders.install(model);motoArt=true;}
+    if(compact&&!compactPressReady){BayLastDanceStreet.compactPressModels(model,view);compactPressReady=true;}
+    BayMotorcyclesArt.world(list,b,b.y,t,compact||see(b,45));
     const key="moto-local/late-edition";let mesh=motoBodies.get(key);
     if(!mesh){mesh=new BayPlayerMesh(BayMotoRiders.colors.photographer,"local");BayMotoRiders.dress(mesh,"photographer");view.add(key,mesh,true);motoBodies.set(key,mesh);}
     Object.assign(danceRider,BayMotoRiders.placement(b,"pilot",-1,1,b.y));
     const opts={helmet:true,shutter:b.flash>0?1:0};
     if(BayMotoRiders.pose(mesh,danceRider,b,"pilot",b.y,t,opts))view.updateAnimated(key);
     list.push([key,danceRider.x,danceRider.y,danceRider.z,danceRider.yaw]);BayMotoRiders.props(list,danceRider,b,"pilot",b.y,t,opts,mesh);
+    if(compact)BayLastDanceStreet.useCompactPressParts(list,first);
     model("last-dance/press-box",g=>{
       g.box(0,0,0,.48,.24,.34,"#424b4e");g.box(0,.13,0,.50,.034,.36,"#a9ac98");
       g.box(0,.022,-.176,.36,.098,.012,"#e3d5a9");g.box(.165,.018,-.184,.038,.098,.012,"#a7594f");

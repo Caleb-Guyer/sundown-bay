@@ -303,7 +303,7 @@
         if(groups.length>1&&!view.inFrame(group,x,y,z,yaw,tilt,roll))continue;
         const gap=d-r,detailRange=view.softwareDisplay?gap*1.22:gap;
         // Each ambulance lens is smaller than the trim cutoff but still flashes across the street.
-        const lod=changing||detailRange<7||this.texture?.levels||responseLamp&&gap<40?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
+        const lod=changing||detailRange<7||this.texture?.levels||responseLamp&&gap<40||model.keepSilhouette&&gap<75?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
         const indices=group.lods[lod]||meshIndices(group,lod),fog=clamp((gap-58)/400,0,.55),light=1-fog;
         const packed=!!group.offsets,stride=packed?1:3;
         // Adjacent faces often share their paint. Distance and lamps are constant within this group.

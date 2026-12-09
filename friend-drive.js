@@ -266,7 +266,16 @@
         if(quick){const codes=rows.filter(r=>r.count<8).slice(0,3).map(r=>r.code);return this.joinQuick({codes,match:!codes.length});}
         if(!listing.watching)refreshLater();
         this.change();
-      }catch(e){if(current()){this.listing=null;this.phase="idle";this.message=e.message;if(!quick){this.rows=[];refreshLater();}this.change();}}
+      }catch(e){
+        if(!current())return;
+        this.listing=null;
+        // An empty directory can go silent while its last host leaves. Publish
+        // a matching room: if another host survived, its advert directs us there.
+        if(quick&&e.code==="directory-timeout")return this.joinQuick({codes:[],match:true});
+        this.phase="idle";this.message=e.message;
+        if(!quick){this.rows=[];refreshLater();}
+        this.change();
+      }
     }
     rename(name){
       const clean=playerName(name);if(!clean)return false;this.name=clean;
