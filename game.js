@@ -17582,7 +17582,8 @@
     }
     heldContext??=heldWeaponCanvas.getContext?.("2d");
     if(!heldContext)return;
-    const skin=unit.lead==="guest"?personColors[0][0]:BayExposureArt.palette[0],shirt=theatreShirt(unit.lead);
+    const palette=unit.lead==="frankie"?BayScoutArt.colors:personColors[0],kit=worn();
+    const skin=palette[0],shirt=kit==="street"?palette[1]:BayThreadsArt.colors[kit]||BayCourtPlayers.kitColors[kit]||palette[1];
     const busSeat=weaponEye==="seat"&&transit.player?.seat;
     const leftWindow=weaponEye==="seat"&&(busSeat?busSeat.x<0:car===roomPassenger?riderSide(roomRiderSeat)<0:!passengerCar());
     const side=leftWindow?-1:1;
