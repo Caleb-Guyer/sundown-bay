@@ -438,7 +438,7 @@
     const co=Math.cos(ang),si=Math.sin(ang),cx=x*co-y*si,cy=x*si+y*co,w=a.wheel,c=Math.cos(w.tilt),s=Math.sin(w.tilt);
     return [w.x+cx,w.y+cy*c-z*s,w.z+cy*s+z*c];
   }
-  function buildMotion(a,gloved,kit){
+  function buildMotion(a,gloved,kit,weaponSlot=0){
     const mesh=new BayMesh(),parts=[],m=indicators(a);
     function part(task,make){const first=mesh.vertices.length;make();parts.push({...task,first,end:mesh.vertices.length});}
     part({type:"wheel"},()=>wheelShape(mesh,a));
@@ -448,6 +448,7 @@
       mesh.box(.022,y+.327,z+.214,.059,.037,.046,a.style.hub);
     });
     for(const side of [-1,1]){
+      if(weaponSlot&&(side<0||weaponSlot!==1))continue;
       part({type:"hand",side},()=>hand(mesh,a,side,gloved));
       part({type:"arm",side,wrist:grip(a,side)(.021,-.029,-.042)},()=>armTemplate(mesh,gloved,side,kit));
     }
@@ -559,10 +560,11 @@
       });
       cache.set(skin,true);
     }
-    const gloved=state.gloves??a.kind==="wrecker",kit=["sol","mercado"].includes(state.kit)||window.BayThreadsArt?.colors[state.kit]?state.kit:"street",pose=key+"/wheel/"+(gloved?"work":"street")+"/"+kit;
+    const gloved=state.gloves??a.kind==="wrecker",kit=["sol","mercado"].includes(state.kit)||window.BayThreadsArt?.colors[state.kit]?state.kit:"street";
+    const pose=key+"/wheel/"+(gloved?"work":"street")+"/"+kit+(state.weaponSlot===1?"/one-hand":state.weaponSlot?"/no-hands":"");
     let r=cache.get(pose);
     if(!r){
-      r=buildMotion(a,gloved,kit);animate(r,a,v,state);BayNeighborGestures.cockpit(r,a,v,state.greet);
+      r=buildMotion(a,gloved,kit,state.weaponSlot);animate(r,a,v,state);BayNeighborGestures.cockpit(r,a,v,state.greet);
       view.add(pose,r,true);cache.set(pose,r);
     }else{
       const moved=animate(r,a,v,state);

@@ -41,6 +41,43 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
     const world=BayView.prototype.draw;BayView.prototype.draw=function(name){if(name==="street-stain")q.marksDrawn=true;return world.apply(this,arguments);};
     q.at=(p,x,z)=>Object.assign(p,{x,z,y:q.floor(x,z)});`);
   await waitFor("fightQA.h&&fightQA.rig&&fightQA.cars?.length");
+  if(mode==="street"){
+    const hidden="document.querySelector('#heldWeapon').hidden";
+    const equipped=slot=>"!document.querySelector('#heldWeapon').hidden&&document.querySelector('#heldWeapon').dataset.slot==="+JSON.stringify(String(slot));
+    await tap("Digit1");await waitFor("!document.querySelector('#streetWeapon').hidden");
+    assert(await js(hidden),"Holding a sidearm in third person keeps the first-person layer hidden");
+    await tap("KeyZ");
+    const silhouettes=new Set();
+    for(const [slot,name] of ["sidearm","scattergun","rifle","launcher"].entries()){
+      if(slot===1){
+        for(const type of ["keyDown","keyUp"])await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+        await waitFor("!document.querySelector('#panel').hidden&&document.querySelector('#panel').dataset.screen==='weapon-wheel'");
+      }
+      if(slot>0)await tap("Digit"+(slot+1));
+      await waitFor(equipped(slot+1));
+      const ink=await js(`(()=>{
+        const c=document.querySelector('#heldWeapon'),r=c.getBoundingClientRect();
+        const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+        let opaque=0,visible=0,outline=0;
+        for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){
+          if(data[(y*c.width+x)*4+3]<128)continue;
+          opaque++;outline=(Math.imul(outline,31)+y*c.width+x)|0;
+          const sx=r.x+(x+.5)*r.width/c.width,sy=r.y+(y+.5)*r.height/c.height;
+          if(sx>=0&&sx<innerWidth&&sy>=0&&sy<innerHeight)visible++;
+        }
+        return {opaque,visible,outline};
+      })()`);
+      assert(ink.visible>100&&ink.visible>ink.opaque*.6,"The "+name+" has visible artwork inside the viewport: "+JSON.stringify(ink));
+      silhouettes.add(ink.outline);await snap("first-person-"+name);
+    }
+    assert.equal(silhouettes.size,4,"The four first-person slots have different painted shapes");
+    await tap("Digit0");await waitFor(hidden+"&&document.querySelector('#streetWeapon').hidden");
+    await snap("first-person-holstered");
+    await tap("Digit1");await waitFor(equipped(1));await tap("KeyZ");await waitFor(hidden);
+    await tap("Digit0");await waitFor("document.querySelector('#streetWeapon').hidden");
+    assert.equal(await js("audioStarts+cursorRequests"),0);
+    console.log("PASS equipped all four distinct first-person models using Z, the weapon wheel and slot keys, then holstered and returned to third person.");
+  }
   await js("fightQA.at(fightQA.h,153.8,-30.6)");
   await tap("KeyF");await waitFor("document.querySelector('#chapterTitle').textContent==='Last Collection'");
   await snap("collection-romy");await waitFor("!document.querySelector('#chapterInsert').hidden");

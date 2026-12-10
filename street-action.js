@@ -510,5 +510,153 @@
     c.translate(155,100);c.rotate(-.14);c.strokeStyle=c.fillStyle=port?"#5c5850":"#a64d3c";c.lineWidth=2;c.strokeRect(-68,-22,136,35);
     c.textAlign="center";c.font="bold 18px monospace";c.fillText(port?"WEIGHED":receipt?"RECEIVED":"FRIDAY",0,1);c.restore();
   }
-  window.BayStreetAction={paper,Action,weapons,levels,level,stepPerson,startFall,kickFall,stepFall,standTime,rising,tilt,bodyMesh,poseBody,install,world,gun,map};
+  // Local 240 x 160 painted cels. The four props use the materials of their
+  // street models, seen from over the wrist instead of from the side.
+  function facet(art,color,...points){art.push([color,points]);}
+  function tube(art,start,end,far,near,metal,cap){
+    // The near ring faces the viewer. Eight facets keep a round silhouette at
+    // ordinary HUD sizes without gradients or bitmap assets.
+    const dx=end[0]-start[0],dy=end[1]-start[1],length=Math.hypot(dx,dy),ax=dx/length,ay=dy/length;
+    function ring(center,r){
+      return Array.from({length:8},(_,i)=>{
+        const t=(i-.5)*Math.PI/4,across=r*Math.cos(t),deep=r*.53*Math.sin(t);
+        return [center[0]-ay*across+ax*deep,center[1]+ax*across+ay*deep];
+      });
+    }
+    const a=ring(start,far),b=ring(end,near);
+    for(let i=0;i<8;i++){
+      const j=(i+1)%8;
+      facet(art,metal[i],...a[i],...a[j],...b[j],...b[i]);
+    }
+    facet(art,cap,...b.flat());
+  }
+  const blued=["#27373f","#2d4149","#52656a","#a1b0a5","#809195","#566b71","#374b52","#25363d"];
+  const olive=["#3d483e","#556450","#768066","#afb18b","#929b79","#737f65","#53614d","#3f4e40"];
+  const handBack=[],handFront=[],forearm=[],support=[],supportTips=[];
+  // Clothing extends past the frame so recoil and running never reveal a
+  // squared-off cuff floating above the bottom of the canvas.
+  facet(forearm,"skin",133,116,146,110,160,118,187,138,224,159,221,181,185,181,155,149,134,135);
+  facet(forearm,"skinShade",133,124,145,126,166,146,191,160,208,174,179,174,151,148,134,135);
+  facet(forearm,"skinLight",150,116,158,119,177,134,169,134);
+  facet(forearm,"cloth",163,143,176,128,194,139,248,163,251,181,190,188,161,153);
+  facet(forearm,"clothShade",161,150,170,146,194,157,224,167,249,168,248,187,176,185);
+  facet(forearm,"clothLight",163,143,176,127,182,131,168,147);
+  facet(forearm,"clothFold",183,136,198,142,186,141,177,139);
+  facet(handBack,"skinShade",120,98,127,93,143,97,153,108,158,118,150,129,136,132,122,116);
+  facet(handFront,"skin",148,125,139,128,129,122,127,115,122,112,120,105,114,102,115,97,121,94,132,98,137,104,144,104,151,111,156,118);
+  facet(handFront,"skinLight",115,97,120,94,129,97,137,103,131,104,124,100,118,101);
+  facet(handFront,"skinShade",123,110,129,110,133,115,140,119,136,120,128,116);
+  facet(handFront,"skinShade",132,122,137,123,144,126,139,129,132,125);
+  // The support hand wraps underneath the longer props. A few knuckles
+  // overlap their near side; the sleeve and palm stay behind the body.
+  facet(support,"cloth",22,177,37,139,54,120,68,128,66,144,55,170,53,186);
+  facet(support,"clothShade",23,176,42,149,54,142,66,134,65,145,53,175);
+  facet(support,"skin",47,126,57,108,69,92,79,77,89,72,98,75,101,81,97,88,83,93,78,104,65,132,57,137);
+  facet(support,"skinShade",58,130,71,108,77,92,94,82,99,81,97,88,84,95,76,112,66,132,58,137);
+  facet(support,"clothLight",44,126,51,121,64,129,65,136,59,139,51,133);
+  facet(supportTips,"skin",82,81,79,76,82,72,87,72,93,77,94,81,91,84,87,82);
+  facet(supportTips,"skinLight",81,75,83,72,87,72,91,75,88,77,85,75);
+  facet(supportTips,"skinShade",90,82,95,79,99,81,99,85,94,87);
+
+  const sidearm=[],scatter=[],sniper=[],launcher=[];
+  facet(sidearm,"#453b35",117,86,136,86,141,101,136,124,127,126,120,119,125,103,118,100);
+  facet(sidearm,"#785b49",127,102,138,95,139,103,134,121,127,124,123,119);
+  facet(sidearm,"#26383e",81,53,91,49,140,80,146,86,144,96,132,102,84,64);
+  facet(sidearm,"#53666a",81,54,89,54,137,86,133,95,85,63);
+  facet(sidearm,"#8c9b98",81,53,88,49,94,49,145,82,136,87);
+  facet(sidearm,"#45575d",88,51,94,50,140,80,135,82);
+  facet(sidearm,"#36464d",136,87,145,82,146,91,139,97,133,95);
+  facet(sidearm,"#b5bfb0",85,51,87,47,90,47,93,50,90,52);
+  facet(sidearm,"#27363c",129,80,131,75,134,74,138,77,138,80,140,79,142,77,146,79,145,84,138,87);
+  facet(sidearm,"#78878a",119,76,122,78,120,84,117,82);
+  facet(sidearm,"#78878a",125,80,128,82,126,88,123,86);
+  facet(sidearm,"#292e2d",106,85,110,87,111,94,119,100,127,97,126,101,118,105,106,96);
+
+  tube(scatter,[38,28],[126,87],3.3,6.7,blued,"#43555b");
+  facet(scatter,"#415057",49,33,50,29,52,29,54,34);
+  facet(scatter,"#594338",65,54,74,50,109,73,110,82,98,88,66,63);
+  facet(scatter,"#a87550",66,54,72,52,103,72,101,80,96,82,66,62);
+  facet(scatter,"#cc9365",69,54,74,52,105,72,101,74);
+  for(let i=0;i<4;i++)facet(scatter,"#74533e",75+5*i,62+3.4*i,77+5*i,62+3.4*i,75+5*i,67+3.4*i,73+5*i,66+3.4*i);
+  facet(scatter,"#3a484a",97,70,108,66,141,89,145,99,131,108,99,84);
+  facet(scatter,"#8b9791",96,70,105,65,112,68,145,91,135,97);
+  facet(scatter,"#57696a",97,71,135,97,132,103,99,82);
+  facet(scatter,"#344248",135,97,145,91,146,99,137,104,130,105);
+  facet(scatter,"#8a664b",132,100,144,96,157,104,181,113,199,118,201,137,188,147,165,136,151,119,137,117,131,122,124,116);
+  facet(scatter,"#58483b",130,117,136,109,151,111,171,132,199,136,189,146,165,136,151,121,138,117,130,123);
+  facet(scatter,"#bd8960",145,99,153,101,165,108,180,113,189,116,181,118,166,112);
+  facet(scatter,"#354442",186,116,198,118,201,121,202,137,189,147,185,145,195,134,195,122);
+
+  tube(sniper,[26,19],[112,77],2.7,4.7,blued,"#4e6165");
+  tube(sniper,[27,20],[39,28],4.1,4.5,blued,"#56676a");
+  facet(sniper,"#62594d",58,46,68,45,122,79,135,86,158,95,178,98,203,104,208,123,197,143,178,138,157,120,143,109,132,114,125,119,117,111,118,97,90,80,61,57);
+  facet(sniper,"#8a7d65",59,48,67,46,121,81,137,91,156,97,180,101,196,107,191,113,166,107,142,100,125,95,95,80,65,58);
+  facet(sniper,"#ab9b7b",62,47,69,45,121,78,138,88,134,92,118,84);
+  facet(sniper,"#524d43",146,106,161,109,183,122,201,123,197,141,179,136,157,118);
+  facet(sniper,"#364447",194,103,204,104,209,121,198,143,192,143,200,126,200,112);
+  facet(sniper,"#35484d",88,60,99,56,136,79,144,86,139,91,128,92,91,68);
+  facet(sniper,"#82918b",93,58,100,56,137,80,132,84);
+  facet(sniper,"#354044",91,54,101,58,99,65,92,62);
+  facet(sniper,"#354044",115,68,126,72,125,80,116,74);
+  tube(sniper,[80,36],[91,43],7.3,7.9,blued,"#455658");
+  tube(sniper,[90,43],[121,63],4.6,5.8,blued,"#35474c");
+  tube(sniper,[116,61],[130,70],7.1,9.4,blued,"#26383e");
+  facet(sniper,"#437476",126,74,128,68,134,65,136,69,134,74,129,77);
+  facet(sniper,"#a7cabb",129,70,132,67,135,67,133,69);
+
+  // Painted depot olive, a pale inventory band, and the slung shoulder pad
+  // distinguish the launcher even in the low-contrast evening light.
+  facet(launcher,"#3e483d",106,81,119,81,119,96,114,108,105,105,108,94);
+  facet(launcher,"#685b47",125,94,137,93,141,101,135,119,125,118,124,111);
+  tube(launcher,[40,29],[57,40],8.8,10.2,olive,"#65715e");
+  tube(launcher,[53,37],[159,108],7.4,16.4,olive,"#546050");
+  tube(launcher,[66,46],[70,49],8.8,9.1,blued,"#667065");
+  tube(launcher,[85,58],[89.5,61],10.4,10.8,["#887347","#a98d56","#c5aa72","#e6cd96","#d0b981","#b6a16d","#9c895b","#85774f"],"#897b57");
+  tube(launcher,[123,84],[144,99],14,15.1,["#3e4236","#515746","#646b54","#858971","#767d65","#626953","#4f5545","#464d40"],"#4a5547");
+  tube(launcher,[156,106],[173,118],16,17.8,olive,"#424b40");
+  tube(launcher,[172,117.5],[176,120],16.8,17.4,blued,"#35403a");
+  facet(launcher,"#8b9273",93,62,92,52,94,49,104,56,103,58,96,54,97,64);
+  facet(launcher,"#58634e",93,62,95,61,97,65,95,66);
+  const heldArt=[null,sidearm,scatter,sniper,launcher],heldMuzzles=[null,[87,52],[38,28],[26,19],[40,29]];
+  const flashArt=[];
+  facet(flashArt,"#ffc67b",-2,2,-14,-5,-8,-5,-18,-17,-5,-9,-5,-15,1,-4,5,-7,4,0);
+  facet(flashArt,"#fff0be",-2,1,-8,-4,-5,-4,-11,-11,-2,-6,0,-9,2,-3,4,-3);
+  let heldPalette=null;
+  function tint(color,amount){
+    const value=parseInt(color.slice(1),16),end=amount<0?22:255,mix=Math.abs(amount);
+    const channel=shift=>Math.round(((value>>shift)&255)*(1-mix)+end*mix);
+    return "rgb("+channel(16)+","+channel(8)+","+channel(0)+")";
+  }
+  function paintFacets(c,art,palette){
+    for(const [ink,poly] of art){
+      c.fillStyle=ink[0]==="#"?ink:palette[ink];c.beginPath();c.moveTo(poly[0],poly[1]);
+      for(let j=2;j<poly.length;j+=2)c.lineTo(poly[j],poly[j+1]);
+      c.closePath();c.fill();
+    }
+  }
+  function drawHeldWeapon(c,width,height,slot,style={}){
+    const art=heldArt[slot];if(!art||width<=0||height<=0)return;
+    const skin=style.skin||"#ab744f",shirt=style.shirt||"#388488";
+    if(!heldPalette||heldPalette.skin!==skin||heldPalette.cloth!==shirt){
+      heldPalette={skin,skinShade:tint(skin,-.22),skinLight:tint(skin,.22),
+        cloth:shirt,clothShade:tint(shirt,-.26),clothLight:tint(shirt,.18),clothFold:tint(shirt,-.12)};
+    }
+    const kick=Math.min(1,Math.max(0,(style.flash||0)/.16))**2;
+    const lower=Math.sin(Math.PI*Math.min(1,Math.max(0,(style.loading||0)/weapons[slot].reload)));
+    const amount=Math.min(1,Math.max(0,style.amount||0)),stride=style.stride||0;
+    c.save();c.scale(width/240,height/160);
+    if(style.side<0){c.translate(240,0);c.scale(-1,1);}
+    c.translate(145+Math.sin(stride)*amount*2.5+kick*2,124+Math.cos(stride*2)*amount*1.6+lower*21-kick*2);
+    c.rotate(kick*(slot===1?.085:.055)-lower*.13);c.translate(-145,-124);
+    paintFacets(c,forearm,heldPalette);paintFacets(c,handBack,heldPalette);
+    if(slot!==1)paintFacets(c,support,heldPalette);
+    paintFacets(c,art,heldPalette);
+    if(slot!==1)paintFacets(c,supportTips,heldPalette);
+    paintFacets(c,handFront,heldPalette);
+    if(kick>.11){
+      c.translate(...heldMuzzles[slot]);paintFacets(c,flashArt,heldPalette);
+    }
+    c.restore();
+  }
+  window.BayStreetAction={paper,Action,weapons,levels,level,stepPerson,startFall,kickFall,stepFall,standTime,rising,tilt,bodyMesh,poseBody,install,world,gun,map,drawHeldWeapon};
 })();

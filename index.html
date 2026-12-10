@@ -90,6 +90,8 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 .budget-street #world{opacity:0}
 .budget-street #sky{visibility:hidden}
 #sceneFrame {position:absolute;inset:0}
+#heldWeapon {position:absolute;right:0;bottom:0;width:min(44%,59vh);height:auto;pointer-events:none}
+#heldWeapon[data-side="left"] {right:auto;left:0}
 /* Projected marks share the canvas transform. Captions and the dashboard stay in screen space. */
 #sceneIndicators {position:absolute;inset:0;pointer-events:none}
 #game:has(> #hud[hidden],> #hud.hospitalized) #sceneIndicators,#game.in-chapter #sceneIndicators,
@@ -914,6 +916,7 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
     <canvas id="palmGuide" aria-hidden="true" hidden></canvas>
     <canvas id="scoutFinder" aria-label="Frankie’s location finder" hidden></canvas>
     <canvas id="driverGlass" aria-hidden="true" hidden></canvas>
+    <canvas id="heldWeapon" width="480" height="320" aria-hidden="true" hidden></canvas>
     <span id="wakeBadge" hidden></span>
     <section id="pinCab" aria-label="Needle Drop pinball" hidden>
       <div class="pin-case"><canvas id="pinGlass" width="600" height="840" aria-label="Pinball playfield with three record bumpers"></canvas></div>
@@ -1435,6 +1438,6 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   "tailgate-art.js",
   "game.js"
 ]</script>
-  <script src="sundown.js?v=ef1b143f519f489f"></script>
+  <script src="sundown.js?v=956981c3dbfe0e81"></script>
 </body>
 </html>
