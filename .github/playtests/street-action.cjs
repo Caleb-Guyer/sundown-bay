@@ -55,20 +55,33 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
       }
       if(slot>0)await tap("Digit"+(slot+1));
       await waitFor(equipped(slot+1));
+      await waitFor(`(()=>{const badge=document.querySelector('#heldAmmo'),w=BayStreetAction.weapons[${slot+1}];
+        return badge.getBoundingClientRect().width>0&&badge.textContent.trim().startsWith(w.name)&&badge.textContent.includes(w.size+' / '+w.size);})()`);
       const ink=await js(`(()=>{
         const c=document.querySelector('#heldWeapon'),r=c.getBoundingClientRect();
         const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
-        let opaque=0,visible=0,outline=0;
+        const rects=selector=>Array.from(document.querySelectorAll(selector))
+          .filter(node=>getComputedStyle(node).visibility==="visible"&&node.getClientRects().length)
+          .map(node=>node.getBoundingClientRect());
+        const labels=rects('#heldAmmo,#streetWeapon,#firstControls'),controls=[...labels,...rects('#hud .shortcuts button,#mode,#speed,#context')];
+        const covered=(x,y,boxes)=>boxes.some(b=>x>=b.left&&x<b.right&&y>=b.top&&y<b.bottom);
+        let opaque=0,visible=0,uncovered=0,underLabel=0,outline=0;
         for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){
           if(data[(y*c.width+x)*4+3]<128)continue;
           opaque++;outline=(Math.imul(outline,31)+y*c.width+x)|0;
           const sx=r.x+(x+.5)*r.width/c.width,sy=r.y+(y+.5)*r.height/c.height;
-          if(sx>=0&&sx<innerWidth&&sy>=0&&sy<innerHeight)visible++;
+          if(sx>=0&&sx<innerWidth&&sy>=0&&sy<innerHeight){
+            visible++;if(covered(sx,sy,labels))underLabel++;
+            if(!covered(sx,sy,controls))uncovered++;
+          }
         }
-        return {opaque,visible,outline};
+        return {opaque,visible,uncovered,underLabel,outline};
       })()`);
+      await snap("first-person-"+name);
       assert(ink.visible>100&&ink.visible>ink.opaque*.6,"The "+name+" has visible artwork inside the viewport: "+JSON.stringify(ink));
-      silhouettes.add(ink.outline);await snap("first-person-"+name);
+      assert(ink.underLabel<ink.visible*.01&&ink.uncovered>ink.visible*.60,
+        "The ammo badge and control hints leave the "+name+" and its grip visible: "+JSON.stringify(ink));
+      silhouettes.add(ink.outline);
     }
     assert.equal(silhouettes.size,4,"The four first-person slots have different painted shapes");
     await tap("Digit0");await waitFor(hidden+"&&document.querySelector('#streetWeapon').hidden");

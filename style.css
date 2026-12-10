@@ -82,7 +82,7 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 .budget-street #sky{visibility:hidden}
 #sceneFrame {position:absolute;inset:0}
 #heldWeapon {position:absolute;right:0;bottom:0;width:min(44%,59vh);height:auto;pointer-events:none}
-#heldWeapon[data-side="left"] {right:auto;left:0}
+#heldWeapon[data-side="left"] {right:auto;left:clamp(103px,calc(16.3vmin + 26px),177px)}
 /* Projected marks share the canvas transform. Captions and the dashboard stay in screen space. */
 #sceneIndicators {position:absolute;inset:0;pointer-events:none}
 #game:has(> #hud[hidden],> #hud.hospitalized) #sceneIndicators,#game.in-chapter #sceneIndicators,
@@ -149,6 +149,12 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
 #title {width:clamp(258px,34vw,505px);line-height:0;margin:0 0 clamp(15px,2.5vh,26px);transform:rotate(-3deg);transform-origin:14% 80%;filter:drop-shadow(0 4px 2px #15283166)}
 .edition-name{display:block;margin:0 0 .7em .4em;color:#ffdaa5;font:800 clamp(15px,2vw,27px)/1 system-ui;letter-spacing:.16em;text-shadow:1px 2px #233d42}
 #streetWeapon{position:absolute;right:2.2vw;bottom:13vh;max-width:44vw;padding:7px 11px;border-left:3px solid #f5ae76;background:#11292de0;color:#fff2d3;font:600 clamp(10px,1.15vw,14px)/1.35 system-ui}
+#heldAmmo {display:none;margin-top:4px;padding:3px 6px;color:#fff2d3;background:#193033e8;text-shadow:none;font:700 .76rem/1.2 Consolas,monospace;font-variant-numeric:tabular-nums}
+#sceneFrame:has(> #heldWeapon:not([hidden])) ~ #hud #heldAmmo {display:block}
+#sceneFrame:has(> #heldWeapon:not([hidden])) ~ #hud #streetWeapon {display:none}
+#sceneFrame:has(> #heldWeapon[data-side="right"]:not([hidden])) ~ #hud .shortcuts {left:50%;right:auto;transform:translateX(-50%)}
+#sceneFrame:has(> #heldWeapon[data-side="right"]:not([hidden])) ~ #hud #context {bottom:max(7%,54px)}
+#sceneFrame:has(> #heldWeapon[data-side="right"]:not([hidden])) ~ #hud .vehicle {left:clamp(119px,calc(16.3vmin + 40px),191px);right:auto;bottom:16px;text-align:left}
 #streetSight{position:fixed;z-index:4;width:8px;height:8px;transform:translate(-50%,-50%);border:1.5px solid #fff6dc;border-radius:50%;box-shadow:0 0 2px 1px #2b3030;pointer-events:none}
 #title img {width:100%;height:auto;display:block}
 .primary {background:var(--cream);color:var(--ink);border:2px solid var(--ink);border-radius:4px;box-shadow:3px 3px 0 #122927;min-width:8rem;min-height:44px;padding:10px 22px;font:800 1.04rem/1.1 "DM Sans","Segoe UI",sans-serif}
