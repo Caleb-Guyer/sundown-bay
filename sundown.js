@@ -74500,7 +74500,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     ["mercado","crate",-45.2,-136.35,3.10,-43.8,-134.2,"Noé Parra",4],
     ["boardwalk","crate",151.66,92.1,-1.52,154.2,92.7,"Bibi Parra",5],
     ["palms","box",-79.58,-96.3,1.48,-81.5,-97.0,"Vic Ames",0],
-    ["marquee","board",136.38,17.5,1.45,135.5,19.0,"Rafa Lobo",2]
+    ["marquee","board",134.17,16.2,1.45,135.5,19.0,"Rafa Lobo",2]
   ];
   const kinds={
     box:{height:1.13,depth:.28,r:.42,mass:.29,threshold:3.3,stock:4,bit:"paper"},
