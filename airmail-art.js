@@ -287,7 +287,7 @@
       if(flying)workingArms(list,p,f,seat,wheelAt(side),wheel);
     }
     if(opts.control==="player"){
-      const side=isGuest(role)?1:-1,kit=["sol","mercado"].includes(opts.kit)?opts.kit:"street";
+      const side=isGuest(role)?1:-1,kit=Object.hasOwn(BayCourtPlayers.kitColors,opts.kit)?opts.kit:"street";
       workingArms(list,p,f,[side*layout.seatX,layout.seatTop,armSeatZ],wheelAt(side),wheel,"sleeve-"+kit,"player-forearm");
     }
     if(opts.mail)part(list,mailId(opts.mail===true?"dock":opts.mail),p,f,[.21,1.283,-.588],frame(-.28,0,0));

@@ -277,12 +277,16 @@
   const casts=new Map();
   function actor(p,t){
     const style=Object.hasOwn(colors,p.style)?p.style:"player",key=style+"/"+(p.id??style);
-    const haircut=style==="player"?(p.haircut||0):0;
+    const look=style==="player"?p.wardrobe:null,haircut=style==="player"?(p.haircut||0):0;
     let a=casts.get(key);
-    if(!a||a.rig.haircut!==haircut){
-      const rig=new BayPlayerMesh(colors[style],style==="player"?"driver":"runner",haircut);addCostume(rig,style);
+    if(!a||a.rig.haircut!==haircut||a.lookId!==look?.id){
+      const rig=new BayPlayerMesh(look?.colors||colors[style],look?.role||(style==="player"?"driver":"runner"),haircut);
+      if(look)look.dress(rig);else addCostume(rig,style);
+      const outfit=look&&(look.outfit!=="street"||look.lead==="frankie")?
+        {top:look.palette[1],shorts:look.palette[2],hair:look.hair,shoe:look.shoe,trim:look.trim}:apparel[style];
       for(const side of rig.sides){side.arm.swimBasis=armBasis(side.arm);side.forearm.swimBasis=armBasis(side.forearm);}
-      a={rig,key:"swimmer/"+key,style,current:makeFrame(),target:makeFrame(),previous:makeFrame(),pose:"",stamp:-1,lastDepth:0,brokeAt:-Infinity,
+      a={rig,key:"swimmer/"+key,style,lookId:look?.id,outfit,skin:look?.colors[0]||colors[style][0],
+        current:makeFrame(),target:makeFrame(),previous:makeFrame(),pose:"",stamp:-1,lastDepth:0,brokeAt:-Infinity,
         head:point(),hips:point(),shoulders:point(),crown:point(),grip:point(),visor:point(),toes:[point(),point()],localGPU:null};
       casts.set(key,a);
     }
@@ -401,7 +405,7 @@
   // The overhead view projects the solved wrists, ankles and head onto the same water surface.
   function map(ctx,x,y,scale,p,t){
     if(!p)return;
-    const a=actor(p,t),r=a.rig,outfit=apparel[a.style],skin=colors[a.style][0],depth=Math.max(0,p.depth||0);
+    const a=actor(p,t),{rig:r,outfit,skin}=a,depth=Math.max(0,p.depth||0);
     const surface=depth<.19&&p.pose!=="dive"&&p.pose!=="climb",wet=surface?.60:.92;
     const toes=a.toes,tube=tubeAt(p,a,t);
     const rise=p.pose==="wave"?.42:p.pose==="climb"?.32:.10,datum=p.pose==="climb"?.83:0;
@@ -431,7 +435,7 @@
       const l=r.sides[i];l.shoe.map([l.side*.111,.029,.126],toes[i]);
       line(l.hip,l.knee,.167,"#365a63",wet);line(l.knee,l.ankle,.123,"#365a63",wet);
       line(l.hip,l.knee,.152,outfit.shorts,wet);line(l.knee,l.ankle,.109,a.style==="player"?outfit.shorts:skin,wet);
-      line(l.ankle,toes[i],.095,a.style==="player"?"#b2a58d":skin,wet);
+      line(l.ankle,toes[i],.095,a.style==="player"?outfit.shoe||"#b2a58d":skin,wet);
     }
     line(a.shoulders,a.head,.131,skin);
     line(r.sides[0].hip,r.sides[1].hip,.134,outfit.shorts,wet);
@@ -441,8 +445,8 @@
     line(r.sides[0].shoulder,r.sides[1].shoulder,.142,outfit.top);
     if(a.style==="player"&&p.pose!=="tow"){
       const u=r.sides[0].shoulder,v=r.sides[1].hip;
-      line([u[0]*.45,0,mix(u[2],v[2],.32)],[.028,0,mix(u[2],v[2],.46)],.033,"#c9ba9a");
-      line([.039,0,mix(u[2],v[2],.69)],[.095,0,mix(u[2],v[2],.57)],.026,"#ce9d84");
+      line([u[0]*.45,0,mix(u[2],v[2],.32)],[.028,0,mix(u[2],v[2],.46)],.033,outfit.trim||"#c9ba9a");
+      line([.039,0,mix(u[2],v[2],.69)],[.095,0,mix(u[2],v[2],.57)],.026,outfit.trim||"#ce9d84");
     }else if(a.style==="tali"){
       const z=mix(a.shoulders[2],a.hips[2],.32);line([-.063,0,z],[.063,0,z],.034,outfit.trim);line([0,0,z-.064],[0,0,z+.064],.034,outfit.trim);
     }

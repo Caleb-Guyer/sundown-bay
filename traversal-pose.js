@@ -190,7 +190,7 @@
     const {r,m}=local;pose(r,m,a);
     if(r.lastRevision!==traversalRevision)r.update(m);
     const yaw=actor.yaw||0,cs=Math.cos(yaw),sn=Math.sin(yaw);
-    const kit=window.BayCourtPlayers?.kits?.[actor.kit],cloth=kit||street,skin="#b68160";
+    const kit=window.BayCourtPlayers?.kits?.[actor.kit],cloth=kit||window.BayCourtPlayers?.shopWear(actor.kit)||street,skin="#b68160";
     // A slight side view makes the two hands and the raised knee readable from above.
     const P=p=>[1.15*(cs*p[0]+sn*p[2])+.14*p[1],1.15*(sn*p[0]-cs*p[2])-.28*p[1]];
     c.save();c.translate(px(actor.x),py(actor.z));c.scale(s,s);c.lineCap="round";c.lineJoin="round";

@@ -376,8 +376,9 @@
   function far(list,a,role=a?.role){if(a&&["kitty","malik"].includes(role))list.push([id("far-"+role),a.x,a.y||0,a.z,a.yaw||0]);}
   function map(ctx,opt,px,py,s,a,t=0,action=a?.action||"idle",opts={}){
     if(!a||opt.mode==="radar"||opt.mode==="atlas")return;
-    const rig=rigFor(a,t,action,opts),p=rig.gullPose,role=p.role,[skin,base,pants]=colors[role]||colors.player;
-    const jersey=role==="player"&&window.BayCourtPlayers?.kits[opts.kit||a.kit||opt.player?.kit],shirt=jersey?.body||base;
+    const rig=rigFor(a,t,action,opts),p=rig.gullPose,role=p.role,[skin,base,trousers]=colors[role]||colors.player;
+    const kit=opts.kit||a.kit||opt.player?.kit,jersey=role==="player"&&window.BayCourtPlayers?.kits[kit];
+    const wear=role==="player"&&window.BayCourtPlayers?.shopWear(kit),shirt=jersey?.body||wear?.shirt||base,pants=wear?.pants||trousers;
     const cut=opt.rotation||0,dx=Math.sin(cut)*.35,dz=Math.cos(cut)*.35,ground=Number.isFinite(opts.ground)?opts.ground:a.y||0;
     const point=q=>[px(q.x)+(q.y-ground)*s*dx,py(q.z)-(q.y-ground)*s*dz];
     const bone=(b,x,y,z)=>placed(a,...b.map([x,y,z],[]));
@@ -421,7 +422,7 @@
       const k=l.side,hip=bone(l.thigh,k*.101,.967,0),knee=bone(l.shin,k*.109,.55,.014),shoe=bone(l.shoe,k*.111,.073,.030);
       stroke([hip,knee,shoe],.128,jersey?skin:pants);
       if(jersey){stroke([hip,bone(l.thigh,k*.109,.769,0)],.166,jersey.short);stroke([bone(l.shin,k*.111,.250,0),shoe],.108,cream);}
-      stroke([bone(l.shoe,k*.111,.074,-.056),bone(l.shoe,k*.111,.075,.136)],.115,jersey?.shoe||"#786e64");
+      stroke([bone(l.shoe,k*.111,.074,-.056),bone(l.shoe,k*.111,.075,.136)],.115,jersey?.shoe||wear?.shoe||"#786e64");
     }
     const waist=(x,z)=>P(x,.947,z),shoulder=(x,z)=>T(x,1.39,z);
     region([waist(-.145,-.090),waist(-.145,.090),waist(.145,.090),waist(.145,-.090)],pants);

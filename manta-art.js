@@ -115,15 +115,16 @@
   }
   const keyedRole=role=>role==="frankie"?"frankie":"driver";
   const riderModel=(role,pose)=>"manta-rider-"+keyedRole(role)+"-"+(Object.hasOwn(poses,pose)?pose:"cruise");
-  function mountedRider(model,lead,pose,cut){
-    const key=riderModel(lead,pose);
-    if(!cut)return key;
-    const styled=key+"-cut"+cut;
-    model(styled,g=>rider(g,keyedRole(lead),pose,cut));
+  function mountedRider(model,lead,pose,cut,look){
+    const key=riderModel(lead,pose),kit=look&&look.outfit!=="street"?look.outfit:"";
+    if(!cut&&!kit)return key;
+    const styled=key+(kit?"/"+kit:"")+(cut?"-cut"+cut:"");
+    model(styled,g=>rider(g,keyedRole(lead),pose,cut,look));
     return styled;
   }
-  function rider(g,role,pose,cut=0){
-    const p=poses[pose],palette=people[role];
+  function rider(g,role,pose,cut=0,look){
+    // Keep the flotation vest over the rider's own clothes.
+    const p=poses[pose],palette=look?{...people[role],shirt:look.palette[1],legs:look.palette[2]}:people[role];
     const [hy,hz]=p.hip,[sy,sz]=p.shoulder,[cy,cz]=p.head;
     const middle=(a,b,t)=>a+(b-a)*t;
     const body=(t,w,d)=>[0,middle(hy,sy,t),middle(hz,sz,t),w,d];
@@ -140,7 +141,7 @@
       g.box(...hand,.079,.075,.085,palette.skin);
       const thigh=[side*.108,hy,hz],knee=[side*p.width,...p.knee],ankle=[side*.338,.258,-.15];
       g.pole(thigh,knee,.084,palette.legs,7);g.pole(knee,ankle,.060,palette.legs,7);
-      g.box(ankle[0],.218,-.103,.119,.066,.235,rubber);
+      g.box(ankle[0],.218,-.103,.119,.066,.235,look?.shoe||rubber);
       g.box(ankle[0],.194,-.099,.123,.023,.243,enamel);
     }
     g.pole([0,sy-.012,sz],[0,cy-.062,cz],.070,palette.skin,8);
@@ -204,7 +205,7 @@
   }
   const footprint=rows=>rows.map(([z,w])=>[w,z]).concat(rows.slice().reverse().map(([z,w])=>[-w,z]));
   const outline=footprint(ribs),hoodPrint=footprint(hood),padPrint=footprint(saddle);
-  function drawMap(c,x,y,s,yaw,rider=null,pose="cruise",height=0,cut=0){
+  function drawMap(c,x,y,s,yaw,rider=null,pose="cruise",height=0,cut=0,colors){
     if(!(s>0))return;
     const lift=Math.max(0,height||0);
     c.save();c.translate(x,y);c.rotate(yaw);c.scale(s,-s);
@@ -224,8 +225,8 @@
     if(rider){
       const col=people[keyedRole(rider)],p=poses[pose]||poses.cruise;
       for(const side of sides){
-        mark(c,col.legs,[[side*.13,p.hip[1]],[side*p.width,p.knee[1]],[side*.33,-.12]],.12);
-        mark(c,col.shirt,[[side*.13,p.shoulder[1]],[side*p.width,p.elbow[1]]],.113);
+        mark(c,colors?.[2]||col.legs,[[side*.13,p.hip[1]],[side*p.width,p.knee[1]],[side*.33,-.12]],.12);
+        mark(c,colors?.[1]||col.shirt,[[side*.13,p.shoulder[1]],[side*p.width,p.elbow[1]]],.113);
         mark(c,col.skin,[[side*p.width,p.elbow[1]],[side*.293,.205]],.079);
       }
       oval(c,col.jacket,0,(p.hip[1]+p.shoulder[1])/2,.195,.14);

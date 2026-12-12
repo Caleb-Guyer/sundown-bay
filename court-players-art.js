@@ -441,11 +441,24 @@
   function install(model){model(ballKey,makeBall);}
 
   const kitColors={street:street.body,sol:sol.body,mercado:mercado.body};
-  function swatch(a){return jerseys[a.id]||jerseys[a.kit]||street;}
+  // Activity painters use different poses, but share the same fabric swatches.
+  // Keep normal trousers and sleeves separate from the court jersey cut.
+  const shopSwatches=new Map();
+  function shopWear(id){
+    if(!id||id==="street")return null;
+    if(shopSwatches.has(id))return shopSwatches.get(id);
+    const f=window.BayThreadsArt?.fabrics?.[id];
+    if(!f?.shirt)return null;
+    const swatch={...street,shirt:f.shirt,body:f.shirt,pants:f.pants,short:f.pants,shoe:f.shoe,
+      trim:f.thread,heel:f.edge,edge:f.edge,accent:f.light};
+    shopSwatches.set(id,swatch);
+    return swatch;
+  }
+  function swatch(a){return jerseys[a.id]||jerseys[a.kit]||shopWear(a.kit)||street;}
   function mapActor(c,a,x,y,s,t=0){
     if(!a||!(s>0))return;
     const j=swatch(a),f=form(a,t),h=hips(f),ball=control(f),yaw=a.yaw||0,cy=Math.cos(yaw),sn=Math.sin(yaw);
-    const skin=j.skin||street.skin,hair=j.hair||street.hair,uniform=j!==street;
+    const skin=j.skin||street.skin,hair=j.hair||street.hair,uniform=!!j.number;
     // Paint with the same oblique height offset as the board, net and ball, including rotated courts.
     const P=q=>[q[0]*cy+q[2]*sn+.22*q[1],-q[0]*sn+q[2]*cy+.27*q[1]];
     const depth=q=>q[1]-.22*(q[0]*cy+q[2]*sn)-.27*(-q[0]*sn+q[2]*cy);
@@ -571,5 +584,5 @@
     }
     c.restore();c.beginPath();c.arc(0,0,.985,0,tau);c.lineWidth=Math.max(.049,.42/r);c.strokeStyle="#985b3b";c.stroke();c.restore();
   }
-  window.BayCourtPlayers={colors,roles,kitColors,kits:jerseys,dress,kit,pose,hand,worldBall,mapActor,mapBall,install};
+  window.BayCourtPlayers={colors,roles,kitColors,kits:jerseys,shopWear,dress,kit,pose,hand,worldBall,mapActor,mapBall,install};
 })();

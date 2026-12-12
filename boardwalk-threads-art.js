@@ -401,5 +401,5 @@
     }
     ctx.restore();
   }
-  window.BayThreadsArt=Object.freeze({colors,dress,preview,map});
+  window.BayThreadsArt=Object.freeze({colors,fabrics,dress,preview,map});
 })();

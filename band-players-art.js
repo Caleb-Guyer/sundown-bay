@@ -19,7 +19,8 @@
   const playerWear={skin:"#af7353",shirt:"#398e86",pants:"#556d80",hair:"#302e37",edge:"#534844",trim:"#a4b698",accent:"#ddcaa1"};
   function swatch(a){
     if(wardrobe[a.id])return wardrobe[a.id];
-    const j=window.BayCourtPlayers?.kits?.[a.kit];return j?{...playerWear,shirt:j.body,pants:j.short,trim:j.trim,accent:j.pale,kit:j}:playerWear;
+    const j=window.BayCourtPlayers?.kits?.[a.kit];
+    return j?{...playerWear,shirt:j.body,pants:j.short,trim:j.trim,accent:j.pale,kit:j}:window.BayCourtPlayers?.shopWear(a.kit)||playerWear;
   }
   function oct(y,w,f,b){
     return [[-.65*w,y,f],[.64*w,y,f],[w,y,.42*f],[w,y,-.59*b],[.61*w,y,-b],[-.62*w,y,-b],[-w,y,-.58*b],[-w,y,.41*f]];
@@ -439,10 +440,12 @@
   }
   const chestArt=new Map(),stampWidth=100,stampHeight=130;
   function shirtPrint(id,kit){
-    const key=wardrobe[id]?id:(kit==="sol"||kit==="mercado"?kit:"player");
+    const key=wardrobe[id]?id:(kit==="sol"||kit==="mercado"||window.BayCourtPlayers?.shopWear(kit)?kit:"player");
     if(chestArt.has(key))return chestArt.get(key);
     const r=new BayPlayerMesh(colors[id]||[playerWear.skin,playerWear.shirt,playerWear.pants],wardrobe[id]?"local":"driver");
-    if(wardrobe[id])dress(r,id);else if(key!=="player")window.BayCourtPlayers?.kit(r,key);
+    if(wardrobe[id])dress(r,id);
+    else if(window.BayCourtPlayers?.shopWear(key))BayThreadsArt.dress(r,key);
+    else if(key!=="player")window.BayCourtPlayers?.kit(r,key);
     const faces={},src=r.rest;
     for(const side of [-1,1]){
       const canvas=document.createElement("canvas");canvas.width=stampWidth;canvas.height=stampHeight;
@@ -503,7 +506,7 @@
     for(const l of r.sides){
       const k=l.side,Shoe=(v,h,z)=>part(l.shoe,k*.111+v,h,z),from=Shoe(0,.077,-.068),to=Shoe(0,.055,.127),palm=grip(l);
       layer(D(l.knee),()=>{
-        path([from,to],"#5b5c52",.127);path([from,to],"#b1a78a",.101);
+        path([from,to],"#5b5c52",.127);path([from,to],p.shoe||"#b1a78a",.101);
         path([l.hip,l.knee],p.pants,.162);
         if(p.kit){path([mid(l.hip,l.knee,.49),l.knee,l.ankle],p.skin,.112);path([l.ankle,mid(l.ankle,l.knee,.40)],p.kit.pale,.106);}
         else {path([l.knee,l.ankle],p.pants,.116);if(a.id==="june"||a.id==="lena")path([mid(l.knee,l.ankle,.70),mid(l.knee,l.ankle,.83)],p.edge,.121);}

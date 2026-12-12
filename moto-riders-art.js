@@ -432,8 +432,9 @@
         if(j)ctx.lineTo(X(q),Y(q));else ctx.moveTo(X(q),Y(q));}
       ctx.closePath();ctx.fill();
     }
-    const role=p.role,[skin,ordinary,pants]=colors[role],kit=opts.kit||a.kit;
-    const jersey=role==="player"&&window.BayCourtPlayers?.kits?.[kit],shirt=jersey?.body||ordinary;
+    const role=p.role,[skin,ordinary,trousers]=colors[role],kit=opts.kit||a.kit;
+    const jersey=role==="player"&&window.BayCourtPlayers?.kits?.[kit],wear=role==="player"&&window.BayCourtPlayers?.shopWear(kit);
+    const shirt=jersey?.body||wear?.shirt||ordinary,pants=wear?.pants||trousers;
     const chest=(x,y,z)=>node(rig.chest,x,y,z),hip=(x,y,z)=>node(rig.pelvis,x,y,z);
     ctx.save();ctx.lineJoin="round";ctx.lineCap="round";
     for(const l of rig.sides){
@@ -445,8 +446,8 @@
         line(thigh,hem,.176,jersey.short);line(hem,node(l.thigh,m*.106,.752,.007),.161,jersey.trim);
         line(node(l.shin,m*.111,.27,.004),sole,.114,"#cfc8aa");
       }
-      line(node(l.shoe,m*.111,.072,-.056),node(l.shoe,m*.111,.060,.134),.110,jersey?.shoe||(role==="local"?"#72695d":"#9fa292"));
-      line(sole,node(l.shoe,m*.111,.073,.105),.073,jersey?.heel||(role==="local"?"#5b504b":"#73878a"));
+      line(node(l.shoe,m*.111,.072,-.056),node(l.shoe,m*.111,.060,.134),.110,jersey?.shoe||wear?.shoe||(role==="local"?"#72695d":"#9fa292"));
+      line(sole,node(l.shoe,m*.111,.073,.105),.073,jersey?.heel||wear?.heel||(role==="local"?"#5b504b":"#73878a"));
     }
     polygon([hip(-.14,.959,-.040),chest(-.208,1.388,-.092),chest(-.184,1.423,.012),chest(.184,1.423,.012),
       chest(.208,1.388,-.092),hip(.14,.959,-.040)],shirt);

@@ -523,7 +523,7 @@
     if(!p){
       if(!exchange)return;
       const kit=window.BayCourtPlayers?.kits[a.kit];
-      p=kit?{...player,shirt:kit.body,pants:kit.short,trim:kit.trim,kit}:player;
+      p=kit?{...player,shirt:kit.body,pants:kit.short,trim:kit.trim,kit}:window.BayCourtPlayers?.shopWear(a.kit)||player;
     }
     const seated=a.motion?.ride?.seat||0,car=[a.vehicle,a.v,a.car,a.ride,cabinCars.get(a)?.source].find(v=>v?.kind);
     c.save();c.translate(x,y);c.scale(s,s);
@@ -574,7 +574,7 @@
       const k=l.side,shoe=(dx,y,z)=>on(l.shoe,k*.111+dx,y,z),f=palm(rig,k);
       const toe=shoe(.008*k,.055,.128),heel=shoe(0,.066,-.06);
       draw(l.knee,()=>{
-        path([heel,toe],"#565751",.127);path([heel,toe],id==="ruth"||id==="tess"?"#766553":"#a99679",.102);
+        path([heel,toe],"#565751",.127);path([heel,toe],p.shoe||(id==="ruth"||id==="tess"?"#766553":"#a99679"),.102);
         if(p.kit){
           path([l.hip,l.knee,l.ankle],p.skin,.114);path([l.hip,between(l.hip,l.knee,.51)],p.pants,.173);
           path([l.ankle,between(l.ankle,l.knee,.39)],p.kit.pale,.106);

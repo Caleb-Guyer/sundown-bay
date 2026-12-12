@@ -440,7 +440,8 @@
     if(!a)return;
     const m=rigFor(a,t,action,o),p=m.palmPose,r=p.role,cols=o.colors||colors[r]||colors.player;
     const uniform=r==="player"&&window.BayCourtPlayers?.kits?.[o.kit||a.kit];
-    const skin=cols[0],top=uniform?.body||cols[1],pants=uniform?.short||cols[2],small=s<12,close=s>47;
+    const wear=r==="player"&&window.BayCourtPlayers?.shopWear(o.kit||a.kit);
+    const skin=cols[0],top=uniform?.body||wear?.shirt||cols[1],pants=uniform?.short||wear?.pants||cols[2],small=s<12,close=s>47;
     const hair=r==="luz"?"#694938":r==="val"?"#493b41":r==="boone"?"#ae6748":r==="player"?"#302e37":
       parseInt(top.slice(-2),16)%2?"#543a36":"#32323b";
     const screen=q=>{const v=project(q.x,q.y,q.z);return Array.isArray(v)?v:v?[v.x,v.y]:null;};
@@ -459,11 +460,11 @@
       const hip=b(k*.101,.962,-.002),knee=c(k*.109,.552,.014),ank=c(k*.111,.171,.002);
       line([hip,knee],uniform?.153:.166,uniform?skin:pants);line([knee,ank],.118,uniform?skin:pants);
       if(uniform){line([hip,b(k*.105,.765,0)],.172,uniform.short);line([c(k*.110,.266,0),ank],.100,ivory);}
-      line([f(k*.111,.078,-.059),f(k*.111,.077,.130)],.118,uniform?.shoe||(r==="boone"?"#886d53":"#87938b"));
+      line([f(k*.111,.078,-.059),f(k*.111,.077,.130)],.118,uniform?.shoe||wear?.shoe||(r==="boone"?"#886d53":"#87938b"));
       if(close){
         const seam=uniform?uniform.ink:shade(pants,-.14);
         line([b(k*.155,.883,.006),b(k*.158,.745,.010)],.009,seam);
-        line([f(k*.153,.098,-.047),f(k*.153,.095,.051),f(k*.127,.092,.109)],.013,uniform?.heel||"#abae94",.55);
+        line([f(k*.153,.098,-.047),f(k*.153,.095,.051),f(k*.127,.092,.109)],.013,uniform?.heel||wear?.heel||"#abae94",.55);
       }
     }
     if(p.rest){const f=(x,y,z)=>at(p.rest,x,y,z),head=(x,y,z)=>at(p.cross,x,y,z);
@@ -492,7 +493,7 @@
     if(close){
       fill([body(-.186,1.406,-.069),body(-.170,1.365,-.106),body(-.103,1.361,-.113),body(-.071,1.422,-.104)],shade(top,.13));
       line([body(-.139,1.013,-.091),body(-.091,1.021,-.106),body(.111,1.011,-.094)],.009,shade(top,-.19));
-      if(r==="player"&&!uniform){
+      if(r==="player"&&!uniform&&!wear){
         for(const [x,y,flip] of [[-.062,1.309,-1],[.073,1.228,1],[-.053,1.10,-1],[.071,1.035,1]]){
           fill([body(x-.012*flip,y-.029,-.118),body(x+.001*flip,y+.006,-.12),body(x+.042*flip,y+.041,-.119),body(x+.016*flip,y+.001,-.12)],"#a4b698");
           fill([body(x,y+.005,-.121),body(x-.035*flip,y+.025,-.121),body(x-.027*flip,y+.040,-.121)],"#d8a289");
