@@ -333,6 +333,7 @@ jobs:
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --hot-heels
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --civic-life
       - run: node .github/playtests/live.cjs ${{ matrix.view }} --blue-bottles --frames
+      - run: node .github/playtests/live.cjs ${{ matrix.view }} --passing
       - uses: actions/upload-artifact@v4
         if: always()
         with:

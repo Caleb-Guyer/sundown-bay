@@ -1137,6 +1137,7 @@
       if(opt.cz+reachZ>632&&opt.cz-reachZ<750)BayNorthCounty.chalkMap(ctx);
       ctx.restore();
     }
+    if(street)BayTuckedAway.chart(ctx,px,py,s,opt.cx,opt.cz);
     if(opt.bridge&&visible(px(179),py(265),85*s)){
       BayDrawbridgeArt.map(ctx,px,py,s,opt.bridge,streetTime,street,visible);
       BayBridgePacketArt.map(ctx,opt,px,py,s,visible);

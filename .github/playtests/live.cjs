@@ -199,6 +199,10 @@ async function run() {
         window[name] = class { constructor() { ++window.audioStarts; throw Error("Audio started"); } };
       }
     ` });
+    if(process.argv.includes("--passing"))await send("Page.addScriptToEvaluateOnNewDocument",{source:`
+      if(!localStorage.getItem("sundownBay.secondUnit.v1"))localStorage.setItem("sundownBay.secondUnit.v1",
+        JSON.stringify({solo:true,guest:{x:152.31,z:-107.27,yaw:-1.4}}));
+    `});
     if(streetFit)await send("Page.addScriptToEvaluateOnNewDocument",{source:`
       sessionStorage.setItem("sundownBay.streetPresentation.v1",JSON.stringify([innerWidth,innerHeight,devicePixelRatio,.61,Date.now()]));
       localStorage.setItem("sundownBay.secondUnit.v1",JSON.stringify({solo:true,guest:{x:-94.6,z:57.8,yaw:Math.PI}}));
@@ -279,6 +283,30 @@ async function run() {
     assert(await js(`(()=>{const surface=document.querySelector('${mode==="street"?"#world":"#overhead"}');
       const rect=surface.getBoundingClientRect();return rect.x===0&&rect.y===0&&rect.width===innerWidth&&rect.height===innerHeight;})()`),"Play surface fills the viewport");
     const jumps = process.argv.includes("--picture-jumps");
+    if(process.argv.includes("--passing")){
+      // A returning player is parked beside Nita. Use the visible prompt and the real starter meter.
+      const label="document.querySelector('#context').innerText";
+      const book="JSON.parse(localStorage.getItem('sundownBay.v1'))?.passing?.nita?.help";
+      await waitFor(label+".includes('Help Nita')");
+      await tap("KeyF");await waitFor("document.querySelector('#starterDial')");
+      const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:90});
+      const dir=path.join(__dirname,"curb-wire-proof");fs.mkdirSync(dir,{recursive:true});
+      fs.writeFileSync(path.join(dir,mode+"-nita.jpg"),Buffer.from(data,"base64"));
+      for(let n=0;n<4;n++){
+        await waitFor(label+".includes('Now!')");
+        await tap("KeyF");
+        if(await js(book+"===1"))break;
+        await waitFor("!"+label+".includes('Now!')");
+      }
+      await waitFor(book+"===1");
+      assert.equal(await js("audioStarts+cursorRequests"),0);
+      await send("Page.reload");await waitFor("document.readyState==='complete'&&typeof BayPassing==='object'");
+      await js("document.querySelector('#play').click()");
+      await waitFor(label+".includes('Help Nita')");
+      await tap("KeyF");await waitFor("document.querySelector('#speech').textContent.includes('good-luck charm')");
+      assert.equal(await js(book),1);assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);
+      console.log("PASS",mode,"Nita roadside repair and recognition after reload. Audio starts 0, cursor locks 0.");return;
+    }
     if(process.argv.includes("--shore-drive")){
       await require("./shore-drive.cjs")({js,key,tap,waitFor,mode});assert.deepEqual(errors,[]);return;
     }

@@ -903,3 +903,5 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   .pause-location h3{font-size:clamp(1.8rem,8vw,2.6rem)}
 }
 @media(max-height:460px){.pause-shell[data-tab="pause"] .pause-view{padding-block:8px}.pause-location h3{font-size:clamp(1.75rem,3.6vw,2.5rem)}}
+#starterDial{position:relative;display:inline-block;vertical-align:middle;width:clamp(78px,13vw,145px);height:11px;margin:0 6px 0 13px;background:linear-gradient(90deg,#b96646 0 56%,#70e6aa 56% 92%,#b96646 92%);box-shadow:0 0 0 2px #16242c;border-radius:2px}
+#starterDial::after{content:"";position:absolute;top:-4px;bottom:-4px;left:var(--charge);width:3px;background:#fff8db;box-shadow:0 0 0 1px #19242b}

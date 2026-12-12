@@ -4,6 +4,10 @@ At six sharp, Dalia Cruz has a ferry to dispatch and a passenger running late. Y
 
 [Play Sundown Bay](https://caleb-guyer.github.io/sundown-bay/)
 
+**Between jobs** · Look for a stranded driver’s hazards on Ocean Drive or in Port Sol. Step out, walk to the driver and tap **F**. Press **F** again as the needle crosses green. A friend can take the second tap. Wave down a hitchhiker by stopping with an empty passenger seat and pressing **F**. The purple route returns to your previous pin after the drop. People remember how you treated them.
+
+Watch for amber lamps by old race sheds. Walk around the car and use **F** on both sides to get it running. A friend can work the other side. Lena, Mo and Caro also offer races on the street. Answer their call with **H**, then meet them at the light. Serious crashes can draw rescue crews, traffic police and a fire engine.
+
 Press **M** for the map, **J** for jobs or **Esc** to pause. The **Motor club** tab shows course maps, purses and your results. At Palma Motor Park the paved circuit is north of the entrance. Take the south fork for the Red Clay Cup and Orchard Scramble. Mark a race, stop at the grid and press **H**. Three local drivers join you on either circuit. Your place appears beside the lap counter, with the closest rival’s gap underneath. First across the finish wins the purse.
 
 After the race, follow a driver back to the numbered bays by the timing hut. Talk with **F** and use **H** to mark their next race. You can take a parked race car with **E**. Leave it off the grid and it will be there when you come back. Register it at Portside Tire to get it back after a wreck. Its driver brings a reserve to the next race.

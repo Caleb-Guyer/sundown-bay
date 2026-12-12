@@ -63,6 +63,29 @@
     if(last.result==="first"&&last.time)return "Still got your "+last.time.toFixed(2)+" chalked on the pail. Haven't rubbed it off yet.";
     return "The yard crew says the old truck still has it. Want to take that up with them?";
   }
+  // A passing driver gets a different greeting from the one at the light.
+  function passingLine(r,c,p){
+    const last=c?.slip;
+    if(!last)return {
+      ocean:"I’m the one in the turquoise hatch. Two taps from me, one back from you. Meet me at the light?",
+      luna:"You hear that? It’s my five-minute call. Race me to the stage door before the show starts.",
+      port:"My lunch break just started. See the yellow pickup? Give me a honk if you want a run."
+    }[r.id];
+    if(last.result==="early")return "I kept your red slip. Honk if you want a clean start on "+r.street+".";
+    if(last.plate&&last.plate!==BayStreetCars.plateFor(p))
+      return "Where’s "+last.plate+"? I want to see what you can do in this one. Meet me on "+r.street+"?";
+    const stamp=last.time?last.time.toFixed(2)+" seconds":"that finish";
+    if(last.result==="first")return {
+      ocean:"My brother’s still talking about "+stamp+". I fixed that sticky clutch. Give me another shot?",
+      luna:"The usher put "+stamp+" on my locker. I want a second take, same light.",
+      port:"The whole yard knows you beat me. Even the foreman. Meet me at the light?"
+    }[r.id];
+    return {
+      ocean:"I still have your slip. "+stamp+". Think you can catch me this time?",
+      luna:"You nearly got me at the stage door. Come round for the late show?",
+      port:"I’ve got your "+stamp+" in chalk. Give me a reason to rub it out."
+    }[r.id];
+  }
   const finite=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
   const count=n=>Number.isSafeInteger(n)&&n>=0?n:0;
   const wrapped=n=>Math.atan2(Math.sin(n),Math.cos(n));
@@ -98,7 +121,7 @@
   }
   function readSlip(s){
     if(!s||!["first","second","early"].includes(s.result))return null;
-    return {result:s.result,time:finite(s.time,1,50)?s.time:null,reaction:finite(s.reaction,0,45)?s.reaction:null,
+    return {result:s.result,callout:s.callout===true,time:finite(s.time,1,50)?s.time:null,reaction:finite(s.reaction,0,45)?s.reaction:null,
       manual:readChanges(s.manual),launch:["cold","ready","hot"].includes(s.launch)?s.launch:null,toThirty:finite(s.toThirty,.1,45)?s.toThirty:null,
       car:typeof s.car==="string"?s.car.slice(0,26):"",plate:typeof s.plate==="string"?s.plate.slice(0,10):"",
       token:typeof s.token==="string"?s.token.slice(0,60):"",film:readFilm(s.film)};
@@ -145,7 +168,8 @@
         if(pair&&finite(pair.own,1,50)&&finite(pair.loan,1,50)&&typeof pair.plate==="string")
           trade[state]={own:pair.own,loan:pair.loan,plate:pair.plate.slice(0,10)};
       }
-      book.cards[r.id]={autograph,runs,wins,faults,best,slip,trade,pace:readPace(c.pace,best),manualBest:finite(c.manualBest,1,50)?c.manualBest:null,signed:c.signed===true,bestSlip:previous?.film&&previous.time===best&&previous.token!==slip?.token?previous:null,
+      const rematches=Math.min(runs,count(c.rematches)),rematchWins=Math.min(wins,rematches,count(c.rematchWins));
+      book.cards[r.id]={autograph,runs,wins,faults,rematches,rematchWins,best,slip,trade,pace:readPace(c.pace,best),manualBest:finite(c.manualBest,1,50)?c.manualBest:null,signed:c.signed===true,bestSlip:previous?.film&&previous.time===best&&previous.token!==slip?.token?previous:null,
         reaction:finite(c.reaction,0,45)?c.reaction:null};
     }
     if(Object.hasOwn(book.cards,raw?.last))book.last=raw.last;
@@ -154,6 +178,10 @@
   function file(book,id,slip,pace){
     const card=book.cards[id]||{runs:0,wins:0,faults:0,best:null,reaction:null,slip:null};
     if(!route(id)||card.slip?.token===slip.token||card.bestSlip?.token===slip.token)return false;
+    if(slip.callout){
+      card.rematches=count(card.rematches)+1;
+      card.rematchWins=count(card.rematchWins)+(slip.result==="first"?1:0);
+    }
     if(card.slip?.film&&card.slip.time===card.best)card.bestSlip=card.slip;
     card.runs++;if(slip.result==="first")card.wins++;if(slip.result==="early")card.faults++;
     if(slip.time!=null&&slip.time<=(card.best??Infinity)){card.best=slip.time;card.bestSlip=null;card.pace=readPace(pace,slip.time);}
@@ -212,6 +240,109 @@
         return {route:r,v,signal:signals.find(s=>s.x===r.x&&s.z===r.z),out:false,flash:0,clock:0};
       });
       this.run=null;this.cooldown=0;
+      this.call=null;this.scan=0;this.nextCall=0;this.driving=0;
+    }
+    // The club shares an invitation and elapsed times. Each driver waits for
+    // their own junction's legal green, even if traffic separates the group.
+    hear(who,data,p,book,{name}){
+      if(typeof who!=="string"||!who||who.length>80||!Array.isArray(data))return false;
+      const [event,id,key,time]=data,s=this.sites.find(site=>site.route.id===id);
+      if(!s||typeof key!=="string"||!/^\w{4,24}$/.test(key))return false;
+      const c=this.call,peer=String(name||"Room driver").slice(0,22);
+      if(event==="invite"&&data.length===3){
+        if(this.trade||this.run&&this.run.s!==s||s.out||s.v.owner?.displaced||s.v.owner?.down||s.v===p||key===this.lastKey)return false;
+        // Cars passing the same curb together can both hear a local offer.
+        // If both drivers honk in one network round trip, use the smaller
+        // token on both ends so their finish times still land on one card.
+        if(c&&c.s===s&&c.armed&&!c.time&&!c.others.size){
+          if(key>=c.key||this.run?.phase==="running")return false;
+          c.key=key;this.lastKey=key;return true;
+        }
+        if(this.run?.accepted||c&&!c.time&&(c.armed||c.peer)||c?.time&&c.quiet>0)return false;
+        if(c&&!c.peer&&!c.armed)c.s.v.greenGesture=0;
+        this.lastKey=key;
+        this.call={s,key,peer,secs:22,others:new Map(),level:book.cards[id]?.wins||0};
+        return true;
+      }
+      if(event!=="finish"||data.length!==4||!c||c.key!==key||c.s!==s||c.others.has(who)||c.others.size>=7||
+        !Number.isInteger(time)||time<1000||time>45000)return false;
+      c.others.set(who,{peer,time});c.compare=true;return true;
+    }
+    callouts(dt,p,eligible,book,radio){
+      this.radio=radio;
+      const c=this.call;
+      if(c){
+        const {s}=c,r=s.route;
+        if(!this.run?.callout)c.secs-=dt;
+        if(c.secs<=0||!c.time&&(s.v.owner?.displaced||s.v===p||s.v.owner?.down)){
+          if(!this.run)s.v.greenGesture=0;
+          this.call=null;this.nextCall=32;return;
+        }
+        if(!eligible||this.trade||this.run){
+          if(!c.peer&&!c.armed&&this.run?.s!==s)s.v.greenGesture=0;
+          return;
+        }
+        if(c.time){
+          c.quiet-=dt;
+          if(c.compare&&c.quiet<=0){
+            const best=Array.from(c.others.values()).sort((a,b)=>a.time-b.time)[0];
+            const diff=Math.round((best.time-c.time)/10);
+            radio.speak(r.driver,best.peer+" ran "+(best.time/1000).toFixed(2)+" at the "+r.landmark+". "+
+              (!diff?"Dead even!":diff>0?"You beat them by "+(diff/100).toFixed(2)+".":"They got you by "+(-diff/100).toFixed(2)+"."));
+            c.compare=false;c.quiet=6;
+          }
+          return;
+        }
+        if(c.armed)return;
+        if(c.peer&&!c.told){
+          radio.speak(r.driver,c.peer+" took my call on "+r.street+". Run your own green and I’ll compare your times.");
+          c.told=true;
+        }else if(!c.peer){
+          if(c.echo>0&&(c.echo-=dt)<=0)radio.trafficHonk(s.v);
+          s.v.greenGesture=Math.min(1,c.secs)*(.75+.2*Math.sin(c.secs*6));
+        }
+        return;
+      }
+      if(!eligible||this.trade||this.run||this.cooldown||Math.abs(p.speed)<2)return;
+      this.driving+=dt;
+      if(this.nextCall>0){this.nextCall-=dt;return;}
+      if((this.scan-=dt)>0)return;
+      this.scan=.25;
+      for(const s of this.sites){
+        const r=s.route,v=s.v,card=book.cards[r.id];
+        if(!card&&this.driving<30||s.out||v.path||v.owner?.displaced||v.owner?.down||v.owner?.loan||
+          Math.abs(p.x-v.x)>33||Math.abs(p.z-v.z)>33||Math.hypot(p.x-v.x,p.z-v.z)>33||
+          Math.abs(relative(r,p).x)>7.2||Math.abs(Math.cos(p.yaw-r.yaw))<.68)continue;
+        // Never speak over the ordinary invitation at a starting light.
+        if(this.challenge(p))return;
+        const key=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+        this.call={s,key,secs:10,echo:.62,others:new Map(),level:card?.wins||0};
+        radio.trafficHonk(v);radio.speak(r.driver,passingLine(r,card,p));return;
+      }
+    }
+    callPrompt(p){
+      const c=this.call;
+      if(!c||c.armed||this.run||this.trade||this.challenge(p))return null;
+      const r=c.s.route;
+      return ["H",c.peer?"Join "+c.peer+" · "+r.street+" · $"+(r.pay+35):"Answer "+r.driver+" · "+r.street+" · $"+(r.pay+35)];
+    }
+    callLabel(r){
+      const c=this.call;
+      if(!c||c.s.route!==r||c.time)return "";
+      return (c.peer?"Join "+c.peer+" against ":"Race ")+r.driver+" · "+r.landmark+" · $"+(r.pay+35);
+    }
+    reserveCall(){
+      const c=this.call;
+      c.armed=true;c.secs=170;c.s.v.greenGesture=0;
+      if(!c.peer)this.radio.send(["invite",c.s.route.id,c.key]);
+    }
+    answer(p,eligible,mark,note){
+      if(!eligible||!this.callPrompt(p))return false;
+      const r=this.call.s.route;
+      this.reserveCall();
+      mark({...r.grid,name:r.driver+" · "+r.street,kind:"green-start"});
+      note("On Green · "+r.driver,"Stop at the marked light. Honk again to race for $"+(r.pay+35)+".",5);
+      return true;
     }
     challenge(p){
       if(!p||this.cooldown)return null;
@@ -263,10 +394,29 @@
       this.run={s,p,lane,stop,phase:"offer",accepted:false,age:0,staged:0,clock:0,react:null,opponent:null,rolled:0,
         token:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10)};
     }
-    accept(){const a=this.run;if(!a||a.phase!=="offer"||a.accepted)return false;a.accepted=true;return true;}
+    accept(){
+      const a=this.run,c=this.call;
+      if(!a||a.phase!=="offer"||a.accepted)return false;
+      a.accepted=true;
+      if(c&&c.s===a.s&&!c.time){
+        if(!c.armed)this.reserveCall();
+        a.callout=true;
+        // A rival who lost a previous run has practiced the launch. Only
+        // callouts get the quicker start; ordinary runs keep their old pace.
+        a.tune=1+Math.min(3,c.level)*.045;
+      }
+      return true;
+    }
     leave(){
       const a=this.run;if(!a)return;
       const s=a.s,v=s.v;
+      if(a.callout&&this.call){
+        if(a.finished){
+          const c=this.call;
+          c.time=Math.round(a.clock*1000);c.secs=150;c.quiet=7;
+          this.radio.send(["finish",s.route.id,c.key,c.time]);
+        }else{this.call=null;this.nextCall=30;}
+      }
       if(a.phase!=="running"){
         // Clear the player at the light, then merge before the first curb parking.
         const r=s.route,through=2.55;
@@ -315,7 +465,7 @@
         return;
       }
       const before=a.clock;a.clock+=dt;if(!a.film)s.clock=a.clock;
-      v.pace=Math.min(r.pace,Math.max(0,a.clock-r.delay)*r.pull);
+      v.pace=Math.min(r.pace,Math.max(0,a.clock-r.delay)*r.pull*(a.tune||1));
       const now=nose(r,p),other=nose(r,v),driverCross=crossed(a.prev,now,r.finish),rivalCross=crossed(a.rivalPrev,other,r.finish);
       const cleanCross=q.x>=-6.6&&q.x<=7.2&&Math.cos(p.yaw-r.yaw)>.65;
       if(!a.film){
@@ -336,7 +486,7 @@
       if(a.opponent===null&&rivalCross!==null)a.opponent=before+dt*rivalCross;
       a.prev=now;a.rivalPrev=other;
       if(driverCross!==null&&cleanCross){
-        a.clock=before+dt*driverCross;
+        a.clock=before+dt*driverCross;a.finished=true;
         const finish=paceFrame(r,p,a.clock);
         finish[2]=Math.round((r.finish-bayCarLayout(p.kind).halfLength*Math.cos(p.yaw-r.yaw))*100);
         if(a.pace.frames.at(-1)[0]>=finish[0])a.pace.frames.pop();

@@ -38,6 +38,8 @@
   }
   function cityEvent(e){
     if(!Array.isArray(e))return false;
+    if(e[0]==="passing")return ["crash","rival","find","lift"].includes(e[1])&&e.length>=3&&e.length<=22&&
+      e.slice(2).every(x=>Number.isSafeInteger(x)||within(x,1e10)||typeof x==="boolean"||chartText(x,80));
     if(e[0]==="shot")return e.length===11&&e.slice(1,7).every(n=>within(n,2048))&&
       Math.hypot(e[4]-e[1],e[5]-e[2],e[6]-e[3])<=260&&Number.isInteger(e[7])&&e[7]>=1&&e[7]<=4&&
       (e[8]===""||validId(e[8]))&&["","pane","body"].includes(e[9])&&typeof e[10]==="boolean";
