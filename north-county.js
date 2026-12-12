@@ -258,7 +258,7 @@
   function quarryYard(g){
     yardPad(g);
     const board=BayDriftCard.board,by=floor(board.x,board.z);
-    for(const dx of [-.92,.92])g.box(board.x+dx,by+.91,board.z+.65,.12,1.82,.12,"#8f7254");
+    for(const dx of [-.92,.92])groundedBox(g,board.x+dx,board.z+.65,.12,.12,by+1.82,"#8f7254");
     g.box(board.x,by+1.48,board.z+.65,2.22,1.05,.14,"#846443");
     g.box(board.x,by+1.48,board.z+.56,2.03,.86,.06,"#354740");
     g.box(board.x,by+1.53,board.z+.521,1.70,.88,.028,"#d5c89c");
@@ -282,7 +282,7 @@
       const y=height(x,z);g.cyl(x,y+.9,z,r*.70,r,2.15,7,"#9c927a");g.cyl(x,y+2.23,z,r*.32,r*.72,1.1,7,"#b5ab91");
     }
     for(const x of [148.2,151.7,158.9,163]){const z=643.37,y=height(x,z);
-      g.box(x,y+1.1,z,2.31,2.14,.12,"#576b66");
+      groundedBox(g,x,z,2.31,.12,y+2.17,"#576b66");
       for(let j=0;j<5;j++)g.box(x,y+.38+j*.34,z-.067,2.22,.044,.07,"#87958a");
     }
     for(const [x,z] of [[139,641.5],[167,635]]){const y=height(x,z);
@@ -446,7 +446,32 @@
   }
   // Cut the joining ribbon at the through road's edge. Both the visible
   // asphalt and the wheel surface use the surviving polygons.
-  const forkMasks=new WeakMap();
+  const forkMasks=new WeakMap(),forkProfiles=new WeakMap();
+  function forkProfile(route,i){
+    const segment=route.segments[i];
+    if(forkProfiles.has(segment))return forkProfiles.get(segment);
+    const {at,steps,bends}=roadPanels(route,i),w=route.halfWidth;
+    const lines=[];
+    for(const side of [-w,w]){
+      const line=[];
+      for(let j=0;j<steps;j++){
+        const count=bends[j]?3:1;
+        for(let k=0;k<count;k++)line.push(at((j+k/count)/steps,side,.26));
+      }
+      line.push(at(1,side,.26));lines.push(line);
+    }
+    // The first and last cross-sections are also exposed at a T junction.
+    for(const t of [0,1]){
+      if(route.points[0]===route.points.at(-1)||(t?i+1!==route.segments.length:i!==0))continue;
+      const count=bends[t?steps-1:0]?6:2;
+      lines.push(Array.from({length:count+1},(_,k)=>at(t,w*(2*k/count-1),.26)));
+    }
+    const edges=lines.map(line=>{
+      const [x,,z]=line[0],b=line.at(-1);
+      return {line,x,z,dx:b[0]-x,dz:b[2]-z};
+    });
+    forkProfiles.set(segment,edges);return edges;
+  }
   function masksAt(route,i){
     const seg=route.segments[i];if(forkMasks.has(seg))return forkMasks.get(seg);
     const masks=[];
@@ -455,9 +480,13 @@
         if(s.a!==seg.a&&s.a!==seg.b&&s.b!==seg.a&&s.b!==seg.b)continue;
         const n=roadNormal(other,j),m=roadNormal(other,j+1),w=other.halfWidth;
         const edge=(p,v,d)=>[p.x+v[0]*d,p.z+v[1]*d];
-        masks.push({corners:[edge(s.a,n,-w),edge(s.b,m,-w),edge(s.b,m,w),edge(s.a,n,w)],
+        masks.push({road:other,index:j,corners:[edge(s.a,n,-w),edge(s.b,m,-w),edge(s.b,m,w),edge(s.a,n,w)],
           through:BayCut.routes.indexOf(other)<BayCut.routes.indexOf(route)});
       }
+    }
+    if(masks.length){
+      masks.edges=masks.filter(m=>m.through).flatMap(m=>forkProfile(m.road,m.index))
+        .concat(forkProfile(route,i),masks.filter(m=>!m.through).flatMap(m=>forkProfile(m.road,m.index)));
     }
     forkMasks.set(seg,masks);return masks;
   }
@@ -519,14 +548,59 @@
     }
     return needsFit?pieces:[triangle];
   }
-  const shoulderMeshes=new WeakMap();
+  const shoulderMeshes=new WeakMap(),pavementSurvey=new WeakMap();
+  function roadPanels(route,i){
+    const segment=route.segments[i];
+    if(pavementSurvey.has(segment))return pavementSurvey.get(segment);
+    const {a,b,dx,dz,length}=segment,n=roadNormal(route,i),m=roadNormal(route,i+1),w=route.halfWidth;
+    function at(t,d,y){
+      const x=a.x+dx*t+(n[0]+(m[0]-n[0])*t)*d,z=a.z+dz*t+(n[1]+(m[1]-n[1])*t)*d;
+      const join=Math.max(0,Math.min(1,(424-z)/10));
+      return [x,height(x,z)+y+.08*Math.min(1,y/.26)*(1-join)-Math.min(y,.232)*join,z];
+    }
+    const steps=Math.ceil(length/6),bends=[];
+    for(let j=0;j<steps;j++){
+      const mid=(j+.5)/steps,l=at(mid,-w,.26),r=at(mid,w,.26),y=at(mid,0,.26)[1];
+      bends.push(Math.abs((l[1]+r[1])*.5-y)>.06||
+        Math.abs(at(j/steps,0,.26)[1]+at((j+1)/steps,0,.26)[1]-2*y)>.10);
+    }
+    const part={at,bends,steps};pavementSurvey.set(segment,part);return part;
+  }
+  // A cut through a sloping verge can land below the through road. Match the
+  // height of the actual outer asphalt edge, including its finer subdivisions.
+  function fitFork(poly,edges){
+    const rim=[];
+    for(let i=0;i<poly.length;i++){
+      const p=poly[i],q=poly[(i+1)%poly.length],cuts=[];
+      let point=p;
+      for(const {line,x,z,dx,dz} of edges){
+        if(Math.abs(dx*(p[2]-z)-dz*(p[0]-x))>.000001)continue;
+        const d=(p[0]-x)*dx+(p[2]-z)*dz;
+        const e=Math.abs(dx*(q[2]-z)-dz*(q[0]-x))<.000001?(q[0]-x)*dx+(q[2]-z)*dz:d;
+        let a=line[0],start=0;
+        for(let j=0;j<line.length;j++){
+          const b=line[j],end=(b[0]-x)*dx+(b[2]-z)*dz;
+          if(j&&point===p&&start<=d+.000001&&end>=d-.000001)
+            point=[p[0],a[1]+(b[1]-a[1])*(d-start)/(end-start),p[2]];
+          if(end>Math.min(d,e)+.000001&&end<Math.max(d,e)-.000001)cuts.push({t:(end-d)/(e-d),b});
+          a=b;start=end;
+        }
+      }
+      rim.push(point);
+      if(cuts.length)for(const cut of cuts.sort((a,b)=>a.t-b.t))rim.push(cut.b);
+    }
+    if(rim.length===poly.length)return [rim];
+    const center=[0,1,2].map(k=>rim.reduce((sum,p)=>sum+p[k],0)/rim.length);
+    return rim.map((p,i)=>[center,p,rim[(i+1)%rim.length]]);
+  }
   function roadModel(g,route,first,last,surfaceOnly=false){
     const points=route.points,rails=route.id==="quarry"||route.id==="summit",w=route.halfWidth;
+    const end=route.segments.length,loop=points[0]===points[end];
     for(let i=first;i<last;i++){
-      const a=points[i],b=points[i+1],n=roadNormal(route,i),m=roadNormal(route,i+1),masks=masksAt(route,i);
+      const a=points[i],b=points[i+1],masks=masksAt(route,i);
       const segment=route.segments[i],shoulders=shoulderMeshes.get(segment)||[];
       shoulderMeshes.set(segment,shoulders);let shoulderIndex=0;
-      const steps=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/6);
+      const {at,bends,steps}=roadPanels(route,i);
       if(!surfaceOnly&&rails&&i+2<points.length){
         const yaw=Math.atan2(b.x-a.x,b.z-a.z),next=points[i+2];
         const nextYaw=Math.atan2(next.x-b.x,next.z-b.z);
@@ -545,19 +619,20 @@
           }
         }
       }
-      function at(t,d,y){
-        const x=a.x+(b.x-a.x)*t+(n[0]+(m[0]-n[0])*t)*d,z=a.z+(b.z-a.z)*t+(n[1]+(m[1]-n[1])*t)*d;
-        const join=Math.max(0,Math.min(1,(424-z)/10));
-        return [x,height(x,z)+y+.08*Math.min(1,y/.26)*(1-join)-Math.min(y,.232)*join,z];
-      }
       function panel(a,b,c,d,color,shoulder){
-        if(!masks.length&&!shoulder){g.quad(a,b,c,d,color);return;}
+        if(!masks.length&&!shoulder){if(d)g.quad(a,b,c,d,color);else g.tri(a,b,c,color);return;}
         if(shoulder&&shoulders[shoulderIndex]){
           for(const p of shoulders[shoulderIndex++])g.tri(...p,color);
           return;
         }
-        let pieces=[[a,b,c],[a,c,d]];
-        for(const mask of masks)if(shoulder||mask.through)pieces=pieces.flatMap(p=>subtractLane(p,mask.corners));
+        let pieces=d?[[a,b,c],[a,c,d]]:[[a,b,c]];
+        let clipped=false;
+        for(const mask of masks)if(shoulder||mask.through)pieces=pieces.flatMap(p=>{
+          const cut=subtractLane(p,mask.corners);
+          if(cut[0]!==p)clipped=true;
+          return cut;
+        });
+        if(clipped)pieces=pieces.flatMap(p=>fitFork(p,masks.edges));
         if(shoulder){
           const faces=[];
           for(const p of pieces)for(let j=2;j<p.length;j++)faces.push(...fitShoulder([p[0],p[j-1],p[j]]));
@@ -566,16 +641,27 @@
       }
       for(let j=0;j<steps;j++){
         const t=j/steps,s=(j+1)/steps;
-        panel(at(t,-w-2.2,.012),at(s,-w-2.2,.012),at(s,-w,.26),at(t,-w,.26),"#b3a58b",true);
-        panel(at(t,w,.26),at(s,w,.26),at(s,w+2.2,.012),at(t,w+2.2,.012),"#b3a58b",true);
-        // Split the asphalt across the crown where a wide quad cuts into a slope.
-        const mid=(t+s)*.5,l=at(mid,-w,.26),r=at(mid,w,.26);
-        const bent=Math.abs((l[1]+r[1])*.5-at(mid,0,.26)[1])>.06||
-          Math.abs(at(t,0,.26)[1]+at(s,0,.26)[1]-2*at(mid,0,.26)[1])>.10;
-        const lanes=bent?6:2,panels=bent?3:1;
-        for(let h=0;h<panels;h++)for(let lane=0;lane<lanes;lane++){
-          const near=t+(s-t)*h/panels,far=t+(s-t)*(h+1)/panels,left=w*(2*lane/lanes-1),right=left+2*w/lanes;
-          panel(at(near,left,.26),at(far,left,.26),at(far,right,.26),at(near,right,.26),"#5c6261",false);
+        // On steep banks the road and its shoulders need the same edge vertices.
+        // Stitch the wide panels to their finer neighbours even across mesh boundaries.
+        const bent=bends[j],panels=bent?3:1;
+        const before=bent||(j?bends[j-1]:(i>0||loop)&&roadPanels(route,(i+end-1)%end).bends.at(-1));
+        const after=bent||(j+1<steps?bends[j+1]:(i+1<end||loop)&&roadPanels(route,(i+1)%end).bends[0]);
+        for(let h=0;h<panels;h++){
+          const near=t+(s-t)*h/panels,far=t+(s-t)*(h+1)/panels;
+          panel(at(near,-w-2.2,.012),at(far,-w-2.2,.012),at(far,-w,.26),at(near,-w,.26),"#b3a58b",true);
+          panel(at(near,w,.26),at(far,w,.26),at(far,w+2.2,.012),at(near,w+2.2,.012),"#b3a58b",true);
+          if(before===after){
+            const lanes=before?6:2;
+            for(let lane=0;lane<lanes;lane++){
+              const left=w*(2*lane/lanes-1),right=w*(2*(lane+1)/lanes-1);
+              panel(at(near,left,.26),at(far,left,.26),at(far,right,.26),at(near,right,.26),"#5c6261",false);
+            }
+          }else for(const left of [-w,0]){
+            const start=at(near,left,.26),finish=at(far,left+w,.26);
+            const n=before?3:1,m=after?3:1;
+            for(let k=0;k<m;k++)panel(start,at(far,left+w*k/m,.26),at(far,left+w*(k+1)/m,.26),null,"#5c6261",false);
+            for(let k=0;k<n;k++)panel(finish,at(near,left+w*(k+1)/n,.26),at(near,left+w*k/n,.26),null,"#5c6261",false);
+          }
         }
         if(surfaceOnly)continue;
         if(paintedDash(a,b,j,steps)){
@@ -585,6 +671,7 @@
             // The same two lane vertices are already available from the road
             // survey. Building wheel-collision cells just to paint a distant
             // road can stall the first second of a drive.
+            const lanes=(u===t?before:after)?6:2;
             const center=at(u,0,.26),edge=at(u,Math.sign(d)*2*w/lanes,.26);
             p[1]=center[1]+(edge[1]-center[1])*Math.abs(d)*lanes/(2*w);
             if(p[0]>=138&&p[0]<=169&&p[2]>=633&&p[2]<=649||
@@ -657,8 +744,17 @@
       if(u>=-.00001&&v>=-.00001&&u+v<=1.00001)y=Math.max(y,f.y+u*f.uy+v*f.vy);}
     return y;
   }
+  // Keep roofs and counters level. Sink each footprint into the downhill edge
+  // of the surveyed hill, or into the shore shelf below the island's facets.
+  function cornerHeights(x,z,w,d){
+    return [height(x-w/2,z-d/2),height(x+w/2,z-d/2),height(x-w/2,z+d/2),height(x+w/2,z+d/2)];
+  }
+  function groundedBox(g,x,z,w,d,top,color){
+    const base=z<rows[0][0] ? .62 : Math.min(...cornerHeights(x,z,w,d))-.16;
+    g.box(x,(top+base)/2,z,w,top-base,d,color);
+  }
   function watchtower(g,x,y,z){
-    for(const dx of [-1.45,1.45])for(const dz of [-1.3,1.3])g.box(x+dx,y+4,z+dz,.26,8,.26,"#73644f");
+    for(const dx of [-1.45,1.45])for(const dz of [-1.3,1.3])groundedBox(g,x+dx,z+dz,.26,.26,y+8,"#73644f");
     g.box(x,y+7.5,z,3.8,.34,3.5,"#d3b78e");g.box(x,y+8.45,z,3.14,1.55,2.95,"#93a8a2");g.box(x,y+9.4,z,3.97,.36,3.7,"#987561");
   }
   function guideBoard(g,s){
@@ -697,9 +793,16 @@
   }
   const walls=[{x:-183,z:756,w:22,d:10},{x:-198,z:742,w:5,d:24},{x:-167,z:755,w:5,d:15}];
   function buildings(g){
-    for(const b of walls){const y=height(b.x,b.z);g.box(b.x,y+2.2,b.z,b.w,4.4,b.d,"#b6a38a");g.box(b.x,y+4.52,b.z,b.w+.4,.28,b.d+.4,"#817f73");}
+    for(const {x,z,w,d} of walls){
+      const y=height(x,z),course=y+.26;
+      // The uphill corner of the long rear wing rises above the old eaves.
+      const roof=Math.min(y+4.72,Math.max(y+4.4,Math.max(...cornerHeights(x,z,w+.4,d+.4))+.07));
+      groundedBox(g,x,z,w,d,course,"#938775");
+      g.box(x,(course+roof)/2,z,w,roof-course,d,"#b6a38a");
+      g.box(x,roof+.14,z,w+.4,.28,d+.4,"#817f73");
+    }
     for(const x of [-193,-165])watchtower(g,x,height(x,745),745);
-    for(const x of [150,161]){const z=646,y=height(x,z);g.box(x,y+1.62,z,8,3.24,5,"#bd8d65");g.box(x,y+3.38,z,9,.29,6,"#778882");}
+    for(const x of [150,161]){const z=646,y=height(x,z);groundedBox(g,x,z,8,5,y+3.24,"#bd8d65");g.box(x,y+3.38,z,9,.29,6,"#778882");}
   }
   const sheds=[{x:-106,z:605,w:11,d:6,h:3.8},{x:-91,z:612,w:6.4,d:4.8,h:2.8}];
   const tank={x:-95,z:603};
@@ -716,14 +819,13 @@
   function packingHouse(g){
     gravel(g,packingDrive,true);
     const scaleY=height(packing.x,packing.z+1);
-    g.box(packing.x,scaleY+.46,packing.z+1,1.42,.90,.75,"#66827b");
+    groundedBox(g,packing.x,packing.z+1,1.42,.75,scaleY+.91,"#66827b");
     g.box(packing.x,scaleY+.94,packing.z+1,1.48,.10,.81,"#c0b298");
     g.box(packing.x+.48,scaleY+1.25,packing.z+1.23,.34,.50,.13,"#e2c997");
     g.pole([packing.x+.48,scaleY+1.25,packing.z+1.15],[packing.x+.57,scaleY+1.34,packing.z+1.15],.017,"#964f43",4);
     for(const [i,b] of sheds.entries()){
       const {x,z,w,d,h}=b,y=height(x,z);
-      const base=Math.min(...[-1,1].flatMap(s=>[-1,1].map(t=>height(x+s*w/2,z+t*d/2))))-.15;
-      g.box(x,(y+h+base)/2,z,w,y+h-base,d,i?"#939b8c":"#c5ad83");
+      groundedBox(g,x,z,w,d,y+h,i?"#939b8c":"#c5ad83");
       for(const s of [-1,1]){
         const end=z+s*(d/2+.4);
         g.quad([x-w/2-.37,y+h,end],[x+w/2+.37,y+h,end],[x+w/2+.37,y+h+.83,z],[x-w/2-.37,y+h+.83,z],i?"#7c887c":"#9d6e58");
@@ -756,8 +858,8 @@
     const isStand=site===fruit,x=site.x,z=site.z+3.1,y=height(x,z);
     gravel(g,pullOffs[isStand?0:1],true);
     const wood=isStand?"#aa7953":"#717c70",roof=isStand?"#aa6350":"#607576";
-    const base=Math.min(...[-1,1].flatMap(i=>[-1,1].map(j=>height(x+i*3.2,z+j*1.9))))-.12;
-    const deck=y+.48;g.box(x,(base+deck)/2,z,6.4,deck-base,3.8,"#a19276");
+    const deck=Math.max(y+.48,Math.max(...cornerHeights(x,z,6.4,3.8))+.08);
+    groundedBox(g,x,z,6.4,3.8,deck,"#a19276");
     for(const dx of [-2.8,2.8])for(const dz of [-1.55,1.55])g.box(x+dx,y+1.6,z+dz,.15,2.8,.15,wood);
     g.box(x,y+3.04,z,6.7,.23,4.3,roof);g.box(x,y+1.42,z+1.53,5.75,2.1,.18,wood);
     g.box(x,y+1.04,z-1.33,5.8,.22,.76,"#ceb487");
@@ -802,7 +904,7 @@
       g.quad(p(angle),q(angle),q(next),p(next),"#acaa88");g.tri(q(angle),[437,4.52,70],q(next),"#8a926b");
     }
     g.box(415,.48,56,26,.28,7.2,"#a58a6e");for(let i=403;i<=426;i+=5)g.box(i,.16,54,.28,1.05,.28,"#715f4a");
-    for(const b of islandWalls){const y=islandFloor(b.x,b.z);g.box(b.x,y+2.55,b.z,b.w,5.1,b.d,"#cec4a3");g.box(b.x,y+5.28,b.z,b.w+.4,.4,b.d+.4,"#936a59");}
+    for(const b of islandWalls){const y=islandFloor(b.x,b.z);groundedBox(g,b.x,b.z,b.w,b.d,y+5.1,"#cec4a3");g.box(b.x,y+5.28,b.z,b.w+.4,.4,b.d+.4,"#936a59");}
     watchtower(g,449,islandFloor(449,66),66);
   }
   function world(list,model,see,clock,t=0,van=null){

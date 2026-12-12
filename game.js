@@ -17072,21 +17072,41 @@
       list.push([key,pt.x,pt.y,pt.z,v.yaw,body.pitch,body.lean]);
     }
   }
+  const hillFrames=new WeakMap();
+  function roadFrame(v){
+    let forward,across;
+    const surveyed=BayButtonwoodYard.onRamp(v.x,v.z)||v.z>=414&&BayNorthCounty.land(v.x,v.z);
+    if(surveyed){
+      // The static hillside can share one survey between the body, seats and shadow.
+      const last=hillFrames.get(v);
+      if(last&&last.x===v.x&&last.z===v.z&&last.yaw===v.yaw&&last.kind===v.kind)return last;
+      const shape=v.footprint?.axles?v.footprint:bayCarLayout(v.kind),[back,front]=shape.axles;
+      const track=shape.track-.085;
+      const wheel=(side,axle)=>{const p=BayDriving.world(v,side*track,axle);return roadLevel(p.x,p.z);};
+      const fl=wheel(-1,front),fr=wheel(1,front),bl=wheel(-1,back),br=wheel(1,back);
+      forward=(fl+fr-bl-br)/(2*(front-back));across=(fr+br-fl-bl)/(4*track);
+    }else{
+      const grade=v.z>181?BayCut.grade(v.x,v.z):0;
+      if(!grade)return null;
+      forward=grade*Math.cos(v.yaw);across=-grade*Math.sin(v.yaw);
+    }
+    // chassisPoint pitches before rolling. Align local up with (-across, 1, -forward)
+    // before adding body sway so the suspension can move independently of the tyres.
+    const frame={x:v.x,z:v.z,yaw:v.yaw,kind:v.kind,pitch:-Math.atan2(forward,Math.hypot(1,across)),lean:Math.atan(across)};
+    if(surveyed)hillFrames.set(v,frame);
+    return frame;
+  }
   function roadBody(v){
     const f=v.jumpFlight,deck=jumps.deck(v.x,v.z);
     if(f)return {...v,pitch:f.pitch,lean:v.lean+f.spin*.09,onDeck:true};
     if(deck){const relative=v.yaw-deck.yaw;return {...v,pitch:(v.pitch||0)-Math.atan(deck.grade*Math.cos(relative)),lean:(v.lean||0)-Math.atan(deck.grade*Math.sin(relative)),onDeck:true};}
-    if(BayButtonwoodYard.onRamp(v.x,v.z)||v.z>=414&&BayNorthCounty.land(v.x,v.z)){
-      const shape=v.footprint?.axles?v.footprint:bayCarLayout(v.kind),[back,front]=shape.axles;
-      const track=shape.track-.085,h=v.hydraulic;
-      const wheel=(side,axle)=>{const p=BayDriving.world(v,side*track,axle);return roadLevel(p.x,p.z);};
-      const fl=wheel(-1,front),fr=wheel(1,front),bl=wheel(-1,back),br=wheel(1,back);
-      const forward=(fl+fr-bl-br)/(2*(front-back)),across=(fr+br-fl-bl)/(4*track);
-      return {...v,roadWheelY:[bl,br,fl,fr],pitch:(v.pitch||0)+(h?.pitch||0)-Math.atan(forward),
-        lean:(v.lean||0)+(h?.lean||0)+Math.atan(across/Math.hypot(1,forward))};
-    }
-    const grade=v.z>181?BayCut.grade(v.x,v.z):0,h=v.hydraulic;if(!grade&&(!h||h.rest))return v;
-    return {...v,pitch:(v.pitch||0)+(h?.pitch||0)-Math.atan(grade*Math.cos(v.yaw)),lean:(v.lean||0)+(h?.lean||0)-Math.atan(grade*Math.sin(v.yaw))};
+    const h=v.hydraulic,frame=roadFrame(v);
+    if(!frame&&(!h||h.rest))return v;
+    return {...v,roadFrame:frame,pitch:(v.pitch||0)+(h?.pitch||0)+(frame?.pitch||0),lean:(v.lean||0)+(h?.lean||0)+(frame?.lean||0)};
+  }
+  function carShadow(list,v){
+    const frame=roadFrame(v),ground=frame||v.z>181?roadLevel(v.x,v.z)+.05:.145;
+    list.push(["shadowCar",v.x,ground,v.z,v.yaw,frame?.pitch||0,frame?.lean||0]);
   }
   function addRig(list,v,ground){
     if(v.countyArmor){BayPursuit.armorRig(list,model,v,ground,chassisPoint);return;}
@@ -17094,7 +17114,9 @@
     const phase=v===serviceVehicle?serviceTime/repairSeconds:0;
     const flat=(v.flatLoad||0)*(1-clamp((phase-.55)*4,0,1));
     const h=v.hydraulic,wheelBase=ground-(h?.bodyLift||0),bodyGround=ground-flat*.045;
-    if(v.kind==="solena")BaySolenaArt.runningGear(list,model,v,wheelBase,h);
+    const rigid=v.onLift||v.onDeck,frame=rigid?v:v.roadFrame;
+    const up=frame&&BayDoorGeometry.direction(frame,0,1,0);
+    const hubs=frame&&v.kind==="solena"?[]:null;
     list.push([rig.shell,v.x,bodyGround,v.z,v.yaw,v.pitch,v.lean,0,v]);
     if(rig.trunk){
       const pivot=bootArt.hinge(v.kind),p=chassisPoint(v,0,pivot.y,pivot.z,bodyGround);
@@ -17127,15 +17149,29 @@
       for(const axle of s.axles){
         const damaged=side===v.flatSide&&axle===v.flatAxle;
         const out=damaged&&phase>0 ? .33*Math.sin(Math.PI*clamp((phase-.22)/.54,0,1))**2 : 0;
-        const w=BayDriving.world(v,side*(s.track-.085+out),axle);
+        const x=side*(s.track-.085+out);
         const corner=(axle===s.axles[0]?0:2)+(side>0?1:0);
         const drop=damaged?flat*s.wheel*.25:0,lift=h?.wheelLift[corner]||0;
-        const surface=v.roadWheelY?v.roadWheelY[corner]+.008:wheelBase;
-        const tilted=v.onLift||v.onDeck;
-        const wheel=tilted?chassisPoint(v,side*(s.track-.085+out),s.wheel-drop,axle,ground):{...w,y:surface+lift+s.wheel-drop};
-        list.push([rig.wheels[side],wheel.x,wheel.y,wheel.z,v.yaw+(axle>0?v.steer:0),v.wheelSpin+(axle<0?v.rearSpin||0:0)+(tilted?v.pitch:0)]);
+        const steer=axle>0?v.steer||0:0,spin=(v.wheelSpin||0)+(axle<0?v.rearSpin||0:0),r=s.wheel-drop;
+        if(!frame){
+          const w=BayDriving.world(v,x,axle);
+          list.push([rig.wheels[side],w.x,wheelBase+lift+r,w.z,v.yaw+steer,spin]);
+          continue;
+        }
+        // Rotate the contact patch *with* the axle. Only suspension travel can
+        // move a tyre out of its arch when one corner passes over a crest.
+        const foot=chassisPoint(frame,x,0,axle,rigid?ground:wheelBase);
+        const travel=rigid?0:clamp(roadLevel(foot.x,foot.z)+.008-foot.y,-r*.5,r*.5)+lift;
+        const wx=foot.x+r*up.x,wy=foot.y+r*up.y+travel,wz=foot.z+r*up.z;
+        const [yaw,pitch,lean]=BayDoorGeometry.doorPose(frame,steer);
+        list.push([rig.wheels[side],wx,wy,wz,yaw,pitch+spin,lean]);
+        if(hubs){
+          const local=BayDriving.local(v,wx,wz);
+          hubs[corner]=[local.x,wy-wheelBase,local.z];
+        }
       }
     }
+    if(v.kind==="solena")BaySolenaArt.runningGear(list,model,v,wheelBase,h,hubs);
     if(v.brakes>.18||v.handbrake>.48)list.push([rig.brakes,v.x,bodyGround,v.z,v.yaw,v.pitch,v.lean,0,v]);
     if(v.reversing)list.push([rig.reverse,v.x,bodyGround,v.z,v.yaw,v.pitch,v.lean,0,v]);
   }
@@ -18454,8 +18490,8 @@
       view.endShadow();
     }else{
       const shadows=[];
-      for(const v of cars)if(see(v,83)&&!(film&&BayTake.onSet(v)))shadows.push(["shadowCar",v.x,v.z>181?footLevel(v.x,v.z)+.05:.145,v.z,v.yaw]);
-      for(const v of patrol)if(see(v,83))shadows.push(["shadowCar",v.x,v.z>181?footLevel(v.x,v.z)+.05:.145,v.z,v.yaw]);
+      for(const v of cars)if(see(v,83)&&!(film&&BayTake.onSet(v)))carShadow(shadows,v);
+      for(const v of patrol)if(see(v,83))carShadow(shadows,v);
       for(const w of walkers)if(!w.palmPassenger&&!w.onTour&&!w.down?.inCare&&see(w,38))shadows.push(["shadowFoot",w.x,footLevel(w.x,w.z)+.067,w.z,w.yaw]);
       if(!airLine.aboard&&!car&&!skiff&&!swim&&!film)shadows.push(["shadowFoot",hero.x,hero.y+.025,hero.z,hero.yaw]);
       view.drawStreetList(shadows);

@@ -10,9 +10,19 @@ module.exports=async function revue({js,key,tap,send,verify,boot,quiet,snap,mode
     const streetList=BayView.prototype.drawStreetList;BayView.prototype.drawStreetList=function(items){
       if(q.measureTyres&&q.driver===q.ride){
         const wheels=items.filter(a=>a[0].startsWith(q.ride.model+"/wheel")&&Math.hypot(a[1]-q.ride.x,a[3]-q.ride.z)<4);
-        if(wheels.length===4){
-          const y=wheels.map(a=>q.ground(a[1],a[3])),radius=bayCarLayout(q.ride.kind).wheel;
-          if(Math.max(...y)-Math.min(...y)>.08)q.tyreGap=Math.max(...wheels.map((a,i)=>Math.abs(a[2]-y[i]-radius-.008)));
+        const body=items.find(a=>a[0]===q.ride.model+"/body"&&a[1]===q.ride.x&&a[3]===q.ride.z);
+        const plane=body?.[8]?.roadFrame;
+        if(wheels.length===4&&plane){
+          const shape=bayCarLayout(q.ride.kind),up=BayDoorGeometry.direction(plane,0,shape.wheel,0);
+          const y=wheels.map(a=>q.ground(a[1]-up.x,a[3]-up.z));
+          if(Math.max(...y)-Math.min(...y)>.08)q.tyreGap=Math.max(...wheels.map((a,i)=>Math.abs(a[2]-y[i]-up.y-.008)));
+          if(q.ride.z>715&&q.ride.z<730&&Math.abs(body[5])>.4){
+            q.hubGap=Math.max(...wheels.map(a=>{
+              const local=BayDriving.local(q.ride,a[1],a[3]);
+              const hub=BayDoorGeometry.direction(body[8],Math.sign(local.x)*(shape.track-.085),shape.wheel,shape.axles[+(local.z>0)]);
+              return Math.hypot(a[1]-body[1]-hub.x,a[2]-body[2]-hub.y,a[3]-body[3]-hub.z);
+            }));
+          }
         }
       }
       return streetList.apply(this,arguments);};
@@ -113,7 +123,15 @@ module.exports=async function revue({js,key,tap,send,verify,boot,quiet,snap,mode
   const range=await js("q.radar.route.maneuver.range");
   if(mode==="street")await js("q.measureTyres=true");
   await key("keyDown","KeyW");try{await verify("q.radar.route.maneuver.range<="+(range-4));}finally{await key("keyUp","KeyW");}
-  if(mode==="street"){await verify("q.tyreGap<.015");await js("q.measureTyres=false");}
+  if(mode==="street"){
+    await verify("q.tyreGap<.015");
+    const frame=await js(`BayDriving.settle(q.ride);
+      Object.assign(q.ride,{x:-205.31334,z:722.54406,yaw:Math.atan2(19,15)});
+      q.rig.reset(q.ride,q.ride.yaw-.25);q.frames+20`);
+    await verify("q.frames>="+frame+"&&q.hubGap<.18");
+    await snap("prison-hill");await js("q.measureTyres=false");
+    console.log("PASS the coupe's four wheels stayed within suspension travel at the prison bend.");
+  }
   await js("BayDriving.settle(q.ride);true");await tap("KeyE");await verify("!q.driver&&!q.seat&&q.radar?.player");
   if(mode==="street"){
     await stage("({x:94.4,z:536.4,yaw:-Math.PI/4})");

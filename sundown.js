@@ -4355,7 +4355,7 @@
   function quarryYard(g){
     yardPad(g);
     const board=BayDriftCard.board,by=floor(board.x,board.z);
-    for(const dx of [-.92,.92])g.box(board.x+dx,by+.91,board.z+.65,.12,1.82,.12,"#8f7254");
+    for(const dx of [-.92,.92])groundedBox(g,board.x+dx,board.z+.65,.12,.12,by+1.82,"#8f7254");
     g.box(board.x,by+1.48,board.z+.65,2.22,1.05,.14,"#846443");
     g.box(board.x,by+1.48,board.z+.56,2.03,.86,.06,"#354740");
     g.box(board.x,by+1.53,board.z+.521,1.70,.88,.028,"#d5c89c");
@@ -4379,7 +4379,7 @@
       const y=height(x,z);g.cyl(x,y+.9,z,r*.70,r,2.15,7,"#9c927a");g.cyl(x,y+2.23,z,r*.32,r*.72,1.1,7,"#b5ab91");
     }
     for(const x of [148.2,151.7,158.9,163]){const z=643.37,y=height(x,z);
-      g.box(x,y+1.1,z,2.31,2.14,.12,"#576b66");
+      groundedBox(g,x,z,2.31,.12,y+2.17,"#576b66");
       for(let j=0;j<5;j++)g.box(x,y+.38+j*.34,z-.067,2.22,.044,.07,"#87958a");
     }
     for(const [x,z] of [[139,641.5],[167,635]]){const y=height(x,z);
@@ -4543,7 +4543,32 @@
   }
   // Cut the joining ribbon at the through road's edge. Both the visible
   // asphalt and the wheel surface use the surviving polygons.
-  const forkMasks=new WeakMap();
+  const forkMasks=new WeakMap(),forkProfiles=new WeakMap();
+  function forkProfile(route,i){
+    const segment=route.segments[i];
+    if(forkProfiles.has(segment))return forkProfiles.get(segment);
+    const {at,steps,bends}=roadPanels(route,i),w=route.halfWidth;
+    const lines=[];
+    for(const side of [-w,w]){
+      const line=[];
+      for(let j=0;j<steps;j++){
+        const count=bends[j]?3:1;
+        for(let k=0;k<count;k++)line.push(at((j+k/count)/steps,side,.26));
+      }
+      line.push(at(1,side,.26));lines.push(line);
+    }
+    // The first and last cross-sections are also exposed at a T junction.
+    for(const t of [0,1]){
+      if(route.points[0]===route.points.at(-1)||(t?i+1!==route.segments.length:i!==0))continue;
+      const count=bends[t?steps-1:0]?6:2;
+      lines.push(Array.from({length:count+1},(_,k)=>at(t,w*(2*k/count-1),.26)));
+    }
+    const edges=lines.map(line=>{
+      const [x,,z]=line[0],b=line.at(-1);
+      return {line,x,z,dx:b[0]-x,dz:b[2]-z};
+    });
+    forkProfiles.set(segment,edges);return edges;
+  }
   function masksAt(route,i){
     const seg=route.segments[i];if(forkMasks.has(seg))return forkMasks.get(seg);
     const masks=[];
@@ -4552,9 +4577,13 @@
         if(s.a!==seg.a&&s.a!==seg.b&&s.b!==seg.a&&s.b!==seg.b)continue;
         const n=roadNormal(other,j),m=roadNormal(other,j+1),w=other.halfWidth;
         const edge=(p,v,d)=>[p.x+v[0]*d,p.z+v[1]*d];
-        masks.push({corners:[edge(s.a,n,-w),edge(s.b,m,-w),edge(s.b,m,w),edge(s.a,n,w)],
+        masks.push({road:other,index:j,corners:[edge(s.a,n,-w),edge(s.b,m,-w),edge(s.b,m,w),edge(s.a,n,w)],
           through:BayCut.routes.indexOf(other)<BayCut.routes.indexOf(route)});
       }
+    }
+    if(masks.length){
+      masks.edges=masks.filter(m=>m.through).flatMap(m=>forkProfile(m.road,m.index))
+        .concat(forkProfile(route,i),masks.filter(m=>!m.through).flatMap(m=>forkProfile(m.road,m.index)));
     }
     forkMasks.set(seg,masks);return masks;
   }
@@ -4616,14 +4645,59 @@
     }
     return needsFit?pieces:[triangle];
   }
-  const shoulderMeshes=new WeakMap();
+  const shoulderMeshes=new WeakMap(),pavementSurvey=new WeakMap();
+  function roadPanels(route,i){
+    const segment=route.segments[i];
+    if(pavementSurvey.has(segment))return pavementSurvey.get(segment);
+    const {a,b,dx,dz,length}=segment,n=roadNormal(route,i),m=roadNormal(route,i+1),w=route.halfWidth;
+    function at(t,d,y){
+      const x=a.x+dx*t+(n[0]+(m[0]-n[0])*t)*d,z=a.z+dz*t+(n[1]+(m[1]-n[1])*t)*d;
+      const join=Math.max(0,Math.min(1,(424-z)/10));
+      return [x,height(x,z)+y+.08*Math.min(1,y/.26)*(1-join)-Math.min(y,.232)*join,z];
+    }
+    const steps=Math.ceil(length/6),bends=[];
+    for(let j=0;j<steps;j++){
+      const mid=(j+.5)/steps,l=at(mid,-w,.26),r=at(mid,w,.26),y=at(mid,0,.26)[1];
+      bends.push(Math.abs((l[1]+r[1])*.5-y)>.06||
+        Math.abs(at(j/steps,0,.26)[1]+at((j+1)/steps,0,.26)[1]-2*y)>.10);
+    }
+    const part={at,bends,steps};pavementSurvey.set(segment,part);return part;
+  }
+  // A cut through a sloping verge can land below the through road. Match the
+  // height of the actual outer asphalt edge, including its finer subdivisions.
+  function fitFork(poly,edges){
+    const rim=[];
+    for(let i=0;i<poly.length;i++){
+      const p=poly[i],q=poly[(i+1)%poly.length],cuts=[];
+      let point=p;
+      for(const {line,x,z,dx,dz} of edges){
+        if(Math.abs(dx*(p[2]-z)-dz*(p[0]-x))>.000001)continue;
+        const d=(p[0]-x)*dx+(p[2]-z)*dz;
+        const e=Math.abs(dx*(q[2]-z)-dz*(q[0]-x))<.000001?(q[0]-x)*dx+(q[2]-z)*dz:d;
+        let a=line[0],start=0;
+        for(let j=0;j<line.length;j++){
+          const b=line[j],end=(b[0]-x)*dx+(b[2]-z)*dz;
+          if(j&&point===p&&start<=d+.000001&&end>=d-.000001)
+            point=[p[0],a[1]+(b[1]-a[1])*(d-start)/(end-start),p[2]];
+          if(end>Math.min(d,e)+.000001&&end<Math.max(d,e)-.000001)cuts.push({t:(end-d)/(e-d),b});
+          a=b;start=end;
+        }
+      }
+      rim.push(point);
+      if(cuts.length)for(const cut of cuts.sort((a,b)=>a.t-b.t))rim.push(cut.b);
+    }
+    if(rim.length===poly.length)return [rim];
+    const center=[0,1,2].map(k=>rim.reduce((sum,p)=>sum+p[k],0)/rim.length);
+    return rim.map((p,i)=>[center,p,rim[(i+1)%rim.length]]);
+  }
   function roadModel(g,route,first,last,surfaceOnly=false){
     const points=route.points,rails=route.id==="quarry"||route.id==="summit",w=route.halfWidth;
+    const end=route.segments.length,loop=points[0]===points[end];
     for(let i=first;i<last;i++){
-      const a=points[i],b=points[i+1],n=roadNormal(route,i),m=roadNormal(route,i+1),masks=masksAt(route,i);
+      const a=points[i],b=points[i+1],masks=masksAt(route,i);
       const segment=route.segments[i],shoulders=shoulderMeshes.get(segment)||[];
       shoulderMeshes.set(segment,shoulders);let shoulderIndex=0;
-      const steps=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/6);
+      const {at,bends,steps}=roadPanels(route,i);
       if(!surfaceOnly&&rails&&i+2<points.length){
         const yaw=Math.atan2(b.x-a.x,b.z-a.z),next=points[i+2];
         const nextYaw=Math.atan2(next.x-b.x,next.z-b.z);
@@ -4642,19 +4716,20 @@
           }
         }
       }
-      function at(t,d,y){
-        const x=a.x+(b.x-a.x)*t+(n[0]+(m[0]-n[0])*t)*d,z=a.z+(b.z-a.z)*t+(n[1]+(m[1]-n[1])*t)*d;
-        const join=Math.max(0,Math.min(1,(424-z)/10));
-        return [x,height(x,z)+y+.08*Math.min(1,y/.26)*(1-join)-Math.min(y,.232)*join,z];
-      }
       function panel(a,b,c,d,color,shoulder){
-        if(!masks.length&&!shoulder){g.quad(a,b,c,d,color);return;}
+        if(!masks.length&&!shoulder){if(d)g.quad(a,b,c,d,color);else g.tri(a,b,c,color);return;}
         if(shoulder&&shoulders[shoulderIndex]){
           for(const p of shoulders[shoulderIndex++])g.tri(...p,color);
           return;
         }
-        let pieces=[[a,b,c],[a,c,d]];
-        for(const mask of masks)if(shoulder||mask.through)pieces=pieces.flatMap(p=>subtractLane(p,mask.corners));
+        let pieces=d?[[a,b,c],[a,c,d]]:[[a,b,c]];
+        let clipped=false;
+        for(const mask of masks)if(shoulder||mask.through)pieces=pieces.flatMap(p=>{
+          const cut=subtractLane(p,mask.corners);
+          if(cut[0]!==p)clipped=true;
+          return cut;
+        });
+        if(clipped)pieces=pieces.flatMap(p=>fitFork(p,masks.edges));
         if(shoulder){
           const faces=[];
           for(const p of pieces)for(let j=2;j<p.length;j++)faces.push(...fitShoulder([p[0],p[j-1],p[j]]));
@@ -4663,16 +4738,27 @@
       }
       for(let j=0;j<steps;j++){
         const t=j/steps,s=(j+1)/steps;
-        panel(at(t,-w-2.2,.012),at(s,-w-2.2,.012),at(s,-w,.26),at(t,-w,.26),"#b3a58b",true);
-        panel(at(t,w,.26),at(s,w,.26),at(s,w+2.2,.012),at(t,w+2.2,.012),"#b3a58b",true);
-        // Split the asphalt across the crown where a wide quad cuts into a slope.
-        const mid=(t+s)*.5,l=at(mid,-w,.26),r=at(mid,w,.26);
-        const bent=Math.abs((l[1]+r[1])*.5-at(mid,0,.26)[1])>.06||
-          Math.abs(at(t,0,.26)[1]+at(s,0,.26)[1]-2*at(mid,0,.26)[1])>.10;
-        const lanes=bent?6:2,panels=bent?3:1;
-        for(let h=0;h<panels;h++)for(let lane=0;lane<lanes;lane++){
-          const near=t+(s-t)*h/panels,far=t+(s-t)*(h+1)/panels,left=w*(2*lane/lanes-1),right=left+2*w/lanes;
-          panel(at(near,left,.26),at(far,left,.26),at(far,right,.26),at(near,right,.26),"#5c6261",false);
+        // On steep banks the road and its shoulders need the same edge vertices.
+        // Stitch the wide panels to their finer neighbours even across mesh boundaries.
+        const bent=bends[j],panels=bent?3:1;
+        const before=bent||(j?bends[j-1]:(i>0||loop)&&roadPanels(route,(i+end-1)%end).bends.at(-1));
+        const after=bent||(j+1<steps?bends[j+1]:(i+1<end||loop)&&roadPanels(route,(i+1)%end).bends[0]);
+        for(let h=0;h<panels;h++){
+          const near=t+(s-t)*h/panels,far=t+(s-t)*(h+1)/panels;
+          panel(at(near,-w-2.2,.012),at(far,-w-2.2,.012),at(far,-w,.26),at(near,-w,.26),"#b3a58b",true);
+          panel(at(near,w,.26),at(far,w,.26),at(far,w+2.2,.012),at(near,w+2.2,.012),"#b3a58b",true);
+          if(before===after){
+            const lanes=before?6:2;
+            for(let lane=0;lane<lanes;lane++){
+              const left=w*(2*lane/lanes-1),right=w*(2*(lane+1)/lanes-1);
+              panel(at(near,left,.26),at(far,left,.26),at(far,right,.26),at(near,right,.26),"#5c6261",false);
+            }
+          }else for(const left of [-w,0]){
+            const start=at(near,left,.26),finish=at(far,left+w,.26);
+            const n=before?3:1,m=after?3:1;
+            for(let k=0;k<m;k++)panel(start,at(far,left+w*k/m,.26),at(far,left+w*(k+1)/m,.26),null,"#5c6261",false);
+            for(let k=0;k<n;k++)panel(finish,at(near,left+w*(k+1)/n,.26),at(near,left+w*k/n,.26),null,"#5c6261",false);
+          }
         }
         if(surfaceOnly)continue;
         if(paintedDash(a,b,j,steps)){
@@ -4682,6 +4768,7 @@
             // The same two lane vertices are already available from the road
             // survey. Building wheel-collision cells just to paint a distant
             // road can stall the first second of a drive.
+            const lanes=(u===t?before:after)?6:2;
             const center=at(u,0,.26),edge=at(u,Math.sign(d)*2*w/lanes,.26);
             p[1]=center[1]+(edge[1]-center[1])*Math.abs(d)*lanes/(2*w);
             if(p[0]>=138&&p[0]<=169&&p[2]>=633&&p[2]<=649||
@@ -4754,8 +4841,17 @@
       if(u>=-.00001&&v>=-.00001&&u+v<=1.00001)y=Math.max(y,f.y+u*f.uy+v*f.vy);}
     return y;
   }
+  // Keep roofs and counters level. Sink each footprint into the downhill edge
+  // of the surveyed hill, or into the shore shelf below the island's facets.
+  function cornerHeights(x,z,w,d){
+    return [height(x-w/2,z-d/2),height(x+w/2,z-d/2),height(x-w/2,z+d/2),height(x+w/2,z+d/2)];
+  }
+  function groundedBox(g,x,z,w,d,top,color){
+    const base=z<rows[0][0] ? .62 : Math.min(...cornerHeights(x,z,w,d))-.16;
+    g.box(x,(top+base)/2,z,w,top-base,d,color);
+  }
   function watchtower(g,x,y,z){
-    for(const dx of [-1.45,1.45])for(const dz of [-1.3,1.3])g.box(x+dx,y+4,z+dz,.26,8,.26,"#73644f");
+    for(const dx of [-1.45,1.45])for(const dz of [-1.3,1.3])groundedBox(g,x+dx,z+dz,.26,.26,y+8,"#73644f");
     g.box(x,y+7.5,z,3.8,.34,3.5,"#d3b78e");g.box(x,y+8.45,z,3.14,1.55,2.95,"#93a8a2");g.box(x,y+9.4,z,3.97,.36,3.7,"#987561");
   }
   function guideBoard(g,s){
@@ -4794,9 +4890,16 @@
   }
   const walls=[{x:-183,z:756,w:22,d:10},{x:-198,z:742,w:5,d:24},{x:-167,z:755,w:5,d:15}];
   function buildings(g){
-    for(const b of walls){const y=height(b.x,b.z);g.box(b.x,y+2.2,b.z,b.w,4.4,b.d,"#b6a38a");g.box(b.x,y+4.52,b.z,b.w+.4,.28,b.d+.4,"#817f73");}
+    for(const {x,z,w,d} of walls){
+      const y=height(x,z),course=y+.26;
+      // The uphill corner of the long rear wing rises above the old eaves.
+      const roof=Math.min(y+4.72,Math.max(y+4.4,Math.max(...cornerHeights(x,z,w+.4,d+.4))+.07));
+      groundedBox(g,x,z,w,d,course,"#938775");
+      g.box(x,(course+roof)/2,z,w,roof-course,d,"#b6a38a");
+      g.box(x,roof+.14,z,w+.4,.28,d+.4,"#817f73");
+    }
     for(const x of [-193,-165])watchtower(g,x,height(x,745),745);
-    for(const x of [150,161]){const z=646,y=height(x,z);g.box(x,y+1.62,z,8,3.24,5,"#bd8d65");g.box(x,y+3.38,z,9,.29,6,"#778882");}
+    for(const x of [150,161]){const z=646,y=height(x,z);groundedBox(g,x,z,8,5,y+3.24,"#bd8d65");g.box(x,y+3.38,z,9,.29,6,"#778882");}
   }
   const sheds=[{x:-106,z:605,w:11,d:6,h:3.8},{x:-91,z:612,w:6.4,d:4.8,h:2.8}];
   const tank={x:-95,z:603};
@@ -4813,14 +4916,13 @@
   function packingHouse(g){
     gravel(g,packingDrive,true);
     const scaleY=height(packing.x,packing.z+1);
-    g.box(packing.x,scaleY+.46,packing.z+1,1.42,.90,.75,"#66827b");
+    groundedBox(g,packing.x,packing.z+1,1.42,.75,scaleY+.91,"#66827b");
     g.box(packing.x,scaleY+.94,packing.z+1,1.48,.10,.81,"#c0b298");
     g.box(packing.x+.48,scaleY+1.25,packing.z+1.23,.34,.50,.13,"#e2c997");
     g.pole([packing.x+.48,scaleY+1.25,packing.z+1.15],[packing.x+.57,scaleY+1.34,packing.z+1.15],.017,"#964f43",4);
     for(const [i,b] of sheds.entries()){
       const {x,z,w,d,h}=b,y=height(x,z);
-      const base=Math.min(...[-1,1].flatMap(s=>[-1,1].map(t=>height(x+s*w/2,z+t*d/2))))-.15;
-      g.box(x,(y+h+base)/2,z,w,y+h-base,d,i?"#939b8c":"#c5ad83");
+      groundedBox(g,x,z,w,d,y+h,i?"#939b8c":"#c5ad83");
       for(const s of [-1,1]){
         const end=z+s*(d/2+.4);
         g.quad([x-w/2-.37,y+h,end],[x+w/2+.37,y+h,end],[x+w/2+.37,y+h+.83,z],[x-w/2-.37,y+h+.83,z],i?"#7c887c":"#9d6e58");
@@ -4853,8 +4955,8 @@
     const isStand=site===fruit,x=site.x,z=site.z+3.1,y=height(x,z);
     gravel(g,pullOffs[isStand?0:1],true);
     const wood=isStand?"#aa7953":"#717c70",roof=isStand?"#aa6350":"#607576";
-    const base=Math.min(...[-1,1].flatMap(i=>[-1,1].map(j=>height(x+i*3.2,z+j*1.9))))-.12;
-    const deck=y+.48;g.box(x,(base+deck)/2,z,6.4,deck-base,3.8,"#a19276");
+    const deck=Math.max(y+.48,Math.max(...cornerHeights(x,z,6.4,3.8))+.08);
+    groundedBox(g,x,z,6.4,3.8,deck,"#a19276");
     for(const dx of [-2.8,2.8])for(const dz of [-1.55,1.55])g.box(x+dx,y+1.6,z+dz,.15,2.8,.15,wood);
     g.box(x,y+3.04,z,6.7,.23,4.3,roof);g.box(x,y+1.42,z+1.53,5.75,2.1,.18,wood);
     g.box(x,y+1.04,z-1.33,5.8,.22,.76,"#ceb487");
@@ -4899,7 +5001,7 @@
       g.quad(p(angle),q(angle),q(next),p(next),"#acaa88");g.tri(q(angle),[437,4.52,70],q(next),"#8a926b");
     }
     g.box(415,.48,56,26,.28,7.2,"#a58a6e");for(let i=403;i<=426;i+=5)g.box(i,.16,54,.28,1.05,.28,"#715f4a");
-    for(const b of islandWalls){const y=islandFloor(b.x,b.z);g.box(b.x,y+2.55,b.z,b.w,5.1,b.d,"#cec4a3");g.box(b.x,y+5.28,b.z,b.w+.4,.4,b.d+.4,"#936a59");}
+    for(const b of islandWalls){const y=islandFloor(b.x,b.z);groundedBox(g,b.x,b.z,b.w,b.d,y+5.1,"#cec4a3");g.box(b.x,y+5.28,b.z,b.w+.4,.4,b.d+.4,"#936a59");}
     watchtower(g,449,islandFloor(449,66),66);
   }
   function world(list,model,see,clock,t=0,van=null){
@@ -13562,14 +13664,15 @@ window.buildBayCity = function buildBayCity(g,water) {
     const cp=Math.cos(pitch),sp=Math.sin(pitch),cl=Math.cos(lean),sl=Math.sin(lean),y=p[1]*cp-p[2]*sp;
     return [p[0]*cl-y*sl,p[0]*sl+y*cl,p[1]*sp+p[2]*cp];
   }
-  function corners(h,frame,ground){
+  function corners(h,frame,hubs){
     const pts=[],raised=h?.bodyLift||0,wh=h?.wheelLift;
     for(const [j,z] of shape.axles.entries())for(const [i,k] of sides.entries()){
       const spring=tilt([k*.667,.649,z-.042],frame.pitch||0,frame.lean||0);spring[1]+=raised;
       const arm=tilt([k*.405,.332,z+(j?-.184:.220)],frame.pitch||0,frame.lean||0);arm[1]+=raised;
-      const corner=j*2+i,road=frame.roadWheelY?frame.roadWheelY[corner]+.008-ground:0;
-      const hub=[k*(shape.track-.085),road+shape.wheel+(wh?.[corner]||0),z];
-      const perch=[k*.732,hub[1]-.102,z+.037],inner=[k*.825,hub[1]-.060,z];
+      const corner=j*2+i;
+      const hub=hubs?.[corner]||[k*(shape.track-.085),shape.wheel+(wh?.[corner]||0),z];
+      const dx=hub[0]-k*(shape.track-.085);
+      const perch=[k*.732+dx,hub[1]-.102,hub[2]+.037],inner=[k*.825+dx,hub[1]-.060,hub[2]];
       pts.push({k,j,z,hub,perch,spring,arm,inner});
     }return pts;
   }
@@ -13585,8 +13688,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       g.pole(a,q,.054,"#a49675",8);g.pole(mid(a,b,Math.max(0,stop-.038/gap)),q,.061,chrome,8);g.pole(q,b,.030,edge,7);
     }
   }
-  function gear(h,frame,rod,joint,ground=0){
-    const points=corners(h,frame,ground);
+  function gear(h,frame,rod,joint,hubs){
+    const points=corners(h,frame,hubs);
     for(let axle=0;axle<2;axle++){
       const left=points[axle*2].hub,right=points[axle*2+1].hub;
       rod(left,right,"axle");if(!axle)joint(mid(left,right,.5));
@@ -13598,9 +13701,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     g.pole([x,y+.013,z-.082],[x,y+.004,z+.133],.082,chrome,8);
   }
   function stillGear(g){gear(null,{pitch:0,lean:0},(a,b,k)=>leg(g,a,b,k),p=>diff(g,...p));}
-  function runningGear(list,model,v,ground,h=v.hydraulic){
+  function runningGear(list,model,v,ground,h=v.hydraulic,hubs){
     const sn=Math.sin(v.yaw),cs=Math.cos(v.yaw),world=p=>[v.x+p[0]*cs+p[2]*sn,ground+p[1],v.z-p[0]*sn+p[2]*cs];
-    if(!v.roadWheelY&&(!h||Math.abs(h.bodyLift||0)+Math.abs(v.pitch||0)+Math.abs(v.lean||0)<.018&&!(h.wheelLift||[]).some(x=>x>.016))){
+    if(!hubs&&(!h||Math.abs(h.bodyLift||0)+Math.abs(v.pitch||0)+Math.abs(v.lean||0)<.018&&!(h.wheelLift||[]).some(x=>x>.016))){
       model("solena-gear/rest",stillGear);list.push(["solena-gear/rest",v.x,ground,v.z,v.yaw]);return;
     }
     gear(h,v,(p,q,kind)=>{
@@ -13608,7 +13711,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       const size=Math.max(1,Math.round(len*28)),l=size/28,id="solena-gear/"+kind+size;
       model(id,g=>leg(g,[0,0,-l*.5],[0,0,l*.5],kind));
       list.push([id,(a[0]+b[0])*.5,(a[1]+b[1])*.5,(a[2]+b[2])*.5,Math.atan2(dx,dz),-Math.atan2(dy,Math.hypot(dx,dz))]);
-    },p=>{model("solena-gear/diff",g=>diff(g,0,0,0));list.push(["solena-gear/diff",...world(p),v.yaw]);},ground);
+    },p=>{model("solena-gear/diff",g=>diff(g,0,0,0));list.push(["solena-gear/diff",...world(p),v.yaw]);},hubs);
   }
   function origin(g,x,z){for(let i=0;i<g.vertices.length;i+=6){g.vertices[i]-=x;g.vertices[i+2]-=z;}}
   function coach(g,doors,wind,panels,roof,paint){
@@ -110140,21 +110243,41 @@ window.BayRevueInk=[
       list.push([key,pt.x,pt.y,pt.z,v.yaw,body.pitch,body.lean]);
     }
   }
+  const hillFrames=new WeakMap();
+  function roadFrame(v){
+    let forward,across;
+    const surveyed=BayButtonwoodYard.onRamp(v.x,v.z)||v.z>=414&&BayNorthCounty.land(v.x,v.z);
+    if(surveyed){
+      // The static hillside can share one survey between the body, seats and shadow.
+      const last=hillFrames.get(v);
+      if(last&&last.x===v.x&&last.z===v.z&&last.yaw===v.yaw&&last.kind===v.kind)return last;
+      const shape=v.footprint?.axles?v.footprint:bayCarLayout(v.kind),[back,front]=shape.axles;
+      const track=shape.track-.085;
+      const wheel=(side,axle)=>{const p=BayDriving.world(v,side*track,axle);return roadLevel(p.x,p.z);};
+      const fl=wheel(-1,front),fr=wheel(1,front),bl=wheel(-1,back),br=wheel(1,back);
+      forward=(fl+fr-bl-br)/(2*(front-back));across=(fr+br-fl-bl)/(4*track);
+    }else{
+      const grade=v.z>181?BayCut.grade(v.x,v.z):0;
+      if(!grade)return null;
+      forward=grade*Math.cos(v.yaw);across=-grade*Math.sin(v.yaw);
+    }
+    // chassisPoint pitches before rolling. Align local up with (-across, 1, -forward)
+    // before adding body sway so the suspension can move independently of the tyres.
+    const frame={x:v.x,z:v.z,yaw:v.yaw,kind:v.kind,pitch:-Math.atan2(forward,Math.hypot(1,across)),lean:Math.atan(across)};
+    if(surveyed)hillFrames.set(v,frame);
+    return frame;
+  }
   function roadBody(v){
     const f=v.jumpFlight,deck=jumps.deck(v.x,v.z);
     if(f)return {...v,pitch:f.pitch,lean:v.lean+f.spin*.09,onDeck:true};
     if(deck){const relative=v.yaw-deck.yaw;return {...v,pitch:(v.pitch||0)-Math.atan(deck.grade*Math.cos(relative)),lean:(v.lean||0)-Math.atan(deck.grade*Math.sin(relative)),onDeck:true};}
-    if(BayButtonwoodYard.onRamp(v.x,v.z)||v.z>=414&&BayNorthCounty.land(v.x,v.z)){
-      const shape=v.footprint?.axles?v.footprint:bayCarLayout(v.kind),[back,front]=shape.axles;
-      const track=shape.track-.085,h=v.hydraulic;
-      const wheel=(side,axle)=>{const p=BayDriving.world(v,side*track,axle);return roadLevel(p.x,p.z);};
-      const fl=wheel(-1,front),fr=wheel(1,front),bl=wheel(-1,back),br=wheel(1,back);
-      const forward=(fl+fr-bl-br)/(2*(front-back)),across=(fr+br-fl-bl)/(4*track);
-      return {...v,roadWheelY:[bl,br,fl,fr],pitch:(v.pitch||0)+(h?.pitch||0)-Math.atan(forward),
-        lean:(v.lean||0)+(h?.lean||0)+Math.atan(across/Math.hypot(1,forward))};
-    }
-    const grade=v.z>181?BayCut.grade(v.x,v.z):0,h=v.hydraulic;if(!grade&&(!h||h.rest))return v;
-    return {...v,pitch:(v.pitch||0)+(h?.pitch||0)-Math.atan(grade*Math.cos(v.yaw)),lean:(v.lean||0)+(h?.lean||0)-Math.atan(grade*Math.sin(v.yaw))};
+    const h=v.hydraulic,frame=roadFrame(v);
+    if(!frame&&(!h||h.rest))return v;
+    return {...v,roadFrame:frame,pitch:(v.pitch||0)+(h?.pitch||0)+(frame?.pitch||0),lean:(v.lean||0)+(h?.lean||0)+(frame?.lean||0)};
+  }
+  function carShadow(list,v){
+    const frame=roadFrame(v),ground=frame||v.z>181?roadLevel(v.x,v.z)+.05:.145;
+    list.push(["shadowCar",v.x,ground,v.z,v.yaw,frame?.pitch||0,frame?.lean||0]);
   }
   function addRig(list,v,ground){
     if(v.countyArmor){BayPursuit.armorRig(list,model,v,ground,chassisPoint);return;}
@@ -110162,7 +110285,9 @@ window.BayRevueInk=[
     const phase=v===serviceVehicle?serviceTime/repairSeconds:0;
     const flat=(v.flatLoad||0)*(1-clamp((phase-.55)*4,0,1));
     const h=v.hydraulic,wheelBase=ground-(h?.bodyLift||0),bodyGround=ground-flat*.045;
-    if(v.kind==="solena")BaySolenaArt.runningGear(list,model,v,wheelBase,h);
+    const rigid=v.onLift||v.onDeck,frame=rigid?v:v.roadFrame;
+    const up=frame&&BayDoorGeometry.direction(frame,0,1,0);
+    const hubs=frame&&v.kind==="solena"?[]:null;
     list.push([rig.shell,v.x,bodyGround,v.z,v.yaw,v.pitch,v.lean,0,v]);
     if(rig.trunk){
       const pivot=bootArt.hinge(v.kind),p=chassisPoint(v,0,pivot.y,pivot.z,bodyGround);
@@ -110195,15 +110320,29 @@ window.BayRevueInk=[
       for(const axle of s.axles){
         const damaged=side===v.flatSide&&axle===v.flatAxle;
         const out=damaged&&phase>0 ? .33*Math.sin(Math.PI*clamp((phase-.22)/.54,0,1))**2 : 0;
-        const w=BayDriving.world(v,side*(s.track-.085+out),axle);
+        const x=side*(s.track-.085+out);
         const corner=(axle===s.axles[0]?0:2)+(side>0?1:0);
         const drop=damaged?flat*s.wheel*.25:0,lift=h?.wheelLift[corner]||0;
-        const surface=v.roadWheelY?v.roadWheelY[corner]+.008:wheelBase;
-        const tilted=v.onLift||v.onDeck;
-        const wheel=tilted?chassisPoint(v,side*(s.track-.085+out),s.wheel-drop,axle,ground):{...w,y:surface+lift+s.wheel-drop};
-        list.push([rig.wheels[side],wheel.x,wheel.y,wheel.z,v.yaw+(axle>0?v.steer:0),v.wheelSpin+(axle<0?v.rearSpin||0:0)+(tilted?v.pitch:0)]);
+        const steer=axle>0?v.steer||0:0,spin=(v.wheelSpin||0)+(axle<0?v.rearSpin||0:0),r=s.wheel-drop;
+        if(!frame){
+          const w=BayDriving.world(v,x,axle);
+          list.push([rig.wheels[side],w.x,wheelBase+lift+r,w.z,v.yaw+steer,spin]);
+          continue;
+        }
+        // Rotate the contact patch *with* the axle. Only suspension travel can
+        // move a tyre out of its arch when one corner passes over a crest.
+        const foot=chassisPoint(frame,x,0,axle,rigid?ground:wheelBase);
+        const travel=rigid?0:clamp(roadLevel(foot.x,foot.z)+.008-foot.y,-r*.5,r*.5)+lift;
+        const wx=foot.x+r*up.x,wy=foot.y+r*up.y+travel,wz=foot.z+r*up.z;
+        const [yaw,pitch,lean]=BayDoorGeometry.doorPose(frame,steer);
+        list.push([rig.wheels[side],wx,wy,wz,yaw,pitch+spin,lean]);
+        if(hubs){
+          const local=BayDriving.local(v,wx,wz);
+          hubs[corner]=[local.x,wy-wheelBase,local.z];
+        }
       }
     }
+    if(v.kind==="solena")BaySolenaArt.runningGear(list,model,v,wheelBase,h,hubs);
     if(v.brakes>.18||v.handbrake>.48)list.push([rig.brakes,v.x,bodyGround,v.z,v.yaw,v.pitch,v.lean,0,v]);
     if(v.reversing)list.push([rig.reverse,v.x,bodyGround,v.z,v.yaw,v.pitch,v.lean,0,v]);
   }
@@ -111522,8 +111661,8 @@ window.BayRevueInk=[
       view.endShadow();
     }else{
       const shadows=[];
-      for(const v of cars)if(see(v,83)&&!(film&&BayTake.onSet(v)))shadows.push(["shadowCar",v.x,v.z>181?footLevel(v.x,v.z)+.05:.145,v.z,v.yaw]);
-      for(const v of patrol)if(see(v,83))shadows.push(["shadowCar",v.x,v.z>181?footLevel(v.x,v.z)+.05:.145,v.z,v.yaw]);
+      for(const v of cars)if(see(v,83)&&!(film&&BayTake.onSet(v)))carShadow(shadows,v);
+      for(const v of patrol)if(see(v,83))carShadow(shadows,v);
       for(const w of walkers)if(!w.palmPassenger&&!w.onTour&&!w.down?.inCare&&see(w,38))shadows.push(["shadowFoot",w.x,footLevel(w.x,w.z)+.067,w.z,w.yaw]);
       if(!airLine.aboard&&!car&&!skiff&&!swim&&!film)shadows.push(["shadowFoot",hero.x,hero.y+.025,hero.z,hero.yaw]);
       view.drawStreetList(shadows);
