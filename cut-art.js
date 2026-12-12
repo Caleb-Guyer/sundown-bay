@@ -75,6 +75,11 @@
       distance+=unit[i].d;
     }
     out.push({x:nodes.at(-1).x,z:nodes.at(-1).z,nx:joins.at(-1).x,nz:joins.at(-1).z,s:distance});
+    if(route.id==="approach"){
+      const m=site().mouth,stations=[m.start,m.bank,m.near,m.far,m.end,m.crest];
+      const straight=stations.map(z=>({x:m.center,z,nx:m.width(z)/m.half,nz:0,s:z-nodes[0].z}));
+      out.splice(0,out.findIndex(p=>p.z>m.crest),...straight);
+    }
     return {...route,samples:out};
   }
   const side=(p,n)=>[p.x+p.nx*n,p.z+p.nz*n];
@@ -257,7 +262,8 @@
     }
   }
   function roadY(x,z){
-    // Clear Ocean Drive's old lane paint until the approach itself rises past it.
+    const m=site().mouth;
+    if(z>=m.start&&z<=m.crest)return m.level(z)-.014;
     const y=terrain(x,z)+.014;
     return z<228?Math.max(y,.108):y;
   }
@@ -329,14 +335,14 @@
       const unpaved=route.id==="shell",w=route.halfWidth,arr=route.samples;
       for(let i=1;i<arr.length;i++){
         const a=arr[i-1],b=arr[i],z=(a.z+b.z)*.5;
-        if(route.id==="approach"&&z<181)continue;
+        const m=site().mouth,turn=route.id==="approach"&&z>=m.bank&&z<m.end;
         if(route.id==="causeway"&&z>258&&z<272)continue;
         const bridge=route.id==="causeway"&&z>=247&&z<=282;
         const g=junctionPainter(mesh,route,a,b);
         const feather=bridge?.44:unpaved?1.25:1.55;
         const verge=bridge?"#797e72":unpaved?"#a59771":"#a59b7e";
-        for(const side of [-1,1])strip(g,a,b,Math.min(side*w,side*(w+feather)),Math.max(side*w,side*(w+feather)),verge,.002);
-        if(!bridge){
+        for(const side of [-1,1])if(!(turn&&side<0))strip(g,a,b,Math.min(side*w,side*(w+feather)),Math.max(side*w,side*(w+feather)),verge,.002);
+        if(!bridge&&z>m.crest){
           const apron=unpaved?.9:clamp((roadY(a.x,a.z)-waterY(a.z))*1.30+.48,.55,3.25);
           for(const l of [-1,1]){
             const inA=pointOn(a,l*(w+feather)),inB=pointOn(b,l*(w+feather));
@@ -358,7 +364,7 @@
         }else{
           if(route.id!=="causeway"||a.s<arr.at(-1).s-6.6)
             for(const l of [-1,1]){
-              strip(g,a,b,l*(w-.59)-.075,l*(w-.59)+.075,bridge?"#d9d6bd":"#c9c6ad",.024);
+              if(!(turn&&l<0))strip(g,a,b,l*(w-.59)-.075,l*(w-.59)+.075,bridge?"#d9d6bd":"#c9c6ad",.024);
               strip(g,a,b,l*.10-.045,l*.10+.045,bridge?"#c8ab6f":"#dec18a",.026);
             }
           if(bridge&&i%3===1){
@@ -859,6 +865,7 @@
       if(p.z>243&&p.z<284)continue;
       for(const sign of [-1,1]){
         const [x,y,z]=pointOn(p,sign*(route.halfWidth+.3));
+        if(sign<0&&route.id==="approach"&&z>=site().mouth.bank&&z<=site().mouth.end)continue;
         if(BayNorthCounty.roadsideClear(x,z,.14))guides.push({x,y,z,sign,yaw:Math.atan2(-p.nz,p.nx)});
       }
     }
@@ -945,7 +952,7 @@
     for(const route of routes){
       const paved=route.id!=="shell",w=route.halfWidth;
       const runs=route.id==="causeway"?[route.samples.filter(p=>p.z<=258),route.samples.filter(p=>p.z>=272)]:
-        [route.id==="approach"?route.samples.filter(p=>p.z>=181):route.samples];
+        [route.samples];
       for(const arr of runs){
         const ink=arr.map(p=>[p.x,p.z]);
         line(ink,street?(paved?"#aa9e7f":"#a09572"):"#8c977d",w*2+(paved?2.4:2.1));

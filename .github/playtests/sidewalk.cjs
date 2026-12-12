@@ -3,6 +3,14 @@
 function nextStep(at,target,r,map,walkable){
   const {solids,cars}=map,scale=.8;
   const blockers=solids.filter(o=>Math.abs(o.x-at.x)<65+o.w/2&&Math.abs(o.z-at.z)<90+o.d/2);
+  // Move around curb fixtures even when they are breakable by cars.
+  for(const s of map.summerCaps?.posts||[])for(const p of [s,s.button]){
+    if(p)blockers.push({x:p.x,z:p.z,w:.35,d:.35});
+  }
+  for(const p of map.pavement?.props||[]){
+    const size=p.phase==="down"?1.12:.6;
+    blockers.push({x:p.x,z:p.z,w:size,d:size});
+  }
   const vehicles=cars.filter(o=>Math.abs(o.x-at.x)<65&&Math.abs(o.z-at.z)<90);
   const clear=(x,z)=>(!walkable||walkable(x,z))&&!blockers.some(o=>Math.abs(x-o.x)<o.w/2+.51&&Math.abs(z-o.z)<o.d/2+.51)
     &&!vehicles.some(o=>Math.abs(x-o.x)<5&&Math.abs(z-o.z)<5&&BayDriving.clearance(o,{x,z})<.43);

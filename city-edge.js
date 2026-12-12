@@ -68,6 +68,10 @@
   const ribbons=new Map(),junctionInk=[];
   function band(a,b,inner,outer,material,y,innerB=inner,outerB=outer){
     const quad=[along(a,inner),along(b,innerB),along(b,outerB),along(a,outer)];
+    if(b===length){
+      const m=BayCut.mouth;
+      quad[1].x=quad[2].x=m.center-m.half;
+    }
     faces.push({points:quad,material,y});
     if(!ribbons.has(material))ribbons.set(material,[]);
     const runs=ribbons.get(material),last=runs.at(-1);

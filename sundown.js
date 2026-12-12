@@ -5516,6 +5516,15 @@
   function nearest(x,z){
     return nearRoad(x,z)||closest(x,z,allSegments,Infinity);
   }
+  // Ocean Drive narrows as it meets Canal Road. Both meshes and the tyres
+  // follow these sections so the two halves of the junction stay level.
+  const mouth={center:gate.x,half:routes[0].halfWidth,start:176,bank:179.75,near:181.25,far:192.75,end:194.55,crest:202,
+    width(z){return this.half+(7-this.half)*Math.max(0,(this.bank-z)/(this.bank-this.start));},
+    level(z){
+      if(z<this.bank)return .041+.080*(z-this.start)/(this.bank-this.start);
+      if(z<=this.far)return .121;
+      return .121+.067*(z-this.far)/(this.crest-this.far);
+    }};
   const approachEdge=gate.x-routes[0].halfWidth-1.55;
   const area=p=>p.z>=414&&BayNorthCounty.land(p.x,p.z,-8)||p.z>177&&p.z<438&&p.x>67&&p.x<445&&(p.z>205||p.x>=approachEdge);
   const ellipse=(p,x,z,r)=>((x-p.x)/(p.rx-r))**2+((z-p.z)/(p.rz-r))**2<=1;
@@ -5584,7 +5593,7 @@
       return point(p.x+1.20*dz/length,p.z-1.20*dx/length);
     });
   }
-  window.BayCut={gate,camp,pads,keys,station,dock,routes,coast,tidalBasin,nearest,area,height,grade,land,surface,route,circuit,junction,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
+  window.BayCut={gate,mouth,camp,pads,keys,station,dock,routes,coast,tidalBasin,nearest,area,height,grade,land,surface,route,circuit,junction,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
 })();
 
 ;
@@ -5899,6 +5908,11 @@
       distance+=unit[i].d;
     }
     out.push({x:nodes.at(-1).x,z:nodes.at(-1).z,nx:joins.at(-1).x,nz:joins.at(-1).z,s:distance});
+    if(route.id==="approach"){
+      const m=site().mouth,stations=[m.start,m.bank,m.near,m.far,m.end,m.crest];
+      const straight=stations.map(z=>({x:m.center,z,nx:m.width(z)/m.half,nz:0,s:z-nodes[0].z}));
+      out.splice(0,out.findIndex(p=>p.z>m.crest),...straight);
+    }
     return {...route,samples:out};
   }
   const side=(p,n)=>[p.x+p.nx*n,p.z+p.nz*n];
@@ -6081,7 +6095,8 @@
     }
   }
   function roadY(x,z){
-    // Clear Ocean Drive's old lane paint until the approach itself rises past it.
+    const m=site().mouth;
+    if(z>=m.start&&z<=m.crest)return m.level(z)-.014;
     const y=terrain(x,z)+.014;
     return z<228?Math.max(y,.108):y;
   }
@@ -6153,14 +6168,14 @@
       const unpaved=route.id==="shell",w=route.halfWidth,arr=route.samples;
       for(let i=1;i<arr.length;i++){
         const a=arr[i-1],b=arr[i],z=(a.z+b.z)*.5;
-        if(route.id==="approach"&&z<181)continue;
+        const m=site().mouth,turn=route.id==="approach"&&z>=m.bank&&z<m.end;
         if(route.id==="causeway"&&z>258&&z<272)continue;
         const bridge=route.id==="causeway"&&z>=247&&z<=282;
         const g=junctionPainter(mesh,route,a,b);
         const feather=bridge?.44:unpaved?1.25:1.55;
         const verge=bridge?"#797e72":unpaved?"#a59771":"#a59b7e";
-        for(const side of [-1,1])strip(g,a,b,Math.min(side*w,side*(w+feather)),Math.max(side*w,side*(w+feather)),verge,.002);
-        if(!bridge){
+        for(const side of [-1,1])if(!(turn&&side<0))strip(g,a,b,Math.min(side*w,side*(w+feather)),Math.max(side*w,side*(w+feather)),verge,.002);
+        if(!bridge&&z>m.crest){
           const apron=unpaved?.9:clamp((roadY(a.x,a.z)-waterY(a.z))*1.30+.48,.55,3.25);
           for(const l of [-1,1]){
             const inA=pointOn(a,l*(w+feather)),inB=pointOn(b,l*(w+feather));
@@ -6182,7 +6197,7 @@
         }else{
           if(route.id!=="causeway"||a.s<arr.at(-1).s-6.6)
             for(const l of [-1,1]){
-              strip(g,a,b,l*(w-.59)-.075,l*(w-.59)+.075,bridge?"#d9d6bd":"#c9c6ad",.024);
+              if(!(turn&&l<0))strip(g,a,b,l*(w-.59)-.075,l*(w-.59)+.075,bridge?"#d9d6bd":"#c9c6ad",.024);
               strip(g,a,b,l*.10-.045,l*.10+.045,bridge?"#c8ab6f":"#dec18a",.026);
             }
           if(bridge&&i%3===1){
@@ -6683,6 +6698,7 @@
       if(p.z>243&&p.z<284)continue;
       for(const sign of [-1,1]){
         const [x,y,z]=pointOn(p,sign*(route.halfWidth+.3));
+        if(sign<0&&route.id==="approach"&&z>=site().mouth.bank&&z<=site().mouth.end)continue;
         if(BayNorthCounty.roadsideClear(x,z,.14))guides.push({x,y,z,sign,yaw:Math.atan2(-p.nz,p.nx)});
       }
     }
@@ -6769,7 +6785,7 @@
     for(const route of routes){
       const paved=route.id!=="shell",w=route.halfWidth;
       const runs=route.id==="causeway"?[route.samples.filter(p=>p.z<=258),route.samples.filter(p=>p.z>=272)]:
-        [route.id==="approach"?route.samples.filter(p=>p.z>=181):route.samples];
+        [route.samples];
       for(const arr of runs){
         const ink=arr.map(p=>[p.x,p.z]);
         line(ink,street?(paved?"#aa9e7f":"#a09572"):"#8c977d",w*2+(paved?2.4:2.1));
@@ -9849,6 +9865,10 @@
   const ribbons=new Map(),junctionInk=[];
   function band(a,b,inner,outer,material,y,innerB=inner,outerB=outer){
     const quad=[along(a,inner),along(b,innerB),along(b,outerB),along(a,outer)];
+    if(b===length){
+      const m=BayCut.mouth;
+      quad[1].x=quad[2].x=m.center-m.half;
+    }
     faces.push({points:quad,material,y});
     if(!ribbons.has(material))ribbons.set(material,[]);
     const runs=ribbons.get(material),last=runs.at(-1);
@@ -10808,7 +10828,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   for(let z=-179;z<182;z+=2.2)rect(163.2,z,6.5,.065,.104,"#ae8878");
   const edge=BayCityEdge;
   for(const [i,c] of roads.entries()){
-    const lo=edge.south[i].z,hi=c===144?182:edge.north[i].z,left=edge.west[i].x;
+    const lo=edge.south[i].z,hi=c===144?BayCut.mouth.start:edge.north[i].z,left=edge.west[i].x;
     // Each crossing belongs to one surface. Meet the east-west strip at the kerbs.
     let from=lo;
     for(const cross of roads){
@@ -10837,7 +10857,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   for(const [index,road] of roads.entries()) {
     for(let i=-193;i<194;i+=9){
       if(roads.some(c=>Math.abs(c-i)<11)) continue;
-      const vertical=i>edge.south[index].z+(road===144?2:8)&&i<(road===144?182:edge.north[index].z-8);
+      const vertical=i>edge.south[index].z+(road===144?2:8)&&i<(road===144?BayCut.mouth.start-2.25:edge.north[index].z-8);
       const horizontal=i<145&&i>edge.west[index].x+8;
       if(vertical)stripeAlong(road,i,4.5,true,"#e3bc77",.14);
       if(horizontal)stripeAlong(i,road,4.5,false,"#e3bc77",.14);
@@ -20540,18 +20560,25 @@ window.buildBayCity = function buildBayCity(g,water) {
     const clear=(x,z)=>valid(x,z,.28)&&(!sidewalk||curb(x,z)>=6.35)&&
       cars.every(v=>Math.abs(v.x-x)>4||Math.abs(v.z-z)>4||BayDriving.clearance(v,{x,z})>.38);
     const prefer=p.passing||(Math.abs(side)>.17?-Math.sign(side):(p.offset||0)<0?-1:1);
-    for(const sign of [prefer,-prefer]){
+    // Once alongside, a cart can narrow the available shoulder. Follow
+    // the pavement past it instead of cutting back across the player's feet.
+    const alongside=p.passing&&Math.abs(side)>.68&&ahead<1.35;
+    for(const sign of alongside?[prefer,0,-prefer]:[prefer,-prefer]){
       // Aim at the shoulder beside the player. Check the actual diagonal approach
       // as well as its endpoint so a planter behind or beside the route cannot stop it.
       const forward=Math.max(.22,ahead-.48),cross=sign*Math.max(.12,1.06+sign*side);
       const len=Math.hypot(forward,cross),vx=(ux*forward+uz*cross)/len,vz=(uz*forward-ux*cross)/len;
       const reach=Math.min(len,2.6);
+      if(alongside&&sign===-prefer){
+        const t=Math.max(0,Math.min(reach,dx*vx+dz*vz));
+        if(Math.hypot(dx-vx*t,dz-vz*t)<.65)continue;
+      }
       let open=true;
       for(let d=Math.min(.32,reach);;d=Math.min(reach,d+.32)){
         if(!clear(p.x+vx*d,p.z+vz*d)){open=false;break;}
         if(d===reach)break;
       }
-      if(open){p.passing=sign;return {x:vx,z:vz};}
+      if(open){p.passing=sign||prefer;return {x:vx,z:vz};}
     }
     return {x:0,z:0};
   }
@@ -79909,7 +79936,7 @@ window.buildBayCity = function buildBayCity(g,water) {
 (() => {
   "use strict";
   const sites=[
-    {id:"marlin",stand:"ocean",x:151.44,z:-17.0,yaw:-Math.PI/2,start:3,label:"Marlin",ink:"#c66849",voice:"Hey! The blue top came off. Hit the button by my paper stand!"},
+    {id:"marlin",stand:"ocean",x:151.44,z:-17.0,setback:3.91,yaw:-Math.PI/2,start:3,label:"Marlin",ink:"#c66849",voice:"Hey! The blue top came off. Hit the button by my paper stand!"},
     {id:"luna",stand:"luna",x:7.62,z:55.9,yaw:-Math.PI/2,start:24,label:"Cine Luna",ink:"#c49b4d",voice:"The front row just got soaked! The blue button stops it."},
     {id:"market",stand:"mercado",x:-54.9,z:-136.36,yaw:Math.PI,start:46,label:"Mercado",ink:"#689587",voice:"That was meant to wash my oranges. The blue button’s behind you!"}
   ];
@@ -79928,7 +79955,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   class Caps{
     constructor(gutters){
-      this.posts=sites.map(s=>({...s,button:BayDriving.world(s,1.7,-2.6),pool:gutters.pools.find(p=>p.id===s.id),
+      this.posts=sites.map(s=>({...s,button:BayDriving.world(s,1.7,-(s.setback??2.6)),pool:gutters.pools.find(p=>p.id===s.id),
         mode:"idle",age:0,timer:0,pressure:0,cap:null,flow:"fan",lastSlot:-1,buttonDip:0,attending:false}));
       this.hand=null;this.book=readBook();
       this.byStand=new Map(this.posts.map(s=>[s.stand,s]));
@@ -94647,6 +94674,8 @@ window.BayRevueInk=[
     if(z>=414&&BayNorthCounty.land(x,z,-1))return BayNorthCounty.floor(x,z);
     if(x>395&&BayNorthCounty.islandLand(x,z))return BayNorthCounty.islandFloor(x,z);
     if(z< -179&&BayMarlinField.land(x,z))return BayMarlinField.surface(x,z);
+    if(z>=BayCut.mouth.start&&z<=BayCut.mouth.crest&&Math.abs(x-BayCut.mouth.center)<=BayCut.mouth.width(z)+.001)
+      return BayCut.mouth.level(z);
     if((x< -178||z< -157||z>174)&&BayCityEdge.vicinity(x,z)){
       const edge=BayCityEdge.surface(x,z);if(edge!=null)return edge;
     }

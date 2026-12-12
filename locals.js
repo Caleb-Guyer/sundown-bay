@@ -76,18 +76,25 @@
     const clear=(x,z)=>valid(x,z,.28)&&(!sidewalk||curb(x,z)>=6.35)&&
       cars.every(v=>Math.abs(v.x-x)>4||Math.abs(v.z-z)>4||BayDriving.clearance(v,{x,z})>.38);
     const prefer=p.passing||(Math.abs(side)>.17?-Math.sign(side):(p.offset||0)<0?-1:1);
-    for(const sign of [prefer,-prefer]){
+    // Once alongside, a cart can narrow the available shoulder. Follow
+    // the pavement past it instead of cutting back across the player's feet.
+    const alongside=p.passing&&Math.abs(side)>.68&&ahead<1.35;
+    for(const sign of alongside?[prefer,0,-prefer]:[prefer,-prefer]){
       // Aim at the shoulder beside the player. Check the actual diagonal approach
       // as well as its endpoint so a planter behind or beside the route cannot stop it.
       const forward=Math.max(.22,ahead-.48),cross=sign*Math.max(.12,1.06+sign*side);
       const len=Math.hypot(forward,cross),vx=(ux*forward+uz*cross)/len,vz=(uz*forward-ux*cross)/len;
       const reach=Math.min(len,2.6);
+      if(alongside&&sign===-prefer){
+        const t=Math.max(0,Math.min(reach,dx*vx+dz*vz));
+        if(Math.hypot(dx-vx*t,dz-vz*t)<.65)continue;
+      }
       let open=true;
       for(let d=Math.min(.32,reach);;d=Math.min(reach,d+.32)){
         if(!clear(p.x+vx*d,p.z+vz*d)){open=false;break;}
         if(d===reach)break;
       }
-      if(open){p.passing=sign;return {x:vx,z:vz};}
+      if(open){p.passing=sign||prefer;return {x:vx,z:vz};}
     }
     return {x:0,z:0};
   }

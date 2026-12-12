@@ -69,6 +69,15 @@
   function nearest(x,z){
     return nearRoad(x,z)||closest(x,z,allSegments,Infinity);
   }
+  // Ocean Drive narrows as it meets Canal Road. Both meshes and the tyres
+  // follow these sections so the two halves of the junction stay level.
+  const mouth={center:gate.x,half:routes[0].halfWidth,start:176,bank:179.75,near:181.25,far:192.75,end:194.55,crest:202,
+    width(z){return this.half+(7-this.half)*Math.max(0,(this.bank-z)/(this.bank-this.start));},
+    level(z){
+      if(z<this.bank)return .041+.080*(z-this.start)/(this.bank-this.start);
+      if(z<=this.far)return .121;
+      return .121+.067*(z-this.far)/(this.crest-this.far);
+    }};
   const approachEdge=gate.x-routes[0].halfWidth-1.55;
   const area=p=>p.z>=414&&BayNorthCounty.land(p.x,p.z,-8)||p.z>177&&p.z<438&&p.x>67&&p.x<445&&(p.z>205||p.x>=approachEdge);
   const ellipse=(p,x,z,r)=>((x-p.x)/(p.rx-r))**2+((z-p.z)/(p.rz-r))**2<=1;
@@ -137,5 +146,5 @@
       return point(p.x+1.20*dz/length,p.z-1.20*dx/length);
     });
   }
-  window.BayCut={gate,camp,pads,keys,station,dock,routes,coast,tidalBasin,nearest,area,height,grade,land,surface,route,circuit,junction,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
+  window.BayCut={gate,mouth,camp,pads,keys,station,dock,routes,coast,tidalBasin,nearest,area,height,grade,land,surface,route,circuit,junction,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
 })();

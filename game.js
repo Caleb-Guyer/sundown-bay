@@ -1306,6 +1306,8 @@
     if(z>=414&&BayNorthCounty.land(x,z,-1))return BayNorthCounty.floor(x,z);
     if(x>395&&BayNorthCounty.islandLand(x,z))return BayNorthCounty.islandFloor(x,z);
     if(z< -179&&BayMarlinField.land(x,z))return BayMarlinField.surface(x,z);
+    if(z>=BayCut.mouth.start&&z<=BayCut.mouth.crest&&Math.abs(x-BayCut.mouth.center)<=BayCut.mouth.width(z)+.001)
+      return BayCut.mouth.level(z);
     if((x< -178||z< -157||z>174)&&BayCityEdge.vicinity(x,z)){
       const edge=BayCityEdge.surface(x,z);if(edge!=null)return edge;
     }

@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const sites=[
-    {id:"marlin",stand:"ocean",x:151.44,z:-17.0,yaw:-Math.PI/2,start:3,label:"Marlin",ink:"#c66849",voice:"Hey! The blue top came off. Hit the button by my paper stand!"},
+    {id:"marlin",stand:"ocean",x:151.44,z:-17.0,setback:3.91,yaw:-Math.PI/2,start:3,label:"Marlin",ink:"#c66849",voice:"Hey! The blue top came off. Hit the button by my paper stand!"},
     {id:"luna",stand:"luna",x:7.62,z:55.9,yaw:-Math.PI/2,start:24,label:"Cine Luna",ink:"#c49b4d",voice:"The front row just got soaked! The blue button stops it."},
     {id:"market",stand:"mercado",x:-54.9,z:-136.36,yaw:Math.PI,start:46,label:"Mercado",ink:"#689587",voice:"That was meant to wash my oranges. The blue button’s behind you!"}
   ];
@@ -21,7 +21,7 @@
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   class Caps{
     constructor(gutters){
-      this.posts=sites.map(s=>({...s,button:BayDriving.world(s,1.7,-2.6),pool:gutters.pools.find(p=>p.id===s.id),
+      this.posts=sites.map(s=>({...s,button:BayDriving.world(s,1.7,-(s.setback??2.6)),pool:gutters.pools.find(p=>p.id===s.id),
         mode:"idle",age:0,timer:0,pressure:0,cap:null,flow:"fan",lastSlot:-1,buttonDip:0,attending:false}));
       this.hand=null;this.book=readBook();
       this.byStand=new Map(this.posts.map(s=>[s.stand,s]));

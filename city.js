@@ -351,7 +351,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   for(let z=-179;z<182;z+=2.2)rect(163.2,z,6.5,.065,.104,"#ae8878");
   const edge=BayCityEdge;
   for(const [i,c] of roads.entries()){
-    const lo=edge.south[i].z,hi=c===144?182:edge.north[i].z,left=edge.west[i].x;
+    const lo=edge.south[i].z,hi=c===144?BayCut.mouth.start:edge.north[i].z,left=edge.west[i].x;
     // Each crossing belongs to one surface. Meet the east-west strip at the kerbs.
     let from=lo;
     for(const cross of roads){
@@ -380,7 +380,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   for(const [index,road] of roads.entries()) {
     for(let i=-193;i<194;i+=9){
       if(roads.some(c=>Math.abs(c-i)<11)) continue;
-      const vertical=i>edge.south[index].z+(road===144?2:8)&&i<(road===144?182:edge.north[index].z-8);
+      const vertical=i>edge.south[index].z+(road===144?2:8)&&i<(road===144?BayCut.mouth.start-2.25:edge.north[index].z-8);
       const horizontal=i<145&&i>edge.west[index].x+8;
       if(vertical)stripeAlong(road,i,4.5,true,"#e3bc77",.14);
       if(horizontal)stripeAlong(i,road,4.5,false,"#e3bc77",.14);
