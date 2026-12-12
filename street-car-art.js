@@ -245,6 +245,7 @@
     paintDecal(c,shapes);
   }
   function map(c,v,x,y,scale,t,main=false){
+    if(v.customs&&scale>=2.2)BayCustoms.map(c,v,x,y,scale);
     if(scale>=2.2&&(v.clubBuild||v.upgrades?.subwoofer)){
       const spec=v.clubBuild,s=bayCarLayout(v.kind);
       c.save();c.translate(x,y);c.rotate(v.yaw);c.scale(scale,scale);

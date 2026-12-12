@@ -164,8 +164,9 @@
     v.yaw+=(v.yawRate+nextYawRate)*.5*dt;v.yawRate=nextYawRate;signedSpeed(v);
     if(Math.hypot(v.vx,v.vz)<(brake?.16:.09)&&(brake||hand||(!gas&&!back&&Math.abs(downhill)<=drag))){v.speed=v.vx=v.vz=v.yawRate=0;}
     const longAccel=clamp((along-forward)/dt-(v.speed?downhill:0),-22,17);
-    spring(v,"pitch","pitchRate",clamp(-longAccel*.0051,-.068,.105),10,dt);
-    spring(v,"lean","rollRate",clamp(sideForce/12,-1.3,1.3)*spec.roll-flatSide*.052,8.4,dt);
+    const ride=v.customs?.ride,travel=ride===1?.7:ride===2?1.19:1,rate=ride===1?1.28:ride===2?.83:1;
+    spring(v,"pitch","pitchRate",clamp(-longAccel*.0051,-.068,.105)*travel,10*rate,dt);
+    spring(v,"lean","rollRate",clamp(sideForce/12,-1.3,1.3)*spec.roll*travel-flatSide*.052,8.4*rate,dt);
     const slipSpeed=Math.abs(rearSlip)+v.handbrake*Math.abs(forward)*.27;
     v.slip=damp(v.slip,Math.max(v.burn,clamp((slipSpeed-1.2)/4.5,0,1)*clamp((speed-3)/5,0,1)),9,dt);
     if(v.burn>.01)v.rearSpin=(v.rearSpin+v.burn*45*dt)%(Math.PI*2);

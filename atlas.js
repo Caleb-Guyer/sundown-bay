@@ -565,7 +565,7 @@
     }
     // Registry lenses appear at 2.2 px/m, coachwork changes at 3.5, and mirrors and plates at 4.
     const bodyScale=s<3.5&&window.bayCoachwork?.(v.kind)?3:20;
-    const liveTrim=!!(v.clubBuild||v.upgrades?.subwoofer||v.fmSticker||v.guestId||v.indicator||BayBoulevardLanes.flash(v,t));
+    const liveTrim=!!(v.customs||v.clubBuild||v.upgrades?.subwoofer||v.fmSticker||v.guestId||v.indicator||BayBoulevardLanes.flash(v,t));
     const trimScale=liveTrim?0:s<2.2?2:s<4?3:8;
     const lit=v.brakes>.18||v.handbrake>.48,key=v.kind+"/"+v.color+"/"+Number(lit)+"/"+bodyScale+"/"+trimScale+(v.reversing?"/reverse":"");
     let print=trafficPrints.get(key);
@@ -629,10 +629,12 @@
     }
     c.restore();
   }
-  window.drawBayPaintSample=function(canvas,kind,color){
+  window.drawBayPaintSample=function(canvas,kind,color,customs){
     const c=canvas.getContext("2d"),w=canvas.width,h=canvas.height;
     c.clearRect(0,0,w,h);
-    carSprite(c,{kind,color,yaw:Math.PI*.46},w*.50,h*.50,Math.min(w/5.25,h/2.90),0);
+    const v={kind,color,yaw:Math.PI*.46,customs},s=Math.min(w/Math.max(5.25,bayCarLayout(kind).halfLength*2+.5),h/2.90);
+    carSprite(c,v,w*.5,h*.5,s,0);
+    if(customs)BayCustoms.map(c,v,w*.5,h*.5,s);
   };
   const peoplePrints=new Map();
   function pedestrianPrint(c,p,x,y,s){
@@ -1543,6 +1545,7 @@
         if(car.palmaNumber)palmaMark(car,x,y);
         if(car.beatCar)BayOceanBeatArt.carMap(ctx,car,x,y,s,streetTime,car.beatLights);
         if(car.greenId)BayOnGreenArt.carMap(ctx,px,py,s,car,car.greenGesture||0);
+        if(car.rolling)BayRollingMeet.map(ctx,car,x,y,s);
         if(car===opt.luggage?.lid)BayLuggageBootArt.map(ctx,px,py,s,car,opt.luggage.amount,opt.luggage.items);
         if(car.soil)BayRoadGlass.map(ctx,car,x,y,s,streetTime,opt.lowDetail);
         if(car===opt.campana?.vehicle)BayCampanaArt.overhead(ctx,px,py,s,car,opt.campana.open,opt.campana.bell,streetTime);

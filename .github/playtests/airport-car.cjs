@@ -1,4 +1,5 @@
 const assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path");
 const {checkFlight}=require("./airport.cjs");
 
 module.exports=async function airportCar({js,send,key,tap,waitFor,mode,errors}){
@@ -63,7 +64,7 @@ module.exports=async function airportCar({js,send,key,tap,waitFor,mode,errors}){
     HTMLMediaElement.prototype.play=function(){++airportMediaStarts;throw Error("Unexpected media playback");};
     if(!sessionStorage.getItem("airportCarStarted")){
       const progress=JSON.parse(localStorage.getItem("sundownBay.v1")||"{}");
-      progress.wallet=650;localStorage.setItem("sundownBay.v1",JSON.stringify(progress));
+      progress.wallet=1100;localStorage.setItem("sundownBay.v1",JSON.stringify(progress));
       sessionStorage.setItem("airportCarStarted","1");
     }
   }`});
@@ -75,7 +76,20 @@ module.exports=async function airportCar({js,send,key,tap,waitFor,mode,errors}){
   await click("Register vehicle");await click("Engine tune");await click("Twin ten-inch subwoofers");
   const title=saved+".motorBook.titles[q.truck.garageKey]";
   await wait("q.truck.upgrades.engine&&q.truck.upgrades.subwoofer&&"+title+".plate");
-  const plate=await js(title+".plate");assert(plate);await tap("Escape");
+  const plate=await js(title+".plate");assert(plate);
+  await click("Customs");
+  const prior=await js(saved+".wallet");
+  for(const name of ["GT wing","Track","Gold five","Low","Smoke","Sunset"])await click(name);
+  await wait("!!document.querySelector('.trim-sheet .paint-buy:not(:disabled)')");
+  assert.equal(await js(saved+".wallet"),prior);
+  const trim='q.truck.customs?.wing===2&&q.truck.customs.kit===2&&q.truck.customs.rims===1&&q.truck.customs.ride===1&&q.truck.customs.tint===2&&q.truck.customs.livery===2';
+  await click("Fit parts");
+  await wait(trim);
+  assert.equal(await js(saved+".wallet"),prior-535);
+  const {data}=await send("Page.captureScreenshot",{format:"jpeg",quality:90});
+  const dir=path.join(__dirname,"curb-wire-proof");fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(path.join(dir,mode+"-customs.jpg"),Buffer.from(data,"base64"));
+  await tap("Escape");
   await js("Object.assign(q.truck,{x:78.1,z:-216,yaw:Math.PI/2});BayDriving.settle(q.truck);true");
   await tap("KeyE");await wait("!q.car&&q.still>=2&&Math.abs("+title+".park.x-78.1)<.1");
   const spot=await js("({x:q.truck.x,z:q.truck.z})");
@@ -91,6 +105,7 @@ module.exports=async function airportCar({js,send,key,tap,waitFor,mode,errors}){
   assert.deepEqual(await js("({x:q.truck.x,z:q.truck.z})"),spot);
   assert.equal(await js("BayStreetCars.plateFor(q.truck)"),plate);
   assert.equal(await js(title+".plate"),plate);assert(await js("q.truck.upgrades.engine&&q.truck.upgrades.subwoofer&&!q.car"));
+  assert(await js(trim));console.log("PASS",mode,"Portside Customs kept six parts on the Mesa after takeoff and a page reload.");
 
   // Find this specific registration in J, then walk the few metres from the
   // boarding stripes to the driver's door. The saved stand faces along the apron.

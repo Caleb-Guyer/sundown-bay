@@ -394,11 +394,12 @@
       this.run={s,p,lane,stop,phase:"offer",accepted:false,age:0,staged:0,clock:0,react:null,opponent:null,rolled:0,
         token:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10)};
     }
-    accept(){
+    accept(stakes=false){
       const a=this.run,c=this.call;
       if(!a||a.phase!=="offer"||a.accepted)return false;
       a.accepted=true;
-      if(c&&c.s===a.s&&!c.time){
+      if(stakes)this.call=null;
+      else if(c&&c.s===a.s&&!c.time){
         if(!c.armed)this.reserveCall();
         a.callout=true;
         // A rival who lost a previous run has practiced the launch. Only
@@ -436,6 +437,7 @@
       if(!a){const s=eligible&&this.challenge(p);if(s){this.approach(s,p);return "offer";}return;}
       const {s}=a,r=s.route,v=s.v;a.age+=dt;
       if(!eligible||p!==a.p){this.leave();return "cancel";}
+      if(a.extension)return BayAfterHours.run(a,dt);
       const q=relative(r,p);
       if(a.phase!=="running"){
         if(Math.abs(q.x)>10||q.z< -35||q.z>line+5.2||a.phase==="offer"&&a.age>70){this.leave();return "cancel";}
@@ -486,6 +488,7 @@
       if(a.opponent===null&&rivalCross!==null)a.opponent=before+dt*rivalCross;
       a.prev=now;a.rivalPrev=other;
       if(driverCross!==null&&cleanCross){
+        if(a.stakes){BayAfterHours.extend(a);return "split";}
         a.clock=before+dt*driverCross;a.finished=true;
         const finish=paceFrame(r,p,a.clock);
         finish[2]=Math.round((r.finish-bayCarLayout(p.kind).halfLength*Math.cos(p.yaw-r.yaw))*100);

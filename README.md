@@ -4,6 +4,12 @@ At six sharp, Dalia Cruz has a ferry to dispatch and a passenger running late. Y
 
 [Play Sundown Bay](https://caleb-guyer.github.io/sundown-bay/)
 
+**After Hours** · Open **J → Motor Club** to mark the meet. The convoy stops on Ocean Drive at 7 PM, Luna Boulevard at 9:40 PM and Gantry Street at midnight. If you arrive early in solo play, park by the Ocean Drive pin and press **H** to wait. Honk at the meet to get directions to the next start. Della’s **Customs** counter at Portside Tire sells spoilers, body kits, wheels, springs, window tint and liveries. Preview a build before paying. Owned parts can be refitted for free on that car.
+
+Stop at the marked light facing north on Ocean or Luna, west on Gantry. Press **H** and wait for green. First place earns 10 rep and second earns 4, with 5 extra on the street hosting the meet. In a room, park side by side in separate cars before the crosswalk. One driver presses **H** to challenge and the other presses **H** to accept. Watch the signal, your place and the finish times.
+
+At 10 rep, press **Shift + H** at the light to run **Outlaw**. Pass the clock, turn left at the next junction and beat the other car to the flags. The patrol will follow you past the finish. At 25 rep, a solo driver with a registered street car can also sign a **pink slip**. Once both cars are staged, quitting, reloading, losing or jumping the light costs the title. Win an Outlaw rematch against the same driver to reclaim it. Won cars are available on foot through **J → Motor Club → Car collection**.
+
 **Between jobs** · Look for a stranded driver’s hazards on Ocean Drive or in Port Sol. Step out, walk to the driver and tap **F**. Press **F** again as the needle crosses green. A friend can take the second tap. Wave down a hitchhiker by stopping with an empty passenger seat and pressing **F**. The purple route returns to your previous pin after the drop. People remember how you treated them.
 
 Watch for amber lamps by old race sheds. Walk around the car and use **F** on both sides to get it running. A friend can work the other side. Lena, Mo and Caro also offer races on the street. Answer their call with **H**, then meet them at the light. Serious crashes can draw rescue crews, traffic police and a fire engine.

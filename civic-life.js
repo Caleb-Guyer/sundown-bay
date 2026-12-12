@@ -95,6 +95,9 @@
       if(nav.kind==="motor-paddock")data.nav=nav.id===paddock.id?{...paddock}:null;
       else if(!nav.kind&&nav.name===paddock.name&&nav.x===paddock.x&&nav.z===paddock.z)data.nav={...paddock};
     }
+    if(data.nav&&nav.kind==="rolling-meet"&&BayOnGreen.route(nav.id)){
+      data.nav.kind=nav.kind;data.nav.id=nav.id;
+    }
     if(data.nav&&nav.kind==="green-start"){
       const route=BayOnGreen.route(nav.id);
       data.nav=route?{...route.grid,kind:"green-start",name:route.street+" · On Green start"}:null;

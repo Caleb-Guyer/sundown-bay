@@ -24,8 +24,8 @@
   const liveKinds=new Set(["coupe","hatch","cab","van","cruiser","cayo","marea","caleta","estate","solena","stepside","pumper","ambulance","wrecker"]);
   const condition=v=>(v.wrecked?1:0)|(v.windshieldBroken?2:0);
   const fittings=v=> (v.upgrades?.engine?1:0)|(v.upgrades?.tires?2:0)|(v.upgrades?.subwoofer?4:0)|
-    (v.flatSide===-1?8:v.flatSide===1?16:0)|(v.flatAxle>0?32:0);
-  const validFittings=n=>Number.isInteger(n)&&n>=0&&n<64;
+    (v.flatSide===-1?8:v.flatSide===1?16:0)|(v.flatAxle>0?32:0)|(v.customs?BayCustoms.pack(v.customs)<<6:0);
+  const validFittings=n=>Number.isInteger(n)&&n>=0&&n<64*729;
   function wreckPose(v){
     if(!v.wrecked)return undefined;
     return [BayMotorBook.wreckCode(v)+(v.wrecked.flooded?32:0),round(Math.min(60,v.wrecked.age||0),10),
@@ -49,6 +49,7 @@
   }
   function fit(v,n){
     if(fittings(v)===n)return;
+    v.customs=n>=64&&BayCustoms.accepts(v)?BayCustoms.unpack(n>>6):null;
     v.upgrades={...v.upgrades,engine:!!(n&1),tires:!!(n&2),subwoofer:!!(n&4)};
     v.flatSide=n&8?-1:n&16?1:0;
     v.flatAxle=v.flatSide?bayCarLayout(v.kind).axles[n&32?1:0]:null;v.flatLoad=v.flatSide?1:0;
@@ -64,6 +65,7 @@
       this.spawned=new Set();this.serial=0;this.next=0;this.epoch=0;this.lastFrame=0;this.pending=null;
       this.contacts=new BayFriendContacts.Contacts(this);
       this.palma=new BayFriendPalma.Timing(this);
+      this.duel=new BayFriendDuel.Timing(this);
       this.lastDance=new BayLastDanceRoom.Room(this);
       this.racing=new Map();this.citySeq=0;this.citySeen=new Map();
       this.blockRequests=new Map();this.blockSeq=0;
@@ -269,7 +271,7 @@
           if(age<1800&&(left||right))rearHits.push([key,age,hit.x,hit.z,left,right]);
         }
       }
-      this.session.sendWorld({op:"fleet",n:++this.epoch,palma:1,dance:1,rows,benches,wrecks:wrecks.length?wrecks:undefined,response:this.env.response?.(),blocks:blocks??this.env.blocks?.(),
+      this.session.sendWorld({op:"fleet",n:++this.epoch,palma:1,dance:1,duel:1,rows,benches,wrecks:wrecks.length?wrecks:undefined,response:this.env.response?.(),blocks:blocks??this.env.blocks?.(),
         city:this.env.cityState?.(),racing:[...this.racing],ejections:ejections.length?ejections:undefined,
         passengerFalls:passengerFalls.length?passengerFalls:undefined,rearHits:rearHits.length?rearHits:undefined},target);
     }
@@ -286,7 +288,7 @@
       seats[index]=who;this.seats.set(key,seats);return side;
     }
     leave(who,coast=false){
-      if(this.host)this.palma.leave(who);
+      if(this.host){this.palma.leave(who);this.duel.leave(who);}
       const s=this.seat(who);if(!s)return;
       if(this.receivedRoute?.key===s.key&&(s.side==="driver"||who===this.me))this.receivedRoute=null;
       if(this.stopRequest?.key===s.key&&(s.side==="driver"||who===this.stopRequest.rider))this.stopRequest=null;
@@ -326,12 +328,13 @@
       }
     }
     sendWheel(s){
-      this.session.sendWorld({op:"wheel",key:s.key,motion:position(s.v),color:s.v.color||"#293e52",state:condition(s.v),
+      this.session.sendWorld({op:"wheel",key:s.key,motion:position(s.v),at:this.duel.wheelStamp(),color:s.v.color||"#293e52",state:condition(s.v),
         fit:fittings(s.v),wear:BayFriendContacts.wear(s.v),rev:this.contacts.revision(s.key),wreckPose:wreckPose(s.v)});
     }
     receive(sender,p){
       if(!this.session.isShared||!p||typeof p!=="object")return;
       this.start();
+      if(p.op==="duel"||p.op==="race-clock"){this.duel.receive(sender,p);return;}
       if(p.op==="dance-input"||p.op==="dance-state"){this.lastDance.receive(sender,p);return;}
       if(p.op==="palma-action"||p.op==="palma-state"||p.op==="palma-notice"){this.palma.receive(sender,p);return;}
       if(p.op==="city"){this.acceptCity(sender,p);return;}
@@ -387,7 +390,7 @@
             }
             this.env.appearance(v,p.color,v.countyArmor||"");
             v.windshieldBroken=!!(p.state&2);fit(v,p.fit);BayFriendContacts.install(v,p.wear);
-            this.sample(p.key,p.motion,this.env.now(),!!(p.state&1),p.wreckPose);
+            this.sample(p.key,p.motion,this.env.now(),!!(p.state&1),p.wreckPose,p.at);
           }
         }
         return;
@@ -467,6 +470,7 @@
         if(doors)for(const i of [2,3])if(old[i]!==nextSeats.get(key)?.[i])doors[i===2?-1:1]=0;
       }
       this.lastFrame=p.n;this.seats=nextSeats;this.palma.hostSupports=p.palma===1;
+      this.duel.supported=p.duel===1;
       this.lastDance.supported=p.dance===1;
       if(this.receivedRoute&&!this.passengerRoute(this.vehicles.get(this.receivedRoute.key)))this.receivedRoute=null;
       if(this.stopRequest&&!this.proposedStop(this.vehicles.get(this.stopRequest.key)))this.stopRequest=null;
@@ -493,7 +497,7 @@
         }
         this.contacts.revisions.set(key,rev);
         if(!this.spawned.has(key)&&!this.original.has(key)){
-          const fields=["x","z","yaw","speed","vx","vz","steer","pitch","lean","yawRate","impactSlide","rollover","color","wrecked","windshieldBroken","countyArmor","brakes","model","upgrades","flatSide","flatAxle","flatLoad","roomTrafficDriver"];
+          const fields=["x","z","yaw","speed","vx","vz","steer","pitch","lean","yawRate","impactSlide","rollover","color","wrecked","windshieldBroken","countyArmor","brakes","model","upgrades","customs","flatSide","flatAxle","flatLoad","roomTrafficDriver"];
           this.original.set(key,Object.fromEntries(fields.map(k=>[k,v[k]])));
           Object.assign(this.original.get(key),{integrity:v.integrity,damage:v.damage&&{...v.damage},wreckDetail:this.env.wreckDetail(v)});
         }
@@ -509,13 +513,14 @@
       }
       this.env.readBlocks?.(p.blocks);
     }
-    sample(key,motion,now,broken,pose){
+    sample(key,motion,now,broken,pose,at){
       const v=this.vehicles.get(key);if(!v)return;
       const a=this.samples.get(key);
       if(a)this.place(v,a,now);
       const jump=Math.hypot(v.x-motion[0],v.z-motion[1])>16;
       const from=!a||jump?motion:position(v);
-      const s={from,to:motion,t:now};
+      // Wheel timestamps affect timing only. Never extrapolate collision geometry.
+      const s={from,to:motion,t:now,at:Number.isSafeInteger(at)?Math.min(now,Math.max(now-250,at)):now};
       if(a&&!jump&&pose?.length>7&&v.rollover){
         s.roll=[v.rollover.angle,v.rollover.height,pose[7],pose[8]];
       }
@@ -540,6 +545,7 @@
     stop(){
       if(!this.live)return;
       this.palma.reset();
+      this.duel.reset();
       if(this.host)for(const [key,seats] of this.seats){
         const v=this.vehicles.get(key);if(seats[0]&&seats[0]!==this.me&&v?.wrecked){
           const last=this.samples.get(key);if(last)this.place(v,last,last.t+125);
@@ -590,6 +596,7 @@
         this.place(v,s,now);
       }
       this.palma.tick(now);
+      this.duel.tick(now);
       this.lastDance.sync();
     }
   }

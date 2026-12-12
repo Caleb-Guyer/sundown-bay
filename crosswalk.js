@@ -25,6 +25,7 @@
   function lamps(s,t){
     const q=s.call;
     if(q&&t>=q.start)return "red";
+    if(s.duelLamp)return s.duelLamp;
     const direction=base(s,t)<half?"ns":"ew";
     return q&&q.start-t<=1.65?direction+"-amber":direction;
   }
@@ -111,5 +112,9 @@
     }
     return true;
   }
-  window.BayCrosswalk={corners,button,call,phase,lamps,waiting,watchTraffic,trafficWait,setback,beforeLine,update,ready};
+  function untilGreen(s,t,vertical){
+    const wait=mod((vertical?0:half)-base(s,t),14);
+    return wait<2.5?wait+14:wait;
+  }
+  window.BayCrosswalk={corners,button,call,phase,lamps,untilGreen,waiting,watchTraffic,trafficWait,setback,beforeLine,update,ready};
 })();

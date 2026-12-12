@@ -236,7 +236,8 @@
       }
       this.seen=p.n;
       const now=world.env.now();this.offset=Math.min(this.offset,now-p.host);
-      this.zero=p.host-p.clock+this.offset;this.stopped=seconds(p.clock);
+      // Use the midpoint of the quickest round trip if both ends support it.
+      this.zero=p.host-p.clock+(world.duel?.offset??this.offset);this.stopped=seconds(p.clock);
       this.state={id,event,phase,leader,members,ai};
     }
   }
