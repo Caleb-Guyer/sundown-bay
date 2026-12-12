@@ -177,6 +177,8 @@
   function apronPoints(y){
     return [west(y.entry,-5.77),pt(y.wall-.1,y.z-12),pt(y.wall-.1,y.z+10),west(y.exit,-5.77),west(y.z,-5.77)];
   }
+  for(const yard of yards)BayCityEdge.addSurface(apronPoints(yard),.143);
+  BayCityEdge.addSurface([pt(-184.7,-131.8),pt(-180.8,-131.8),pt(-180.8,-119.2),pt(-184.7,-119.2)],.14);
   function mesh(g){
     g.box(dispatch.x,.075,-125.5,3.9,.13,12.6,"#8c8e80");
     for(const side of [-1,1])g.box(dispatch.x+side*1.55,.146,-129,.12,.018,5.8,"#d8c29b");

@@ -444,7 +444,7 @@
         const paint=s.id==="flats"?"#547a90":"#a76954";
         g.box(0,.52,0,.075,1.04,.07,"#a78b6b");g.box(0,.95,0,.72,.43,.07,paint);
         g.box(0,1.01,-.044,.43,.052,.015,"#e9d4a5");g.box(-.08,.9,-.044,.27,.030,.015,"#e9d4a5");
-      });list.push([token,s.x+.68,.08,s.z,s.yaw]);
+      });list.push([token,s.x+(s.id==="cottage"?-.68:.68),.08,s.z,s.yaw]);
     }
   }
   function blink(age){

@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const bay={x:133.75,z:-36.4,yaw:0,kind:"parking",name:"Room 14 guest parking"};
-  const crewBay={key:"marlin-crew-wagon",x:128,z:-57.5,yaw:Math.PI};
+  const crewBay={key:"marlin-crew-wagon",x:134,z:-59,yaw:Math.PI};
   const key="sundownBay.guestParking.v1",halfWidth=1.68,halfLength=3.42;
   const stop={x:bay.x,z:bay.z+halfLength+.12,w:1.70,d:.21,top:.27,bottom:0,streetProp:true};
   function inside(v){

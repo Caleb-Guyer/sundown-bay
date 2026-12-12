@@ -141,10 +141,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       block(x,z,sx+.35,sz+.35,h+(style==="house"?2.43:.70));
       f.box(0,h/2+.15,0,w,h,d,body);
       opaqueBuildings.push({x,y:h/2+.15,z,hw:sx/2-.05,hh:h/2-.05,hd:sz/2-.05,r:Math.hypot(sx,h,sz)/2});
-      f.box(0,.43,0,w+.26,.6,d+.25,trim);
+      f.box(0,.365,0,w+.26,.73,d+.25,trim);
     }
     if(style === "house") {
-      const y=h+.18, ridge=y+2.25, roof=pick(["#bd7567","#9b7c6d","#6d8e8e"]);
+      const y=h+.15, ridge=y+2.25, roof=pick(["#bd7567","#9b7c6d","#6d8e8e"]);
       const a=-w/2-.56,b=w/2+.56,k=d/2+.55;
       g.quad(f.at(a,y,k),f.at(b,y,k),f.at(b,ridge,0),f.at(a,ridge,0),roof);
       g.quad(f.at(a,ridge,0),f.at(b,ridge,0),f.at(b,y,-k),f.at(a,y,-k),roof);
@@ -248,7 +248,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function palm(x,z,height,angle) {
     const dx=Math.cos(angle), dz=Math.sin(angle);
-    const base=[x,.14,z], elbow=[x+dx*.24,height*.46,z+dz*.24];
+    const base=[x,0,z], elbow=[x+dx*.24,height*.46,z+dz*.24];
     const neck=[x+dx*.83,height*.89,z+dz*.83], crown=[x+dx*1.03,height,z+dz*1.03];
     g.pole(base,elbow,.25,"#997d65",7);
     g.pole(elbow,neck,.214,"#a78b6d",6);
@@ -303,11 +303,11 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function bench(x,z,across) {
     g.box(x,.75,z,across?2.3:.65,.16,across?.65:2.3,"#bc856a");
-    g.box(x+(across?0:.32),1.12,z+(across?.32:0),across?2.3:.12,.46,across?.12:2.3,"#d5a083");
-    for(const s of [-1,1]) g.box(x+(across?s*.78:0),.38,z+(across?0:s*.78),.16,.67,.17,"#697576");
+    g.box(x+(across?0:.32),1.08,z+(across?.32:0),across?2.3:.12,.54,across?.12:2.3,"#d5a083");
+    for(const s of [-1,1]) g.box(x+(across?s*.78:0),.35,z+(across?0:s*.78),.16,.70,.17,"#697576");
   }
   function umbrella(x,z,r,color) {
-    g.box(x,1.37,z,.085,2.75,.085,"#a88065");
+    g.box(x,1.52,z,.085,3.05,.085,"#a88065");
     for(let i=0;i<8;i++) {
       const a=i*Math.PI/4,b=a+Math.PI/4;
       g.tri([x,3.05,z],[x+r*Math.cos(a),2.58,z+r*Math.sin(a)],
@@ -317,7 +317,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
 
   // Keep the water in its own batch so the animated surface costs one draw call.
-  rect(-148,0,608,566,.005,"#aeb49b");
+  rect(-148,-19,608,604,.005,"#aeb49b");
   water.quad([207,-.15,-690],[207,-.15,208],[1187,-.15,208],[1187,-.15,-690],"#338c94");
   water.quad([196,-.15,208],[196,-.15,690],[1187,-.15,690],[1187,-.15,208],"#338c94");
   const coast=[];
@@ -352,8 +352,14 @@ window.buildBayCity = function buildBayCity(g,water) {
   const edge=BayCityEdge;
   for(const [i,c] of roads.entries()){
     const lo=edge.south[i].z,hi=c===144?182:edge.north[i].z,left=edge.west[i].x;
-    rect(c,(lo+hi)/2,14,hi-lo,.041,asphalt);
-    rect((left+151)/2,c,151-left,14,.043,asphalt);
+    // Each crossing belongs to one surface. Meet the east-west strip at the kerbs.
+    let from=lo;
+    for(const cross of roads){
+      rect(c,(from+cross-7)/2,14,cross-7-from,.041,asphalt);
+      from=cross+7;
+    }
+    rect(c,(from+hi)/2,14,hi-from,.041,asphalt);
+    rect((left+151)/2,c,151-left,14,.041,asphalt);
   }
   edge.mesh(g);
   BayCanalTraffic.mesh(g);
@@ -362,13 +368,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     dock.box(0,4.25,0,5,.86,.12,"#3d635b");sign(dock,y.name,0,4.25,.068,.087,"#f1dfb3");
   }
   // A readerboard on each approach sits on the verge, facing arriving traffic.
-  for(const [x,z,nz,label] of [[154,-160,1,"CANAL RD"],[134,181,-1,"PELICAN CUT"]]){
+  for(const [x,z,nz,label] of [[154,-160,1,"CANAL RD"],[133,178,-1,"PELICAN CUT"]]){
     const f=facade(x,z,0,nz);
     for(const u of [-1.35,1.35])f.box(u,1.03,0,.10,2.06,.12,"#899287");
     f.box(0,2.06,0,3.32,.78,.12,"#36645a");
     sign(f,label,0,2.06,.065,.063,"#f1e9d4");
   }
-  function stripeAlong(x,z,len,vertical,color,thick=.11,y=.105) {
+  function stripeAlong(x,z,len,vertical,color,thick=.11,y=.066) {
     rect(x,z,vertical?thick:len,vertical?len:thick,y,color);
   }
   for(const [index,road] of roads.entries()) {
@@ -390,8 +396,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       if((xx===144 || xx===0 || zz===-72) && !(xx===144 && zz===-144)&&!BayStreetArt.signals.some(s=>s.x===xx&&s.z===zz)){
       for(const s of [-1,1]){
         for(let j=-2;j<=2;j++){
-          rect(xx+j*2.25,zz+s*8.3,1.05,1.65,.125,"#c9c6b2");
-          if(xx!==144) rect(xx+s*8.3,zz+j*2.25,1.65,1.05,.127,"#c9c6b2");
+          rect(xx+j*2.25,zz+s*8.3,1.05,1.65,.063,"#c9c6b2");
+          if(xx!==144) rect(xx+s*8.3,zz+j*2.25,1.65,1.05,.063,"#c9c6b2");
         }
       }
     }
@@ -406,13 +412,13 @@ window.buildBayCity = function buildBayCity(g,water) {
   // Expansion joints, dropped kerbs and utility cuts follow a handful of real blocks.
   function curbRun(x,z1,z2,side){
     const inner=x+side*.27, outer=x+side*2.75;
-    g.quad([x,.041,z1],[x,.041,z2],[x,.145,z2],[x,.145,z1],"#a8a398");
-    rect((x+inner)/2,(z1+z2)/2,.27,z2-z1,.147,"#d3c1a5");
+    g.quad([x,.041,z1],[x,.041,z2],[x,.081,z2],[x,.081,z1],"#a8a398");
+    rect((x+inner)/2,(z1+z2)/2,.27,z2-z1,.089,"#d3c1a5");
     for(let z=z1+1.4;z<z2-.5;z+=3.9){
-      rect((x+outer)/2,z,Math.abs(outer-x),.029,.157,"#b8aa96");
+      rect((x+outer)/2,z,Math.abs(outer-x),.029,.098,"#b8aa96");
       if(Math.cos(z*2.1)>.76){
-        lineOnGround(inner,z+.1,inner+side*.56,z+.49,.029,.16,"#b6ab99");
-        lineOnGround(inner+side*.56,z+.49,inner+side*.86,z+.45,.023,.16,"#b6ab99");
+        lineOnGround(inner,z+.1,inner+side*.56,z+.49,.029,.098,"#b6ab99");
+        lineOnGround(inner+side*.56,z+.49,inner+side*.86,z+.45,.023,.098,"#b6ab99");
       }
     }
   }
@@ -421,12 +427,12 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   curbRun(-7,8.4,63.65,-1);curbRun(7,8.4,63.65,1);
   for(const [x,z,long] of [[137,-47.4,6],[151,12.1,4.7],[137,56,4.2]]){
-    rect(x+(x===137?-.13:.13),z,.24,long,.159,"#bf897b");
+    rect(x+(x===137?-.13:.13),z,.24,long,.103,"#bf897b");
   }
   function drain(x,z,side){
-    rect(x,z,.51,1.47,.089,"#39474e");
-    for(let j=0;j<6;j++)rect(x,z-.60+j*.24,.38,.064,.102,"#7e8885");
-    lineOnGround(x+.14*side,z+1.22,x+.26*side,z+1.51,.039,.093,"#928f76");
+    rect(x,z,.51,1.47,.054,"#39474e");
+    for(let j=0;j<6;j++)rect(x,z-.60+j*.24,.38,.064,.064,"#7e8885");
+    lineOnGround(x+.14*side,z+1.22,x+.26*side,z+1.51,.039,.057,"#928f76");
   }
   for(const z of [-62.2,-38,-10.4,11.1,35.5,61.8,83.3,119.8]){
     const even=(z>0 && z<62) || z===-38;
@@ -434,12 +440,12 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function asphaltPatch(x,z,w,d,angle){
     const ca=Math.cos(angle),sa=Math.sin(angle);
-    const p=(a,b)=>[x+w*a*ca-d*b*sa,.069,z+w*a*sa+d*b*ca];
+    const p=(a,b)=>[x+w*a*ca-d*b*sa,.050,z+w*a*sa+d*b*ca];
     const q=[p(-.5,-.24),p(-.29,-.51),p(.47,-.47),p(.52,.33),p(.22,.49),p(-.47,.42)];
     for(let i=1;i<q.length-1;i++)g.tri(q[0],q[i],q[i+1],"#424e58");
     for(let i=0;i<q.length;i++){
       const a=q[i],b=q[(i+1)%q.length];
-      lineOnGround(a[0],a[2],b[0],b[2],.048,.076,"#384750");
+      lineOnGround(a[0],a[2],b[0],b[2],.048,.056,"#384750");
     }
   }
   [[145.8,-37,2.2,7.6,-.03],[140.2,27.5,2.7,4.7,.13],[141.7,101,2.4,5.3,.05],
@@ -448,19 +454,19 @@ window.buildBayCity = function buildBayCity(g,water) {
   function utilityCover(x,z) {
     for(let i=0;i<12;i++){
       const a=i*Math.PI/6,b=(i+1)*Math.PI/6;
-      g.tri([x,.089,z],[x+.46*Math.cos(a),.089,z+.46*Math.sin(a)],
-        [x+.46*Math.cos(b),.089,z+.46*Math.sin(b)],"#697272");
+      g.tri([x,.058,z],[x+.46*Math.cos(a),.058,z+.46*Math.sin(a)],
+        [x+.46*Math.cos(b),.058,z+.46*Math.sin(b)],"#697272");
     }
     for(let i=-1;i<=1;i++){
-      lineOnGround(x-.28,z+i*.12,x+.27,z+i*.12,.034,.102,"#49555a");
-      lineOnGround(x+i*.12,z-.26,x+i*.12,z+.26,.027,.104,"#525e62");
+      lineOnGround(x-.28,z+i*.12,x+.27,z+i*.12,.034,.067,"#49555a");
+      lineOnGround(x+i*.12,z-.26,x+i*.12,z+.26,.027,.069,"#525e62");
     }
   }
   for(const p of [[146.4,-16],[140.5,35.6],[.8,61.6],[-141.6,-62],[-74.2,-134]]) utilityCover(...p);
 
   const E=[1,0],W=[-1,0],N=[0,1],S=[0,-1];
   function streetBlade(x,z,label,other) {
-    g.pole([x,.14,z],[x,3.62,z],.072,"#7f9290",5);
+    g.pole([x,0,z],[x,3.62,z],.072,"#7f9290",5);
     for(const [nx,nz,name,y,depth] of [[0,-1,label,3.28,.005],[1,0,other,3.59,0]]){
       const f=facade(x,z,nx,nz);
       f.box(0,y,0,2.48,.34,.085,"#557d70");
@@ -713,7 +719,9 @@ window.buildBayCity = function buildBayCity(g,water) {
 
   // A surf rental stand with three repaired boards lashed to its side.
   const rental=facade(171.2,10.7,-1,0);
-  rental.box(0,1.18,0,5.7,2.1,3.08,"#acbfa9");
+  rental.box(0,1.115,0,5.7,2.23,3.08,"#acbfa9");
+  rental.box(0,2.465,0,5.58,.50,2.96,"#486e75");
+  rental.box(3.68,.17,.71,1.94,.34,1.06,"#ae8767");
   rental.box(0,2.81,0,5.98,.21,3.62,"#e48a76");
   rental.box(0,2.98,0,5.72,.15,3.37,"#ecbd8c");
   rental.face(0,1.77,1.557,4.28,.85,"#486e75");
@@ -733,7 +741,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   // The roadside paper machines carry small painted mastheads and a coin slot.
   function paperBox(x,z,color,title){
     const f=facade(x,z,1,0);
-    f.box(0,.75,0,.80,1.2,.63,color);
+    f.box(0,.675,0,.80,1.35,.63,color);
     f.box(0,1.39,0,.84,.10,.70,"#c3b49b");
     f.face(0,.86,.327,.61,.52,"#566971");
     f.face(0,.89,.337,.41,.39,"#d7cbb0");
@@ -1079,7 +1087,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   port.camera(-1.5,-2.4,26.3,7.6,9.4,11.71);
   function container(x,z,length,alongX,hue,layer=0) {
-    const w=alongX?length:3.5,d=alongX?3.5:length, y=1.56+3.02*layer;
+    const w=alongX?length:3.5,d=alongX?3.5:length, y=1.56+3*layer;
     g.box(x,y,z,w,3,d,hue);
     const f=facade(x,z,alongX?0:1,alongX?1:0);
     for(let i=-length/2+1.1;i<length/2;i+=1.52) f.face(i,y,1.765,.12,2.6,"#8b9490");
@@ -1204,7 +1212,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   function powerPoles(points){
     for(let i=0;i<points.length;i++){
       const [x,z]=points[i],h=7.7+i%2*.35;
-      g.pole([x,.14,z],[x,h,z],.135,"#977c65",6);
+      g.pole([x,0,z],[x,h,z],.135,"#977c65",6);
       g.box(x,h-.34,z,2.20,.16,.17,"#997f68");
       for(const dx of [-.82,.82]) g.cyl(x+dx,h-.13,z,.11,.10,.29,5,"#9cafa4");
       if(i%3===0){
@@ -1229,11 +1237,11 @@ window.buildBayCity = function buildBayCity(g,water) {
   // Loading office pallet stacks and numbered seal marks are concentrated at the bays.
   for(const [x,z,levels] of [[-124.4,-62.0,2],[-120.6,-61.4,3],[-93.4,-61.2,2]]){
     for(let k=0;k<levels;k++){
-      const y=.18+k*.32;
+      const y=.155+k*.32;
       g.box(x,y,z,2.66,.13,1.75,"#ad8e71");
-      for(let j=0;j<3;j++)g.box(x+(j-1)*.80,y+.12,z,.53,.105,1.87,k%2?"#bc9875":"#caab84");
+      for(let j=0;j<3;j++)g.box(x+(j-1)*.80,y+.16,z,.53,.19,1.87,k%2?"#bc9875":"#caab84");
     }
-    block(x,z,2.70,1.89,.37+(levels-1)*.32);
+    block(x,z,2.70,1.89,.41+(levels-1)*.32);
   }
 
   // The far bank used to be scenery seen only from downtown. Its east face
@@ -1268,7 +1276,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   // setbacks and continuous gallery shadows stay legible at driving resolution.
   for(const [x,z,w,d,h] of [[-324,-233,16,21,17],[-310,-166,24,15,12],[-333,-74,15,17,24],
     [-327,7,26,18,13],[-307,159,17,23,17],[-242,225,24,15,10],[-163,253,17,20,14],
-    [-83,272,21,14,12],[14,252,19,16,9],[-172,-258,20,14,12],[-122,-269,18,15,18],[-30,-251,23,15,9],[67,-256,20,17,12]]){
+    [-83,272,21,14,12],[14,252,19,16,9],[-172,-258,20,14,12],[-312,-260,18,15,18],[-360,-141,23,15,9],[-348,-25,20,17,12]]){
     g.box(x,h/2,z,w,h,d,"#acb0a5");
     for(let y=2.4;y<h-.8;y+=3.25){
       g.box(x,y,z,w+.14,.85,d+.14,"#859796");

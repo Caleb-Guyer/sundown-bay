@@ -82,14 +82,21 @@
     g.pole([-.095,0,0],[.095,0,0],.345,rubber,12);g.pole([-.105,0,0],[.105,0,0],.258,"#636664",10);
     g.box(0,0,.095,.226,.062,.21,rust);
   }
+  // Street running uses an embedded rail. Drop the stock along with the
+  // railhead so neither wheels nor ties float above the paving.
+  function railHeight(x,z){
+    const clear=Math.min(Math.abs(x+144)-7.7,Math.abs(x+72)-7.7,z+135.4);
+    return .065+.078*Math.min(1,Math.max(0,clear/2));
+  }
   function groundTrack(g,start,end){
     for(let x=start;x<end-.001;x+=1.15){
       const b=Math.min(x+1.15,end),p=R.pose((x+b)*.5),length=(b-x)/Math.sin(p.yaw);
-      if(R.crosses.every(v=>Math.abs(p.x-v)>7.0))g.box(p.x,.123,p.z,2.01,.060,.20,"#896d56",p.yaw);
-      else g.box(p.x,.094,p.z,2.44,.10,length+.015,"#7c7666",p.yaw);
+      const y=railHeight(p.x,p.z);
+      if(y>.12)g.box(p.x,y-.068,p.z,2.01,.086,.20,"#896d56",p.yaw);
+      else g.box(p.x,y-.047,p.z,2.44,.065,length+.015,"#7c7666",p.yaw);
       for(const q of [-.74,.74]){
         const offX=Math.cos(p.yaw)*q,offZ=-Math.sin(p.yaw)*q;
-        g.box(p.x+offX,.169,p.z+offZ,.088,.076,length+.035,"#87908a",p.yaw);
+        g.box(p.x+offX,y-.025,p.z+offZ,.088,.05,length+.035,"#87908a",p.yaw);
       }
     }
   }
@@ -103,7 +110,7 @@
     g.box(0,1.01,0,.39,.47,.39,green);
   }
   function arm(g){
-    g.box(2.84,0,0,5.72,.135,.10,cream);for(let i=0;i<5;i++)g.box(.65+i*1.05,0,0,.43,.142,.111,red);
+    g.box(R.gateSpan/2,0,0,R.gateSpan,.135,.10,cream);for(let i=0;i<6;i++)g.box(.65+i*1.15,0,0,.43,.142,.111,red);
   }
   function board(g){
     for(const x of [-.38,.38]){g.box(x,.65,0,.07,1.30,.09,green);g.box(x,.07,0,.23,.08,.32,iron);}
@@ -117,8 +124,8 @@
     for(let i=0;i<4;i++){const x=-181+i*35;if(!see({x:x+17.5,z:R.track(x)},142))continue;
       const k="belt/track"+i;model(k,g=>groundTrack(g,x,Math.min(-42,x+35)));list.push([k,0,0,0]);}
     for(const s of [R.west,R.east])if(see(s.desk,100)){
-      model("belt/board",board);list.push(["belt/board",s.desk.x,.13,s.desk.z+.64,Math.PI]);
-      model("belt/dock",g=>{g.box(0,.36,0,5.22,.48,1.12,"#856e56");for(let i=0;i<13;i++)g.box(-2.39+i*.40,.628,0,.375,.075,1.18,i%2?"#ac926c":"#a18a68");
+      model("belt/board",board);list.push(["belt/board",s.desk.x,.065,s.desk.z+.64,Math.PI]);
+      model("belt/dock",g=>{g.box(0,.32,0,5.22,.56,1.12,"#856e56");for(let i=0;i<13;i++)g.box(-2.39+i*.40,.628,0,.375,.075,1.18,i%2?"#ac926c":"#a18a68");
         g.box(0,.57,-.59,5.2,.10,.04,gold);});
       list.push(["belt/dock",s.berth.x,0,s.berth.z+.48,0]);
       model("belt/gantry",g=>{
@@ -133,11 +140,11 @@
       }
     }
     for(const g of r.gates)if(see(g,115))for(const side of [-1,1]){
-      const x=g.x+side*6.45,z=g.z-side*5.05,yaw=side>0?Math.PI:0;
-      model("belt/pole",pole);model("belt/arm",arm);list.push(["belt/pole",x,.12,z,yaw]);
+      const x=g.x+side*R.gateOffset,z=R.gateZ(g,side),yaw=side>0?Math.PI:0;
+      model("belt/pole",pole);model("belt/arm",arm);list.push(["belt/pole",x,.065,z,yaw]);
       list.push(["belt/arm",x,1.14,z,yaw,0,(1-g.angle)*1.44]);
       if(g.warning){const sign=Math.floor(t*2.4)%2?1:-1;model("belt/red",m=>m.box(0,0,0,.28,.24,.05,"#ff5a3f"));
-        list.push(["belt/red",x-side*sign*.266,2.25,z-side*.177,yaw]);}
+        list.push(["belt/red",x-side*sign*.266,2.195,z-side*.177,yaw]);}
     }
     if(!see(r.engine,145)&&!see(r.van,145))return;
     model("belt/nine",engine);model("belt/van",van);model("belt/wheel",wheel);
@@ -151,7 +158,7 @@
     for(const [p,key,axle] of [[r.engine,"belt/nine",1.83],[r.van,"belt/van",1.72]]){
       list.push([key,p.x,.07,p.z,p.yaw]);if(!see(p,58))continue;
       for(const d of [-axle,axle])for(const side of [-.76,.76]){
-        const q=BayDriving.world(p,side,d);list.push(["belt/wheel",q.x,.50,q.z,p.yaw,r.wheels]);}
+        const q=BayDriving.world(p,side,d);list.push(["belt/wheel",q.x,railHeight(q.x,q.z)+.345,q.z,p.yaw,r.wheels]);}
     }
     model("belt/empty",m=>load(m,false));list.push(["belt/empty",r.van.x,.07,r.van.z,r.van.yaw]);
     model("belt/ice",m=>load(m,true));
@@ -174,7 +181,7 @@
         if(visible(px(st.desk.x),py(st.desk.z),s+1)){c.fillStyle=deep;c.fillRect(px(st.desk.x-.50),py(st.desk.z+.74),s,.20*s);}
       }
       for(const g of r.gates)for(const sign of [-1,1]){
-        const x=px(g.x+sign*6.45),y=py(g.z-sign*5.05),span=Math.cos((1-g.angle)*1.44)*5.72*s;
+        const x=px(g.x+sign*R.gateOffset),y=py(R.gateZ(g,sign)),span=Math.cos((1-g.angle)*1.44)*R.gateSpan*s;
         if(!visible(x-sign*span*.5,y,span*.5+Math.max(2,.23*s)+1))continue;
         c.strokeStyle=cream;c.lineWidth=Math.max(1,.16*s);c.beginPath();c.moveTo(x,y);c.lineTo(x-sign*span,y);c.stroke();
         c.fillStyle=g.warning?"#e25b45":green;c.beginPath();c.arc(x,y,Math.max(2,.23*s),0,Math.PI*2);c.fill();

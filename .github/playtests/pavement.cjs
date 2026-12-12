@@ -35,7 +35,19 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
       const fn=BayPavement.Street.prototype.attendants;BayPavement.Street.prototype.attendants=function(...args){
         const ret=fn.apply(this,args),p=this.props[0];nav.phases.add(p.phase);if(p.worker.bit)nav.workerCarried=true;return ret;};`);
     await waitFor("window.nav?.p&&Number.isFinite(nav.yaw)");
-    await tap("KeyE");await waitFor("nav.map.player.driving",35000);await hold(["KeyW"]);
+    await tap("KeyE");await waitFor("nav.map.player.driving&&nav.car",35000);
+    // Coast toward the box on the sidewalk, then straighten before passing
+    // the motel guests. Read the car each frame during the short steering taps.
+    const approach=[["KeyW","v.z>=-21"],["KeyD","v.z>=-19.1&&v.yaw>=.065"],["","v.z>=-14.65"],["KeyA","v.yaw<=.10"]];
+    for(const [code,until] of approach){
+      await hold(code?[code]:[]);
+      const end=Date.now()+16000;
+      while(!await js("((v)=>"+until+")(nav.car)")){
+        if(Date.now()>end)throw Error("Marlin approach stalled waiting for "+until);
+        await sleep(8);
+      }
+    }
+    await hold(["KeyW"]);
     await waitFor("nav.p.phase==='moving'||nav.p.phase==='down'",55000);
     await waitFor("nav.car.z>-5.1||nav.car.speed<1",16000);await hold(["KeyS"]);
     await waitFor("Math.abs(nav.car.speed)<1.5",16000);await hold([]);await snap("spill");

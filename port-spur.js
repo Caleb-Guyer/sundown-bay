@@ -5,18 +5,21 @@
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
   function bend(x,a,b){const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u);}
   function track(x){
-    return -126.4-6.9*bend(x,-134,-122)+4.4*bend(x,-99,-87)-10.1*bend(x,-80,-61);
+    // Keep the switch clear of the intersection and the dock behind the curb.
+    return -126.4-6.9*bend(x,-134,-122)+4.4*bend(x,-99,-87)-9.6*bend(x,-70,-55);
   }
   function pose(x){return {x,z:track(x),yaw:Math.atan2(1,(track(x+.03)-track(x-.03))/.06)};}
   const west={id:"shed",name:"Port Sol cold store",x:-170,freight:"Block ice"},east={id:"market",name:"Mercado team track",x:-49,freight:"Empty ice boxes"};
   const stations=[west,east];
   for(const s of stations){
     s.desk={x:s.x+.3,z:track(s.x)+2.75,name:s.name+" · Port Sol Belt",kind:"freight-desk"};
-    s.clerk={name:s===west?"Emi Soto":"Teo Barral",style:s===west?4:2,role:"local",x:s.desk.x-1.16,y:.14,z:s.desk.z,yaw:-2.68};
+    s.clerk={name:s===west?"Emi Soto":"Teo Barral",style:s===west?4:2,role:"local",x:s.desk.x-1.16,y:.077,z:s.desk.z,yaw:-2.68};
     s.berth={x:s.x-6.50,z:track(s.x-6.50)+1.85};
   }
   const engineShape={track:1.14,halfLength:3.26},vanShape={track:1.06,halfLength:2.88};
   const crosses=[-144,-72];
+  const gateOffset=7.85,gateSpan=7.15;
+  const gateZ=(g,side)=>g.z-side*(g.x===-72&&side===1?6.25:5.05);
   function saved(raw){
     const n=(v,limit)=>Number.isSafeInteger(v)&&v>=0?Math.min(v,limit):0;
     return {known:raw?.known===true,runs:n(raw?.runs,1000000),best:n(raw?.best,100),last:n(raw?.last,100),
@@ -73,7 +76,7 @@
         if(!g.warning||Math.abs(v.x-g.x)>6.1)continue;
         const d=(g.z-v.z)*Math.sign(uz);
         if(d<half+2.45||d>38)continue;
-        return Math.max(0,d-half-5.85);
+        return Math.max(0,d-half-Math.abs(gateZ(g,Math.sign(uz))-g.z)-.8);
       }return Infinity;
     }
     clearance(x,z){
@@ -96,8 +99,8 @@
       const deeper=o=>{const h=BayDriving.contact(q,o);return h&&h.depth>(BayDriving.contact(v,o)?.depth||0)+.00001;};
       if(deeper(this.engine)||deeper(this.van))return true;
       for(const g of this.gates)if(g.angle>.50)for(const side of [-1,1]){
-        const span=5.8*Math.sin(g.angle*Math.PI/2);
-        const arm={x:g.x+side*(6.45-span*.5),z:g.z-5.05*side,yaw:Math.PI/2,footprint:{track:.18,halfLength:span*.5+.12}};
+        const span=gateSpan*Math.cos((1-g.angle)*1.44);
+        const arm={x:g.x+side*(gateOffset-span*.5),z:gateZ(g,side),yaw:Math.PI/2,footprint:{track:.18,halfLength:span*.5+.12}};
         if(deeper(arm))return true;
       }
       return false;
@@ -162,5 +165,5 @@
       }
     }
   }
-  window.BayPortSpur={west,east,stations,station,pose,track,crosses,saved,Line};
+  window.BayPortSpur={west,east,stations,station,pose,track,crosses,gateOffset,gateSpan,gateZ,saved,Line};
 })();

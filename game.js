@@ -1203,7 +1203,7 @@
   Object.assign(spider,{plate:"LATE 83",softTop:save.starlite.roof,roofTarget:save.starlite.roof,caletaSeats:{driver:null,passenger:null}});
   const spiderPark=save.starlite.park;
   if(spiderPark&&fitsCar(spider,spiderPark.x,spiderPark.z,spiderPark.yaw)&&!cars.some(o=>o!==spider&&dist(o,spiderPark)<7&&BayDriving.contact({...spider,...spiderPark},o)))Object.assign(spider,spiderPark);
-  const fireHouse=BayEngineSeven.house,engine7=addCar("pumper","#a23e37",fireHouse.x,fireHouse.z,fireHouse.yaw);
+  const fireHouse=BayEngineSeven.house,engine7=addCar("pumper","#a23e37",fireHouse.x,fireHouse.z,fireHouse.yaw,null,0,"pumper@115.00,-59.20");
   Object.assign(engine7,BayEngineSeven.berth);
   engine7.serviceCar=true;engine7.plate="ENG 7";
   const company=new BayEngineSeven.Company(engine7,save.engineSeven),sevenJob={name:"Station Seven",id:"engine-seven",by:"Nel Baptiste"};let sevenPage=0;
@@ -1305,7 +1305,10 @@
     if(x> -103.5&&x< -99.6&&z>43&&z<59.2){const h=BayCountyVisits.stairFloor(x,z,feetY);if(h!=null)return h;}
     if(z>=414&&BayNorthCounty.land(x,z,-1))return BayNorthCounty.floor(x,z);
     if(x>395&&BayNorthCounty.islandLand(x,z))return BayNorthCounty.islandFloor(x,z);
-    if(z< -182&&BayMarlinField.land(x,z))return .14;
+    if(z< -179&&BayMarlinField.land(x,z))return BayMarlinField.surface(x,z);
+    if((x< -178||z< -157||z>174)&&BayCityEdge.vicinity(x,z)){
+      const edge=BayCityEdge.surface(x,z);if(edge!=null)return edge;
+    }
     if(Math.abs(x-carbon.pad.x)<6.13&&Math.abs(z-carbon.pad.z)<6.23)return carbon.apronY;
     const deck=jumps.deck(x,z);if(deck)return deck.base+jumps.elevation(deck,x,z);
     const yard=BayButtonwoodYard.surface(x,z);if(yard!=null)return yard;
@@ -1331,7 +1334,6 @@
     if(x>159.5)return .082;
     if(x>=151)return .076;
     const dx=Math.abs(x-nearestAxis(x)),dz=Math.abs(z-nearestAxis(z));
-    if((dx<6.9&&Math.abs(dz-8.3)<1.1)||(dz<6.9&&Math.abs(dx-8.3)<1.1))return .109;
     return Math.min(dx,dz)<7 ? .040 : .077;
   }
   function resetFeet(feetY){if(hero.down?.tumble)hero.down=null;swim=null;roofs.reset();motion.reset();hero.y=footLevel(hero.x,hero.z,feetY);}
@@ -8974,7 +8976,13 @@
       if(v===car){const drag=p.kind==="box"?.88:.96;v.vx*=drag;v.vz*=drag;v.speed*=drag;}
       lastHud=-10;
     }};
-  function curbsideAction(){return curbsideFree()?pavement.near(hero):null;}
+  function curbsideAction(){
+    const a=curbsideFree()?pavement.near(hero):null;
+    // The Marlin sidewalk is shared with Bea and Jules. Use the closer F prompt.
+    if(a?.kind==="box"&&(nearbyJobContact(a.p)||
+      (coffee.invited(hero)&&dist(hero,coffee.bea)<dist(hero,a.p))))return null;
+    return a;
+  }
   function curbsideHint(a){
     const fruit=a.p.kind==="crate";
     if(a.kind==="lift")return ["L",pavement.lift?"Setting it upright · "+Math.round(a.p.progress*100)+"%":"Hold to set the "+({board:"cinema sign",box:"news box",crate:"fruit crate"})[a.p.kind]+" upright"];

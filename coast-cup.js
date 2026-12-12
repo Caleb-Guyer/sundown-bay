@@ -4,7 +4,7 @@
   "use strict";
   const stripe={x:144,z:39.5,yaw:0,name:"Ocean timing stripe"};
   const grid={x:145.5,z:48,yaw:0,name:"Northbound grid · Ocean Drive"};
-  const desk={x:151.25,z:40.7,name:"Sol Motor Club · Timing stand"};
+  const desk={x:151.85,z:41.8,name:"Sol Motor Club · Timing stand"};
   const drivers=[
     {name:"Pili Ramos",number:7,kind:"hatch",paint:"#308b83",home:45.6,lane:2,top:18.1,power:7.5,grip:10.8},
     {name:"Vic Calder",number:4,kind:"coupe",paint:"#aa5343",home:52.6,lane:-1.6,top:22.8,power:8.8,grip:8.2}

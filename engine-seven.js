@@ -4,7 +4,7 @@
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
   const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
   const here=(o,x,z)=>BayDriving.world(o,x,z);
-  const house={x:115,z:-59.2,y:.096,yaw:-Math.PI/2,name:"Station Seven"};
+  const house={x:115,z:-58.3,y:.096,yaw:-Math.PI/2,name:"Station Seven"};
   const berth={...here(house,.74,0),yaw:house.yaw,name:house.name};
   const desk={...here(house,-3.45,2.6),kind:"engine-house",name:"Station Seven · Gantry Street"};
   const specs=[
@@ -13,7 +13,7 @@
     ["rope","Port Sol float chest","Teo Núñez",-113,-9.2,1,"The floats went up one after the other. Nobody’s on the pier now.","I owe your driver the prettiest green float in the harbor.",[1,.54,.92]]
   ];
   const calls=specs.map(([kind,title,owner,x,z,dir,first,thanks,initial])=>{
-    const site={x,z,y:.12,yaw:dir*Math.PI/2+Math.PI/2,kind,title,owner,first,thanks,initial};
+    const site={x,z,y:.06,yaw:dir*Math.PI/2+Math.PI/2,kind,title,owner,first,thanks,initial};
     const road={...here(site,0,-4.6),dir,yaw:dir*Math.PI/2};
     return {...site,road,safe:here(site,-3.3,-.45),start:here(site,1.95,-.42),stand:here(site,.1,-2.8)};
   });

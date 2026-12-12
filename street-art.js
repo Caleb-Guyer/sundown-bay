@@ -260,7 +260,7 @@
   function draw(view,t,camera,shadowPass=false) {
     for(const sig of signals) {
       if(near(camera,sig.x,sig.z,136)){
-        view.draw("signal-"+BayCrosswalk.lamps(sig,t),sig.x,.14,sig.z);
+        view.draw("signal-"+BayCrosswalk.lamps(sig,t),sig.x,.08,sig.z);
         BayCrosswalkArt.world(view,sig,BayCrosswalk.phase(sig,t),t);
       }
     }
@@ -270,7 +270,7 @@
       view.draw("street-cycle-"+pedal,cycle.x,.14,cycle.z,cycle.yaw);
     }
     if(near(camera,stand.x,stand.z,103)) {
-      view.draw("street-juice-cart",stand.x,.14,stand.z,stand.yaw);
+      view.draw("street-juice-cart",stand.x,.09,stand.z,stand.yaw);
       if(!seller.down){
         const reach=Math.round(Math.max(0,Math.sin(t*.84-.6))*3);
         view.draw("street-vendor-"+reach,seller.x,.15,seller.z,seller.yaw);

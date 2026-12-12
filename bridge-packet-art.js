@@ -181,8 +181,8 @@
   const boomReach=Math.hypot(-33.5-bowLoadZ-pivot.u,-1.55-pivot.s),dropU=-40.13;
   const dropYaw=Math.asin((dropU-pivot.u)/boomReach),dropS=pivot.s+boomReach*Math.cos(dropYaw);
   const mix=(a,b,t)=>a+(b-a)*t,smooth=(a,b,n)=>{const v=clamp((n-a)/(b-a),0,1);return v*v*(3-2*v);};
-  const headLevel=.54,palletLevel=.66,walkEnd=at(12,-52),trailLevel=BayCut.height(walkEnd.x,walkEnd.z);
-  const walk=[[-40-pierU,0,headLevel],[-44-pierU,2,headLevel],[-52-pierU,12,trailLevel]];
+  const headLevel=BayDrawbridge.iceDock.level,palletLevel=.66;
+  const walk=BayDrawbridge.landingWalk.map(([s,u,y])=>[u-pierU,s,y]);
   function slopedWalk(g){
     // Miter the dogleg so the planks meet at the Shell Levee approach with no exposed corner.
     const directions=walk.slice(1).map((v,i)=>{const dx=v[0]-walk[i][0],dz=v[1]-walk[i][1],len=Math.hypot(dx,dz);return {x:dz/len,z:-dx/len,len};});

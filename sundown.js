@@ -2787,7 +2787,7 @@
   function destination(g,p){
     const {x,z,yaw,side}=p,y=ground(p)+3.24;
     for(const leg of p.feet){
-      const low=ground(leg);
+      const low=ground(leg)-.12;
       g.box(leg.x,(y+low)/2,leg.z,.16,y-low,.16,"#847765",yaw);
     }
     const point=(u,v)=>[x+u*Math.cos(yaw)-.112*Math.sin(yaw),y+v,z-u*Math.sin(yaw)-.112*Math.cos(yaw)];
@@ -2907,7 +2907,7 @@
       g.box(p.x,y+2.99,p.z,3.5,.16,6.15,wood);
     }
     const {x,z,w,d}=wheel,y=ground(wheel);
-    g.box(x,y+.65,z,w,1.31,d,sea);
+    g.box(x,y+.59,z,w,1.43,d,sea);
     g.box(x,y+1.37,z,w+.1,.16,d+.14,cream);
     for(const side of [-1,1]){
       const axle=[x+side*1.72,y+10.5,z];
@@ -3160,9 +3160,24 @@
     const rank=points>=32?3:points>=14?2:points>=4?1:0;
     return {rank,name:ranks[rank],points,jobs,stunts,races:finishes.length,next:[4,14,32,null][rank]};
   }
-  function band(line,width,ink){return {line,width,ink,segments:line.slice(1).map((b,i)=>{
-    const a=line[i],d=gap(a,b);return {a,b,d,dx:(b.x-a.x)/d,dz:(b.z-a.z)/d};
-  })};}
+  function band(line,width,ink){
+    const segments=line.slice(1).map((b,i)=>{
+      const a=line[i],d=gap(a,b);return {a,b,d,dx:(b.x-a.x)/d,dz:(b.z-a.z)/d};
+    });
+    // Use the same mitred ends for the painted surface and tyre heights. Rounded
+    // distance tests alone put an invisible semicircle beyond each pit exit.
+    const last=segments.length-1,closed=line[0]===line.at(-1);
+    const normals=line.map((p,i)=>{
+      const a=segments[i===0?(closed?last:0):i-1],n=segments[i>last?(closed?0:last):i];
+      const dot=1+a.dx*n.dx+a.dz*n.dz;
+      return {x:(a.dz+n.dz)/dot,z:-(a.dx+n.dx)/dot};
+    });
+    for(const [i,s] of segments.entries()){
+      s.begin=normals[i].x*s.dx+normals[i].z*s.dz;
+      s.end=normals[i+1].x*s.dx+normals[i+1].z*s.dz;
+    }
+    return {line,width,ink,segments,normals};
+  }
   const bands=[band(access,3.7,"#ac9479"),band(asphalt,4.4,"#57595a"),band(clay,3.7,"#ad7956"),band(dirtAccess,2.9,"#ac9479"),
     band(pavedPit,3.3,"#82837a"),band(clayPit,3.2,"#be926e")];
   for(const [i,b] of bands.entries())b.lift=[.09,.14,.14,.065,.105,.08][i];
@@ -3181,8 +3196,15 @@
       x>=66-extra&&x<=98+extra&&z>=668-extra&&z<=685+extra;
     let best=pad?{lift:.045,ink:"#ad9a7f"}:null;
     for(const {b,s} of cells.get(cellKey(x,z))||[]){
-      const rx=x-s.a.x,rz=z-s.a.z,t=Math.min(s.d,Math.max(0,rx*s.dx+rz*s.dz));
-      if((!best||b.lift>best.lift)&&(rx-t*s.dx)**2+(rz-t*s.dz)**2<=(b.width+extra)**2)best=b;
+      if(best&&best.lift>=b.lift)continue;
+      const rx=x-s.a.x,rz=z-s.a.z,along=rx*s.dx+rz*s.dz;
+      if(extra){
+        const t=Math.min(s.d,Math.max(0,along));
+        if((rx-t*s.dx)**2+(rz-t*s.dz)**2<=(b.width+extra)**2)best=b;
+      }else{
+        const cross=rx*s.dz-rz*s.dx;
+        if(Math.abs(cross)<=b.width+1e-6&&along>=cross*s.begin-1e-6&&along<=s.d+cross*s.end+1e-6)best=b;
+      }
     }
     return best;
   }
@@ -3381,10 +3403,7 @@
     function mark(x,z,lift=.14){return [x,h(x,z)+lift,z];}
     for(const b of bands){
       const edges=b.line.map((p,i)=>{
-        const closed=b===bands[1]||b===bands[2],last=b.segments.length-1;
-        const a=b.segments[i===0?(closed?last:0):i-1],n=b.segments[i>last?(closed?0:last):i];
-        const dot=1+a.dx*n.dx+a.dz*n.dz;
-        const nx=(a.dz+n.dz)/dot,nz=-(a.dx+n.dx)/dot;
+        const {x:nx,z:nz}=b.normals[i];
         return [-1,0,1].map(k=>({x:p.x+k*b.width*nx,z:p.z+k*b.width*nz}));
       });
       for(let i=1;i<edges.length;i++){
@@ -3397,14 +3416,14 @@
       if(b!==bands[1]&&b!==bands[2])continue;
       if(b===bands[1])for(let i=0;i<b.segments.length;i++){
         if(i%7>=6)continue;
-        const s=b.segments[i],edge=(t,d)=>mark(s.a.x+t*s.dx+d*s.dz,s.a.z+t*s.dz-d*s.dx);
+        const s=b.segments[i];
         const next=b.segments[(i+1)%b.segments.length],side=Math.sign(s.dz*next.dx-s.dx*next.dz)||1;
-        const paint=(t,d)=>{const p=edge(t,side*d);p[1]+=.06;return p;};
-        paving(paint(0,3.82),paint(s.d,3.82),paint(s.d,4.42),paint(0,4.42),i%2?"#e8d8bd":"#a44f41");
+        const paint=(k,d)=>mark(b.line[k].x+side*d*b.normals[k].x,b.line[k].z+side*d*b.normals[k].z,b.lift+.028);
+        paving(paint(i,3.82),paint(i+1,3.82),paint(i+1,b.width),paint(i,b.width),i%2?"#e8d8bd":"#a44f41");
       }
       for(const [i,s] of b.segments.entries())if(i%7===3){
         const x=s.a.x+s.dz*(b.width+1.15),z=s.a.z-s.dx*(b.width+1.15);
-        g.box(x,h(x,z)+.34,z,.25,.66,.25,b===bands[1]?"#eaca94":"#e38e4d");
+        if(!surface(x,z,.35))g.box(x,h(x,z)+.27,z,.25,.80,.25,b===bands[1]?"#eaca94":"#e38e4d");
       }
     }
     for(let x=53;x<69;x+=2)for(let z=672;z<685;z+=1)paving(mark(x,z,.045),mark(x,z+1,.045),mark(x+2,z+1,.045),mark(x+2,z,.045),"#ad9a7f");
@@ -3423,21 +3442,31 @@
       }
       paving(stripe(bay.x-1.72,683.1),stripe(bay.x-1.72,683.22),stripe(bay.x+1.77,683.22),stripe(bay.x+1.77,683.1),paint);
     }
-    for(const e of [events[0],events[2]]){
-      const s=e.start,n=e.points[1],d=gap(s,n),nx=(n.z-s.z)/d,nz=(s.x-n.x)/d;
+    // The grid crosses the local curve, not a straight line to the next checkpoint.
+    for(const b of [bands[1],bands[2]]){
+      const s=b.line[3],n=b.normals[3],d=Math.hypot(n.x,n.z),nx=n.x/d,nz=n.z/d;
       for(let i=-4;i<4;i++)for(let j=0;j<2;j++){
-        const tile=(k,t)=>{const p=mark(s.x+nx*k-nz*t,s.z+nz*k+nx*t);p[1]+=.045;return p;};
+        const tile=(k,t)=>{const u=k*(b.width-.12)/4;return mark(s.x+nx*u-nz*t,s.z+nz*u+nx*t,b.lift+.045);};
         paving(tile(i,j*.53),tile(i,j*.53+.53),tile(i+1,j*.53+.53),tile(i+1,j*.53),(i+j)%2?"#eee5ca":"#303637");
       }
     }
-    const y=h(64,681);for(const x of [61,67])for(const z of [679,683])g.box(x,(h(x,z)+y+3)/2,z,.14,y+3-h(x,z),.14,"#746352");
-    g.box(64,y+3.05,681,6.8,.25,5.2,"#b76544");g.box(64,y+2.66,678.48,6.62,.55,.12,"#384d4c");
-    BayCutArt.signText(g,"PALMA",.07,"#f5d8a1",(u,v)=>[64+u,y+2.66+v,678.407]);
-    g.box(64,y+.44,682,3.3,.14,.75,"#957451");for(const x of [62.6,65.4])g.box(x,y+.22,682,.14,.44,.57,"#655541");
-    const grid=events[0].start,n=events[0].points[1],yaw=Math.atan2(n.x-grid.x,n.z-grid.z);
+    const top=Math.max(h(61,684),h(67,684))+3.16;
+    for(const x of [61,67])for(const z of [680,684]){
+      const bottom=h(x,z)-.08;
+      g.box(x,(bottom+top)/2,z,.14,top-bottom,.14,"#746352");
+    }
+    g.box(64,top+.05,682,6.8,.25,5.2,"#b76544");g.box(64,top-.34,679.48,6.62,.55,.12,"#384d4c");
+    BayCutArt.signText(g,"PALMA",.07,"#f5d8a1",(u,v)=>[64+u,top-.34+v,679.407]);
+    const seat=Math.max(h(62.6,683),h(65.4,683))+.57;
+    g.box(64,seat,683,3.3,.14,.75,"#957451");
+    for(const x of [62.6,65.4]){
+      const bottom=h(x,683)-.16;
+      g.box(x,(bottom+seat)/2,683,.14,seat-bottom,.57,"#655541");
+    }
+    const grid=events[0].start,n=bands[1].normals[3],yaw=Math.atan2(-n.z,n.x);
     const sx=Math.cos(yaw),sz=-Math.sin(yaw),roof=Math.max(h(grid.x+5*sx,grid.z+5*sz),h(grid.x-5*sx,grid.z-5*sz))+4.4;
     for(const side of [-1,1]){
-      const x=grid.x+side*5*sx,z=grid.z+side*5*sz,y=h(x,z);
+      const x=grid.x+side*5*sx,z=grid.z+side*5*sz,y=h(x,z)-.10;
       g.box(x,(y+roof)/2,z,.18,roof-y,.18,"#d9c8a6",yaw);
     }
     g.box(grid.x,roof,grid.z,10.3,.64,.28,"#42524c",yaw);
@@ -3452,7 +3481,7 @@
       c.strokeStyle=i<3?drivers[i].color:"#d2c6a5";c.lineWidth=.24;
       c.beginPath();c.moveTo(bay.x-1.73,678.4);c.lineTo(bay.x-1.73,683.2);c.lineTo(bay.x+1.73,683.2);c.lineTo(bay.x+1.73,678.4);c.stroke();
     }
-    c.fillStyle="#ba845d";c.fillRect(61,679,6,4);c.restore();
+    c.fillStyle="#ba845d";c.fillRect(61,680,6,4);c.restore();
   }
 
   function pitRoad(v,lane,bay,lead=1.7){
@@ -4249,6 +4278,14 @@
   const jail={id:"city-jail",kind:"institution",x:-79.95,z:-52,name:"County Jail · booking desk",place:"booking"};
   const island={id:"alcatraz",kind:"institution",x:418,z:59,name:"Alcatraz · visitors’ landing",place:"island"};
   const islandBody={x:437,z:70,rx:25,rz:16};
+  const islandSides=28,islandStep=2*Math.PI/islandSides,islandInner=.64;
+  // The shore and the plateau share the same faceted outline. In unit-ellipse
+  // space each segment has a constant slope along its own outward normal.
+  function islandRadius(x,z,margin=0){
+    const u=(x-islandBody.x)/(islandBody.rx-margin),v=(z-islandBody.z)/(islandBody.rz-margin);
+    const angle=(Math.floor(Math.atan2(v,u)/islandStep)+.5)*islandStep;
+    return (u*Math.cos(angle)+v*Math.sin(angle))/Math.cos(islandStep*.5);
+  }
   function trafficLoop(quarryRun){
     const ridge=roads[0][3],branch=quarryRun?roads[1][3]:roads[2][3];
     const spine=quarryRun?branch.slice(0,-1).concat(ridge.slice(5,-1).reverse()):ridge.slice(4,8).concat(branch.slice(0,-1));
@@ -4289,12 +4326,11 @@
   }
   function islandLand(x,z,r=0){
     return (x>=402+r&&x<=428-r&&Math.abs(z-56)<3.6-r)||
-      ((x-islandBody.x)/(islandBody.rx-r))**2+((z-islandBody.z)/(islandBody.rz-r))**2<=1;
+      (Math.abs(x-islandBody.x)<=islandBody.rx-r&&Math.abs(z-islandBody.z)<=islandBody.rz-r&&islandRadius(x,z,r)<=1+1e-8);
   }
   function islandFloor(x,z){
-    if(x<422&&Math.abs(z-56)<3.7)return .62;
-    const p=((x-437)/25)**2+((z-70)/16)**2;
-    return .62+3.9*Math.max(0,1-p);
+    const t=Math.min(1,islandRadius(x,z));
+    return t<islandInner?4.52-1.47*t/islandInner:.62+2.43*(1-t)/(1-islandInner);
   }
   const bands=["#98966e","#92976d","#849168","#89946a","#909368","#96946e"];
   const groves=[
@@ -4376,7 +4412,8 @@
     g.pole([board.x-.88,by+1.20,board.z+.33],[board.x-1.08,by+2.34,board.z+.33],.018,"#b5c0ad",5);
     for(let i=0;i<3;i++)g.box(board.x+.48+i*.026,by+.981+i*.008,board.z+.18,.46,.012,.27,"#dccb99");
     for(const [x,z,r] of [[183,627,3.8],[188,633,5],[192,629,3.6],[172,649,2.2]]){
-      const y=height(x,z);g.cyl(x,y+.9,z,r*.70,r,2.15,7,"#9c927a");g.cyl(x,y+2.23,z,r*.32,r*.72,1.1,7,"#b5ab91");
+      const y=height(x,z),low=Math.min(...cornerHeights(x,z,r*2,r*2))-.12,top=y+1.975;
+      g.cyl(x,(low+top)/2,z,r*.70,r,top-low,7,"#9c927a");g.cyl(x,y+2.23,z,r*.32,r*.72,1.1,7,"#b5ab91");
     }
     for(const x of [148.2,151.7,158.9,163]){const z=643.37,y=height(x,z);
       groundedBox(g,x,z,2.31,.12,y+2.17,"#576b66");
@@ -4708,7 +4745,7 @@
             const x=b.x-sn*back-side*cs*(w+3),z=b.z-cs*back+side*sn*(w+3);
             if(!roadsideClear(x,z,1.2)||pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+1.6)))continue;
             const y=height(x,z);
-            g.box(x,y+.83,z,.13,1.66,.13,"#8c826b");
+            g.box(x,y+.77,z,.13,1.78,.13,"#8c826b");
             g.box(x,y+1.72,z,1.18,.75,.10,"#efbe64",yaw);
             const face=(u,v)=>[x+u*side*cs-.058*sn,y+1.72+v,z-u*side*sn-.058*cs];
             g.quad(face(-.32,.27),face(-.05,.27),face(.32,0),face(.04,0),"#413f39");
@@ -4784,7 +4821,7 @@
           const seg=route.segments[i],offset=(w+.92)/seg.length;
           const x=a.x+t*seg.dx+seg.dz*offset,z=a.z+t*seg.dz-seg.dx*offset;
           if(roadsideClear(x,z,.35)&&!pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+1)))
-            g.box(x,height(x,z)+.47,z,.22,.95,.22,"#e0d7b9");
+            g.box(x,height(x,z)+.385,z,.22,1.12,.22,"#e0d7b9");
         }
       }
     }
@@ -4858,7 +4895,7 @@
     const base=height(s.x,s.z);
     for(const side of [-1,1]){
       const p=postAt(s,side),ground=height(p.x,p.z);
-      g.box(p.x,(base+boardTop+ground)/2,p.z,.17,base+boardTop-ground,.19,"#837559",s.yaw);
+      g.box(p.x,(base+boardTop+ground-.15)/2,p.z,.17,base+boardTop-ground+.15,.19,"#837559",s.yaw);
     }
     g.box(s.x,base+boardTop-s.height/2,s.z,boardWidth,s.height,.15,"#375e54",s.yaw);
   }
@@ -4888,7 +4925,9 @@
       view.drawPrint(key,plate,1,s.x,height(s.x,s.z),s.z,s.yaw);
     }
   }
-  const walls=[{x:-183,z:756,w:22,d:10},{x:-198,z:742,w:5,d:24},{x:-167,z:755,w:5,d:15}];
+  // Leave the whole outside shoulder clear through the bend below the prison.
+  const walls=[{x:-183,z:756,w:22,d:10},{x:-198,z:744.25,w:5,d:19.5},{x:-167,z:755,w:5,d:15}];
+  const towers=[[-193,745],[-159,752]];
   function buildings(g){
     for(const {x,z,w,d} of walls){
       const y=height(x,z),course=y+.26;
@@ -4898,7 +4937,7 @@
       g.box(x,(course+roof)/2,z,w,roof-course,d,"#b6a38a");
       g.box(x,roof+.14,z,w+.4,.28,d+.4,"#817f73");
     }
-    for(const x of [-193,-165])watchtower(g,x,height(x,745),745);
+    for(const [x,z] of towers)watchtower(g,x,height(x,z),z);
     for(const x of [150,161]){const z=646,y=height(x,z);groundedBox(g,x,z,8,5,y+3.24,"#bd8d65");g.box(x,y+3.38,z,9,.29,6,"#778882");}
   }
   const sheds=[{x:-106,z:605,w:11,d:6,h:3.8},{x:-91,z:612,w:6.4,d:4.8,h:2.8}];
@@ -4928,6 +4967,8 @@
         g.quad([x-w/2-.37,y+h,end],[x+w/2+.37,y+h,end],[x+w/2+.37,y+h+.83,z],[x-w/2-.37,y+h+.83,z],i?"#7c887c":"#9d6e58");
       }
       const front=z-d/2;
+      // Keep the shutters level and carry their sill down to the inclined apron.
+      groundedBox(g,x,front-.18,w*.48+.32,.40,y+.035,"#88765e");
       g.box(x,y+1.28,front-.04,w*.48,2.56,.11,i?"#687875":"#454c46");
       if(i)for(let n=0;n<5;n++)g.box(x,y+.36+n*.42,front-.109,w*.46,.045,.045,"#91a09a");
       if(!i){
@@ -4995,10 +5036,11 @@
   }
   const islandWalls=[{x:439,z:70,w:12,d:5},{x:448,z:73,w:3,d:8}];
   function islandModel(g){
-    for(let i=0;i<28;i++){
-      const angle=i*Math.PI/14,next=(i+1)*Math.PI/14;
-      const p=s=>[437+25*Math.cos(s),.62,70+16*Math.sin(s)],q=s=>[437+16*Math.cos(s),3.05,70+10.24*Math.sin(s)];
-      g.quad(p(angle),q(angle),q(next),p(next),"#acaa88");g.tri(q(angle),[437,4.52,70],q(next),"#8a926b");
+    const {x,z,rx,rz}=islandBody;
+    const p=s=>[x+rx*Math.cos(s),.62,z+rz*Math.sin(s)],q=s=>[x+rx*islandInner*Math.cos(s),3.05,z+rz*islandInner*Math.sin(s)];
+    for(let i=0;i<islandSides;i++){
+      const angle=i*islandStep,next=(i+1)*islandStep;
+      g.quad(p(angle),q(angle),q(next),p(next),"#acaa88");g.tri(q(angle),[x,4.52,z],q(next),"#8a926b");
     }
     g.box(415,.48,56,26,.28,7.2,"#a58a6e");for(let i=403;i<=426;i+=5)g.box(i,.16,54,.28,1.05,.28,"#715f4a");
     for(const b of islandWalls){const y=islandFloor(b.x,b.z);groundedBox(g,b.x,b.z,b.w,b.d,y+5.1,"#cec4a3");g.box(b.x,y+5.28,b.z,b.w+.4,.4,b.d+.4,"#936a59");}
@@ -5088,7 +5130,7 @@
         }
       }
       if(near(52,956.5,9))BayRidgeWatch.chart(c,frame.clock);
-      for(const [x,z] of [[-193,745],[-165,745]])if(near(x,z,9)){
+      for(const [x,z] of towers)if(near(x,z,9)){
         c.fillStyle="#536456";c.fillRect(x-1.1,z-2.8,4,3.7);c.fillStyle="#a88768";c.fillRect(x-2,z-1.85,4,3.7);
         c.fillStyle="#d1b98c";c.fillRect(x-2,z-.10,4,.20);
       }
@@ -5207,7 +5249,7 @@
     for(const dx of [-2.50,2.5])for(const dz of [-1.88,1.88]){
       const px=x+dx,pz=z+dz,ground=BayNorthCounty.height(px,pz);feet.push([px,ground,pz]);
       g.box(px,(deck+1.08+ground)/2,pz,.22,deck+1.08-ground,.22,wood);
-      g.box(px,ground+.12,pz,.52,.28,.52,"#aaa397");
+      g.box(px,ground+.055,pz,.52,.41,.52,"#aaa397");
     }
     for(const [a,b] of [[0,1],[2,3],[0,2],[1,3]]){
       const u=feet[a],v=feet[b];
@@ -5222,7 +5264,8 @@
     }
     for(const side of [-1,1]){
       g.box(x-2.75,deck+.51,z+side*.67,.12,1.03,.12,wood);
-      g.box(ladder.x+.27,(deck+1.04+ladder.base)/2,z+side*.32,.09,deck+1.04-ladder.base,.09,iron);
+      const foot=BayNorthCounty.height(ladder.x+.27,z+side*.32)-.06;
+      g.box(ladder.x+.27,(deck+1.04+foot)/2,z+side*.32,.09,deck+1.04-foot,.09,iron);
     }
     for(let h=.30;h<deck-ladder.base;h+=.30)g.box(ladder.x+.27,ladder.base+h,z,.11,.056,.69,"#d3b477");
     // A short corrugated roof shelters the radio. The rest of the deck is open to the sky.
@@ -5473,7 +5516,8 @@
   function nearest(x,z){
     return nearRoad(x,z)||closest(x,z,allSegments,Infinity);
   }
-  const area=p=>p.z>=414&&BayNorthCounty.land(p.x,p.z,-8)||p.z>177&&p.z<438&&p.x>67&&p.x<445&&(p.z>205||p.x>=138);
+  const approachEdge=gate.x-routes[0].halfWidth-1.55;
+  const area=p=>p.z>=414&&BayNorthCounty.land(p.x,p.z,-8)||p.z>177&&p.z<438&&p.x>67&&p.x<445&&(p.z>205||p.x>=approachEdge);
   const ellipse=(p,x,z,r)=>((x-p.x)/(p.rx-r))**2+((z-p.z)/(p.rz-r))**2<=1;
   const smooth=v=>{const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t);};
   function height(x,z){
@@ -5553,6 +5597,16 @@
   const halfDeck=length/2,railOffset=5.78;
   const at=(s,u)=>({x:center.x+sn*s+cs*u,z:center.z+cs*s-sn*u});
   function local(x,z){const dx=x-center.x,dz=z-center.z;return {s:dx*sn+dz*cs,u:dx*cs-dz*sn};}
+  // Both approaches bend away from the moving span. Locate the crossing arms
+  // on the approach shoulders, keeping the open lane centred on the road.
+  const causeway=BayCut.routes.find(r=>r.id==="causeway");
+  const gateWidth=causeway.halfWidth+.44;
+  const approach=sign=>{
+    const point=causeway.points[sign<0?1:4],p=local(point.x,point.z);
+    return p.u/(p.s-sign*halfDeck);
+  };
+  const southSlope=approach(-1),northSlope=approach(1);
+  const gateCenter=s=>s<0?(s+halfDeck)*southSlope:(s-halfDeck)*northSlope;
   const nearby=(x,z)=>x>136&&x<252&&z>208&&z<307;
   const site={...at(-16,7.3),id:"salt-creek",kind:"drawbridge",name:"Salt Creek Drawbridge"};
   const mouth={...at(0,61),kind:"bridge-channel",name:"Salt Creek channel marks"};
@@ -5560,8 +5614,11 @@
   const iceCounter={...at(-2.8,-39.4),name:"Leda Vale"};
   const iceBerth={...at(5.95,-39.4),yaw:heading+Math.PI/2},iceStep={...at(3.4,-39.4),y:.54,yaw:heading+Math.PI};
   const ladder={...at(4.7,-39.4),dock:iceDock,y:.54};
-  const planks=[[0,-40],[2,-44],[12,-52]];
-  const bankEnd=at(12,-52),bankHeight=BayCut.height(bankEnd.x,bankEnd.z);
+  // Stop the timber and its side ropes on the gravel shoulder. From there the
+  // walking route to the middle of Shell Levee follows the road surface itself.
+  const planks=[[0,-40],[2,-44],[7.5,-48.4],[12,-52]];
+  const bankEnd=at(...planks[2]),bankHeight=BayCut.height(bankEnd.x,bankEnd.z)+.018;
+  const landingWalk=planks.slice(0,3).map(([s,u],i)=>[s,u,i===2?bankHeight:iceDock.level]);
   function landingLevel(x,z,r=0){
     if(x<139||x>162||z<281||z>312)return null;
     const {s,u}=local(x,z);
@@ -5569,7 +5626,10 @@
     for(let i=1;i<planks.length;i++){
       const [a,b]=planks[i-1],[c,d]=planks[i],ds=c-a,du=d-b;
       const t=clamp(((s-a)*ds+(u-b)*du)/(ds*ds+du*du),0,1);
-      if(Math.hypot(s-a-ds*t,u-b-du*t)<=1.12-r)return i===1?.54:.54+(bankHeight-.54)*t;
+      if(Math.hypot(s-a-ds*t,u-b-du*t)<=1.12-r){
+        if(i===3)return BayCut.height(x,z);
+        return landingWalk[i-1][2]+(landingWalk[i][2]-landingWalk[i-1][2])*t;
+      }
     }
     return null;
   }
@@ -5670,8 +5730,8 @@
       const {s,u}=local(x,z);
       if(this.lift<=.012&&Math.abs(s)<halfDeck+r&&Math.abs(Math.abs(u)-railOffset)<.15+r)return false;
       if(this.phase==="road")return true;
-      if(Math.abs(u)>5.8+r)return true;
-      return !(this.gates>.35&&Math.abs(Math.abs(s)-13)<.22+r||this.lift>.012&&Math.abs(s)<halfDeck+r);
+      if(this.gates>.35&&Math.abs(Math.abs(s)-13)<.22+r&&Math.abs(u-gateCenter(s))<gateWidth+r)return false;
+      return !(this.lift>.012&&Math.abs(s)<halfDeck+r&&Math.abs(u)<=5.8+r);
     }
     waterOpenAt(x,z){
       return this.phase==="water"||!nearby(x,z)||Math.abs(local(x,z).u)>7.1;
@@ -5757,7 +5817,7 @@
       return this.reopen?"The gates are rising.":"Road seated. Release the gates.";
     }
   }
-  window.BayDrawbridge={center,site,mouth,iceDock,iceCounter,iceBerth,iceStep,ladder,landingLevel,scow,at,local,nearby,channel,heading,read,Crossing};
+  window.BayDrawbridge={center,site,mouth,iceDock,iceCounter,iceBerth,iceStep,ladder,landingLevel,landingWalk,gateCenter,gateWidth,scow,at,local,nearby,channel,heading,read,Crossing};
 })();
 
 ;
@@ -5953,7 +6013,10 @@
   }
   const waterY=z=>.025+.101*clamp((240-z)/12,0,1);
   // The timber landing ramps up on top of the dirt; its height belongs only to its boards.
-  const yardY=(x,z)=>floor(Math.min(x,206.5),z);
+  // The ridge's physics floor includes its paved ramp. Reusing it for the
+  // dirt or the intersecting highways would lay a second ramp on top.
+  const terrain=(x,z)=>z>=414?BayNorthCounty.height(x,z):floor(x,z);
+  const yardY=(x,z)=>terrain(Math.min(x,206.5),z);
   function clearing(g,p,ratio,col,lift,roadEdge){
     const rx=p.rx*ratio,rz=p.rz*ratio,steps=Math.ceil(2*rz/1.15);
     const slice=i=>{
@@ -6019,7 +6082,7 @@
   }
   function roadY(x,z){
     // Clear Ocean Drive's old lane paint until the approach itself rises past it.
-    const y=floor(x,z)+.014;
+    const y=terrain(x,z)+.014;
     return z<228?Math.max(y,.108):y;
   }
   function pointOn(p,n,h=0){
@@ -6041,9 +6104,16 @@
     return corners.sort((a,b)=>Math.atan2(a[1]-at.z,a[0]-at.x)-Math.atan2(b[1]-at.z,b[0]-at.x));
   })();
   function keyJunctionMesh(g){
-    const at=site().keys[1],vertex=([x,z])=>[x,roadY(x,z)+.049,z];
-    const mid=vertex([at.x,at.z]);for(let i=0;i<ridgeJunction.length;i++){
-      g.tri(mid,vertex(ridgeJunction[i]),vertex(ridgeJunction[(i+1)%ridgeJunction.length]),asphalt);
+    const at=site().keys[1],vertex=([x,z])=>[x,Math.max(terrain(x,z)+.044,floor(x,z)+.008),z];
+    const mid=vertex([at.x,at.z]);
+    for(let i=0;i<ridgeJunction.length;i++){
+      const a=ridgeJunction[i],b=ridgeJunction[(i+1)%ridgeJunction.length];
+      const steps=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/1.5);
+      let prev=vertex(a);
+      for(let j=1;j<=steps;j++){
+        const next=vertex([lerp(a[0],b[0],j/steps),lerp(a[1],b[1],j/steps)]);
+        g.tri(mid,prev,next,asphalt);prev=next;
+      }
     }
   }
   function keyJunctionMap(c,street){
@@ -6135,13 +6205,13 @@
         const south=arr.find(p=>p.z===258).s,north=arr.find(p=>p.z===272).s;
         const gaps=[[south,north]],eastGaps=[...gaps];
         function stationFor(localS){
-          const longitudinal=p=>span.local(...side(p,w+.16)).s;
+          const longitudinal=p=>span.local(...side(p,w+.34)).s;
           const i=arr.findIndex(p=>longitudinal(p)>=localS),a=arr[i-1],b=arr[i];
           return lerp(a.s,b.s,(localS-longitudinal(a))/(longitudinal(b)-longitudinal(a)));
         }
         eastGaps.push([stationFor(-20.2),stationFor(-11.95)],[arr.find(p=>p.z>=280).s,end]);
         for(const l of [-1,1]){
-          const cuts=l===1?eastGaps:gaps,n=l*(w+.16);
+          const cuts=l===1?eastGaps:gaps,n=l*(w+.34);
           const absent=s=>cuts.some(([a,b])=>s>a+1e-5&&s<b-1e-5);
           const edges=cuts.flat(),placed=stops.filter(s=>!absent(s)&&edges.every(e=>Math.abs(s-e)>.54)).concat(edges).sort((a,b)=>a-b);
           for(let j=0;j<placed.length;j++){
@@ -6179,14 +6249,15 @@
       }
     }
     if(highway){
-      for(const [x,z,label] of [[98,345,"SHELL"],[192,357,"CAMP"],[143.5,421,"NORTH CUT"]]){
-        const y=floor(x,z);
-        g.box(x,y+1.35,z,.16,2.7,.16,pine);
+      for(const [x,z,label] of [[108,364,"SHELL"],[188.55,360,"CAMP"],[143.5,421,"NORTH CUT"]]){
+        const y=terrain(x,z);
+        g.box(x,y+1.23,z,.16,2.94,.16,pine);
+        g.box(x,y-.04,z,.38,.28,.38,"#948872");
         g.box(x,y+2.7,z,4,.92,.13,"#365b54");
         for(const d of [-1,1])signText(g,label,.068,pale,(u,v)=>[x-d*u,y+2.7+v,z+d*.073]);
       }
-      const x=162,z=419,y=floor(x,z);
-      g.cyl(x,y+2.5,z,.62,.92,5,8,"#e1d2aa");g.cyl(x,y+4.9,z,.68,.70,.68,8,"#aa6048");
+      const x=162,z=419,y=terrain(x,z);
+      g.cyl(x,y+2.43,z,.62,.92,5.14,8,"#e1d2aa");g.cyl(x,y+4.9,z,.68,.70,.68,8,"#aa6048");
       g.cyl(x,y+5.5,z,.40,.50,.65,8,"#eaca80");g.cyl(x,y+5.97,z,.08,.68,.35,8,"#50635f");
       return;
     }
@@ -6316,10 +6387,15 @@
   function gateSign(g){
     const {x,z}=gate,y=floor(x,z),ang=-.22,cs=Math.cos(ang),sn=Math.sin(ang);
     const p=(u,v,d=0)=>[x+u*cs+d*sn,y+v,z-u*sn+d*cs];
-    face(g,ellipse(x-.71,z-.35,4.0,2.44,-.27,13,423,.18),"#aeaa7e",y+.010);
+    const pad=ellipse(x-.71,z-.35,4.0,2.44,-.27,13,423,.18);
+    face(g,pad,"#aeaa7e",y+.010);
+    for(let i=0;i<pad.length;i++){
+      const [ax,az]=pad[i],[bx,bz]=pad[(i+1)%pad.length];
+      g.quad([ax,y+.010,az],[bx,y+.010,bz],[bx,0,bz],[ax,0,az],"#969479");
+    }
     for(const dx of [-2.25,2.25]){
-      const a=p(dx,.0,.16),b=p(dx,3.22,.16);g.pole(a,b,.15,pine,5);
-      g.pole(p(dx,.17,.90),p(dx,1.55,.13),.08,"#8e8066",4);
+      const a=p(dx,-.18,.16),b=p(dx,3.22,.16);g.pole(a,b,.15,pine,5);
+      g.pole(p(dx,-.12,.90),p(dx,1.55,.13),.08,"#8e8066",4);
     }
     g.box(x,y+2.35,z,5.86,2.24,.20,"#887a60",ang);
     const board=(x1,x2,y1,y2,col,d)=>g.quad(p(x1,y1,d),p(x1,y2,d),p(x2,y2,d),p(x2,y1,d),col);
@@ -6366,7 +6442,7 @@
     const base=.18,eave=y+h.h,ridge=eave+h.rise,over=.46;
     face(g,ellipse(x+.8,z-.85,w*.65,d*.64,.02,12),"#978c70",y+.027);
     for(const xx of [left+.40,right-.40])for(const zz of [front+.40,back-.40])
-      g.box(xx,y+.16,zz,.36,.34,.36,"#948872");
+      g.box(xx,y+.12,zz,.36,.42,.36,"#948872");
     g.box(x,(y+base+eave)*.5,z,w,h.h-base,d,h.wall);
     // Board courses and several sun-bleached repairs vary by facade.
     for(let k=0;k<8;k++){
@@ -6468,7 +6544,7 @@
     }
     for(let i=0;i<3;i++){
       const point=at(i,0);
-      g.box(point[0],y+.11,point[2],.54,.23,.54,"#acaa91");
+      g.box(point[0],y+.07,point[2],.54,.31,.54,"#acaa91");
     }
   }
   function crate(g,x,y,z,w,d,h,col){
@@ -6792,6 +6868,7 @@
 (() => {
   "use strict";
   const span=BayCutArt.span,{half,yaw}=span,deck=2.168,angle=72*Math.PI/180;
+  const {gateCenter,gateWidth}=BayDrawbridge,armLength=gateWidth-.14;
   const steel="#48716c",green="#6c9789",light="#a4b6a1",dark="#374e4f",rubber="#424d4a";
   const ochre="#d5ae72",cream="#e5d8b1",silver="#9fa99d",concrete="#a39f8d";
   const pi=Math.PI,tau=2*pi,clamp=n=>Math.max(0,Math.min(1,n)),mix=(a,b,t)=>a+(b-a)*t;
@@ -6817,7 +6894,7 @@
   // Small interior boxes preserve the clear outside walkway around the rotated watch house.
   for(const s of [-17.84,-16.3,-14.74])block(blocks,11.12,s,2.45,2.45,0,5.28);
   block(camera,11.2,-16.27,5.82,6.15,4.54,5.66);
-  for(const sign of [-1,1])for(const s of [-13,13])block(blocks,sign*5.82,s,.34,.38,0,4.15);
+  for(const sign of [-1,1])for(const s of [-13,13])block(blocks,gateCenter(s)+sign*gateWidth,s,.34,.38,0,4.15);
   blocks.push({x:155.25,z:222.6,w:.16,d:.16,bottom:0,top:3.33,streetProp:true});
 
   const floorPlane=y=>(x,z)=>[x,y,z],sidePlane=u=>(s,y)=>[u,y,s],front=s=>(u,y)=>[u,y,s];
@@ -6932,8 +7009,8 @@
     }
     g.box(13.10,1.67,-16,.20,.36,8.02,concrete);
     for(const s of [-19.52,-12.48])for(const u of [7.66,12.82]){
-      g.box(u,.66,s,.37,2.14,.39,"#858875");
-      g.box(u,1.50,s,.59,.29,.55,concrete);
+      g.box(u,.715,s,.37,2.28,.39,"#858875");
+      g.box(u,1.70,s,.59,.29,.55,concrete);
     }
     for(const s of [-19.85,-12.15]){
       for(const u of [7.05,9.29,12.95])g.box(u,2.38,s,.084,1.06,.10,green);
@@ -6988,14 +7065,14 @@
   }
 
   function mast(g,side){
-    const s=-side*13,u=side*5.82,y=ground(u,s)+.030;
-    g.box(u,y+.12,s,.66,.24,.75,concrete);
+    const s=-side*13,u=gateCenter(s)+side*gateWidth,y=ground(u,s)+.030;
+    g.box(u,y-.13,s,.66,.74,.75,concrete);
     g.box(u,y+.76,s,.49,1.14,.51,"#8e9d93");
     g.box(u,y+1.32,s,.58,.11,.58,light);
-    const other=ground(-u,s)+.030;
-    g.box(-u,other+.11,s,.59,.22,.65,concrete);
-    g.box(-u,other+.72,s,.42,1.09,.46,"#8e9d93");
-    g.box(-u,other+1.27,s,.49,.10,.52,light);
+    const opposite=gateCenter(s)-side*gateWidth,other=ground(opposite,s)+.030;
+    g.box(opposite,other-.14,s,.59,.72,.65,concrete);
+    g.box(opposite,other+.72,s,.42,1.09,.46,"#8e9d93");
+    g.box(opposite,other+1.27,s,.49,.10,.52,light);
     g.cyl(u,y+2.09,s,.086,.10,1.58,7,"#769187");
     const face=(x,h,offset=0)=>[u+side*x,y+h,s-side*offset],p=(x,h)=>face(x,h,.26);
     g.box(u,y+2.71,s,1.04,.66,.33,dark);
@@ -7009,19 +7086,19 @@
     g.box(u,y+1.76,s,.72,.34,.11,cream);
     plate(g,(x,h)=>face(x,h,.064),"STOP",0,1.76,.032,"#794d46");
     const stop=-side*16;
-    const stripe=(x,z)=>[x,ground(x,z)+.057,z];
+    const stripe=(x,z)=>[x+gateCenter(z),ground(x+gateCenter(z),z)+.057,z];
     g.quad(stripe(side*.28,stop-.16),stripe(side*4.94,stop-.16),stripe(side*4.94,stop+.16),stripe(side*.28,stop+.16),cream);
   }
   function signal(g,id){
     for(const side of [-1,1]){
-      const s=-side*13,u=side*5.82,y=ground(u,s)+.030,greenLight=id==="green";
+      const s=-side*13,u=gateCenter(s)+side*gateWidth,y=ground(u,s)+.030,greenLight=id==="green";
       const p=(x,h)=>[u+side*x,y+h,s-side*.274];
       disc(g,p,greenLight?0:id==="a"?-.286:.286,greenLight?2.28:2.73,greenLight?.106:.157,greenLight?"#a8e1a4":"#ff7c63",12);
     }
   }
   function barrier(g){
     // The paired booms span the carriageway once the last road user clears.
-    const start=.10,end=5.68;
+    const start=.10,end=armLength;
     g.box((end+start)*.5,0,0,end-start,.17,.115,"#d8cbb0");
     g.box(-.32,0,0,.67,.28,.21,"#647f74");
     g.box(.015,0,0,.20,.27,.22,steel);
@@ -7039,6 +7116,7 @@
     model("cut-lift-distant",g=>{
       for(const bank of [-1,1])g.box(0,.92,bank*(half+.27),12.10,2.18,.73,"#8d9588");
       g.box(9.06,1.69,-16,8.24,.34,8.00,concrete);
+      for(const s of [-19.52,-12.48])for(const u of [7.66,12.82])g.box(u,.715,s,.37,2.28,.39,"#858875");
       g.box(11.12,2.60,-16.27,3.58,1.48,5.23,"#a97b61");
       g.box(11.12,3.83,-16.27,3.61,1.01,5.26,"#85a090");
       g.box(11.12,4.39,-16.27,4.32,.14,6.04,cream);
@@ -7067,7 +7145,7 @@
       const pin=span.at(0,-side*half),toward=yaw+(side<0?pi:0);
       view.draw(near?"cut-lift-leaf":"cut-lift-distant-leaf",pin.x,deck,pin.z,toward,-lift*angle);
       if(near)for(const shoulder of [-1,1]){
-        const u=shoulder*5.82,s=-side*13,p=span.at(u,s);
+        const s=-side*13,u=gateCenter(s)+shoulder*gateWidth,p=span.at(u,s);
         view.draw("cut-lift-barrier",p.x,ground(u,s)+1.24,p.z,yaw+(shoulder>0?pi:0),0,(1-gates)*1.43);
       }
     }
@@ -7133,11 +7211,11 @@
     }
     const go=roadSignal(bridge);
     for(const side of [-1,1]){
-      const s=-side*13,u=side*5.82;
-      line([[side*.28,-side*16],[side*4.94,-side*16]],.30,cream);
+      const s=-side*13,u=gateCenter(s)+side*gateWidth,stop=-side*16;
+      line([[gateCenter(stop)+side*.28,stop],[gateCenter(stop)+side*4.94,stop]],.30,cream);
       for(const shoulder of [-1,1]){
-        const base=shoulder*5.82,f=k=>base-shoulder*k*Math.cos((1-gates)*1.43);
-        line([[base,s],[f(5.68),s]],street?.17:.32,"#e0d1af");
+        const base=gateCenter(s)+shoulder*gateWidth,f=k=>base-shoulder*k*Math.cos((1-gates)*1.43);
+        line([[base,s],[f(armLength),s]],street?.17:.32,"#e0d1af");
         if(street)for(let x=.46;x<5.33;x+=.74)line([[f(x),s],[f(x+.31),s]],.18,"#a85c4e");
         rect(base-.31,s-.31,.62,.62,steel);
       }
@@ -7334,8 +7412,8 @@
   const boomReach=Math.hypot(-33.5-bowLoadZ-pivot.u,-1.55-pivot.s),dropU=-40.13;
   const dropYaw=Math.asin((dropU-pivot.u)/boomReach),dropS=pivot.s+boomReach*Math.cos(dropYaw);
   const mix=(a,b,t)=>a+(b-a)*t,smooth=(a,b,n)=>{const v=clamp((n-a)/(b-a),0,1);return v*v*(3-2*v);};
-  const headLevel=.54,palletLevel=.66,walkEnd=at(12,-52),trailLevel=BayCut.height(walkEnd.x,walkEnd.z);
-  const walk=[[-40-pierU,0,headLevel],[-44-pierU,2,headLevel],[-52-pierU,12,trailLevel]];
+  const headLevel=BayDrawbridge.iceDock.level,palletLevel=.66;
+  const walk=BayDrawbridge.landingWalk.map(([s,u,y])=>[u-pierU,s,y]);
   function slopedWalk(g){
     // Miter the dogleg so the planks meet at the Shell Levee approach with no exposed corner.
     const directions=walk.slice(1).map((v,i)=>{const dx=v[0]-walk[i][0],dz=v[1]-walk[i][1],len=Math.hypot(dx,dz);return {x:dz/len,z:-dx/len,len};});
@@ -9899,6 +9977,32 @@
     ||x>=12&&x<=182&&z>=-248&&z< -204;
   // A sixty-metre halo covers both lanes and the entire bank at the grid edge.
   const cells=new Map(),cellKey=(x,z)=>x+z*128;
+  // Use the same pavement outlines for wheels and feet as for the mesh.
+  // Index once, including the freight aprons, instead of scanning the loop.
+  const levels=new Map();
+  function addSurface(points,y){
+    const xs=points.map(p=>Math.floor(p.x/16)),zs=points.map(p=>Math.floor(p.z/16));
+    const face={points,y};
+    for(let x=Math.min(...xs);x<=Math.max(...xs);x++)for(let z=Math.min(...zs);z<=Math.max(...zs);z++){
+      const key=cellKey(x,z);if(!levels.has(key))levels.set(key,[]);levels.get(key).push(face);
+    }
+  }
+  for(const f of faces)if(f.material==="road"||f.material==="shoulder")addSurface(f.points,f.y);
+  function surface(x,z){
+    const local=levels.get(cellKey(Math.floor(x/16),Math.floor(z/16)));
+    if(!local)return null;
+    let height=null;
+    for(const f of local){
+      if(height>=f.y)continue;
+      const p=f.points;let inside=false;
+      for(let i=0,j=p.length-1;i<p.length;j=i++){
+        const a=p[i],b=p[j];
+        if((a.z>z)!==(b.z>z)&&x<(b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x)inside=!inside;
+      }
+      if(inside)height=f.y;
+    }
+    return height;
+  }
   for(const s of segments){
     const left=Math.floor((Math.min(s.a.x,s.b.x)-30)/32),right=Math.floor((Math.max(s.a.x,s.b.x)+30)/32);
     const bottom=Math.floor((Math.min(s.a.z,s.b.z)-30)/32),top=Math.floor((Math.max(s.a.z,s.b.z)+30)/32);
@@ -9947,7 +10051,7 @@
     for(const p of [...chain.reverse(),finish])if(distance(result.at(-1),p)>.02)result.push(node(p.x,p.z));
     return result;
   }
-  window.BayCityEdge={south,west,north,points,along,length,mesh,paint,closest,vicinity,land,route};
+  window.BayCityEdge={south,west,north,points,along,length,mesh,paint,closest,vicinity,land,route,surface,addSurface};
 })();
 
 ;
@@ -10131,6 +10235,8 @@
   function apronPoints(y){
     return [west(y.entry,-5.77),pt(y.wall-.1,y.z-12),pt(y.wall-.1,y.z+10),west(y.exit,-5.77),west(y.z,-5.77)];
   }
+  for(const yard of yards)BayCityEdge.addSurface(apronPoints(yard),.143);
+  BayCityEdge.addSurface([pt(-184.7,-131.8),pt(-180.8,-131.8),pt(-180.8,-119.2),pt(-184.7,-119.2)],.14);
   function mesh(g){
     g.box(dispatch.x,.075,-125.5,3.9,.13,12.6,"#8c8e80");
     for(const side of [-1,1])g.box(dispatch.x+side*1.55,.146,-129,.12,.018,5.8,"#d8c29b");
@@ -10492,10 +10598,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       block(x,z,sx+.35,sz+.35,h+(style==="house"?2.43:.70));
       f.box(0,h/2+.15,0,w,h,d,body);
       opaqueBuildings.push({x,y:h/2+.15,z,hw:sx/2-.05,hh:h/2-.05,hd:sz/2-.05,r:Math.hypot(sx,h,sz)/2});
-      f.box(0,.43,0,w+.26,.6,d+.25,trim);
+      f.box(0,.365,0,w+.26,.73,d+.25,trim);
     }
     if(style === "house") {
-      const y=h+.18, ridge=y+2.25, roof=pick(["#bd7567","#9b7c6d","#6d8e8e"]);
+      const y=h+.15, ridge=y+2.25, roof=pick(["#bd7567","#9b7c6d","#6d8e8e"]);
       const a=-w/2-.56,b=w/2+.56,k=d/2+.55;
       g.quad(f.at(a,y,k),f.at(b,y,k),f.at(b,ridge,0),f.at(a,ridge,0),roof);
       g.quad(f.at(a,ridge,0),f.at(b,ridge,0),f.at(b,y,-k),f.at(a,y,-k),roof);
@@ -10599,7 +10705,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function palm(x,z,height,angle) {
     const dx=Math.cos(angle), dz=Math.sin(angle);
-    const base=[x,.14,z], elbow=[x+dx*.24,height*.46,z+dz*.24];
+    const base=[x,0,z], elbow=[x+dx*.24,height*.46,z+dz*.24];
     const neck=[x+dx*.83,height*.89,z+dz*.83], crown=[x+dx*1.03,height,z+dz*1.03];
     g.pole(base,elbow,.25,"#997d65",7);
     g.pole(elbow,neck,.214,"#a78b6d",6);
@@ -10654,11 +10760,11 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function bench(x,z,across) {
     g.box(x,.75,z,across?2.3:.65,.16,across?.65:2.3,"#bc856a");
-    g.box(x+(across?0:.32),1.12,z+(across?.32:0),across?2.3:.12,.46,across?.12:2.3,"#d5a083");
-    for(const s of [-1,1]) g.box(x+(across?s*.78:0),.38,z+(across?0:s*.78),.16,.67,.17,"#697576");
+    g.box(x+(across?0:.32),1.08,z+(across?.32:0),across?2.3:.12,.54,across?.12:2.3,"#d5a083");
+    for(const s of [-1,1]) g.box(x+(across?s*.78:0),.35,z+(across?0:s*.78),.16,.70,.17,"#697576");
   }
   function umbrella(x,z,r,color) {
-    g.box(x,1.37,z,.085,2.75,.085,"#a88065");
+    g.box(x,1.52,z,.085,3.05,.085,"#a88065");
     for(let i=0;i<8;i++) {
       const a=i*Math.PI/4,b=a+Math.PI/4;
       g.tri([x,3.05,z],[x+r*Math.cos(a),2.58,z+r*Math.sin(a)],
@@ -10668,7 +10774,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
 
   // Keep the water in its own batch so the animated surface costs one draw call.
-  rect(-148,0,608,566,.005,"#aeb49b");
+  rect(-148,-19,608,604,.005,"#aeb49b");
   water.quad([207,-.15,-690],[207,-.15,208],[1187,-.15,208],[1187,-.15,-690],"#338c94");
   water.quad([196,-.15,208],[196,-.15,690],[1187,-.15,690],[1187,-.15,208],"#338c94");
   const coast=[];
@@ -10703,8 +10809,14 @@ window.buildBayCity = function buildBayCity(g,water) {
   const edge=BayCityEdge;
   for(const [i,c] of roads.entries()){
     const lo=edge.south[i].z,hi=c===144?182:edge.north[i].z,left=edge.west[i].x;
-    rect(c,(lo+hi)/2,14,hi-lo,.041,asphalt);
-    rect((left+151)/2,c,151-left,14,.043,asphalt);
+    // Each crossing belongs to one surface. Meet the east-west strip at the kerbs.
+    let from=lo;
+    for(const cross of roads){
+      rect(c,(from+cross-7)/2,14,cross-7-from,.041,asphalt);
+      from=cross+7;
+    }
+    rect(c,(from+hi)/2,14,hi-from,.041,asphalt);
+    rect((left+151)/2,c,151-left,14,.041,asphalt);
   }
   edge.mesh(g);
   BayCanalTraffic.mesh(g);
@@ -10713,13 +10825,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     dock.box(0,4.25,0,5,.86,.12,"#3d635b");sign(dock,y.name,0,4.25,.068,.087,"#f1dfb3");
   }
   // A readerboard on each approach sits on the verge, facing arriving traffic.
-  for(const [x,z,nz,label] of [[154,-160,1,"CANAL RD"],[134,181,-1,"PELICAN CUT"]]){
+  for(const [x,z,nz,label] of [[154,-160,1,"CANAL RD"],[133,178,-1,"PELICAN CUT"]]){
     const f=facade(x,z,0,nz);
     for(const u of [-1.35,1.35])f.box(u,1.03,0,.10,2.06,.12,"#899287");
     f.box(0,2.06,0,3.32,.78,.12,"#36645a");
     sign(f,label,0,2.06,.065,.063,"#f1e9d4");
   }
-  function stripeAlong(x,z,len,vertical,color,thick=.11,y=.105) {
+  function stripeAlong(x,z,len,vertical,color,thick=.11,y=.066) {
     rect(x,z,vertical?thick:len,vertical?len:thick,y,color);
   }
   for(const [index,road] of roads.entries()) {
@@ -10741,8 +10853,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       if((xx===144 || xx===0 || zz===-72) && !(xx===144 && zz===-144)&&!BayStreetArt.signals.some(s=>s.x===xx&&s.z===zz)){
       for(const s of [-1,1]){
         for(let j=-2;j<=2;j++){
-          rect(xx+j*2.25,zz+s*8.3,1.05,1.65,.125,"#c9c6b2");
-          if(xx!==144) rect(xx+s*8.3,zz+j*2.25,1.65,1.05,.127,"#c9c6b2");
+          rect(xx+j*2.25,zz+s*8.3,1.05,1.65,.063,"#c9c6b2");
+          if(xx!==144) rect(xx+s*8.3,zz+j*2.25,1.65,1.05,.063,"#c9c6b2");
         }
       }
     }
@@ -10757,13 +10869,13 @@ window.buildBayCity = function buildBayCity(g,water) {
   // Expansion joints, dropped kerbs and utility cuts follow a handful of real blocks.
   function curbRun(x,z1,z2,side){
     const inner=x+side*.27, outer=x+side*2.75;
-    g.quad([x,.041,z1],[x,.041,z2],[x,.145,z2],[x,.145,z1],"#a8a398");
-    rect((x+inner)/2,(z1+z2)/2,.27,z2-z1,.147,"#d3c1a5");
+    g.quad([x,.041,z1],[x,.041,z2],[x,.081,z2],[x,.081,z1],"#a8a398");
+    rect((x+inner)/2,(z1+z2)/2,.27,z2-z1,.089,"#d3c1a5");
     for(let z=z1+1.4;z<z2-.5;z+=3.9){
-      rect((x+outer)/2,z,Math.abs(outer-x),.029,.157,"#b8aa96");
+      rect((x+outer)/2,z,Math.abs(outer-x),.029,.098,"#b8aa96");
       if(Math.cos(z*2.1)>.76){
-        lineOnGround(inner,z+.1,inner+side*.56,z+.49,.029,.16,"#b6ab99");
-        lineOnGround(inner+side*.56,z+.49,inner+side*.86,z+.45,.023,.16,"#b6ab99");
+        lineOnGround(inner,z+.1,inner+side*.56,z+.49,.029,.098,"#b6ab99");
+        lineOnGround(inner+side*.56,z+.49,inner+side*.86,z+.45,.023,.098,"#b6ab99");
       }
     }
   }
@@ -10772,12 +10884,12 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   curbRun(-7,8.4,63.65,-1);curbRun(7,8.4,63.65,1);
   for(const [x,z,long] of [[137,-47.4,6],[151,12.1,4.7],[137,56,4.2]]){
-    rect(x+(x===137?-.13:.13),z,.24,long,.159,"#bf897b");
+    rect(x+(x===137?-.13:.13),z,.24,long,.103,"#bf897b");
   }
   function drain(x,z,side){
-    rect(x,z,.51,1.47,.089,"#39474e");
-    for(let j=0;j<6;j++)rect(x,z-.60+j*.24,.38,.064,.102,"#7e8885");
-    lineOnGround(x+.14*side,z+1.22,x+.26*side,z+1.51,.039,.093,"#928f76");
+    rect(x,z,.51,1.47,.054,"#39474e");
+    for(let j=0;j<6;j++)rect(x,z-.60+j*.24,.38,.064,.064,"#7e8885");
+    lineOnGround(x+.14*side,z+1.22,x+.26*side,z+1.51,.039,.057,"#928f76");
   }
   for(const z of [-62.2,-38,-10.4,11.1,35.5,61.8,83.3,119.8]){
     const even=(z>0 && z<62) || z===-38;
@@ -10785,12 +10897,12 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function asphaltPatch(x,z,w,d,angle){
     const ca=Math.cos(angle),sa=Math.sin(angle);
-    const p=(a,b)=>[x+w*a*ca-d*b*sa,.069,z+w*a*sa+d*b*ca];
+    const p=(a,b)=>[x+w*a*ca-d*b*sa,.050,z+w*a*sa+d*b*ca];
     const q=[p(-.5,-.24),p(-.29,-.51),p(.47,-.47),p(.52,.33),p(.22,.49),p(-.47,.42)];
     for(let i=1;i<q.length-1;i++)g.tri(q[0],q[i],q[i+1],"#424e58");
     for(let i=0;i<q.length;i++){
       const a=q[i],b=q[(i+1)%q.length];
-      lineOnGround(a[0],a[2],b[0],b[2],.048,.076,"#384750");
+      lineOnGround(a[0],a[2],b[0],b[2],.048,.056,"#384750");
     }
   }
   [[145.8,-37,2.2,7.6,-.03],[140.2,27.5,2.7,4.7,.13],[141.7,101,2.4,5.3,.05],
@@ -10799,19 +10911,19 @@ window.buildBayCity = function buildBayCity(g,water) {
   function utilityCover(x,z) {
     for(let i=0;i<12;i++){
       const a=i*Math.PI/6,b=(i+1)*Math.PI/6;
-      g.tri([x,.089,z],[x+.46*Math.cos(a),.089,z+.46*Math.sin(a)],
-        [x+.46*Math.cos(b),.089,z+.46*Math.sin(b)],"#697272");
+      g.tri([x,.058,z],[x+.46*Math.cos(a),.058,z+.46*Math.sin(a)],
+        [x+.46*Math.cos(b),.058,z+.46*Math.sin(b)],"#697272");
     }
     for(let i=-1;i<=1;i++){
-      lineOnGround(x-.28,z+i*.12,x+.27,z+i*.12,.034,.102,"#49555a");
-      lineOnGround(x+i*.12,z-.26,x+i*.12,z+.26,.027,.104,"#525e62");
+      lineOnGround(x-.28,z+i*.12,x+.27,z+i*.12,.034,.067,"#49555a");
+      lineOnGround(x+i*.12,z-.26,x+i*.12,z+.26,.027,.069,"#525e62");
     }
   }
   for(const p of [[146.4,-16],[140.5,35.6],[.8,61.6],[-141.6,-62],[-74.2,-134]]) utilityCover(...p);
 
   const E=[1,0],W=[-1,0],N=[0,1],S=[0,-1];
   function streetBlade(x,z,label,other) {
-    g.pole([x,.14,z],[x,3.62,z],.072,"#7f9290",5);
+    g.pole([x,0,z],[x,3.62,z],.072,"#7f9290",5);
     for(const [nx,nz,name,y,depth] of [[0,-1,label,3.28,.005],[1,0,other,3.59,0]]){
       const f=facade(x,z,nx,nz);
       f.box(0,y,0,2.48,.34,.085,"#557d70");
@@ -11064,7 +11176,9 @@ window.buildBayCity = function buildBayCity(g,water) {
 
   // A surf rental stand with three repaired boards lashed to its side.
   const rental=facade(171.2,10.7,-1,0);
-  rental.box(0,1.18,0,5.7,2.1,3.08,"#acbfa9");
+  rental.box(0,1.115,0,5.7,2.23,3.08,"#acbfa9");
+  rental.box(0,2.465,0,5.58,.50,2.96,"#486e75");
+  rental.box(3.68,.17,.71,1.94,.34,1.06,"#ae8767");
   rental.box(0,2.81,0,5.98,.21,3.62,"#e48a76");
   rental.box(0,2.98,0,5.72,.15,3.37,"#ecbd8c");
   rental.face(0,1.77,1.557,4.28,.85,"#486e75");
@@ -11084,7 +11198,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   // The roadside paper machines carry small painted mastheads and a coin slot.
   function paperBox(x,z,color,title){
     const f=facade(x,z,1,0);
-    f.box(0,.75,0,.80,1.2,.63,color);
+    f.box(0,.675,0,.80,1.35,.63,color);
     f.box(0,1.39,0,.84,.10,.70,"#c3b49b");
     f.face(0,.86,.327,.61,.52,"#566971");
     f.face(0,.89,.337,.41,.39,"#d7cbb0");
@@ -11430,7 +11544,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   port.camera(-1.5,-2.4,26.3,7.6,9.4,11.71);
   function container(x,z,length,alongX,hue,layer=0) {
-    const w=alongX?length:3.5,d=alongX?3.5:length, y=1.56+3.02*layer;
+    const w=alongX?length:3.5,d=alongX?3.5:length, y=1.56+3*layer;
     g.box(x,y,z,w,3,d,hue);
     const f=facade(x,z,alongX?0:1,alongX?1:0);
     for(let i=-length/2+1.1;i<length/2;i+=1.52) f.face(i,y,1.765,.12,2.6,"#8b9490");
@@ -11555,7 +11669,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   function powerPoles(points){
     for(let i=0;i<points.length;i++){
       const [x,z]=points[i],h=7.7+i%2*.35;
-      g.pole([x,.14,z],[x,h,z],.135,"#977c65",6);
+      g.pole([x,0,z],[x,h,z],.135,"#977c65",6);
       g.box(x,h-.34,z,2.20,.16,.17,"#997f68");
       for(const dx of [-.82,.82]) g.cyl(x+dx,h-.13,z,.11,.10,.29,5,"#9cafa4");
       if(i%3===0){
@@ -11580,11 +11694,11 @@ window.buildBayCity = function buildBayCity(g,water) {
   // Loading office pallet stacks and numbered seal marks are concentrated at the bays.
   for(const [x,z,levels] of [[-124.4,-62.0,2],[-120.6,-61.4,3],[-93.4,-61.2,2]]){
     for(let k=0;k<levels;k++){
-      const y=.18+k*.32;
+      const y=.155+k*.32;
       g.box(x,y,z,2.66,.13,1.75,"#ad8e71");
-      for(let j=0;j<3;j++)g.box(x+(j-1)*.80,y+.12,z,.53,.105,1.87,k%2?"#bc9875":"#caab84");
+      for(let j=0;j<3;j++)g.box(x+(j-1)*.80,y+.16,z,.53,.19,1.87,k%2?"#bc9875":"#caab84");
     }
-    block(x,z,2.70,1.89,.37+(levels-1)*.32);
+    block(x,z,2.70,1.89,.41+(levels-1)*.32);
   }
 
   // The far bank used to be scenery seen only from downtown. Its east face
@@ -11619,7 +11733,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   // setbacks and continuous gallery shadows stay legible at driving resolution.
   for(const [x,z,w,d,h] of [[-324,-233,16,21,17],[-310,-166,24,15,12],[-333,-74,15,17,24],
     [-327,7,26,18,13],[-307,159,17,23,17],[-242,225,24,15,10],[-163,253,17,20,14],
-    [-83,272,21,14,12],[14,252,19,16,9],[-172,-258,20,14,12],[-122,-269,18,15,18],[-30,-251,23,15,9],[67,-256,20,17,12]]){
+    [-83,272,21,14,12],[14,252,19,16,9],[-172,-258,20,14,12],[-312,-260,18,15,18],[-360,-141,23,15,9],[-348,-25,20,17,12]]){
     g.box(x,h/2,z,w,h,d,"#acb0a5");
     for(let y=2.4;y<h-.8;y+=3.25){
       g.box(x,y,z,w+.14,.85,d+.14,"#859796");
@@ -18694,7 +18808,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     for (let i=1;i<points.length-1;i++) g.tri(points[0],points[i],points[i+1],color);
   }
   function paint(g) {
-    for (const stripe of bars) meshPolygon(g,stripe.points.map(([x,z])=>[x,.134,z]),stripe.color);
+    for (const stripe of bars) meshPolygon(g,stripe.points.map(([x,z])=>[x,.063,z]),stripe.color);
   }
   function corners(fn) {
     for (const sx of sides) for (const sz of sides) fn(sx*corner,sz*corner,sx,sz);
@@ -19288,7 +19402,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   function draw(view,t,camera,shadowPass=false) {
     for(const sig of signals) {
       if(near(camera,sig.x,sig.z,136)){
-        view.draw("signal-"+BayCrosswalk.lamps(sig,t),sig.x,.14,sig.z);
+        view.draw("signal-"+BayCrosswalk.lamps(sig,t),sig.x,.08,sig.z);
         BayCrosswalkArt.world(view,sig,BayCrosswalk.phase(sig,t),t);
       }
     }
@@ -19298,7 +19412,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       view.draw("street-cycle-"+pedal,cycle.x,.14,cycle.z,cycle.yaw);
     }
     if(near(camera,stand.x,stand.z,103)) {
-      view.draw("street-juice-cart",stand.x,.14,stand.z,stand.yaw);
+      view.draw("street-juice-cart",stand.x,.09,stand.z,stand.yaw);
       if(!seller.down){
         const reach=Math.round(Math.max(0,Math.sin(t*.84-.6))*3);
         view.draw("street-vendor-"+reach,seller.x,.15,seller.z,seller.yaw);
@@ -23701,7 +23815,7 @@ window.buildBayCity = function buildBayCity(g,water) {
 /* The Boardwalk broadcast van packs this split-lid mobile record desk. Local +Z is the operator's side. */
 (() => {
   "use strict";
-  const pi=Math.PI,tau=2*pi,floor=.15,midX=155.72,midZ=114.48,heading=pi/2;
+  const pi=Math.PI,tau=2*pi,floor=.084,midX=155.72,midZ=114.48,heading=pi/2;
   const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),mix=(a,b,v)=>a+(b-a)*v;
   const wrap=(v,n)=>(v%n+n)%n,point=(x,y,z)=>({x:midX+z,y:floor+y,z:midZ-x});
   const name=s=>"airwaves-booth-"+s;
@@ -29309,7 +29423,10 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function pier(g,s,detail){
     const qs=decks[s.id];
-    qs.forEach((q,i)=>planking(g,s,q,s===key&&i===1,detail,s===key&&i===2));
+    // Marlin Field draws the club pontoon and gangway, including the gate
+    // markings and piles. Their rectangles here only extend the walkable deck.
+    const postal=s===marlin?qs.slice(0,4):qs;
+    postal.forEach((q,i)=>planking(g,s,q,s===key&&i===1,detail,s===key&&i===2));
     if(s===marlin){
       for(let x=211.15;x<=223.4;x+=4.04)for(const z of [-14.48,-12.32])pile(g,x,z,cityLevel(x)-.055,detail);
       for(const x of (detail?[223.72,227.23,230.76]:[223.72,230.76]))for(const z of [-15.36,-11.86])pile(g,x,z,.49,detail);
@@ -37934,7 +38051,7 @@ window.buildBayCity = function buildBayCity(g,water) {
 (() => {
   "use strict";
   const bay={x:133.75,z:-36.4,yaw:0,kind:"parking",name:"Room 14 guest parking"};
-  const crewBay={key:"marlin-crew-wagon",x:128,z:-57.5,yaw:Math.PI};
+  const crewBay={key:"marlin-crew-wagon",x:134,z:-59,yaw:Math.PI};
   const key="sundownBay.guestParking.v1",halfWidth=1.68,halfLength=3.42;
   const stop={x:bay.x,z:bay.z+halfLength+.12,w:1.70,d:.21,top:.27,bottom:0,streetProp:true};
   function inside(v){
@@ -46890,7 +47007,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
   }
   function podium(g){
-    g.box(0,.182,0,.60,.13,1.42,midnight);
+    g.box(0,.157,0,.60,.18,1.42,midnight);
     g.box(-.02,.641,0,.56,.86,1.41,sea);
     for(const z of [-.70,.70])g.box(-.018,.639,z,.54,.83,.052,"#a57d65");
     g.box(.273,.674,0,.039,.65,1.32,foam);
@@ -46954,7 +47071,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   function awning(g){
     const back=-1.65,edge=1.955;
     for(const z of [-2.25,2.25]){
-      g.box(back,.199,z,.243,.168,.244,"#aa9d84");
+      g.box(back,.169,z,.243,.228,.244,"#aa9d84");
       g.box(back,1.696,z,.099,2.84,.105,foam);
       g.box(back,1.63,z,.131,.077,.132,brass);
       g.pole([back,2.30,z],[.54,3.06,z],.038,iron,6);
@@ -63401,10 +63518,10 @@ window.buildBayCity = function buildBayCity(g,water) {
   site.customerWalk=[site.desk,site.handover.customer];
   const inside=(x,z,x0,x1,z0,z1)=>x>=x0&&x<=x1&&z>=z0&&z<=z1;
   function floor(x,z){
-    if(!inside(x,z,44.66,65.13,24.08,54.32))return null;
+    if(!inside(x,z,44.66,65,24.08,54.32))return null;
     if(inside(x,z,44.94,54.16,42.24,53.46))return .18;
-    const f=clamp(Math.min((65.13-x)/.96,(z-24.08)/.32,(54.32-z)/.32),0,1);
-    return .093+(slab-.093)*f;
+    const f=clamp(Math.min((65-x)/.90,(z-24.08)/.32,(54.32-z)/.32),0,1);
+    return .081+(slab-.081)*f;
   }
   const rect=(x,z,w,d,bottom,top)=>({x,z,w,d,bottom,top,streetProp:true});
   const parkingStart=24.825,parkingEnd=41.475;
@@ -63504,8 +63621,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     mark([[-.22,-.13],[.16,-.08],[.55,-.01],[.72,-.06],[.25,-.17],[-.12,-.28]],ink);
   }
   function paving(g,detail){
-    face(g,ground(slab-.005),54.85,originZ,20.38,30.63,c.concrete);
-    quad(g,[64.10,slab-.004,24.15],[65.15,.095,24.15],[65.15,.095,54.30],[64.10,slab-.004,54.30],c.concrete);
+    box(g,54.38,(slab-.005)/2,originZ,19.44,slab-.005,30.30,c.concrete);
+    quad(g,[64.10,slab-.004,24.15],[65,.083,24.15],[65,.083,54.30],[64.10,slab-.004,54.30],c.concrete);
     face(g,ground(slab+.001),49.28,33.15,8.97,16.77,c.shopFloor);
     if(detail){
       // Two concrete pours, expansion seams, old chalk and two welded trench grates.
@@ -63732,7 +63849,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     paving(g,detail);garage(g,detail);office(g,detail);roadside(g,detail);
   }
   function roadsideShell(g,closed){
-    face(g,ground(.14),54.85,39.17,20.42,30.36,c.concrete);
+    box(g,54.38,.07,39.17,19.44,.14,30.30,c.concrete);
+    quad(g,[64.10,.14,24.15],[65,.083,24.15],[65,.083,54.30],[64.10,.14,54.30],c.concrete);
     face(g,ground(.151),49.31,33.15,8.74,16.55,c.shopFloor);
     for(const z of bays)for(const k of [-1,1])face(g,ground(.15),54.10,z+2.10*k,4.08,.10,c.paper);
     for(const p of Object.values(display))for(const k of [-1,1])face(g,ground(.15),p.x,p.z+k*1.79,5.58,.082,c.cream);
@@ -66757,14 +66875,14 @@ window.buildBayCity = function buildBayCity(g,water) {
   const lotOutline=[[102.34,49.08],[104,48.30],[130.32,48.32],[133.65,50.08],[134.57,54.42],[134.39,60.30],
     [132.15,64.14],[105.09,64.19],[102.68,62.78]];
   function floor(x,z){
-    if(x<102.3||x>138.27||z<48.28||z>66.21)return null;
+    if(x<102.3||x>137||z<48.28||z>65)return null;
     if(x>133.60){
-      const a=clamp((x-133.60)/3.44,0,1),b=clamp((x-137.04)/1.23,0,1);
+      const a=clamp((x-133.60)/2.17,0,1),b=clamp((x-135.77)/1.23,0,1);
       if(z>=53.78+.80*a+.38*b&&z<=60.90-.96*a-.31*b)
-        return x>137.04?.168-.123*b:ground+.016*a;
+        return x>135.77?.147-.063*b:ground-.005*a;
     }
-    const ramp=(z-63.86)/2.34;
-    if(ramp>0&&ramp<1&&x>104.20+5.96*ramp&&x<108.63+5.20*ramp)return ground-.106*ramp;
+    const ramp=(z-63.86)/1.14;
+    if(ramp>0&&ramp<1&&x>104.20+2.90*ramp&&x<108.63+2.53*ramp)return ground-.068*ramp;
     let inside=false;
     for(let i=0,j=lotOutline.length-1;i<lotOutline.length;j=i++){
       const [a,b]=lotOutline[i],[u,v]=lotOutline[j];
@@ -66866,10 +66984,15 @@ window.buildBayCity = function buildBayCity(g,water) {
     crest(g,panel(130.95,2.31,52.13,2.31+pi),1.84,1.23,false);
   }
   function pavement(g,detail){
-    poly(g,lotOutline.map(([x,z])=>[x,ground-.008,z]),c.asphalt);
-    g.quad([133.60,.146,53.78],[137.04,.168,54.58],[137.04,.168,59.94],[133.70,.146,60.90],"#bdb4a1");
-    g.quad([137.04,.168,54.58],[138.27,.045,54.96],[138.27,.045,59.63],[137.04,.168,59.94],"#cdbfa9");
-    g.quad([104.2,.145,63.86],[108.63,.145,63.85],[113.83,.046,66.20],[110.16,.046,66.20],c.asphalt);
+    const top=ground-.008;
+    poly(g,lotOutline.map(([x,z])=>[x,top,z]),c.asphalt);
+    for(const [i,[x,z]] of lotOutline.entries()){
+      const [u,v]=lotOutline[(i+1)%lotOutline.length];
+      g.quad([x,0,z],[x,top,z],[u,top,v],[u,0,v],c.asphalt);
+    }
+    g.quad([133.60,.146,53.78],[135.77,.147,54.58],[135.77,.147,59.94],[133.70,.146,60.90],"#bdb4a1");
+    g.quad([135.77,.147,54.58],[137,.084,54.96],[137,.084,59.63],[135.77,.147,59.94],"#cdbfa9");
+    g.quad([104.2,.145,63.86],[108.63,.145,63.85],[111.16,.084,65],[107.10,.084,65],c.asphalt);
     face(g,floorPlane,pad.x,pad.z,8.65,3.98,c.repair,.001);
     chalkBox(g,pad.x,pad.z,8.22,3.82,c.line,1.01);
     for(const z of [56.35,58.05]){
@@ -67785,10 +67908,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     bounds(129.64,-90.55,.28,2.43,5.32,3.05),
     bounds(153.04,40.64,2.21,.15,2.42,1.15)];
   const yardOutline=[[105.50,-88.62],[106.35,-96.70],[110.06,-97.50],[129.65,-97.38],[132.45,-95.05],
-    [132.62,-89.24],[137.24,-87.00],[137.24,-81.92],[132.20,-80.54],[110.04,-79.28],[106.52,-79.45],[104.60,-82.83]];
-  const slipOutline=[[150.90,32.66],[159.22,32.40],[169.12,32.41],[179.18,31.80],[198.40,31.62],
+    [132.62,-89.24],[137,-87.00],[137,-81.92],[132.20,-80.54],[110.04,-79.28],[106.52,-79.45],[104.60,-82.83]];
+  const slipOutline=[[151,32.66],[159.22,32.40],[169.12,32.41],[179.18,31.80],[198.40,31.62],
     [203.63,32.66],[207.35,35.95],[209.07,40.37],[209.06,44.58],[206.78,47.86],[202.40,50.65],[196.71,50.50],
-    [189.11,50.40],[183.06,50.34],[175.15,48.04],[169.72,43.59],[164.69,39.63],[159.38,38.72],[150.90,38.49]];
+    [189.11,50.40],[183.06,50.34],[175.15,48.04],[169.72,43.59],[164.69,39.63],[159.38,38.72],[151,38.49]];
   function inside(shape,x,z){
     let hit=false;
     for(let i=0,j=shape.length-1;i<shape.length;j=i++){
@@ -67813,7 +67936,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function surface(x,z){
     if(x>=104&&x<=138&&z>=-98&&z<=-79&&inside(yardOutline,x,z))return .154;
-    if(x<150.9||x>225.2||z<31.5||z>54)return null;
+    if(x<151||x>225.2||z<31.5||z>54)return null;
     if(deck(x,z))return dock.level;
     if(x>204.2&&x<207.16&&Math.abs(z-dock.z)<dock.walkW/2)return mix(.29,dock.level,clamp((x-204.2)/2.80,0,1));
     if(onRamp(x,z))return level(x);
@@ -67956,6 +68079,13 @@ window.buildBayCity = function buildBayCity(g,water) {
     const heightAt=(p,d)=>[p[0],height(p[0])+d,p[1]];
     const poly=(ps,col)=>{
       const d=layer;layer+=.00009;
+      if(ps===yardOutline||ps===slipOutline){
+        for(const [i,a] of ps.entries()){
+          const b=ps[(i+1)%ps.length];
+          if(Math.min(a[0],b[0])>205)continue; // keep the submerged launch clear
+          g.quad(heightAt(a,d),heightAt(b,d),[b[0],0,b[1]],[a[0],0,a[1]],col);
+        }
+      }
       if(!split){polygon(g,ps.map(p=>heightAt(p,d)),col);return;}
       const lo=Math.min(...ps.map(p=>p[0])),hi=Math.max(...ps.map(p=>p[0]));
       let left=lo-1;
@@ -70360,7 +70490,7 @@ window.buildBayCity = function buildBayCity(g,water) {
 (() => {
   "use strict";
   const tau=2*Math.PI,clamp=x=>Math.max(0,Math.min(1,x));
-  const waterY=.072,castY=.134,views=new WeakMap(),shapes=new WeakMap(),hardware=new Map();
+  const waterY=.072,castY=.055,views=new WeakMap(),shapes=new WeakMap(),hardware=new Map();
   const leaves=[
     [-.26,-.38,.47,.19],[-.14,-.26,2.3,.13],[.11,-.32,1.74,.18],[.24,-.22,-.86,.14],
     [-.21,-.04,1.8,.16],[.04,-.12,-.54,.21],[.27,.05,1.30,.18],[-.30,.15,.24,.17],
@@ -74338,12 +74468,12 @@ window.buildBayCity = function buildBayCity(g,water) {
   const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
   // The attendant's counter is on the sidewalk side of each stand.
   const sites=[
-    ["ocean","box",150.02,-10.9,-1.57,153.30,-9.8,"Luz Mena",3],
-    ["luna","board",6.75,49.1,-1.40,9.02,48.05,"Art Flores",1],
-    ["mercado","crate",-45.2,-137.35,3.10,-43.8,-134.2,"Noé Parra",4],
-    ["boardwalk","crate",150.6,92.1,-1.52,154.2,92.7,"Bibi Parra",5],
-    ["palms","box",-77.95,-96.3,1.48,-81.5,-97.0,"Vic Ames",0],
-    ["marquee","board",137.78,17.5,1.45,135.5,19.0,"Rafa Lobo",2]
+    ["ocean","box",151.55,-11.78,-1.57,153.30,-9.8,"Luz Mena",3],
+    ["luna","board",7.65,49.1,-1.40,9.02,48.05,"Art Flores",1],
+    ["mercado","crate",-45.2,-136.35,3.10,-43.8,-134.2,"Noé Parra",4],
+    ["boardwalk","crate",151.66,92.1,-1.52,154.2,92.7,"Bibi Parra",5],
+    ["palms","box",-79.58,-96.3,1.48,-81.5,-97.0,"Vic Ames",0],
+    ["marquee","board",136.38,17.5,1.45,135.5,19.0,"Rafa Lobo",2]
   ];
   const kinds={
     box:{height:1.13,depth:.28,r:.42,mass:.29,threshold:3.3,stock:4,bit:"paper"},
@@ -74492,7 +74622,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     near(hero){
       const nearBit=this.bits.filter(b=>b.rest&&!b.carrier&&gap(hero,b)<1.75).sort((a,b)=>gap(hero,a)-gap(hero,b))[0];
-      const prop=this.props.find(p=>gap(hero,p)<2.32);
+      const prop=this.props.find(p=>gap(hero,p)<(p.kind==="box"&&p.phase==="upright"&&!this.hand?2.1:2.32));
       if(this.hand)return {kind:prop===this.hand.p&&prop.phase==="upright"?"return":"carry",p:this.hand.p};
       if(prop?.phase==="down"||prop?.phase==="lifting"&&this.lift===prop)return {kind:"lift",p:prop};
       if(nearBit)return {kind:"pick",p:nearBit.p,b:nearBit};
@@ -76588,7 +76718,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
   const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
   const here=(o,x,z)=>BayDriving.world(o,x,z);
-  const house={x:115,z:-59.2,y:.096,yaw:-Math.PI/2,name:"Station Seven"};
+  const house={x:115,z:-58.3,y:.096,yaw:-Math.PI/2,name:"Station Seven"};
   const berth={...here(house,.74,0),yaw:house.yaw,name:house.name};
   const desk={...here(house,-3.45,2.6),kind:"engine-house",name:"Station Seven · Gantry Street"};
   const specs=[
@@ -76597,7 +76727,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     ["rope","Port Sol float chest","Teo Núñez",-113,-9.2,1,"The floats went up one after the other. Nobody’s on the pier now.","I owe your driver the prettiest green float in the harbor.",[1,.54,.92]]
   ];
   const calls=specs.map(([kind,title,owner,x,z,dir,first,thanks,initial])=>{
-    const site={x,z,y:.12,yaw:dir*Math.PI/2+Math.PI/2,kind,title,owner,first,thanks,initial};
+    const site={x,z,y:.06,yaw:dir*Math.PI/2+Math.PI/2,kind,title,owner,first,thanks,initial};
     const road={...here(site,0,-4.6),dir,yaw:dir*Math.PI/2};
     return {...site,road,safe:here(site,-3.3,-.45),start:here(site,1.95,-.42),stand:here(site,.1,-2.8)};
   });
@@ -78715,7 +78845,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   "use strict";
   const stripe={x:144,z:39.5,yaw:0,name:"Ocean timing stripe"};
   const grid={x:145.5,z:48,yaw:0,name:"Northbound grid · Ocean Drive"};
-  const desk={x:151.25,z:40.7,name:"Sol Motor Club · Timing stand"};
+  const desk={x:151.85,z:41.8,name:"Sol Motor Club · Timing stand"};
   const drivers=[
     {name:"Pili Ramos",number:7,kind:"hatch",paint:"#308b83",home:45.6,lane:2,top:18.1,power:7.5,grip:10.8},
     {name:"Vic Calder",number:4,kind:"coupe",paint:"#aa5343",home:52.6,lane:-1.6,top:22.8,power:8.8,grip:8.2}
@@ -78979,7 +79109,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function road(g){
     for(let i=0;i<18;i++)for(let j=0;j<2;j++)if((i+j)%2===0)g.box((i-8.5)*.64,.012,(j-.5)*.29,.62,.009,.27,cream);
-    for(const side of [-1,1]){g.box(6.4*side,.12,0,.46,.22,.53,ink);g.box(6.4*side,.45,0,.15,.55,.15,red);g.box(6.4*side,.66,0,.15,.09,.15,cream);}
+    for(const side of [-1,1]){g.box(7.5*side,.14,0,.46,.22,.53,ink);g.box(7.5*side,.45,0,.15,.55,.15,red);g.box(7.5*side,.66,0,.15,.09,.15,cream);}
   }
   function corner(g){
     for(const x of [-.82,.82]){
@@ -79398,18 +79528,21 @@ window.buildBayCity = function buildBayCity(g,water) {
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
   function bend(x,a,b){const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u);}
   function track(x){
-    return -126.4-6.9*bend(x,-134,-122)+4.4*bend(x,-99,-87)-10.1*bend(x,-80,-61);
+    // Keep the switch clear of the intersection and the dock behind the curb.
+    return -126.4-6.9*bend(x,-134,-122)+4.4*bend(x,-99,-87)-9.6*bend(x,-70,-55);
   }
   function pose(x){return {x,z:track(x),yaw:Math.atan2(1,(track(x+.03)-track(x-.03))/.06)};}
   const west={id:"shed",name:"Port Sol cold store",x:-170,freight:"Block ice"},east={id:"market",name:"Mercado team track",x:-49,freight:"Empty ice boxes"};
   const stations=[west,east];
   for(const s of stations){
     s.desk={x:s.x+.3,z:track(s.x)+2.75,name:s.name+" · Port Sol Belt",kind:"freight-desk"};
-    s.clerk={name:s===west?"Emi Soto":"Teo Barral",style:s===west?4:2,role:"local",x:s.desk.x-1.16,y:.14,z:s.desk.z,yaw:-2.68};
+    s.clerk={name:s===west?"Emi Soto":"Teo Barral",style:s===west?4:2,role:"local",x:s.desk.x-1.16,y:.077,z:s.desk.z,yaw:-2.68};
     s.berth={x:s.x-6.50,z:track(s.x-6.50)+1.85};
   }
   const engineShape={track:1.14,halfLength:3.26},vanShape={track:1.06,halfLength:2.88};
   const crosses=[-144,-72];
+  const gateOffset=7.85,gateSpan=7.15;
+  const gateZ=(g,side)=>g.z-side*(g.x===-72&&side===1?6.25:5.05);
   function saved(raw){
     const n=(v,limit)=>Number.isSafeInteger(v)&&v>=0?Math.min(v,limit):0;
     return {known:raw?.known===true,runs:n(raw?.runs,1000000),best:n(raw?.best,100),last:n(raw?.last,100),
@@ -79466,7 +79599,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(!g.warning||Math.abs(v.x-g.x)>6.1)continue;
         const d=(g.z-v.z)*Math.sign(uz);
         if(d<half+2.45||d>38)continue;
-        return Math.max(0,d-half-5.85);
+        return Math.max(0,d-half-Math.abs(gateZ(g,Math.sign(uz))-g.z)-.8);
       }return Infinity;
     }
     clearance(x,z){
@@ -79489,8 +79622,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       const deeper=o=>{const h=BayDriving.contact(q,o);return h&&h.depth>(BayDriving.contact(v,o)?.depth||0)+.00001;};
       if(deeper(this.engine)||deeper(this.van))return true;
       for(const g of this.gates)if(g.angle>.50)for(const side of [-1,1]){
-        const span=5.8*Math.sin(g.angle*Math.PI/2);
-        const arm={x:g.x+side*(6.45-span*.5),z:g.z-5.05*side,yaw:Math.PI/2,footprint:{track:.18,halfLength:span*.5+.12}};
+        const span=gateSpan*Math.cos((1-g.angle)*1.44);
+        const arm={x:g.x+side*(gateOffset-span*.5),z:gateZ(g,side),yaw:Math.PI/2,footprint:{track:.18,halfLength:span*.5+.12}};
         if(deeper(arm))return true;
       }
       return false;
@@ -79555,7 +79688,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
     }
   }
-  window.BayPortSpur={west,east,stations,station,pose,track,crosses,saved,Line};
+  window.BayPortSpur={west,east,stations,station,pose,track,crosses,gateOffset,gateSpan,gateZ,saved,Line};
 })();
 
 ;
@@ -79644,14 +79777,21 @@ window.buildBayCity = function buildBayCity(g,water) {
     g.pole([-.095,0,0],[.095,0,0],.345,rubber,12);g.pole([-.105,0,0],[.105,0,0],.258,"#636664",10);
     g.box(0,0,.095,.226,.062,.21,rust);
   }
+  // Street running uses an embedded rail. Drop the stock along with the
+  // railhead so neither wheels nor ties float above the paving.
+  function railHeight(x,z){
+    const clear=Math.min(Math.abs(x+144)-7.7,Math.abs(x+72)-7.7,z+135.4);
+    return .065+.078*Math.min(1,Math.max(0,clear/2));
+  }
   function groundTrack(g,start,end){
     for(let x=start;x<end-.001;x+=1.15){
       const b=Math.min(x+1.15,end),p=R.pose((x+b)*.5),length=(b-x)/Math.sin(p.yaw);
-      if(R.crosses.every(v=>Math.abs(p.x-v)>7.0))g.box(p.x,.123,p.z,2.01,.060,.20,"#896d56",p.yaw);
-      else g.box(p.x,.094,p.z,2.44,.10,length+.015,"#7c7666",p.yaw);
+      const y=railHeight(p.x,p.z);
+      if(y>.12)g.box(p.x,y-.068,p.z,2.01,.086,.20,"#896d56",p.yaw);
+      else g.box(p.x,y-.047,p.z,2.44,.065,length+.015,"#7c7666",p.yaw);
       for(const q of [-.74,.74]){
         const offX=Math.cos(p.yaw)*q,offZ=-Math.sin(p.yaw)*q;
-        g.box(p.x+offX,.169,p.z+offZ,.088,.076,length+.035,"#87908a",p.yaw);
+        g.box(p.x+offX,y-.025,p.z+offZ,.088,.05,length+.035,"#87908a",p.yaw);
       }
     }
   }
@@ -79665,7 +79805,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     g.box(0,1.01,0,.39,.47,.39,green);
   }
   function arm(g){
-    g.box(2.84,0,0,5.72,.135,.10,cream);for(let i=0;i<5;i++)g.box(.65+i*1.05,0,0,.43,.142,.111,red);
+    g.box(R.gateSpan/2,0,0,R.gateSpan,.135,.10,cream);for(let i=0;i<6;i++)g.box(.65+i*1.15,0,0,.43,.142,.111,red);
   }
   function board(g){
     for(const x of [-.38,.38]){g.box(x,.65,0,.07,1.30,.09,green);g.box(x,.07,0,.23,.08,.32,iron);}
@@ -79679,8 +79819,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     for(let i=0;i<4;i++){const x=-181+i*35;if(!see({x:x+17.5,z:R.track(x)},142))continue;
       const k="belt/track"+i;model(k,g=>groundTrack(g,x,Math.min(-42,x+35)));list.push([k,0,0,0]);}
     for(const s of [R.west,R.east])if(see(s.desk,100)){
-      model("belt/board",board);list.push(["belt/board",s.desk.x,.13,s.desk.z+.64,Math.PI]);
-      model("belt/dock",g=>{g.box(0,.36,0,5.22,.48,1.12,"#856e56");for(let i=0;i<13;i++)g.box(-2.39+i*.40,.628,0,.375,.075,1.18,i%2?"#ac926c":"#a18a68");
+      model("belt/board",board);list.push(["belt/board",s.desk.x,.065,s.desk.z+.64,Math.PI]);
+      model("belt/dock",g=>{g.box(0,.32,0,5.22,.56,1.12,"#856e56");for(let i=0;i<13;i++)g.box(-2.39+i*.40,.628,0,.375,.075,1.18,i%2?"#ac926c":"#a18a68");
         g.box(0,.57,-.59,5.2,.10,.04,gold);});
       list.push(["belt/dock",s.berth.x,0,s.berth.z+.48,0]);
       model("belt/gantry",g=>{
@@ -79695,11 +79835,11 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
     }
     for(const g of r.gates)if(see(g,115))for(const side of [-1,1]){
-      const x=g.x+side*6.45,z=g.z-side*5.05,yaw=side>0?Math.PI:0;
-      model("belt/pole",pole);model("belt/arm",arm);list.push(["belt/pole",x,.12,z,yaw]);
+      const x=g.x+side*R.gateOffset,z=R.gateZ(g,side),yaw=side>0?Math.PI:0;
+      model("belt/pole",pole);model("belt/arm",arm);list.push(["belt/pole",x,.065,z,yaw]);
       list.push(["belt/arm",x,1.14,z,yaw,0,(1-g.angle)*1.44]);
       if(g.warning){const sign=Math.floor(t*2.4)%2?1:-1;model("belt/red",m=>m.box(0,0,0,.28,.24,.05,"#ff5a3f"));
-        list.push(["belt/red",x-side*sign*.266,2.25,z-side*.177,yaw]);}
+        list.push(["belt/red",x-side*sign*.266,2.195,z-side*.177,yaw]);}
     }
     if(!see(r.engine,145)&&!see(r.van,145))return;
     model("belt/nine",engine);model("belt/van",van);model("belt/wheel",wheel);
@@ -79713,7 +79853,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     for(const [p,key,axle] of [[r.engine,"belt/nine",1.83],[r.van,"belt/van",1.72]]){
       list.push([key,p.x,.07,p.z,p.yaw]);if(!see(p,58))continue;
       for(const d of [-axle,axle])for(const side of [-.76,.76]){
-        const q=BayDriving.world(p,side,d);list.push(["belt/wheel",q.x,.50,q.z,p.yaw,r.wheels]);}
+        const q=BayDriving.world(p,side,d);list.push(["belt/wheel",q.x,railHeight(q.x,q.z)+.345,q.z,p.yaw,r.wheels]);}
     }
     model("belt/empty",m=>load(m,false));list.push(["belt/empty",r.van.x,.07,r.van.z,r.van.yaw]);
     model("belt/ice",m=>load(m,true));
@@ -79736,7 +79876,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(visible(px(st.desk.x),py(st.desk.z),s+1)){c.fillStyle=deep;c.fillRect(px(st.desk.x-.50),py(st.desk.z+.74),s,.20*s);}
       }
       for(const g of r.gates)for(const sign of [-1,1]){
-        const x=px(g.x+sign*6.45),y=py(g.z-sign*5.05),span=Math.cos((1-g.angle)*1.44)*5.72*s;
+        const x=px(g.x+sign*R.gateOffset),y=py(R.gateZ(g,sign)),span=Math.cos((1-g.angle)*1.44)*R.gateSpan*s;
         if(!visible(x-sign*span*.5,y,span*.5+Math.max(2,.23*s)+1))continue;
         c.strokeStyle=cream;c.lineWidth=Math.max(1,.16*s);c.beginPath();c.moveTo(x,y);c.lineTo(x-sign*span,y);c.stroke();
         c.fillStyle=g.warning?"#e25b45":green;c.beginPath();c.arc(x,y,Math.max(2,.23*s),0,Math.PI*2);c.fill();
@@ -79769,9 +79909,9 @@ window.buildBayCity = function buildBayCity(g,water) {
 (() => {
   "use strict";
   const sites=[
-    {id:"marlin",stand:"ocean",x:150.65,z:-17.0,yaw:-Math.PI/2,start:3,label:"Marlin",ink:"#c66849",voice:"Hey! The blue top came off. Hit the button by my paper stand!"},
-    {id:"luna",stand:"luna",x:6.15,z:55.9,yaw:-Math.PI/2,start:24,label:"Cine Luna",ink:"#c49b4d",voice:"The front row just got soaked! The blue button stops it."},
-    {id:"market",stand:"mercado",x:-52.3,z:-137.82,yaw:Math.PI,start:46,label:"Mercado",ink:"#689587",voice:"That was meant to wash my oranges. The blue button’s behind you!"}
+    {id:"marlin",stand:"ocean",x:151.44,z:-17.0,yaw:-Math.PI/2,start:3,label:"Marlin",ink:"#c66849",voice:"Hey! The blue top came off. Hit the button by my paper stand!"},
+    {id:"luna",stand:"luna",x:7.62,z:55.9,yaw:-Math.PI/2,start:24,label:"Cine Luna",ink:"#c49b4d",voice:"The front row just got soaked! The blue button stops it."},
+    {id:"market",stand:"mercado",x:-54.9,z:-136.36,yaw:Math.PI,start:46,label:"Mercado",ink:"#689587",voice:"That was meant to wash my oranges. The blue button’s behind you!"}
   ];
   const recordKey="sundownBay.summerCaps.v1";
   const incidentKey=id=>"sundownBay.waterPost."+id;
@@ -88121,25 +88261,51 @@ window.BayRevueInk=[
   const serviceGates=[{x:134,z:-217,name:"Sierra 8",trim:"#617987",jet:true},
     {x:46,z:-213,name:"Baywatch 2",trim:"#d36148",rotor:true},
     {x:38,z:-241,name:"Sierra 3",trim:"#b6654c",jet:true},
-    {x:-90,z:-265,name:"Gannet 7",trim:"#667446",jet:true}];
+    {x:-106,z:-263.4,name:"Gannet 7",trim:"#667446",jet:true}];
   function remoteGate(p){
     if(p.kind==="lark"||p.kind==="kestrel")return landGates[p.kind==="kestrel"?1:0];
     if(p.kind==="baywatch")return serviceGates[1];
     if(p.kind==="sierra")return serviceGates.find(g=>g.jet&&BayFriendDrive.nearestPaint(g.trim)===p.paint)||serviceGates[0];
   }
-  const buildings=[{x:85,z:-209,w:16,d:6,top:6.2},{x:115,z:-209,w:12,d:6,top:4.4}];
+  const municipal=[{x:85,z:-209,w:16,d:6,top:6.2},{x:115,z:-209,w:12,d:6,top:4.4}];
+  const buildings=municipal.slice();
   const inside=(x,z,l,r,b,t,p=0)=>x>=l+p&&x<=r-p&&z>=b+p&&z<=t-p;
   const station={x:133,z:-260,id:"tern-station",name:"Tern Point Naval Air Station",kind:"air-station"};
-  const stationLand=(x,z,p=0)=>inside(x,z,-145,156,-300,-254,p)||inside(x,z,132,150,-266,-238,p);
-  const stationPaved=(x,z)=>inside(x,z,-136,144,-286,-269)||inside(x,z,-112,-53,-271,-255)||inside(x,z,134,149,-279,-235)||inside(x,z,-98,142,-266,-258);
+  // Each rectangle supplies the overhead chart, the rendered surface and the
+  // wheel height. The hangar apron extends behind the through taxi lane.
+  const stationGround=[
+    [-145,-300,301,50,.071,"#849274"],[-113,-256,72,12,.076,"#849274"],[132,-266,18,28,.092,"#849274"]
+  ];
+  const stationDeck=[
+    [-136,-286,280,17,.124,"#555f60"],[-98,-266,240,8,.125,"#8c9086"],
+    [-112,-271,70,25,.142,"#969389"],[134,-279,15,42,.137,"#92958c"]
+  ];
+  const stationLand=(x,z,p=0)=>z<=-238-p&&stationGround.some(([a,b,w,d])=>inside(x,z,a,a+w,b,b+d,p));
+  const stationPaved=(x,z)=>z<=-237&&stationDeck.some(([a,b,w,d])=>inside(x,z,a,a+w,b,b+d));
   const land=(x,z,p=0)=>inside(x,z,12,182,-248,-204,p)||inside(x,z,136,152,-219,-169,p)||stationLand(x,z,p);
   const runway=(x,z)=>inside(x,z,20,174,-237,-221)||inside(x,z,59,153,-223,-212)||inside(x,z,39,59,-223,-206)||inside(x,z,28,58,-246,-236)||stationPaved(x,z);
-  const sheds=[{x:-89,z:-255.5,w:25,d:11},{x:-57,z:-255.5,w:21,d:11}];
+  function surface(x,z){
+    if(inside(x,z,20,174,-237,-221))return .145;
+    if(z<=-237){
+      const base=inside(x,z,12,182,-248,-204)?.116:0;
+      for(let i=stationDeck.length-1;i>=0;i--){
+        const [a,b,w,d,y]=stationDeck[i];if(inside(x,z,a,a+w,b,b+d))return y;
+      }
+      for(let i=stationGround.length-1;i>=0;i--){
+        const [a,b,w,d,y]=stationGround[i];if(inside(x,z,a,a+w,b,b+d))return Math.max(base,y);
+      }
+    }
+    if(runway(x,z))return .13;
+    if(inside(x,z,139.25,148.75,-213,-179))return .128;
+    return .116;
+  }
+  const sheds=[{x:-89,z:-251.5,w:25,d:11},{x:-57,z:-251.5,w:21,d:11}];
   for(const b of sheds){
     buildings.push({x:b.x,z:b.z+b.d/2,w:b.w,d:.32,top:6.4});
     for(const side of [-1,1])buildings.push({x:b.x+side*b.w/2,z:b.z,w:.32,d:b.d,top:6.4});
   }
-  buildings.push({x:111,z:-258,w:4.4,d:4.4,top:11.5});
+  const tower={x:111,z:-254.25,w:4.4,d:4.4,top:10.63};
+  buildings.push(tower);
   // Local centers and half-extents of the fuselage, wings, tail and undercarriage.
   // Separate pieces leave space under a high wing and ahead of a parked aircraft's nose.
   const trainerBody=[[0,1.65,.55,.64,.74,1.91],[0,1.65,-2.21,.32,.46,1.32],
@@ -88221,8 +88387,7 @@ window.BayRevueInk=[
     return floor;
   }
   function chart(box){
-    box(-145,-300,301,46,"#7e886e");box(132,-266,18,28,"#8a927e");
-    box(-136,-286,280,17,"#535d5d");box(-112,-271,59,16,"#98968b");box(-98,-266,240,8,"#99968a");box(134,-279,15,44,"#898e86");
+    for(const layer of [stationGround,stationDeck])for(const [x,z,w,d,,ink] of layer)box(x,z,w,d,ink);
     box(12,-248,170,44,"#54614e");box(138,-213,12,42,"#767878");
     box(59,-223,94,11,"#89908a");box(20,-237,154,16,"#62686a");
     box(39,-223,20,17,"#89908a");box(43,-218,6,10,"#c4c6af");
@@ -88235,8 +88400,9 @@ window.BayRevueInk=[
     if(!see({x:97,z:-215},198))return;
     model("canal-airport/ground",g=>{
       const box=(x,y,z,w,h,d,color)=>g.box(x-97,y,z+215,w,h,d,color);
-      box(97,-.06,-226,170,.24,44,"#94a17d");box(144,.066,-192,16,.04,47,"#a8aa91");
-      box(144,.092,-191,9.5,.04,44,"#737879");box(106,.10,-217.5,94,.06,11,"#93938a");
+      // Clear the drainage bank (.109 m) below the northern edge of the field.
+      box(97,-.004,-226,170,.24,44,"#94a17d");box(144,.056,-186.5,16,.12,35,"#a8aa91");
+      box(144,.108,-196,9.5,.04,34,"#737879");box(106,.10,-217.5,94,.06,11,"#93938a");
       box(49,.10,-214.5,20,.06,17,"#8c9087");
       box(43,.10,-241,30,.06,10,"#90928b");box(40,.15,-241,20,.02,.12,"#d7b66f");
       for(const x of [44.1,47.9])box(x,.16,-213,.75,.02,6,"#e9e3c9");
@@ -88255,11 +88421,14 @@ window.BayRevueInk=[
           box(threshold+heading*v*1.4,.156,-229-heading*((i-.5)*1.65+u),h*1.4,.02,w,"#e4dfc9");
         }
       }
-      for(let x=23;x<175;x+=11)for(const z of [-237.3,-220.7])box(x,.25,z,.22,.3,.22,"#f2ca74");
+      for(let x=23;x<175;x+=11)for(const z of [-237.3,-220.7]){
+        if(runway(x,z))continue;
+        box(x,.25,z,.22,.3,.22,"#f2ca74");
+      }
       for(const gate of [...landGates,serviceGates[0]]){
         box(gate.x,.147,gate.z-2,.16,.02,8,"#e5be68");box(gate.x,.15,gate.z+1,5,.02,.21,"#e5be68");
       }
-      for(const b of buildings){
+      for(const b of municipal){
         box(b.x,b.top/2+.10,b.z,b.w,b.top,b.d,"#bcbdab");box(b.x,b.top+.13,b.z,b.w+.5,.22,b.d+.5,"#667d77");
         box(b.x,2,b.z-b.d/2-.02,b.w-2.1,3.8,.08,b.w>14?"#627779":"#496967");
         for(let x=b.x-b.w/2+1.6;x<b.x+b.w/2-1;x+=1.4)box(x,3.0,b.z-b.d/2-.08,.96,.72,.10,"#b7d2c6");
@@ -88393,9 +88562,7 @@ window.BayRevueInk=[
     if(see({x:4,z:-273},157)){
       model("tern-station/field",g=>{
         const slab=(x,z,w,d,y,ink)=>g.box(x+w/2,y,z+d/2,w,.05,d,ink);
-        slab(-145,-300,301,46,.046,"#849274");slab(132,-266,18,28,.067,"#849274");
-        slab(-136,-286,280,17,.099,"#555f60");slab(-112,-271,59,16,.128,"#969389");
-        slab(-98,-266,240,8,.10,"#8c9086");slab(134,-279,15,44,.137,"#92958c");
+        for(const layer of [stationGround,stationDeck])for(const [x,z,w,d,y,ink] of layer)g.box(x+w/2,y/2-.01,z+d/2,w,y+.02,d,ink);
         for(let x=-127;x<136;x+=13)slab(x,-277.7,6,.30,.14,"#e6dcc1");
         for(const x of [-131,128])for(let i=0;i<6;i++)slab(x,-283+i*2.1,4.2,.74,.143,"#e3dfcb");
         for(const b of sheds){
@@ -88405,9 +88572,12 @@ window.BayRevueInk=[
           g.box(b.x,5.59,b.z-b.d/2,b.w,.85,.29,"#435b55");
           BayCutArt.signText(g,b===sheds[0]?"TERN POINT":"AIR STATION",.10,"#eee0b9",(u,v)=>[b.x-u,5.59+v,b.z-b.d/2-.15]);
         }
-        g.box(111,4,-258,4.4,8,4.4,"#b9b398");g.box(111,9.1,-258,6.3,2.3,5.8,"#526f76");g.box(111,10.45,-258,6.9,.36,6.4,"#788078");
+        g.box(tower.x,4,tower.z,tower.w,8,tower.d,"#b9b398");g.box(tower.x,9.1,tower.z,6.3,2.3,5.8,"#526f76");g.box(tower.x,10.45,tower.z,6.9,.36,6.4,"#788078");
         for(const x of [132,150]){g.box(x,1.56,-255,.23,3.1,.23,"#d8c5a4");g.box(x,3.2,-255,.48,.24,.45,"#e1a76a");}
-        for(let x=-136;x<144;x+=10)for(const z of [-287,-268])g.cyl(x,.23,z,.085,.12,.20,6,"#bbe5d0");
+        for(let x=-136;x<144;x+=10)for(const z of [-287,-268]){
+          if(stationPaved(x,z))continue;
+          g.cyl(x,.20,z,.085,.12,.28,6,"#bbe5d0");
+        }
       });list.push(["tern-station/field",0,0,0]);
     }
     runwayArt(list,model,see,t);
@@ -88432,8 +88602,8 @@ window.BayRevueInk=[
       });
       model("marlin-field/sock",g=>{for(let j=0;j<5;j++)g.box(0,-j*.055,j*.22,.33-j*.045,.34-j*.041,.23,j%2?"#ede3c8":"#dc7455");});
       model("marlin-field/buoy",g=>{g.cyl(0,.12,0,.36,.24,.44,8,"#e8b14d");g.box(0,.51,0,.10,.46,.10,"#ece5c4");});
-      list.push(["marlin-field/pier",216,-.10,1.8,-Math.PI/2],["marlin-field/hangar",201,.15,-24,0],
-        ["marlin-field/sock",204.1,5.15,-24,.52+.32*Math.sin(t*.48)]);
+      list.push(["marlin-field/pier",216,-.10,1.8,-Math.PI/2],["marlin-field/hangar",201,.01,-24,0],
+        ["marlin-field/sock",204.1,5.01,-24,.52+.32*Math.sin(t*.48)]);
       for(const z of [-5,13])for(const x of [267,290,313,336])list.push(["marlin-field/buoy",x,0,z,0]);
     }
     for(const line of lines){
@@ -88492,7 +88662,7 @@ window.BayRevueInk=[
     });
     view.draw("marlin-field/horizon");
   }
-  window.BayMarlinField={gates,landGates,serviceGates,remoteGate,terminal,station,stationLand,runwayPin,runwayEnds,approachEnd,flightGuide,land,runway,parkedContact,footGap,canopyFloor,buildings,chart,clubDockChart,landPlane,aircraftWreck,planeMap,ClubPlane,apron,canopy,horizon};
+  window.BayMarlinField={gates,landGates,serviceGates,remoteGate,terminal,station,stationLand,runwayPin,runwayEnds,approachEnd,flightGuide,land,surface,runway,parkedContact,footGap,canopyFloor,buildings,chart,clubDockChart,landPlane,aircraftWreck,planeMap,ClubPlane,apron,canopy,horizon};
 })();
 
 ;
@@ -92294,7 +92464,7 @@ window.BayRevueInk=[
         const paint=s.id==="flats"?"#547a90":"#a76954";
         g.box(0,.52,0,.075,1.04,.07,"#a78b6b");g.box(0,.95,0,.72,.43,.07,paint);
         g.box(0,1.01,-.044,.43,.052,.015,"#e9d4a5");g.box(-.08,.9,-.044,.27,.030,.015,"#e9d4a5");
-      });list.push([token,s.x+.68,.08,s.z,s.yaw]);
+      });list.push([token,s.x+(s.id==="cottage"?-.68:.68),.08,s.z,s.yaw]);
     }
   }
   function blink(age){
@@ -94374,7 +94544,7 @@ window.BayRevueInk=[
   Object.assign(spider,{plate:"LATE 83",softTop:save.starlite.roof,roofTarget:save.starlite.roof,caletaSeats:{driver:null,passenger:null}});
   const spiderPark=save.starlite.park;
   if(spiderPark&&fitsCar(spider,spiderPark.x,spiderPark.z,spiderPark.yaw)&&!cars.some(o=>o!==spider&&dist(o,spiderPark)<7&&BayDriving.contact({...spider,...spiderPark},o)))Object.assign(spider,spiderPark);
-  const fireHouse=BayEngineSeven.house,engine7=addCar("pumper","#a23e37",fireHouse.x,fireHouse.z,fireHouse.yaw);
+  const fireHouse=BayEngineSeven.house,engine7=addCar("pumper","#a23e37",fireHouse.x,fireHouse.z,fireHouse.yaw,null,0,"pumper@115.00,-59.20");
   Object.assign(engine7,BayEngineSeven.berth);
   engine7.serviceCar=true;engine7.plate="ENG 7";
   const company=new BayEngineSeven.Company(engine7,save.engineSeven),sevenJob={name:"Station Seven",id:"engine-seven",by:"Nel Baptiste"};let sevenPage=0;
@@ -94476,7 +94646,10 @@ window.BayRevueInk=[
     if(x> -103.5&&x< -99.6&&z>43&&z<59.2){const h=BayCountyVisits.stairFloor(x,z,feetY);if(h!=null)return h;}
     if(z>=414&&BayNorthCounty.land(x,z,-1))return BayNorthCounty.floor(x,z);
     if(x>395&&BayNorthCounty.islandLand(x,z))return BayNorthCounty.islandFloor(x,z);
-    if(z< -182&&BayMarlinField.land(x,z))return .14;
+    if(z< -179&&BayMarlinField.land(x,z))return BayMarlinField.surface(x,z);
+    if((x< -178||z< -157||z>174)&&BayCityEdge.vicinity(x,z)){
+      const edge=BayCityEdge.surface(x,z);if(edge!=null)return edge;
+    }
     if(Math.abs(x-carbon.pad.x)<6.13&&Math.abs(z-carbon.pad.z)<6.23)return carbon.apronY;
     const deck=jumps.deck(x,z);if(deck)return deck.base+jumps.elevation(deck,x,z);
     const yard=BayButtonwoodYard.surface(x,z);if(yard!=null)return yard;
@@ -94502,7 +94675,6 @@ window.BayRevueInk=[
     if(x>159.5)return .082;
     if(x>=151)return .076;
     const dx=Math.abs(x-nearestAxis(x)),dz=Math.abs(z-nearestAxis(z));
-    if((dx<6.9&&Math.abs(dz-8.3)<1.1)||(dz<6.9&&Math.abs(dx-8.3)<1.1))return .109;
     return Math.min(dx,dz)<7 ? .040 : .077;
   }
   function resetFeet(feetY){if(hero.down?.tumble)hero.down=null;swim=null;roofs.reset();motion.reset();hero.y=footLevel(hero.x,hero.z,feetY);}
@@ -102145,7 +102317,13 @@ window.BayRevueInk=[
       if(v===car){const drag=p.kind==="box"?.88:.96;v.vx*=drag;v.vz*=drag;v.speed*=drag;}
       lastHud=-10;
     }};
-  function curbsideAction(){return curbsideFree()?pavement.near(hero):null;}
+  function curbsideAction(){
+    const a=curbsideFree()?pavement.near(hero):null;
+    // The Marlin sidewalk is shared with Bea and Jules. Use the closer F prompt.
+    if(a?.kind==="box"&&(nearbyJobContact(a.p)||
+      (coffee.invited(hero)&&dist(hero,coffee.bea)<dist(hero,a.p))))return null;
+    return a;
+  }
   function curbsideHint(a){
     const fruit=a.p.kind==="crate";
     if(a.kind==="lift")return ["L",pavement.lift?"Setting it upright · "+Math.round(a.p.progress*100)+"%":"Hold to set the "+({board:"cinema sign",box:"news box",crate:"fruit crate"})[a.p.kind]+" upright"];

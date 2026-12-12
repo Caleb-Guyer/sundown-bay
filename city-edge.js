@@ -196,6 +196,32 @@
     ||x>=12&&x<=182&&z>=-248&&z< -204;
   // A sixty-metre halo covers both lanes and the entire bank at the grid edge.
   const cells=new Map(),cellKey=(x,z)=>x+z*128;
+  // Use the same pavement outlines for wheels and feet as for the mesh.
+  // Index once, including the freight aprons, instead of scanning the loop.
+  const levels=new Map();
+  function addSurface(points,y){
+    const xs=points.map(p=>Math.floor(p.x/16)),zs=points.map(p=>Math.floor(p.z/16));
+    const face={points,y};
+    for(let x=Math.min(...xs);x<=Math.max(...xs);x++)for(let z=Math.min(...zs);z<=Math.max(...zs);z++){
+      const key=cellKey(x,z);if(!levels.has(key))levels.set(key,[]);levels.get(key).push(face);
+    }
+  }
+  for(const f of faces)if(f.material==="road"||f.material==="shoulder")addSurface(f.points,f.y);
+  function surface(x,z){
+    const local=levels.get(cellKey(Math.floor(x/16),Math.floor(z/16)));
+    if(!local)return null;
+    let height=null;
+    for(const f of local){
+      if(height>=f.y)continue;
+      const p=f.points;let inside=false;
+      for(let i=0,j=p.length-1;i<p.length;j=i++){
+        const a=p[i],b=p[j];
+        if((a.z>z)!==(b.z>z)&&x<(b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x)inside=!inside;
+      }
+      if(inside)height=f.y;
+    }
+    return height;
+  }
   for(const s of segments){
     const left=Math.floor((Math.min(s.a.x,s.b.x)-30)/32),right=Math.floor((Math.max(s.a.x,s.b.x)+30)/32);
     const bottom=Math.floor((Math.min(s.a.z,s.b.z)-30)/32),top=Math.floor((Math.max(s.a.z,s.b.z)+30)/32);
@@ -244,5 +270,5 @@
     for(const p of [...chain.reverse(),finish])if(distance(result.at(-1),p)>.02)result.push(node(p.x,p.z));
     return result;
   }
-  window.BayCityEdge={south,west,north,points,along,length,mesh,paint,closest,vicinity,land,route};
+  window.BayCityEdge={south,west,north,points,along,length,mesh,paint,closest,vicinity,land,route,surface,addSurface};
 })();

@@ -5,12 +5,12 @@
   const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
   // The attendant's counter is on the sidewalk side of each stand.
   const sites=[
-    ["ocean","box",150.02,-10.9,-1.57,153.30,-9.8,"Luz Mena",3],
-    ["luna","board",6.75,49.1,-1.40,9.02,48.05,"Art Flores",1],
-    ["mercado","crate",-45.2,-137.35,3.10,-43.8,-134.2,"Noé Parra",4],
-    ["boardwalk","crate",150.6,92.1,-1.52,154.2,92.7,"Bibi Parra",5],
-    ["palms","box",-77.95,-96.3,1.48,-81.5,-97.0,"Vic Ames",0],
-    ["marquee","board",137.78,17.5,1.45,135.5,19.0,"Rafa Lobo",2]
+    ["ocean","box",151.55,-11.78,-1.57,153.30,-9.8,"Luz Mena",3],
+    ["luna","board",7.65,49.1,-1.40,9.02,48.05,"Art Flores",1],
+    ["mercado","crate",-45.2,-136.35,3.10,-43.8,-134.2,"Noé Parra",4],
+    ["boardwalk","crate",151.66,92.1,-1.52,154.2,92.7,"Bibi Parra",5],
+    ["palms","box",-79.58,-96.3,1.48,-81.5,-97.0,"Vic Ames",0],
+    ["marquee","board",136.38,17.5,1.45,135.5,19.0,"Rafa Lobo",2]
   ];
   const kinds={
     box:{height:1.13,depth:.28,r:.42,mass:.29,threshold:3.3,stock:4,bit:"paper"},
@@ -159,7 +159,7 @@
     }
     near(hero){
       const nearBit=this.bits.filter(b=>b.rest&&!b.carrier&&gap(hero,b)<1.75).sort((a,b)=>gap(hero,a)-gap(hero,b))[0];
-      const prop=this.props.find(p=>gap(hero,p)<2.32);
+      const prop=this.props.find(p=>gap(hero,p)<(p.kind==="box"&&p.phase==="upright"&&!this.hand?2.1:2.32));
       if(this.hand)return {kind:prop===this.hand.p&&prop.phase==="upright"?"return":"carry",p:this.hand.p};
       if(prop?.phase==="down"||prop?.phase==="lifting"&&this.lift===prop)return {kind:"lift",p:prop};
       if(nearBit)return {kind:"pick",p:nearBit.p,b:nearBit};

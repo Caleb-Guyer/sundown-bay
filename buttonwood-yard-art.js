@@ -35,10 +35,10 @@
     bounds(129.64,-90.55,.28,2.43,5.32,3.05),
     bounds(153.04,40.64,2.21,.15,2.42,1.15)];
   const yardOutline=[[105.50,-88.62],[106.35,-96.70],[110.06,-97.50],[129.65,-97.38],[132.45,-95.05],
-    [132.62,-89.24],[137.24,-87.00],[137.24,-81.92],[132.20,-80.54],[110.04,-79.28],[106.52,-79.45],[104.60,-82.83]];
-  const slipOutline=[[150.90,32.66],[159.22,32.40],[169.12,32.41],[179.18,31.80],[198.40,31.62],
+    [132.62,-89.24],[137,-87.00],[137,-81.92],[132.20,-80.54],[110.04,-79.28],[106.52,-79.45],[104.60,-82.83]];
+  const slipOutline=[[151,32.66],[159.22,32.40],[169.12,32.41],[179.18,31.80],[198.40,31.62],
     [203.63,32.66],[207.35,35.95],[209.07,40.37],[209.06,44.58],[206.78,47.86],[202.40,50.65],[196.71,50.50],
-    [189.11,50.40],[183.06,50.34],[175.15,48.04],[169.72,43.59],[164.69,39.63],[159.38,38.72],[150.90,38.49]];
+    [189.11,50.40],[183.06,50.34],[175.15,48.04],[169.72,43.59],[164.69,39.63],[159.38,38.72],[151,38.49]];
   function inside(shape,x,z){
     let hit=false;
     for(let i=0,j=shape.length-1;i<shape.length;j=i++){
@@ -63,7 +63,7 @@
   }
   function surface(x,z){
     if(x>=104&&x<=138&&z>=-98&&z<=-79&&inside(yardOutline,x,z))return .154;
-    if(x<150.9||x>225.2||z<31.5||z>54)return null;
+    if(x<151||x>225.2||z<31.5||z>54)return null;
     if(deck(x,z))return dock.level;
     if(x>204.2&&x<207.16&&Math.abs(z-dock.z)<dock.walkW/2)return mix(.29,dock.level,clamp((x-204.2)/2.80,0,1));
     if(onRamp(x,z))return level(x);
@@ -206,6 +206,13 @@
     const heightAt=(p,d)=>[p[0],height(p[0])+d,p[1]];
     const poly=(ps,col)=>{
       const d=layer;layer+=.00009;
+      if(ps===yardOutline||ps===slipOutline){
+        for(const [i,a] of ps.entries()){
+          const b=ps[(i+1)%ps.length];
+          if(Math.min(a[0],b[0])>205)continue; // keep the submerged launch clear
+          g.quad(heightAt(a,d),heightAt(b,d),[b[0],0,b[1]],[a[0],0,a[1]],col);
+        }
+      }
       if(!split){polygon(g,ps.map(p=>heightAt(p,d)),col);return;}
       const lo=Math.min(...ps.map(p=>p[0])),hi=Math.max(...ps.map(p=>p[0]));
       let left=lo-1;

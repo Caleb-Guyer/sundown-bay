@@ -6,6 +6,16 @@
   const halfDeck=length/2,railOffset=5.78;
   const at=(s,u)=>({x:center.x+sn*s+cs*u,z:center.z+cs*s-sn*u});
   function local(x,z){const dx=x-center.x,dz=z-center.z;return {s:dx*sn+dz*cs,u:dx*cs-dz*sn};}
+  // Both approaches bend away from the moving span. Locate the crossing arms
+  // on the approach shoulders, keeping the open lane centred on the road.
+  const causeway=BayCut.routes.find(r=>r.id==="causeway");
+  const gateWidth=causeway.halfWidth+.44;
+  const approach=sign=>{
+    const point=causeway.points[sign<0?1:4],p=local(point.x,point.z);
+    return p.u/(p.s-sign*halfDeck);
+  };
+  const southSlope=approach(-1),northSlope=approach(1);
+  const gateCenter=s=>s<0?(s+halfDeck)*southSlope:(s-halfDeck)*northSlope;
   const nearby=(x,z)=>x>136&&x<252&&z>208&&z<307;
   const site={...at(-16,7.3),id:"salt-creek",kind:"drawbridge",name:"Salt Creek Drawbridge"};
   const mouth={...at(0,61),kind:"bridge-channel",name:"Salt Creek channel marks"};
@@ -13,8 +23,11 @@
   const iceCounter={...at(-2.8,-39.4),name:"Leda Vale"};
   const iceBerth={...at(5.95,-39.4),yaw:heading+Math.PI/2},iceStep={...at(3.4,-39.4),y:.54,yaw:heading+Math.PI};
   const ladder={...at(4.7,-39.4),dock:iceDock,y:.54};
-  const planks=[[0,-40],[2,-44],[12,-52]];
-  const bankEnd=at(12,-52),bankHeight=BayCut.height(bankEnd.x,bankEnd.z);
+  // Stop the timber and its side ropes on the gravel shoulder. From there the
+  // walking route to the middle of Shell Levee follows the road surface itself.
+  const planks=[[0,-40],[2,-44],[7.5,-48.4],[12,-52]];
+  const bankEnd=at(...planks[2]),bankHeight=BayCut.height(bankEnd.x,bankEnd.z)+.018;
+  const landingWalk=planks.slice(0,3).map(([s,u],i)=>[s,u,i===2?bankHeight:iceDock.level]);
   function landingLevel(x,z,r=0){
     if(x<139||x>162||z<281||z>312)return null;
     const {s,u}=local(x,z);
@@ -22,7 +35,10 @@
     for(let i=1;i<planks.length;i++){
       const [a,b]=planks[i-1],[c,d]=planks[i],ds=c-a,du=d-b;
       const t=clamp(((s-a)*ds+(u-b)*du)/(ds*ds+du*du),0,1);
-      if(Math.hypot(s-a-ds*t,u-b-du*t)<=1.12-r)return i===1?.54:.54+(bankHeight-.54)*t;
+      if(Math.hypot(s-a-ds*t,u-b-du*t)<=1.12-r){
+        if(i===3)return BayCut.height(x,z);
+        return landingWalk[i-1][2]+(landingWalk[i][2]-landingWalk[i-1][2])*t;
+      }
     }
     return null;
   }
@@ -123,8 +139,8 @@
       const {s,u}=local(x,z);
       if(this.lift<=.012&&Math.abs(s)<halfDeck+r&&Math.abs(Math.abs(u)-railOffset)<.15+r)return false;
       if(this.phase==="road")return true;
-      if(Math.abs(u)>5.8+r)return true;
-      return !(this.gates>.35&&Math.abs(Math.abs(s)-13)<.22+r||this.lift>.012&&Math.abs(s)<halfDeck+r);
+      if(this.gates>.35&&Math.abs(Math.abs(s)-13)<.22+r&&Math.abs(u-gateCenter(s))<gateWidth+r)return false;
+      return !(this.lift>.012&&Math.abs(s)<halfDeck+r&&Math.abs(u)<=5.8+r);
     }
     waterOpenAt(x,z){
       return this.phase==="water"||!nearby(x,z)||Math.abs(local(x,z).u)>7.1;
@@ -210,5 +226,5 @@
       return this.reopen?"The gates are rising.":"Road seated. Release the gates.";
     }
   }
-  window.BayDrawbridge={center,site,mouth,iceDock,iceCounter,iceBerth,iceStep,ladder,landingLevel,scow,at,local,nearby,channel,heading,read,Crossing};
+  window.BayDrawbridge={center,site,mouth,iceDock,iceCounter,iceBerth,iceStep,ladder,landingLevel,landingWalk,gateCenter,gateWidth,scow,at,local,nearby,channel,heading,read,Crossing};
 })();

@@ -2,6 +2,7 @@
 (() => {
   "use strict";
   const span=BayCutArt.span,{half,yaw}=span,deck=2.168,angle=72*Math.PI/180;
+  const {gateCenter,gateWidth}=BayDrawbridge,armLength=gateWidth-.14;
   const steel="#48716c",green="#6c9789",light="#a4b6a1",dark="#374e4f",rubber="#424d4a";
   const ochre="#d5ae72",cream="#e5d8b1",silver="#9fa99d",concrete="#a39f8d";
   const pi=Math.PI,tau=2*pi,clamp=n=>Math.max(0,Math.min(1,n)),mix=(a,b,t)=>a+(b-a)*t;
@@ -27,7 +28,7 @@
   // Small interior boxes preserve the clear outside walkway around the rotated watch house.
   for(const s of [-17.84,-16.3,-14.74])block(blocks,11.12,s,2.45,2.45,0,5.28);
   block(camera,11.2,-16.27,5.82,6.15,4.54,5.66);
-  for(const sign of [-1,1])for(const s of [-13,13])block(blocks,sign*5.82,s,.34,.38,0,4.15);
+  for(const sign of [-1,1])for(const s of [-13,13])block(blocks,gateCenter(s)+sign*gateWidth,s,.34,.38,0,4.15);
   blocks.push({x:155.25,z:222.6,w:.16,d:.16,bottom:0,top:3.33,streetProp:true});
 
   const floorPlane=y=>(x,z)=>[x,y,z],sidePlane=u=>(s,y)=>[u,y,s],front=s=>(u,y)=>[u,y,s];
@@ -142,8 +143,8 @@
     }
     g.box(13.10,1.67,-16,.20,.36,8.02,concrete);
     for(const s of [-19.52,-12.48])for(const u of [7.66,12.82]){
-      g.box(u,.66,s,.37,2.14,.39,"#858875");
-      g.box(u,1.50,s,.59,.29,.55,concrete);
+      g.box(u,.715,s,.37,2.28,.39,"#858875");
+      g.box(u,1.70,s,.59,.29,.55,concrete);
     }
     for(const s of [-19.85,-12.15]){
       for(const u of [7.05,9.29,12.95])g.box(u,2.38,s,.084,1.06,.10,green);
@@ -198,14 +199,14 @@
   }
 
   function mast(g,side){
-    const s=-side*13,u=side*5.82,y=ground(u,s)+.030;
-    g.box(u,y+.12,s,.66,.24,.75,concrete);
+    const s=-side*13,u=gateCenter(s)+side*gateWidth,y=ground(u,s)+.030;
+    g.box(u,y-.13,s,.66,.74,.75,concrete);
     g.box(u,y+.76,s,.49,1.14,.51,"#8e9d93");
     g.box(u,y+1.32,s,.58,.11,.58,light);
-    const other=ground(-u,s)+.030;
-    g.box(-u,other+.11,s,.59,.22,.65,concrete);
-    g.box(-u,other+.72,s,.42,1.09,.46,"#8e9d93");
-    g.box(-u,other+1.27,s,.49,.10,.52,light);
+    const opposite=gateCenter(s)-side*gateWidth,other=ground(opposite,s)+.030;
+    g.box(opposite,other-.14,s,.59,.72,.65,concrete);
+    g.box(opposite,other+.72,s,.42,1.09,.46,"#8e9d93");
+    g.box(opposite,other+1.27,s,.49,.10,.52,light);
     g.cyl(u,y+2.09,s,.086,.10,1.58,7,"#769187");
     const face=(x,h,offset=0)=>[u+side*x,y+h,s-side*offset],p=(x,h)=>face(x,h,.26);
     g.box(u,y+2.71,s,1.04,.66,.33,dark);
@@ -219,19 +220,19 @@
     g.box(u,y+1.76,s,.72,.34,.11,cream);
     plate(g,(x,h)=>face(x,h,.064),"STOP",0,1.76,.032,"#794d46");
     const stop=-side*16;
-    const stripe=(x,z)=>[x,ground(x,z)+.057,z];
+    const stripe=(x,z)=>[x+gateCenter(z),ground(x+gateCenter(z),z)+.057,z];
     g.quad(stripe(side*.28,stop-.16),stripe(side*4.94,stop-.16),stripe(side*4.94,stop+.16),stripe(side*.28,stop+.16),cream);
   }
   function signal(g,id){
     for(const side of [-1,1]){
-      const s=-side*13,u=side*5.82,y=ground(u,s)+.030,greenLight=id==="green";
+      const s=-side*13,u=gateCenter(s)+side*gateWidth,y=ground(u,s)+.030,greenLight=id==="green";
       const p=(x,h)=>[u+side*x,y+h,s-side*.274];
       disc(g,p,greenLight?0:id==="a"?-.286:.286,greenLight?2.28:2.73,greenLight?.106:.157,greenLight?"#a8e1a4":"#ff7c63",12);
     }
   }
   function barrier(g){
     // The paired booms span the carriageway once the last road user clears.
-    const start=.10,end=5.68;
+    const start=.10,end=armLength;
     g.box((end+start)*.5,0,0,end-start,.17,.115,"#d8cbb0");
     g.box(-.32,0,0,.67,.28,.21,"#647f74");
     g.box(.015,0,0,.20,.27,.22,steel);
@@ -249,6 +250,7 @@
     model("cut-lift-distant",g=>{
       for(const bank of [-1,1])g.box(0,.92,bank*(half+.27),12.10,2.18,.73,"#8d9588");
       g.box(9.06,1.69,-16,8.24,.34,8.00,concrete);
+      for(const s of [-19.52,-12.48])for(const u of [7.66,12.82])g.box(u,.715,s,.37,2.28,.39,"#858875");
       g.box(11.12,2.60,-16.27,3.58,1.48,5.23,"#a97b61");
       g.box(11.12,3.83,-16.27,3.61,1.01,5.26,"#85a090");
       g.box(11.12,4.39,-16.27,4.32,.14,6.04,cream);
@@ -277,7 +279,7 @@
       const pin=span.at(0,-side*half),toward=yaw+(side<0?pi:0);
       view.draw(near?"cut-lift-leaf":"cut-lift-distant-leaf",pin.x,deck,pin.z,toward,-lift*angle);
       if(near)for(const shoulder of [-1,1]){
-        const u=shoulder*5.82,s=-side*13,p=span.at(u,s);
+        const s=-side*13,u=gateCenter(s)+shoulder*gateWidth,p=span.at(u,s);
         view.draw("cut-lift-barrier",p.x,ground(u,s)+1.24,p.z,yaw+(shoulder>0?pi:0),0,(1-gates)*1.43);
       }
     }
@@ -343,11 +345,11 @@
     }
     const go=roadSignal(bridge);
     for(const side of [-1,1]){
-      const s=-side*13,u=side*5.82;
-      line([[side*.28,-side*16],[side*4.94,-side*16]],.30,cream);
+      const s=-side*13,u=gateCenter(s)+side*gateWidth,stop=-side*16;
+      line([[gateCenter(stop)+side*.28,stop],[gateCenter(stop)+side*4.94,stop]],.30,cream);
       for(const shoulder of [-1,1]){
-        const base=shoulder*5.82,f=k=>base-shoulder*k*Math.cos((1-gates)*1.43);
-        line([[base,s],[f(5.68),s]],street?.17:.32,"#e0d1af");
+        const base=gateCenter(s)+shoulder*gateWidth,f=k=>base-shoulder*k*Math.cos((1-gates)*1.43);
+        line([[base,s],[f(armLength),s]],street?.17:.32,"#e0d1af");
         if(street)for(let x=.46;x<5.33;x+=.74)line([[f(x),s],[f(x+.31),s]],.18,"#a85c4e");
         rect(base-.31,s-.31,.62,.62,steel);
       }

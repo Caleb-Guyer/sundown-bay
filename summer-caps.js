@@ -2,9 +2,9 @@
 (() => {
   "use strict";
   const sites=[
-    {id:"marlin",stand:"ocean",x:150.65,z:-17.0,yaw:-Math.PI/2,start:3,label:"Marlin",ink:"#c66849",voice:"Hey! The blue top came off. Hit the button by my paper stand!"},
-    {id:"luna",stand:"luna",x:6.15,z:55.9,yaw:-Math.PI/2,start:24,label:"Cine Luna",ink:"#c49b4d",voice:"The front row just got soaked! The blue button stops it."},
-    {id:"market",stand:"mercado",x:-52.3,z:-137.82,yaw:Math.PI,start:46,label:"Mercado",ink:"#689587",voice:"That was meant to wash my oranges. The blue button’s behind you!"}
+    {id:"marlin",stand:"ocean",x:151.44,z:-17.0,yaw:-Math.PI/2,start:3,label:"Marlin",ink:"#c66849",voice:"Hey! The blue top came off. Hit the button by my paper stand!"},
+    {id:"luna",stand:"luna",x:7.62,z:55.9,yaw:-Math.PI/2,start:24,label:"Cine Luna",ink:"#c49b4d",voice:"The front row just got soaked! The blue button stops it."},
+    {id:"market",stand:"mercado",x:-54.9,z:-136.36,yaw:Math.PI,start:46,label:"Mercado",ink:"#689587",voice:"That was meant to wash my oranges. The blue button’s behind you!"}
   ];
   const recordKey="sundownBay.summerCaps.v1";
   const incidentKey=id=>"sundownBay.waterPost."+id;

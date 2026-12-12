@@ -60,7 +60,7 @@
     for (let i=1;i<points.length-1;i++) g.tri(points[0],points[i],points[i+1],color);
   }
   function paint(g) {
-    for (const stripe of bars) meshPolygon(g,stripe.points.map(([x,z])=>[x,.134,z]),stripe.color);
+    for (const stripe of bars) meshPolygon(g,stripe.points.map(([x,z])=>[x,.063,z]),stripe.color);
   }
   function corners(fn) {
     for (const sx of sides) for (const sz of sides) fn(sx*corner,sz*corner,sx,sz);

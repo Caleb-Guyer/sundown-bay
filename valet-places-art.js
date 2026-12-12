@@ -185,7 +185,7 @@
     }
   }
   function podium(g){
-    g.box(0,.182,0,.60,.13,1.42,midnight);
+    g.box(0,.157,0,.60,.18,1.42,midnight);
     g.box(-.02,.641,0,.56,.86,1.41,sea);
     for(const z of [-.70,.70])g.box(-.018,.639,z,.54,.83,.052,"#a57d65");
     g.box(.273,.674,0,.039,.65,1.32,foam);
@@ -249,7 +249,7 @@
   function awning(g){
     const back=-1.65,edge=1.955;
     for(const z of [-2.25,2.25]){
-      g.box(back,.199,z,.243,.168,.244,"#aa9d84");
+      g.box(back,.169,z,.243,.228,.244,"#aa9d84");
       g.box(back,1.696,z,.099,2.84,.105,foam);
       g.box(back,1.63,z,.131,.077,.132,brass);
       g.pole([back,2.30,z],[.54,3.06,z],.038,iron,6);

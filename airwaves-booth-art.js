@@ -1,7 +1,7 @@
 /* The Boardwalk broadcast van packs this split-lid mobile record desk. Local +Z is the operator's side. */
 (() => {
   "use strict";
-  const pi=Math.PI,tau=2*pi,floor=.15,midX=155.72,midZ=114.48,heading=pi/2;
+  const pi=Math.PI,tau=2*pi,floor=.084,midX=155.72,midZ=114.48,heading=pi/2;
   const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),mix=(a,b,v)=>a+(b-a)*v;
   const wrap=(v,n)=>(v%n+n)%n,point=(x,y,z)=>({x:midX+z,y:floor+y,z:midZ-x});
   const name=s=>"airwaves-booth-"+s;

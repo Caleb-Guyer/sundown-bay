@@ -152,6 +152,14 @@
   const jail={id:"city-jail",kind:"institution",x:-79.95,z:-52,name:"County Jail · booking desk",place:"booking"};
   const island={id:"alcatraz",kind:"institution",x:418,z:59,name:"Alcatraz · visitors’ landing",place:"island"};
   const islandBody={x:437,z:70,rx:25,rz:16};
+  const islandSides=28,islandStep=2*Math.PI/islandSides,islandInner=.64;
+  // The shore and the plateau share the same faceted outline. In unit-ellipse
+  // space each segment has a constant slope along its own outward normal.
+  function islandRadius(x,z,margin=0){
+    const u=(x-islandBody.x)/(islandBody.rx-margin),v=(z-islandBody.z)/(islandBody.rz-margin);
+    const angle=(Math.floor(Math.atan2(v,u)/islandStep)+.5)*islandStep;
+    return (u*Math.cos(angle)+v*Math.sin(angle))/Math.cos(islandStep*.5);
+  }
   function trafficLoop(quarryRun){
     const ridge=roads[0][3],branch=quarryRun?roads[1][3]:roads[2][3];
     const spine=quarryRun?branch.slice(0,-1).concat(ridge.slice(5,-1).reverse()):ridge.slice(4,8).concat(branch.slice(0,-1));
@@ -192,12 +200,11 @@
   }
   function islandLand(x,z,r=0){
     return (x>=402+r&&x<=428-r&&Math.abs(z-56)<3.6-r)||
-      ((x-islandBody.x)/(islandBody.rx-r))**2+((z-islandBody.z)/(islandBody.rz-r))**2<=1;
+      (Math.abs(x-islandBody.x)<=islandBody.rx-r&&Math.abs(z-islandBody.z)<=islandBody.rz-r&&islandRadius(x,z,r)<=1+1e-8);
   }
   function islandFloor(x,z){
-    if(x<422&&Math.abs(z-56)<3.7)return .62;
-    const p=((x-437)/25)**2+((z-70)/16)**2;
-    return .62+3.9*Math.max(0,1-p);
+    const t=Math.min(1,islandRadius(x,z));
+    return t<islandInner?4.52-1.47*t/islandInner:.62+2.43*(1-t)/(1-islandInner);
   }
   const bands=["#98966e","#92976d","#849168","#89946a","#909368","#96946e"];
   const groves=[
@@ -279,7 +286,8 @@
     g.pole([board.x-.88,by+1.20,board.z+.33],[board.x-1.08,by+2.34,board.z+.33],.018,"#b5c0ad",5);
     for(let i=0;i<3;i++)g.box(board.x+.48+i*.026,by+.981+i*.008,board.z+.18,.46,.012,.27,"#dccb99");
     for(const [x,z,r] of [[183,627,3.8],[188,633,5],[192,629,3.6],[172,649,2.2]]){
-      const y=height(x,z);g.cyl(x,y+.9,z,r*.70,r,2.15,7,"#9c927a");g.cyl(x,y+2.23,z,r*.32,r*.72,1.1,7,"#b5ab91");
+      const y=height(x,z),low=Math.min(...cornerHeights(x,z,r*2,r*2))-.12,top=y+1.975;
+      g.cyl(x,(low+top)/2,z,r*.70,r,top-low,7,"#9c927a");g.cyl(x,y+2.23,z,r*.32,r*.72,1.1,7,"#b5ab91");
     }
     for(const x of [148.2,151.7,158.9,163]){const z=643.37,y=height(x,z);
       groundedBox(g,x,z,2.31,.12,y+2.17,"#576b66");
@@ -611,7 +619,7 @@
             const x=b.x-sn*back-side*cs*(w+3),z=b.z-cs*back+side*sn*(w+3);
             if(!roadsideClear(x,z,1.2)||pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+1.6)))continue;
             const y=height(x,z);
-            g.box(x,y+.83,z,.13,1.66,.13,"#8c826b");
+            g.box(x,y+.77,z,.13,1.78,.13,"#8c826b");
             g.box(x,y+1.72,z,1.18,.75,.10,"#efbe64",yaw);
             const face=(u,v)=>[x+u*side*cs-.058*sn,y+1.72+v,z-u*side*sn-.058*cs];
             g.quad(face(-.32,.27),face(-.05,.27),face(.32,0),face(.04,0),"#413f39");
@@ -687,7 +695,7 @@
           const seg=route.segments[i],offset=(w+.92)/seg.length;
           const x=a.x+t*seg.dx+seg.dz*offset,z=a.z+t*seg.dz-seg.dx*offset;
           if(roadsideClear(x,z,.35)&&!pullOffs.some(line=>drivewayNear(line,x,z,pullWidth+1)))
-            g.box(x,height(x,z)+.47,z,.22,.95,.22,"#e0d7b9");
+            g.box(x,height(x,z)+.385,z,.22,1.12,.22,"#e0d7b9");
         }
       }
     }
@@ -761,7 +769,7 @@
     const base=height(s.x,s.z);
     for(const side of [-1,1]){
       const p=postAt(s,side),ground=height(p.x,p.z);
-      g.box(p.x,(base+boardTop+ground)/2,p.z,.17,base+boardTop-ground,.19,"#837559",s.yaw);
+      g.box(p.x,(base+boardTop+ground-.15)/2,p.z,.17,base+boardTop-ground+.15,.19,"#837559",s.yaw);
     }
     g.box(s.x,base+boardTop-s.height/2,s.z,boardWidth,s.height,.15,"#375e54",s.yaw);
   }
@@ -791,7 +799,9 @@
       view.drawPrint(key,plate,1,s.x,height(s.x,s.z),s.z,s.yaw);
     }
   }
-  const walls=[{x:-183,z:756,w:22,d:10},{x:-198,z:742,w:5,d:24},{x:-167,z:755,w:5,d:15}];
+  // Leave the whole outside shoulder clear through the bend below the prison.
+  const walls=[{x:-183,z:756,w:22,d:10},{x:-198,z:744.25,w:5,d:19.5},{x:-167,z:755,w:5,d:15}];
+  const towers=[[-193,745],[-159,752]];
   function buildings(g){
     for(const {x,z,w,d} of walls){
       const y=height(x,z),course=y+.26;
@@ -801,7 +811,7 @@
       g.box(x,(course+roof)/2,z,w,roof-course,d,"#b6a38a");
       g.box(x,roof+.14,z,w+.4,.28,d+.4,"#817f73");
     }
-    for(const x of [-193,-165])watchtower(g,x,height(x,745),745);
+    for(const [x,z] of towers)watchtower(g,x,height(x,z),z);
     for(const x of [150,161]){const z=646,y=height(x,z);groundedBox(g,x,z,8,5,y+3.24,"#bd8d65");g.box(x,y+3.38,z,9,.29,6,"#778882");}
   }
   const sheds=[{x:-106,z:605,w:11,d:6,h:3.8},{x:-91,z:612,w:6.4,d:4.8,h:2.8}];
@@ -831,6 +841,8 @@
         g.quad([x-w/2-.37,y+h,end],[x+w/2+.37,y+h,end],[x+w/2+.37,y+h+.83,z],[x-w/2-.37,y+h+.83,z],i?"#7c887c":"#9d6e58");
       }
       const front=z-d/2;
+      // Keep the shutters level and carry their sill down to the inclined apron.
+      groundedBox(g,x,front-.18,w*.48+.32,.40,y+.035,"#88765e");
       g.box(x,y+1.28,front-.04,w*.48,2.56,.11,i?"#687875":"#454c46");
       if(i)for(let n=0;n<5;n++)g.box(x,y+.36+n*.42,front-.109,w*.46,.045,.045,"#91a09a");
       if(!i){
@@ -898,10 +910,11 @@
   }
   const islandWalls=[{x:439,z:70,w:12,d:5},{x:448,z:73,w:3,d:8}];
   function islandModel(g){
-    for(let i=0;i<28;i++){
-      const angle=i*Math.PI/14,next=(i+1)*Math.PI/14;
-      const p=s=>[437+25*Math.cos(s),.62,70+16*Math.sin(s)],q=s=>[437+16*Math.cos(s),3.05,70+10.24*Math.sin(s)];
-      g.quad(p(angle),q(angle),q(next),p(next),"#acaa88");g.tri(q(angle),[437,4.52,70],q(next),"#8a926b");
+    const {x,z,rx,rz}=islandBody;
+    const p=s=>[x+rx*Math.cos(s),.62,z+rz*Math.sin(s)],q=s=>[x+rx*islandInner*Math.cos(s),3.05,z+rz*islandInner*Math.sin(s)];
+    for(let i=0;i<islandSides;i++){
+      const angle=i*islandStep,next=(i+1)*islandStep;
+      g.quad(p(angle),q(angle),q(next),p(next),"#acaa88");g.tri(q(angle),[x,4.52,z],q(next),"#8a926b");
     }
     g.box(415,.48,56,26,.28,7.2,"#a58a6e");for(let i=403;i<=426;i+=5)g.box(i,.16,54,.28,1.05,.28,"#715f4a");
     for(const b of islandWalls){const y=islandFloor(b.x,b.z);groundedBox(g,b.x,b.z,b.w,b.d,y+5.1,"#cec4a3");g.box(b.x,y+5.28,b.z,b.w+.4,.4,b.d+.4,"#936a59");}
@@ -991,7 +1004,7 @@
         }
       }
       if(near(52,956.5,9))BayRidgeWatch.chart(c,frame.clock);
-      for(const [x,z] of [[-193,745],[-165,745]])if(near(x,z,9)){
+      for(const [x,z] of towers)if(near(x,z,9)){
         c.fillStyle="#536456";c.fillRect(x-1.1,z-2.8,4,3.7);c.fillStyle="#a88768";c.fillRect(x-2,z-1.85,4,3.7);
         c.fillStyle="#d1b98c";c.fillRect(x-2,z-.10,4,.20);
       }

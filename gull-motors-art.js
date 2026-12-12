@@ -23,10 +23,10 @@
   site.customerWalk=[site.desk,site.handover.customer];
   const inside=(x,z,x0,x1,z0,z1)=>x>=x0&&x<=x1&&z>=z0&&z<=z1;
   function floor(x,z){
-    if(!inside(x,z,44.66,65.13,24.08,54.32))return null;
+    if(!inside(x,z,44.66,65,24.08,54.32))return null;
     if(inside(x,z,44.94,54.16,42.24,53.46))return .18;
-    const f=clamp(Math.min((65.13-x)/.96,(z-24.08)/.32,(54.32-z)/.32),0,1);
-    return .093+(slab-.093)*f;
+    const f=clamp(Math.min((65-x)/.90,(z-24.08)/.32,(54.32-z)/.32),0,1);
+    return .081+(slab-.081)*f;
   }
   const rect=(x,z,w,d,bottom,top)=>({x,z,w,d,bottom,top,streetProp:true});
   const parkingStart=24.825,parkingEnd=41.475;
@@ -126,8 +126,8 @@
     mark([[-.22,-.13],[.16,-.08],[.55,-.01],[.72,-.06],[.25,-.17],[-.12,-.28]],ink);
   }
   function paving(g,detail){
-    face(g,ground(slab-.005),54.85,originZ,20.38,30.63,c.concrete);
-    quad(g,[64.10,slab-.004,24.15],[65.15,.095,24.15],[65.15,.095,54.30],[64.10,slab-.004,54.30],c.concrete);
+    box(g,54.38,(slab-.005)/2,originZ,19.44,slab-.005,30.30,c.concrete);
+    quad(g,[64.10,slab-.004,24.15],[65,.083,24.15],[65,.083,54.30],[64.10,slab-.004,54.30],c.concrete);
     face(g,ground(slab+.001),49.28,33.15,8.97,16.77,c.shopFloor);
     if(detail){
       // Two concrete pours, expansion seams, old chalk and two welded trench grates.
@@ -354,7 +354,8 @@
     paving(g,detail);garage(g,detail);office(g,detail);roadside(g,detail);
   }
   function roadsideShell(g,closed){
-    face(g,ground(.14),54.85,39.17,20.42,30.36,c.concrete);
+    box(g,54.38,.07,39.17,19.44,.14,30.30,c.concrete);
+    quad(g,[64.10,.14,24.15],[65,.083,24.15],[65,.083,54.30],[64.10,.14,54.30],c.concrete);
     face(g,ground(.151),49.31,33.15,8.74,16.55,c.shopFloor);
     for(const z of bays)for(const k of [-1,1])face(g,ground(.15),54.10,z+2.10*k,4.08,.10,c.paper);
     for(const p of Object.values(display))for(const k of [-1,1])face(g,ground(.15),p.x,p.z+k*1.79,5.58,.082,c.cream);

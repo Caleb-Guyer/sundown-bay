@@ -30,7 +30,7 @@
   function destination(g,p){
     const {x,z,yaw,side}=p,y=ground(p)+3.24;
     for(const leg of p.feet){
-      const low=ground(leg);
+      const low=ground(leg)-.12;
       g.box(leg.x,(y+low)/2,leg.z,.16,y-low,.16,"#847765",yaw);
     }
     const point=(u,v)=>[x+u*Math.cos(yaw)-.112*Math.sin(yaw),y+v,z-u*Math.sin(yaw)-.112*Math.cos(yaw)];
@@ -150,7 +150,7 @@
       g.box(p.x,y+2.99,p.z,3.5,.16,6.15,wood);
     }
     const {x,z,w,d}=wheel,y=ground(wheel);
-    g.box(x,y+.65,z,w,1.31,d,sea);
+    g.box(x,y+.59,z,w,1.43,d,sea);
     g.box(x,y+1.37,z,w+.1,.16,d+.14,cream);
     for(const side of [-1,1]){
       const axle=[x+side*1.72,y+10.5,z];

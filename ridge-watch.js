@@ -30,7 +30,7 @@
     for(const dx of [-2.50,2.5])for(const dz of [-1.88,1.88]){
       const px=x+dx,pz=z+dz,ground=BayNorthCounty.height(px,pz);feet.push([px,ground,pz]);
       g.box(px,(deck+1.08+ground)/2,pz,.22,deck+1.08-ground,.22,wood);
-      g.box(px,ground+.12,pz,.52,.28,.52,"#aaa397");
+      g.box(px,ground+.055,pz,.52,.41,.52,"#aaa397");
     }
     for(const [a,b] of [[0,1],[2,3],[0,2],[1,3]]){
       const u=feet[a],v=feet[b];
@@ -45,7 +45,8 @@
     }
     for(const side of [-1,1]){
       g.box(x-2.75,deck+.51,z+side*.67,.12,1.03,.12,wood);
-      g.box(ladder.x+.27,(deck+1.04+ladder.base)/2,z+side*.32,.09,deck+1.04-ladder.base,.09,iron);
+      const foot=BayNorthCounty.height(ladder.x+.27,z+side*.32)-.06;
+      g.box(ladder.x+.27,(deck+1.04+foot)/2,z+side*.32,.09,deck+1.04-foot,.09,iron);
     }
     for(let h=.30;h<deck-ladder.base;h+=.30)g.box(ladder.x+.27,ladder.base+h,z,.11,.056,.69,"#d3b477");
     // A short corrugated roof shelters the radio. The rest of the deck is open to the sky.

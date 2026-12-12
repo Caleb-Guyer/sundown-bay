@@ -101,9 +101,24 @@
     const rank=points>=32?3:points>=14?2:points>=4?1:0;
     return {rank,name:ranks[rank],points,jobs,stunts,races:finishes.length,next:[4,14,32,null][rank]};
   }
-  function band(line,width,ink){return {line,width,ink,segments:line.slice(1).map((b,i)=>{
-    const a=line[i],d=gap(a,b);return {a,b,d,dx:(b.x-a.x)/d,dz:(b.z-a.z)/d};
-  })};}
+  function band(line,width,ink){
+    const segments=line.slice(1).map((b,i)=>{
+      const a=line[i],d=gap(a,b);return {a,b,d,dx:(b.x-a.x)/d,dz:(b.z-a.z)/d};
+    });
+    // Use the same mitred ends for the painted surface and tyre heights. Rounded
+    // distance tests alone put an invisible semicircle beyond each pit exit.
+    const last=segments.length-1,closed=line[0]===line.at(-1);
+    const normals=line.map((p,i)=>{
+      const a=segments[i===0?(closed?last:0):i-1],n=segments[i>last?(closed?0:last):i];
+      const dot=1+a.dx*n.dx+a.dz*n.dz;
+      return {x:(a.dz+n.dz)/dot,z:-(a.dx+n.dx)/dot};
+    });
+    for(const [i,s] of segments.entries()){
+      s.begin=normals[i].x*s.dx+normals[i].z*s.dz;
+      s.end=normals[i+1].x*s.dx+normals[i+1].z*s.dz;
+    }
+    return {line,width,ink,segments,normals};
+  }
   const bands=[band(access,3.7,"#ac9479"),band(asphalt,4.4,"#57595a"),band(clay,3.7,"#ad7956"),band(dirtAccess,2.9,"#ac9479"),
     band(pavedPit,3.3,"#82837a"),band(clayPit,3.2,"#be926e")];
   for(const [i,b] of bands.entries())b.lift=[.09,.14,.14,.065,.105,.08][i];
@@ -122,8 +137,15 @@
       x>=66-extra&&x<=98+extra&&z>=668-extra&&z<=685+extra;
     let best=pad?{lift:.045,ink:"#ad9a7f"}:null;
     for(const {b,s} of cells.get(cellKey(x,z))||[]){
-      const rx=x-s.a.x,rz=z-s.a.z,t=Math.min(s.d,Math.max(0,rx*s.dx+rz*s.dz));
-      if((!best||b.lift>best.lift)&&(rx-t*s.dx)**2+(rz-t*s.dz)**2<=(b.width+extra)**2)best=b;
+      if(best&&best.lift>=b.lift)continue;
+      const rx=x-s.a.x,rz=z-s.a.z,along=rx*s.dx+rz*s.dz;
+      if(extra){
+        const t=Math.min(s.d,Math.max(0,along));
+        if((rx-t*s.dx)**2+(rz-t*s.dz)**2<=(b.width+extra)**2)best=b;
+      }else{
+        const cross=rx*s.dz-rz*s.dx;
+        if(Math.abs(cross)<=b.width+1e-6&&along>=cross*s.begin-1e-6&&along<=s.d+cross*s.end+1e-6)best=b;
+      }
     }
     return best;
   }
@@ -322,10 +344,7 @@
     function mark(x,z,lift=.14){return [x,h(x,z)+lift,z];}
     for(const b of bands){
       const edges=b.line.map((p,i)=>{
-        const closed=b===bands[1]||b===bands[2],last=b.segments.length-1;
-        const a=b.segments[i===0?(closed?last:0):i-1],n=b.segments[i>last?(closed?0:last):i];
-        const dot=1+a.dx*n.dx+a.dz*n.dz;
-        const nx=(a.dz+n.dz)/dot,nz=-(a.dx+n.dx)/dot;
+        const {x:nx,z:nz}=b.normals[i];
         return [-1,0,1].map(k=>({x:p.x+k*b.width*nx,z:p.z+k*b.width*nz}));
       });
       for(let i=1;i<edges.length;i++){
@@ -338,14 +357,14 @@
       if(b!==bands[1]&&b!==bands[2])continue;
       if(b===bands[1])for(let i=0;i<b.segments.length;i++){
         if(i%7>=6)continue;
-        const s=b.segments[i],edge=(t,d)=>mark(s.a.x+t*s.dx+d*s.dz,s.a.z+t*s.dz-d*s.dx);
+        const s=b.segments[i];
         const next=b.segments[(i+1)%b.segments.length],side=Math.sign(s.dz*next.dx-s.dx*next.dz)||1;
-        const paint=(t,d)=>{const p=edge(t,side*d);p[1]+=.06;return p;};
-        paving(paint(0,3.82),paint(s.d,3.82),paint(s.d,4.42),paint(0,4.42),i%2?"#e8d8bd":"#a44f41");
+        const paint=(k,d)=>mark(b.line[k].x+side*d*b.normals[k].x,b.line[k].z+side*d*b.normals[k].z,b.lift+.028);
+        paving(paint(i,3.82),paint(i+1,3.82),paint(i+1,b.width),paint(i,b.width),i%2?"#e8d8bd":"#a44f41");
       }
       for(const [i,s] of b.segments.entries())if(i%7===3){
         const x=s.a.x+s.dz*(b.width+1.15),z=s.a.z-s.dx*(b.width+1.15);
-        g.box(x,h(x,z)+.34,z,.25,.66,.25,b===bands[1]?"#eaca94":"#e38e4d");
+        if(!surface(x,z,.35))g.box(x,h(x,z)+.27,z,.25,.80,.25,b===bands[1]?"#eaca94":"#e38e4d");
       }
     }
     for(let x=53;x<69;x+=2)for(let z=672;z<685;z+=1)paving(mark(x,z,.045),mark(x,z+1,.045),mark(x+2,z+1,.045),mark(x+2,z,.045),"#ad9a7f");
@@ -364,21 +383,31 @@
       }
       paving(stripe(bay.x-1.72,683.1),stripe(bay.x-1.72,683.22),stripe(bay.x+1.77,683.22),stripe(bay.x+1.77,683.1),paint);
     }
-    for(const e of [events[0],events[2]]){
-      const s=e.start,n=e.points[1],d=gap(s,n),nx=(n.z-s.z)/d,nz=(s.x-n.x)/d;
+    // The grid crosses the local curve, not a straight line to the next checkpoint.
+    for(const b of [bands[1],bands[2]]){
+      const s=b.line[3],n=b.normals[3],d=Math.hypot(n.x,n.z),nx=n.x/d,nz=n.z/d;
       for(let i=-4;i<4;i++)for(let j=0;j<2;j++){
-        const tile=(k,t)=>{const p=mark(s.x+nx*k-nz*t,s.z+nz*k+nx*t);p[1]+=.045;return p;};
+        const tile=(k,t)=>{const u=k*(b.width-.12)/4;return mark(s.x+nx*u-nz*t,s.z+nz*u+nx*t,b.lift+.045);};
         paving(tile(i,j*.53),tile(i,j*.53+.53),tile(i+1,j*.53+.53),tile(i+1,j*.53),(i+j)%2?"#eee5ca":"#303637");
       }
     }
-    const y=h(64,681);for(const x of [61,67])for(const z of [679,683])g.box(x,(h(x,z)+y+3)/2,z,.14,y+3-h(x,z),.14,"#746352");
-    g.box(64,y+3.05,681,6.8,.25,5.2,"#b76544");g.box(64,y+2.66,678.48,6.62,.55,.12,"#384d4c");
-    BayCutArt.signText(g,"PALMA",.07,"#f5d8a1",(u,v)=>[64+u,y+2.66+v,678.407]);
-    g.box(64,y+.44,682,3.3,.14,.75,"#957451");for(const x of [62.6,65.4])g.box(x,y+.22,682,.14,.44,.57,"#655541");
-    const grid=events[0].start,n=events[0].points[1],yaw=Math.atan2(n.x-grid.x,n.z-grid.z);
+    const top=Math.max(h(61,684),h(67,684))+3.16;
+    for(const x of [61,67])for(const z of [680,684]){
+      const bottom=h(x,z)-.08;
+      g.box(x,(bottom+top)/2,z,.14,top-bottom,.14,"#746352");
+    }
+    g.box(64,top+.05,682,6.8,.25,5.2,"#b76544");g.box(64,top-.34,679.48,6.62,.55,.12,"#384d4c");
+    BayCutArt.signText(g,"PALMA",.07,"#f5d8a1",(u,v)=>[64+u,top-.34+v,679.407]);
+    const seat=Math.max(h(62.6,683),h(65.4,683))+.57;
+    g.box(64,seat,683,3.3,.14,.75,"#957451");
+    for(const x of [62.6,65.4]){
+      const bottom=h(x,683)-.16;
+      g.box(x,(bottom+seat)/2,683,.14,seat-bottom,.57,"#655541");
+    }
+    const grid=events[0].start,n=bands[1].normals[3],yaw=Math.atan2(-n.z,n.x);
     const sx=Math.cos(yaw),sz=-Math.sin(yaw),roof=Math.max(h(grid.x+5*sx,grid.z+5*sz),h(grid.x-5*sx,grid.z-5*sz))+4.4;
     for(const side of [-1,1]){
-      const x=grid.x+side*5*sx,z=grid.z+side*5*sz,y=h(x,z);
+      const x=grid.x+side*5*sx,z=grid.z+side*5*sz,y=h(x,z)-.10;
       g.box(x,(y+roof)/2,z,.18,roof-y,.18,"#d9c8a6",yaw);
     }
     g.box(grid.x,roof,grid.z,10.3,.64,.28,"#42524c",yaw);
@@ -393,7 +422,7 @@
       c.strokeStyle=i<3?drivers[i].color:"#d2c6a5";c.lineWidth=.24;
       c.beginPath();c.moveTo(bay.x-1.73,678.4);c.lineTo(bay.x-1.73,683.2);c.lineTo(bay.x+1.73,683.2);c.lineTo(bay.x+1.73,678.4);c.stroke();
     }
-    c.fillStyle="#ba845d";c.fillRect(61,679,6,4);c.restore();
+    c.fillStyle="#ba845d";c.fillRect(61,680,6,4);c.restore();
   }
 
   function pitRoad(v,lane,bay,lead=1.7){

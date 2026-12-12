@@ -56,7 +56,7 @@
   }
   function road(g){
     for(let i=0;i<18;i++)for(let j=0;j<2;j++)if((i+j)%2===0)g.box((i-8.5)*.64,.012,(j-.5)*.29,.62,.009,.27,cream);
-    for(const side of [-1,1]){g.box(6.4*side,.12,0,.46,.22,.53,ink);g.box(6.4*side,.45,0,.15,.55,.15,red);g.box(6.4*side,.66,0,.15,.09,.15,cream);}
+    for(const side of [-1,1]){g.box(7.5*side,.14,0,.46,.22,.53,ink);g.box(7.5*side,.45,0,.15,.55,.15,red);g.box(7.5*side,.66,0,.15,.09,.15,cream);}
   }
   function corner(g){
     for(const x of [-.82,.82]){

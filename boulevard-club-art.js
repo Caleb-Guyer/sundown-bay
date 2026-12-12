@@ -26,14 +26,14 @@
   const lotOutline=[[102.34,49.08],[104,48.30],[130.32,48.32],[133.65,50.08],[134.57,54.42],[134.39,60.30],
     [132.15,64.14],[105.09,64.19],[102.68,62.78]];
   function floor(x,z){
-    if(x<102.3||x>138.27||z<48.28||z>66.21)return null;
+    if(x<102.3||x>137||z<48.28||z>65)return null;
     if(x>133.60){
-      const a=clamp((x-133.60)/3.44,0,1),b=clamp((x-137.04)/1.23,0,1);
+      const a=clamp((x-133.60)/2.17,0,1),b=clamp((x-135.77)/1.23,0,1);
       if(z>=53.78+.80*a+.38*b&&z<=60.90-.96*a-.31*b)
-        return x>137.04?.168-.123*b:ground+.016*a;
+        return x>135.77?.147-.063*b:ground-.005*a;
     }
-    const ramp=(z-63.86)/2.34;
-    if(ramp>0&&ramp<1&&x>104.20+5.96*ramp&&x<108.63+5.20*ramp)return ground-.106*ramp;
+    const ramp=(z-63.86)/1.14;
+    if(ramp>0&&ramp<1&&x>104.20+2.90*ramp&&x<108.63+2.53*ramp)return ground-.068*ramp;
     let inside=false;
     for(let i=0,j=lotOutline.length-1;i<lotOutline.length;j=i++){
       const [a,b]=lotOutline[i],[u,v]=lotOutline[j];
@@ -135,10 +135,15 @@
     crest(g,panel(130.95,2.31,52.13,2.31+pi),1.84,1.23,false);
   }
   function pavement(g,detail){
-    poly(g,lotOutline.map(([x,z])=>[x,ground-.008,z]),c.asphalt);
-    g.quad([133.60,.146,53.78],[137.04,.168,54.58],[137.04,.168,59.94],[133.70,.146,60.90],"#bdb4a1");
-    g.quad([137.04,.168,54.58],[138.27,.045,54.96],[138.27,.045,59.63],[137.04,.168,59.94],"#cdbfa9");
-    g.quad([104.2,.145,63.86],[108.63,.145,63.85],[113.83,.046,66.20],[110.16,.046,66.20],c.asphalt);
+    const top=ground-.008;
+    poly(g,lotOutline.map(([x,z])=>[x,top,z]),c.asphalt);
+    for(const [i,[x,z]] of lotOutline.entries()){
+      const [u,v]=lotOutline[(i+1)%lotOutline.length];
+      g.quad([x,0,z],[x,top,z],[u,top,v],[u,0,v],c.asphalt);
+    }
+    g.quad([133.60,.146,53.78],[135.77,.147,54.58],[135.77,.147,59.94],[133.70,.146,60.90],"#bdb4a1");
+    g.quad([135.77,.147,54.58],[137,.084,54.96],[137,.084,59.63],[135.77,.147,59.94],"#cdbfa9");
+    g.quad([104.2,.145,63.86],[108.63,.145,63.85],[111.16,.084,65],[107.10,.084,65],c.asphalt);
     face(g,floorPlane,pad.x,pad.z,8.65,3.98,c.repair,.001);
     chalkBox(g,pad.x,pad.z,8.22,3.82,c.line,1.01);
     for(const z of [56.35,58.05]){

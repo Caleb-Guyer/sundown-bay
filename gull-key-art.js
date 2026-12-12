@@ -199,7 +199,10 @@
   }
   function pier(g,s,detail){
     const qs=decks[s.id];
-    qs.forEach((q,i)=>planking(g,s,q,s===key&&i===1,detail,s===key&&i===2));
+    // Marlin Field draws the club pontoon and gangway, including the gate
+    // markings and piles. Their rectangles here only extend the walkable deck.
+    const postal=s===marlin?qs.slice(0,4):qs;
+    postal.forEach((q,i)=>planking(g,s,q,s===key&&i===1,detail,s===key&&i===2));
     if(s===marlin){
       for(let x=211.15;x<=223.4;x+=4.04)for(const z of [-14.48,-12.32])pile(g,x,z,cityLevel(x)-.055,detail);
       for(const x of (detail?[223.72,227.23,230.76]:[223.72,230.76]))for(const z of [-15.36,-11.86])pile(g,x,z,.49,detail);

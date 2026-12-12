@@ -189,7 +189,10 @@
   }
   const waterY=z=>.025+.101*clamp((240-z)/12,0,1);
   // The timber landing ramps up on top of the dirt; its height belongs only to its boards.
-  const yardY=(x,z)=>floor(Math.min(x,206.5),z);
+  // The ridge's physics floor includes its paved ramp. Reusing it for the
+  // dirt or the intersecting highways would lay a second ramp on top.
+  const terrain=(x,z)=>z>=414?BayNorthCounty.height(x,z):floor(x,z);
+  const yardY=(x,z)=>terrain(Math.min(x,206.5),z);
   function clearing(g,p,ratio,col,lift,roadEdge){
     const rx=p.rx*ratio,rz=p.rz*ratio,steps=Math.ceil(2*rz/1.15);
     const slice=i=>{
@@ -255,7 +258,7 @@
   }
   function roadY(x,z){
     // Clear Ocean Drive's old lane paint until the approach itself rises past it.
-    const y=floor(x,z)+.014;
+    const y=terrain(x,z)+.014;
     return z<228?Math.max(y,.108):y;
   }
   function pointOn(p,n,h=0){
@@ -277,9 +280,16 @@
     return corners.sort((a,b)=>Math.atan2(a[1]-at.z,a[0]-at.x)-Math.atan2(b[1]-at.z,b[0]-at.x));
   })();
   function keyJunctionMesh(g){
-    const at=site().keys[1],vertex=([x,z])=>[x,roadY(x,z)+.049,z];
-    const mid=vertex([at.x,at.z]);for(let i=0;i<ridgeJunction.length;i++){
-      g.tri(mid,vertex(ridgeJunction[i]),vertex(ridgeJunction[(i+1)%ridgeJunction.length]),asphalt);
+    const at=site().keys[1],vertex=([x,z])=>[x,Math.max(terrain(x,z)+.044,floor(x,z)+.008),z];
+    const mid=vertex([at.x,at.z]);
+    for(let i=0;i<ridgeJunction.length;i++){
+      const a=ridgeJunction[i],b=ridgeJunction[(i+1)%ridgeJunction.length];
+      const steps=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/1.5);
+      let prev=vertex(a);
+      for(let j=1;j<=steps;j++){
+        const next=vertex([lerp(a[0],b[0],j/steps),lerp(a[1],b[1],j/steps)]);
+        g.tri(mid,prev,next,asphalt);prev=next;
+      }
     }
   }
   function keyJunctionMap(c,street){
@@ -371,13 +381,13 @@
         const south=arr.find(p=>p.z===258).s,north=arr.find(p=>p.z===272).s;
         const gaps=[[south,north]],eastGaps=[...gaps];
         function stationFor(localS){
-          const longitudinal=p=>span.local(...side(p,w+.16)).s;
+          const longitudinal=p=>span.local(...side(p,w+.34)).s;
           const i=arr.findIndex(p=>longitudinal(p)>=localS),a=arr[i-1],b=arr[i];
           return lerp(a.s,b.s,(localS-longitudinal(a))/(longitudinal(b)-longitudinal(a)));
         }
         eastGaps.push([stationFor(-20.2),stationFor(-11.95)],[arr.find(p=>p.z>=280).s,end]);
         for(const l of [-1,1]){
-          const cuts=l===1?eastGaps:gaps,n=l*(w+.16);
+          const cuts=l===1?eastGaps:gaps,n=l*(w+.34);
           const absent=s=>cuts.some(([a,b])=>s>a+1e-5&&s<b-1e-5);
           const edges=cuts.flat(),placed=stops.filter(s=>!absent(s)&&edges.every(e=>Math.abs(s-e)>.54)).concat(edges).sort((a,b)=>a-b);
           for(let j=0;j<placed.length;j++){
@@ -415,14 +425,15 @@
       }
     }
     if(highway){
-      for(const [x,z,label] of [[98,345,"SHELL"],[192,357,"CAMP"],[143.5,421,"NORTH CUT"]]){
-        const y=floor(x,z);
-        g.box(x,y+1.35,z,.16,2.7,.16,pine);
+      for(const [x,z,label] of [[108,364,"SHELL"],[188.55,360,"CAMP"],[143.5,421,"NORTH CUT"]]){
+        const y=terrain(x,z);
+        g.box(x,y+1.23,z,.16,2.94,.16,pine);
+        g.box(x,y-.04,z,.38,.28,.38,"#948872");
         g.box(x,y+2.7,z,4,.92,.13,"#365b54");
         for(const d of [-1,1])signText(g,label,.068,pale,(u,v)=>[x-d*u,y+2.7+v,z+d*.073]);
       }
-      const x=162,z=419,y=floor(x,z);
-      g.cyl(x,y+2.5,z,.62,.92,5,8,"#e1d2aa");g.cyl(x,y+4.9,z,.68,.70,.68,8,"#aa6048");
+      const x=162,z=419,y=terrain(x,z);
+      g.cyl(x,y+2.43,z,.62,.92,5.14,8,"#e1d2aa");g.cyl(x,y+4.9,z,.68,.70,.68,8,"#aa6048");
       g.cyl(x,y+5.5,z,.40,.50,.65,8,"#eaca80");g.cyl(x,y+5.97,z,.08,.68,.35,8,"#50635f");
       return;
     }
@@ -552,10 +563,15 @@
   function gateSign(g){
     const {x,z}=gate,y=floor(x,z),ang=-.22,cs=Math.cos(ang),sn=Math.sin(ang);
     const p=(u,v,d=0)=>[x+u*cs+d*sn,y+v,z-u*sn+d*cs];
-    face(g,ellipse(x-.71,z-.35,4.0,2.44,-.27,13,423,.18),"#aeaa7e",y+.010);
+    const pad=ellipse(x-.71,z-.35,4.0,2.44,-.27,13,423,.18);
+    face(g,pad,"#aeaa7e",y+.010);
+    for(let i=0;i<pad.length;i++){
+      const [ax,az]=pad[i],[bx,bz]=pad[(i+1)%pad.length];
+      g.quad([ax,y+.010,az],[bx,y+.010,bz],[bx,0,bz],[ax,0,az],"#969479");
+    }
     for(const dx of [-2.25,2.25]){
-      const a=p(dx,.0,.16),b=p(dx,3.22,.16);g.pole(a,b,.15,pine,5);
-      g.pole(p(dx,.17,.90),p(dx,1.55,.13),.08,"#8e8066",4);
+      const a=p(dx,-.18,.16),b=p(dx,3.22,.16);g.pole(a,b,.15,pine,5);
+      g.pole(p(dx,-.12,.90),p(dx,1.55,.13),.08,"#8e8066",4);
     }
     g.box(x,y+2.35,z,5.86,2.24,.20,"#887a60",ang);
     const board=(x1,x2,y1,y2,col,d)=>g.quad(p(x1,y1,d),p(x1,y2,d),p(x2,y2,d),p(x2,y1,d),col);
@@ -602,7 +618,7 @@
     const base=.18,eave=y+h.h,ridge=eave+h.rise,over=.46;
     face(g,ellipse(x+.8,z-.85,w*.65,d*.64,.02,12),"#978c70",y+.027);
     for(const xx of [left+.40,right-.40])for(const zz of [front+.40,back-.40])
-      g.box(xx,y+.16,zz,.36,.34,.36,"#948872");
+      g.box(xx,y+.12,zz,.36,.42,.36,"#948872");
     g.box(x,(y+base+eave)*.5,z,w,h.h-base,d,h.wall);
     // Board courses and several sun-bleached repairs vary by facade.
     for(let k=0;k<8;k++){
@@ -704,7 +720,7 @@
     }
     for(let i=0;i<3;i++){
       const point=at(i,0);
-      g.box(point[0],y+.11,point[2],.54,.23,.54,"#acaa91");
+      g.box(point[0],y+.07,point[2],.54,.31,.54,"#acaa91");
     }
   }
   function crate(g,x,y,z,w,d,h,col){
