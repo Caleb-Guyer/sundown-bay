@@ -23572,6 +23572,22 @@
         applyStreetFit(larger,false);
       }
     }
+    // Short bursts on two-thread machines can expire before a full quality
+    // window closes. Discard the single worst interval so one hiccup is harmless.
+    relieveBurst(){
+      if(!view.maskedBudget||this.displayTrial||(view.frameFit||1)<=.70)return;
+      const ring=this.displayIntervals;
+      let sum=0,worst=0;
+      for(let i=1;i<=8;i++){
+        const dt=ring[(this.displayIndex+ring.length-i)%ring.length];
+        if(!dt)return;
+        sum+=dt;worst=Math.max(worst,dt);
+      }
+      if(sum-worst<=7*.0334)return;
+      applyStreetFit(.70,true);
+      // Don't count the same slow frames again in the longer window.
+      this.suspendPresentation();
+    }
     sample(seconds,presentation=true){
       if(!(seconds>0)||seconds>2){this.reset();return;}
       // Judge a stretch of play. An occasional upload or texture decode should
@@ -23586,6 +23602,7 @@
         this.displayIndex=(this.displayIndex+1)%this.displayIntervals.length;
         if(this.displaySpan>30*.0334+1e-8)this.slowDisplaySecond=true;
         if(seconds>.0334+1e-9)this.displayLate++;
+        if(this.displayLate>=2)this.relieveBurst();
       }else{
         if(this.displaySpan||this.displayTrial||this.displayHeadroom||this.missedDisplayWindows)this.suspendPresentation();
         this.excludeDisplayWindow=true;
