@@ -2133,6 +2133,7 @@
   const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
   const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
   const smooth=(a,b,rate,dt)=>a+(b-a)*-Math.expm1(-rate*dt);
+  const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
   const overhang=v=>Math.max(0,(v?.footprint?.halfLength||0)-2);
   const chaseBoom=(v,blend,pace)=>4.55+blend*(2.25+pace*1.35+overhang(v)*2.55);
   // Sweep a small near-plane volume along the boom, including its height under awnings.
@@ -2176,6 +2177,7 @@
       this.distance=(long?chaseBoom(subject,1,0):4.6)*this.zoom;this.safeDistance=this.distance;
       this.lastLook=-20;this.manualAim=false;this.lastCarYaw=null;this.carBlend=long?1:0;this.lookBack=0;
       this.reversing=0;this.behindCar=false;this.hideActor=false;this.diving=false;
+      this.waterTail=this.immersion=0;
     }
     orbit(dx,dy,time) {
       if(Math.abs(dx)+Math.abs(dy)<.02)return;
@@ -2184,6 +2186,22 @@
       this.lastLook=time;this.manualAim=true;
     }
     changeZoom(amount){this.zoom=clamp(this.zoom+amount,.68,1.65);}
+    // Both views cross the waterline at the same time as the surface and
+    // underwater render passes switch, including the shallower return trip.
+    waterline(swim,dt){
+      const depth=swim.exit?0:swim.depth||0;
+      this.immersion=this.diving?1:clamp(depth/BaySwimming.diveDepth,Math.max(0,this.immersion-2.15*dt),1);
+      return this.diving?1-ease((depth-BaySwimming.diveDepth)/.75):ease(this.immersion);
+    }
+    swimEye(subject,swim,dt){
+      const edge=this.waterline(swim,dt);
+      if(this.diving)return (subject.y+.13)*(1-edge)-.006*edge;
+      const exit=swim.exit,stand=exit?ease(exit.type==="launch"?1-exit.f:exit.f):swim.stand;
+      const feet=exit?subject.y:swim.standY;
+      const surface=Math.max(.08,subject.y+.31-.1*swim.stroke);
+      const eye=surface+(.065-surface)*edge;
+      return eye+(feet+1.57-eye)*stand;
+    }
     recenter(heading,time){this.wantedYaw=this.yaw+wrap(heading-this.yaw);this.wantedElevation=.255;this.lastLook=time-.8;this.manualAim=false;}
     update(out,subject,vehicle,dt,time,options={}) {
       const speed=vehicle?Math.abs(vehicle.speed):0, pace=clamp(speed/31,0,1);
@@ -2226,7 +2244,27 @@
       // Keep the horizon level, tracking the rising centre of the body rather
       // than the chassis origin that swings over the roof when it overturns.
       const rise=roll?Math.max(0,roll.height+(Math.cos(roll.angle)-1)*bayCarLayout(vehicle.kind).glass[5]*.5):0;
-      const ground=options.ground||0,pivotY=swim?subject.y+(swim.exit?1.22:.15):ground+rise+(options.skate ? .84 : options.court?1.59:1.26)+(.10+.43*overhang(vehicle))*b+this.jumpLift;
+      const ground=options.ground||0;
+      let pivotY=ground+rise+(options.skate ? .84 : options.court?1.59:1.26)+(.10+.43*overhang(vehicle))*b+this.jumpLift;
+      let aimLift=.27+b*.24,minHeight=ground+.46,waterline=0;
+      // Keep the boom on the chest as its reference changes from feet to water.
+      // Allow the last bit of vertical travel to settle after the handoff.
+      if(swim){
+        const exit=swim.exit,stand=exit?ease(exit.type==="launch"?1-exit.f:exit.f):swim.stand||0;
+        const feet=exit?subject.y:swim.standY??ground;
+        pivotY=subject.y+.15+stand*(feet+1.26-subject.y-.15);
+        aimLift*=stand;
+        minHeight=.4+stand*(feet+.06);
+        this.waterTail=.4;
+        waterline=this.waterline(swim,dt);
+      }else if(this.waterTail>0){
+        this.waterTail=Math.max(0,this.waterTail-dt);this.immersion=0;
+      }
+      if(this.waterTail>0&&!relocated&&anchor.y!=null){
+        pivotY=smooth(anchor.y,pivotY,13,dt);
+        aimLift=smooth(anchor.aimLift,aimLift,13,dt);
+      }
+      anchor.y=pivotY;anchor.aimLift=aimLift;
       const realPivot={x:subject.x,y:pivotY,z:subject.z};
       const anchorEye={x:anchor.x,y:pivotY,z:anchor.z};
       const nearby=(a,b)=>this.space?this.space.near(a.x,a.z,Math.max(Math.abs(a.x-b.x),Math.abs(a.z-b.z))+.24):this.obstacles;
@@ -2236,27 +2274,40 @@
       const shoulder=.47*(1-b),radius=this.distance,flat=Math.cos(this.elevation)*radius;
       const xOff=-sn*flat+cs*shoulder,zOff=-cs*flat-sn*shoulder;
       const yOff=Math.sin(this.elevation)*radius+.20*b;
-      const minHeight=swim&&!swim.exit ? .40 : ground+.46;
-      const eyeHeight=(x,z,y)=>this.diving?clamp(y,Math.min(-.17,BaySwimming.floor(x,z)+.29),-.15):Math.max(minHeight,y,options.terrain?options.terrain(x,z)+.46:-Infinity);
+      const eyeLevel=(x,z,y)=>{
+        const height=this.diving?clamp(y,Math.min(-.17,BaySwimming.floor(x,z)+.29),-.15):Math.max(minHeight,y,options.terrain?options.terrain(x,z)+.46:-Infinity);
+        return waterline?height+((this.diving?-.006:.065)-height)*waterline:height;
+      };
       const ideal={x:pivot.x+xOff,z:pivot.z+zOff};
-      ideal.y=eyeHeight(ideal.x,ideal.z,pivot.y+yOff);
+      ideal.y=eyeLevel(ideal.x,ideal.z,pivot.y+yOff);
       let clearance=safeFraction(pivot,ideal,nearby(pivot,ideal))*radius;
-      if(this.diving)for(let part=.2;part<=1;part+=.2){
-        if(BaySwimming.floor(pivot.x+xOff*part,pivot.z+zOff*part)>-.54){clearance=Math.min(clearance,radius*(part-.15));break;}
+      if(this.diving||waterline){
+        // Start retracting before the camera goes under. Interpolate the
+        // crossing between samples instead of jumping a fifth of the boom.
+        let previous=BaySwimming.floor(pivot.x,pivot.z);
+        for(let i=1;i<=5;i++){
+          const part=i*.2,bed=BaySwimming.floor(pivot.x+xOff*part,pivot.z+zOff*part);
+          if(bed>-.54){
+            const hit=part-.2+(previous<-.54?.2*(-.54-previous)/(bed-previous):0);
+            clearance=Math.min(clearance,radius*(1-(1-Math.max(.05,hit))*(this.diving?1:waterline)));
+            break;
+          }
+          previous=bed;
+        }
       }
       this.safeDistance=relocated||clearance<this.safeDistance?clearance:smooth(this.safeDistance,clearance,5.6,dt);
       const ratio=clamp(this.safeDistance/radius,0,1);
       const lift=(1-clamp(this.safeDistance/(vehicle?3.8:2.1),0,1))*(vehicle?2.65:.72);
       const eye={x:pivot.x+xOff*ratio,z:pivot.z+zOff*ratio};
-      eye.y=eyeHeight(eye.x,eye.z,pivot.y+yOff*ratio+lift);
+      eye.y=eyeLevel(eye.x,eye.z,pivot.y+yOff*ratio+lift);
       const safe=safeFraction(pivot,eye,nearby(pivot,eye));
       out.x=pivot.x+(eye.x-pivot.x)*safe;out.y=pivot.y+(eye.y-pivot.y)*safe;out.z=pivot.z+(eye.z-pivot.z)*safe;
-      if(swim||options.terrain)out.y=eyeHeight(out.x,out.z,out.y);
+      if(safe<1&&(swim||options.terrain))out.y=eyeLevel(out.x,out.z,out.y);
       const lead=b*(.70+pace*2.25), ahead=.38+lead;
       const aimX=pivot.x+sn*ahead+cs*shoulder*.75,aimZ=pivot.z+cs*ahead-sn*shoulder*.75;
       // On the tight ward landing the boom lifts over the player's shoulder as it retracts.
       // Carry that lift into the aim so a wall behind the player doesn't pitch the view at their shoes.
-      const aimY=pivot.y+(swim?0:.27+b*.24)+(options.enclosedLanding?lift*.75:0);
+      const aimY=pivot.y+aimLift+(options.enclosedLanding?lift*.75:0);
       out.yaw=Math.atan2(aimX-out.x,aimZ-out.z);
       out.pitch=Math.atan2(aimY-out.y,Math.max(.15,Math.hypot(aimX-out.x,aimZ-out.z)));
       out.focal=options.court?1.19:1.56-b*(.04+.145*pace);
@@ -30990,6 +31041,8 @@ window.buildBayCity = function buildBayCity(g,water) {
 (() => {
   "use strict";
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=(a,b,k,dt)=>a+(b-a)*-Math.expm1(-k*dt);
+  const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+  const diveDepth=.73,surfaceDepth=.40;
   const sites=[
     {id:"keys",name:"Blue motel keys",place:"Bicycle reef",x:231,z:-33,owner:"Ink",pay:65,
       clue:"Across from the tower. My blue key tag slipped off the handlebars of the bicycle in the eelgrass."},
@@ -31044,8 +31097,19 @@ window.buildBayCity = function buildBayCity(g,water) {
   class Swim {
     constructor(p,fromHeight=0){
       this.depth=0;this.air=1;this.forced=false;this.underwater=false;this.phase=0;this.pace=0;
-      this.vx=0;this.vz=0;this.vy=0;this.exit=null;this.entry=Math.min(.52,Math.max(0,fromHeight)*.33);this.initial=this.entry;
+      this.vx=0;this.vz=0;this.vy=0;this.exit=null;this.entry=0;this.initial=0;
+      this.stand=0;this.standY=p.y||0;this.stroke=0;this.dive=0;
+      this.drop=Math.max(0,fromHeight);
       this.diveReady=true;this.covered=false;this.opening=null;
+    }
+    fromFeet(p,motion){
+      // Keep the current stride and world-space soles for the first wet frame.
+      this.stand=1;this.standY=p.y+motion.lift;this.startY=this.standY;
+      this.entry=this.initial=.48+Math.min(.25,this.drop*.22);
+      this.vx=motion.vx;this.vz=motion.vz;
+      this.phase=motion.phase*Math.PI*2;
+      this.pace=clamp(Math.hypot(this.vx,this.vz)/4.55,0,1);
+      this.stroke=this.pace;
     }
     step(dt,p,t,control,clear){
       let dx=control.x,dz=control.z;
@@ -31061,8 +31125,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       const next=clamp(this.depth-this.vy*dt,0,limit);
       this.covered=next<this.depth&&!clear(p.x,p.z,next);
       if(this.covered)this.vy=0;else this.depth=next;
-      if(!this.underwater&&this.depth>.73)this.underwater=true;
-      else if(this.underwater&&this.depth<.40)this.underwater=false;
+      if(!this.underwater&&this.depth>diveDepth)this.underwater=true;
+      else if(this.underwater&&this.depth<surfaceDepth)this.underwater=false;
       // A passing launch can displace a surface swimmer. Beneath a pier, a low-air ascent follows the edge into clear water.
       const displaced=!clear(p.x,p.z,this.depth);
       if(displaced||this.forced&&this.covered){
@@ -31072,29 +31136,47 @@ window.buildBayCity = function buildBayCity(g,water) {
       }else this.opening=null;
       const magnitude=Math.hypot(dx,dz),useAir=control.fast&&magnitude ? .071 : .052;
       this.air=clamp(this.air+dt*(this.depth>.38?-useAir:.23),0,1);
-      const speed=tow?(control.fast?3.20:2.27):this.underwater?(control.fast?4.00:2.78):(control.fast?4.55:2.95);
+      this.dive=smooth((this.depth-.07)/.78);
+      const speed=tow?(control.fast?3.20:2.27):control.fast?4.55-.55*this.dive:2.95-.17*this.dive;
       const amount=magnitude?1/Math.max(1,magnitude):0;
-      const swell=this.underwater?.035:.10;
+      const swell=.10-.065*this.dive;
       const vx=dx*amount*speed+Math.sin(t*.21+p.z*.08)*swell, vz=dz*amount*speed+Math.sin(t*.17+p.x*.1)*swell;
-      this.vx=ease(this.vx,vx,4.8,dt);this.vz=ease(this.vz,vz,4.8,dt);
-      const nx=p.x+this.vx*dt,nz=p.z+this.vz*dt;
+      // Integrate the whole velocity curve. Coast through the last pull instead
+      // of dropping into a tread as soon as the player releases the key.
+      const response=magnitude?5.2:3.9,gain=-Math.expm1(-response*dt);
+      const nx=p.x+vx*dt+(this.vx-vx)*gain/response,nz=p.z+vz*dt+(this.vz-vz)*gain/response;
+      this.vx+=(vx-this.vx)*gain;this.vz+=(vz-this.vz)*gain;
       if(displaced&&this.opening||clear(nx,p.z,this.depth))p.x=nx;else this.vx*=.24;
       if(displaced&&this.opening||clear(p.x,nz,this.depth))p.z=nz;else this.vz*=.24;
       if(magnitude>.05){
         const wanted=Math.atan2(dx,dz),turn=Math.atan2(Math.sin(wanted-p.yaw),Math.cos(wanted-p.yaw));
-        p.yaw+=turn*-Math.expm1(-8*dt);
+        p.yaw+=clamp(turn*-Math.expm1(-8*dt),-5.6*dt,5.6*dt);
       }
-      this.pace=ease(this.pace,magnitude?Math.min(1,Math.hypot(this.vx,this.vz)/4.4):0,4.5,dt);
-      this.phase+=dt*(this.underwater?2.8+3.5*this.pace:2.3+4.0*this.pace);
+      const moving=clamp((Math.hypot(this.vx,this.vz)-.14)/4.26,0,1);
+      this.pace=ease(this.pace,moving,6,dt);
+      this.stroke+=clamp(smooth((this.pace-.055)/.44)-this.stroke,-dt*2.15,dt*2.15);
+      this.phase+=dt*(2.3+4*this.pace+.5*this.dive*(1-this.pace));
       this.entry=Math.max(0,this.entry-dt);
-      const splash=this.initial>0&&this.entry>0?.37*Math.sin(Math.PI*this.entry/this.initial):0;
-      p.y=surfaceY(p,t)*(1-clamp(this.depth/.68,0,1))-this.depth+splash;
-      return !diving&&this.depth<.52&&beach(p.z)&&p.x<coast(p.z)+1.15&&!BayMarina.landing(p.x,p.z);
+      const progress=this.entry?1-this.entry/this.initial:1;
+      const immersion=smooth(progress);
+      const shore=beach(p.z)?p.x-coast(p.z):Infinity;
+      const wade=shore>=-1&&shore<4.05?(1-smooth((shore-1.30)/2.75))*(1-this.dive):0;
+      this.stand=1-immersion*(1-wade);
+      if(this.stand){
+        const ground=wade?Math.max(-.82,floor(p.x,p.z)):Math.min(this.startY??0,0);
+        // A drop from a pier carries the launch height into the arc. At the
+        // beach the feet instead follow the sloped bottom on the way out.
+        this.standY=this.entry?(this.startY+(ground-this.startY)*progress*progress):ground;
+      }
+      const dip=this.entry?Math.min(.13,this.drop*.13)*Math.sin(Math.PI*progress)**2:0;
+      p.y=surfaceY(p,t)*(1-smooth(this.depth/.68))-this.depth-dip;
+      return !diving&&this.depth<.52&&shore<1.15&&!BayMarina.landing(p.x,p.z);
     }
     actor(p){
       const climbing=!!this.exit;
       return {x:p.x,z:p.z,y:p.y,yaw:p.yaw,style:"player",haircut:p.haircut,pose:climbing?"climb":this.depth>.38?"dive":this.pace>.12?"stroke":"tread",
-        phase:this.phase,pace:this.pace,depth:this.depth,vy:this.vy,climb:this.exit?.type==="launch"?1-this.exit.f:this.exit?.f||0};
+        phase:this.phase,pace:this.pace,depth:this.depth,vy:this.vy,climb:this.exit?.type==="launch"?1-this.exit.f:this.exit?.f||0,
+        transfer:this.exit?.type,stroke:this.stroke,dive:this.dive,stand:this.stand,standY:this.standY,gait:p.motion};
     }
   }
   function read(raw){
@@ -31103,7 +31185,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const helps={};for(const id of ["ink","des","lark"])helps[id]=Number.isSafeInteger(raw?.helps?.[id])?clamp(raw.helps[id],0,99999):0;
     return {returned,carried,helps,next:Number.isInteger(raw?.next)?clamp(raw.next,0,2):0};
   }
-  window.BaySwimming={coast,floor,shelf,shelfWidth,sites,ladders,water,wetSand,beach,wave,surfaceY,insideHull,nearestOpening,Swim,read};
+  window.BaySwimming={coast,floor,shelf,shelfWidth,sites,ladders,diveDepth,surfaceDepth,water,wetSand,beach,wave,surfaceY,insideHull,nearestOpening,Swim,read};
 })();
 
 ;
@@ -31929,8 +32011,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       out[k]=(b[k]+v*(c1+t*(c2+t*c3)))*(k?1:side);
     }
   }
-  function frame(f,p,t){
-    const pose=p.pose,phase=Number.isFinite(p.phase)?p.phase:t*3.4,pace=clamp(p.pace||0,0,1);
+  function frame(f,p,t,pose=p.pose){
+    const phase=Number.isFinite(p.phase)?p.phase:t*3.4,pace=clamp(p.pace||0,0,1);
     const wave=pose==="wave",climb=pose==="climb",tow=pose==="tow",dive=pose==="dive",stroke=pose==="stroke";
     const bodyTurn=Math.sin(phase+.32),swim=stroke||dive,step=clamp(p.climb||0,0,1);
     let pitch,roll,yaw,height,headPitch,headYaw,headRoll;
@@ -31992,6 +32074,56 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
     }
   }
+  // Convert the actual walking or helm pose into swim targets. Blend the joint
+  // goals before solving so the elbows and knees keep their segment lengths.
+  function angles(out,{m}){
+    set(out,Math.atan2(-m[6],m[5]),Math.atan2(-m[8],m[0]),Math.asin(clamp(m[4],-1,1)));
+  }
+  function relative(out,end,origin){
+    set(out,end[0]-origin[0],end[1]-origin[1],end[2]-origin[2]);
+  }
+  function gaitFrame(f,r,motion,offset){
+    r.update(motion,true);
+    r.pelvis.map(r.pelvis.pivot,f.hip);f.hip[1]+=offset;
+    angles(f.pelvis,r.pelvis);angles(f.chest,r.chest);angles(f.head,r.head);
+    for(let i=0;i<2;i++){
+      const source=r.sides[i],l=f.limbs[i];
+      source.forearm.map(source.handPivot,source.hand);
+      relative(l.hand,source.hand,source.shoulder);relative(l.elbow,source.elbow,source.shoulder);
+      relative(l.ankle,source.ankle,source.hip);relative(l.knee,source.knee,source.hip);
+      angles(l.shoe,source.shoe);
+    }
+  }
+  function blendGoals(f,target,amount){
+    for(let i=0;i<f.parts.length;i++){
+      const a=f.parts[i],b=target.parts[i];
+      for(let k=0;k<3;k++)a[k]+=amount*(b[k]-a[k]);
+    }
+  }
+  function playerFrame(a,p,t){
+    const f=a.current,other=a.target;
+    // Both cycles run on the same clock through a change of pace. Starting a
+    // pull midway through a kick no longer freezes the outgoing pose.
+    const stroke=smooth(p.stroke);
+    frame(f,p,t,stroke===1?"stroke":"tread");
+    if(stroke>0&&stroke<1){frame(other,p,t,"stroke");blendGoals(f,other,stroke);}
+    if(p.dive){frame(other,p,t,"dive");blendGoals(f,other,p.dive);}
+    if(p.stand&&p.gait){
+      gaitFrame(other,a.walk??=BayPlayerMesh.skeleton(),p.gait,p.standY-p.y);
+      blendGoals(f,other,p.stand);
+    }
+    if(!p.transfer)return;
+    const step=p.climb;
+    if(p.transfer!=="bank"){
+      frame(other,p,t,"climb");
+      // Reach, pull up, then bring both feet under the body before the handoff.
+      blendGoals(f,other,smooth(step/.77));
+    }
+    if(p.gait){
+      gaitFrame(other,a.walk??=BayPlayerMesh.skeleton(),p.gait,0);
+      blendGoals(f,other,p.transfer==="bank"?smooth(step):smooth((step-.58)/.42));
+    }
+  }
   function solve(a,b,c,offset,pole,upper,lower){
     let dx=offset[0],dy=offset[1],dz=offset[2];const n=Math.hypot(dx,dy,dz)||1;
     dx/=n;dy/=n;dz/=n;
@@ -32040,20 +32172,24 @@ window.buildBayCity = function buildBayCity(g,water) {
     const worldY=p.y||0;
     if(a.stamp===t&&a.pose===p.pose&&a.phase===p.phase&&a.climb===p.climb&&a.pace===p.pace&&a.vy===p.vy&&a.worldY===worldY)return a;
     const first=a.stamp<0||t<a.stamp||t-a.stamp>.45;
-    if(first||a.pose!==p.pose){
+    const controlled=style==="player"&&p.stroke!=null;
+    if(!controlled&&(first||a.pose!==p.pose)){
       a.changed=first?t-1:t;
       a.transfer=!first&&(a.pose==="climb")!==(p.pose==="climb");a.sourceY=a.worldY;
       for(let i=0;i<a.current.parts.length;i++)Object.assign(a.previous.parts[i],a.current.parts[i]);
     }
     a.stamp=t;a.pose=p.pose;a.phase=p.phase;a.climb=p.climb;a.pace=p.pace;a.vy=p.vy;a.worldY=worldY;a.dirty=true;
-    frame(a.target,p,t);
-    const f=a.current,weight=smooth((t-a.changed)/.27);
-    for(let i=0;i<f.parts.length;i++){
-      const from=a.previous.parts[i],to=a.target.parts[i],out=f.parts[i];
-      for(let k=0;k<3;k++)out[k]=weight===1?to[k]:mix(from[k],to[k],weight);
+    const f=a.current;
+    if(controlled)playerFrame(a,p,t);
+    else{
+      frame(a.target,p,t);
+      const weight=smooth((t-a.changed)/.27);
+      for(let i=0;i<f.parts.length;i++){
+        const from=a.previous.parts[i],to=a.target.parts[i],out=f.parts[i];
+        for(let k=0;k<3;k++)out[k]=weight===1?to[k]:mix(from[k],to[k],weight);
+      }
+      if(a.transfer&&weight<1)f.hip[1]+=(a.sourceY-worldY)*(1-weight);
     }
-    // The dock transition changes the origin from the water surface to the soles of the shoes.
-    if(a.transfer&&weight<1)f.hip[1]+=(a.sourceY-worldY)*(1-weight);
     const r=a.rig;
     r.pelvis.place(f.hip,...f.pelvis);r.pelvis.map(r.chest.pivot,r.pivot);r.chest.place(r.pivot,...f.chest);
     r.chest.map(r.head.pivot,r.pivot);r.head.place(r.pivot,...f.head);
@@ -102971,7 +103107,7 @@ window.BayRevueInk=[
   }
   function firstPersonFeet(){
     const wardAir=motion.jumpTime>=0&&!roofs.raised&&BayCountyVisits.stairFloor(hero.x,hero.z,hero.y)!=null;
-    return play&&(onStreetFeet()||wardAir&&cityFootMovement())&&!room&&!campaign.scene&&!campaign.table&&!streetRisk.down&&!unit.eye&&!unit.transition&&!aprons.round;
+    return play&&(!!swim||onStreetFeet()||wardAir&&cityFootMovement())&&!room&&!campaign.scene&&!campaign.table&&!streetRisk.down&&!unit.eye&&!unit.transition&&!aprons.round;
   }
   function nearbyDeliverySpot(v){
     for(const radius of [6,10,15,21])for(const turn of [0,.25,-.25,.5,-.5,.75,-.75,1]){
@@ -105248,13 +105384,22 @@ window.BayRevueInk=[
     }
     return true;
   }
-  function enterSurf(height=0){
+  function enterSurf(height=0,walking=false){
     if(active?.dash)dropJob();
-    swim=new BaySwimming.Swim(hero,height);swim.vx=motion.vx;swim.vz=motion.vz;motion.reset();
+    swim=new BaySwimming.Swim(hero,height);
+    if(walking)swim.fromFeet(hero,motion);
+    else{swim.vx=motion.vx;swim.vz=motion.vz;motion.reset();}
     hero.y=BaySwimming.surfaceY(hero,streetTime);sound.cue("splash");lastHud=lastMap=-10;
   }
+  function walkAshore(){
+    // Preserve the gait phase and the last pull's velocity through the shallows.
+    const water=swim;swim=null;roofs.reset();
+    motion.vx=water.vx;motion.vz=water.vz;
+    hero.y=footLevel(hero.x,hero.z);
+    lastHud=lastMap=-10;
+  }
   function seaExit(){
-    if(!swim||swim.depth>.55||swim.exit)return null;
+    if(!swim||swim.underwater||swim.depth>.55||swim.exit)return null;
     let best=null,range=2.65;
     const ladder=BayDrawbridge.ladder,dockGap=dist(hero,ladder);
     if(dockGap<range&&BayDrawbridge.local(hero.x,hero.z).s>4.5){best={type:"ladder",l:ladder,end:BayDrawbridge.iceStep};range=dockGap;}
@@ -105274,7 +105419,11 @@ window.BayRevueInk=[
   function seaTransfer(a){
     if(a.type==="board"&&a.v===pip&&pip.dock===boatYard.dock&&(works.alda.cross||!works.alda.ride)){note("Alda Santana","Let me get aboard first.",2);return;}
     if(watchCrew.towing){note("Sol Beach patrol","Bring the swimmer to the shallows, or press F to let Tali take over.",2.8);return;}
-    a.f=0;a.start={...hero,y:hero.y-1.25};swim.exit=a;keys.clear();lastHud=-10;
+    beginWaterExit(a);keys.clear();lastHud=-10;
+  }
+  function beginWaterExit(a){
+    a.f=0;a.start={...hero};swim.exit=a;
+    if(a.type!=="bank")motion.reset();
   }
   function overGunwale(){
     if(active?.ferry){note("Inez Cruz","Let’s finish the crossing first.",2.4);return false;}
@@ -105282,23 +105431,35 @@ window.BayRevueInk=[
     for(const [x,z] of [[1.72,-1],[-1.72,-1],[0,-3.45]]){
       const water=BayDriving.world(v,x,z);if(!openToSwim(water.x,water.z,0))continue;
       const seat=seatPoint(v);skiff=null;regattaResult=null;Object.assign(v,{speed:0,vx:0,vz:0,yawRate:0,throttle:0});
-      motion.reset();swim=new BaySwimming.Swim(hero);
-      swim.exit={type:"launch",v,start:{...seat,y:v.y+.12},end:{...water,y:BaySwimming.surfaceY(water,streetTime)-1.25,yaw:Math.atan2(water.x-v.x,water.z-v.z)},f:0};
+      Object.assign(hero,seat);swim=new BaySwimming.Swim(hero);
+      swim.exit={type:"launch",v,start:seat,end:{...water,y:BaySwimming.surfaceY(water,streetTime),yaw:Math.atan2(water.x-v.x,water.z-v.z)},f:0};
       keys.clear();lastHud=-10;return true;
     }
     note("At the helm","Move the hull clear of the pier to go over the side.",2.5);return false;
   }
   function stepSeaTransfer(dt){
-    const a=swim.exit,duration=a.type==="launch"?.83:a.type==="board"?1.16:1.34;
+    const a=swim.exit,launch=a.type==="launch",boarding=a.type==="board",bank=a.type==="bank";
+    const duration=launch?.94:boarding?1.24:bank?.46:1.34;
     a.f=Math.min(1,a.f+dt/duration);
-    const f=a.f*a.f*(3-2*a.f),end=a.type==="board"?seatPoint(a.v):a.end;
-    hero.x=a.start.x+(end.x-a.start.x)*f;hero.z=a.start.z+(end.z-a.start.z)*f;
-    hero.y=a.start.y+(end.y-a.start.y)*f+Math.sin(a.f*Math.PI)*(a.type==="launch"?.32:.15);
+    const f=a.f*a.f*(3-2*a.f),end=boarding?seatPoint(a.v):a.end;
+    const x=hero.x,z=hero.z;
+    // Pull up at the edge before stepping past it. The body uses the same
+    // continuous world origin as the camera throughout the handoff.
+    const past=clamp((a.f-.56)/.44,0,1),along=launch||bank?f:.62*f+.38*past*past*(3-2*past);
+    hero.x=a.start.x+(end.x-a.start.x)*along;hero.z=a.start.z+(end.z-a.start.z)*along;
+    if(launch)end.y=BaySwimming.surfaceY(end,streetTime);
+    hero.y=a.start.y+(end.y-a.start.y)*f+Math.sin(f*Math.PI)*(launch?.20:bank?.035:.08);
     hero.yaw=a.start.yaw+angle(a.start.yaw,end.yaw)*f;
+    swim.phase+=2.3*dt;
+    if(launch||boarding)pilot(a.v,1,dt);
+    else motion.step(dt,bank?Math.hypot(hero.x-x,hero.z-z):0,0);
     if(a.f<1)return;
-    if(a.type==="launch"){
-      swim.exit=null;hero.y=BaySwimming.surfaceY(hero,streetTime);sound.cue("splash");note("Over the side","Swim back to the hull and press E to climb aboard.",3);
-    }else if(a.type==="board"){
+    if(bank){
+      walkAshore();
+      if(a.island&&!save.airmail.island){save.airmail.island=true;persist();}
+    }else if(launch){
+      motion.reset();swim.exit=null;hero.y=BaySwimming.surfaceY(hero,streetTime);sound.cue("splash");note("Over the side","Swim back to the hull and press E to climb aboard.",3);
+    }else if(boarding){
       const v=a.v,d=v.dock,side=v.side;swim=null;skiff=v;v.dock=null;if(v===pip)works.dirty=true;else if(v!==manta)hullChoice=v.kind;
       if(d)active?.ferry?.reserveBoat(v,d,side);
       pilot(v,1,dt);Object.assign(hero,seatPoint(v));note(bay.hulls[v.kind].name,"Back at the helm.",2);
@@ -105312,16 +105473,21 @@ window.BayRevueInk=[
       dive:held("Space"),fast:held("ShiftLeft","ShiftRight"),towing:watchCrew.towing};
     if(!swim.exit&&swim.depth<.3&&dist(hero,airStops[1])<13&&!BayGullKey.siteAt(hero.x,hero.z)){
       const x=hero.x+control.x*.49,z=hero.z+control.z*.49,y=BayGullKey.landFloor(x,z);
-      if(y!=null&&y<.32&&BayGullKey.siteAt(x,z,.22)){Object.assign(hero,{x,z,y});resetFeet();if(!save.airmail.island){save.airmail.island=true;persist();}lastHud=-10;return;}
-    }
-    if(swim.depth<.45&&(control.x||control.z)&&BayCut.tidalBasin(hero.x,hero.z)){
-      const x=hero.x+control.x*.92,z=hero.z+control.z*.92;
-      if(BayCut.land(x,z,.25)&&footLevel(x,z)<.85&&valid(x,z,.24)){
-        Object.assign(hero,{x,z,y:footLevel(x,z)});resetFeet();lastHud=-10;return;
+      if(y!=null&&y<.32&&BayGullKey.siteAt(x,z,.22)){
+        beginWaterExit({type:"bank",island:true,end:{x,z,y,yaw:hero.yaw}});return;
       }
     }
-    const wasUnder=swim.underwater;
-    if(swim.step(dt,hero,streetTime,control,openToSwim)){resetFeet();lastHud=-10;}
+    if(!swim.underwater&&swim.depth<.45&&(control.x||control.z)&&BayCut.tidalBasin(hero.x,hero.z)){
+      const x=hero.x+control.x*.92,z=hero.z+control.z*.92;
+      if(BayCut.land(x,z,.25)&&footLevel(x,z)<.85&&valid(x,z,.24)){
+        beginWaterExit({type:"bank",end:{x,z,y:footLevel(x,z),yaw:Math.atan2(control.x,control.z)}});return;
+      }
+    }
+    const wasUnder=swim.underwater,standing=swim.stand,x=hero.x,z=hero.z,yawBefore=hero.yaw;
+    const ashore=swim.step(dt,hero,streetTime,control,openToSwim);
+    if(swim.stand||ashore)motion.step(dt,Math.hypot(hero.x-x,hero.z-z),angle(yawBefore,hero.yaw)/Math.max(dt,.001));
+    else if(standing)motion.reset();
+    if(ashore)walkAshore();
     else if(wasUnder!==swim.underwater){lastHud=-10;if(!swim.underwater)sound.cue("splash");}
   }
   function pilot(v,f,dt){
@@ -110010,7 +110176,7 @@ window.BayRevueInk=[
     }else if(helloPose?.kind==="wave"&&neighbors.chat){
       const p=neighbors.chat.p;hero.yaw+=angle(hero.yaw,Math.atan2(p.x-hero.x,p.z-hero.z))*-Math.expm1(-6.8*dt);
     }
-    const floor=roofs.level?roofs.floor(hero):footLevel(hero.x,hero.z,hero.y);
+    const oldGround=hero.y,floor=roofs.level?roofs.floor(hero):footLevel(hero.x,hero.z,hero.y);
     // A visitor pushed into solid risers should walk back out at sidewalk level.
     if(floor-hero.y<=.40||BayCountyVisits.stairClear(hero.x,hero.z,walkingRadius,hero.y))
       hero.y=ease(hero.y,floor,27,dt);
@@ -110039,17 +110205,17 @@ window.BayRevueInk=[
       const bite=campana.biteTime>0?Math.sin(Math.PI*campana.biteTime/.5):0;
       motion.handTarget={paleta:true,x:.28-.18*bite,y:.99+.11*reach+.49*bite,z:.22+.32*reach-.08*bite,weight:.96};
     }
-    walkedIntoWater(oldX,oldZ,motion.lift);
+    walkedIntoWater(oldX,oldZ,motion.lift,oldGround);
   }
-  function walkedIntoWater(oldX,oldZ,lift){
+  function walkedIntoWater(oldX,oldZ,lift,oldGround=hero.y){
     if(hero.z>281&&hero.z<309&&BayDrawbridge.landingLevel(oldX,oldZ,-.3)!=null&&!bay.landing(hero.x,hero.z)&&BayDrawbridge.channel(hero.x,hero.z)){
-      enterSurf(hero.y+lift);return true;
+      hero.y=oldGround;enterSurf(hero.y+lift,true);return true;
     }
     if(BayCut.tidalBasin(hero.x,hero.z)&&!BayCut.land(hero.x,hero.z,-.45)&&!bay.landing(hero.x,hero.z)&&BaySwimming.water(hero.x,hero.z)){
-      enterSurf(hero.y+lift);return true;
+      hero.y=oldGround;enterSurf(hero.y+lift,true);return true;
     }
-    if(hero.x>208&&!(BayButtonwoodYard.onRamp(hero.x,hero.z)&&hero.y>-.52)&&!bay.landing(hero.x,hero.z,-.15)&&BaySwimming.water(hero.x,hero.z)&&
-      hero.x>BaySwimming.coast(hero.z)+2.65&&lift<.16){enterSurf(Math.max(0,hero.y+lift));return true;}
+    if(hero.x>208&&!(BayButtonwoodYard.onRamp(hero.x,hero.z)&&hero.y>-.52)&&!bay.landing(hero.x,hero.z)&&BaySwimming.water(hero.x,hero.z)&&
+      hero.x>BaySwimming.coast(hero.z)+2.65&&lift<.16){hero.y=oldGround;enterSurf(hero.y+lift,true);return true;}
     return false;
   }
   function sinkRoadCar(v,shore){
@@ -112094,6 +112260,7 @@ window.BayRevueInk=[
     if(coffee.stage==="walk"||coffee.stage==="table"){span=coffee.stage==="walk"?29:16;ahead=1.5;}
     if(onStreetFeet()&&luggage.hand(save.luggage)){span=29;ahead=2.5;}
     if(active?.story?.field){span=19;ahead=1.7;beside=0;}
+    if(swim){span=34-11*swim.dive;ahead=2.8;beside=0;}
     f.span=ease(f.span,span,4.7,dt);f.ahead=ease(f.ahead,ahead,4.7,dt);f.beside=ease(f.beside,beside,5.5,dt);
   }
   const keyView={mix:0,x:0,z:0};
@@ -112331,10 +112498,13 @@ window.BayRevueInk=[
     if(!isTop()&&triageCamera(cam,footCamera))return;
     if(footCamera&&firstPersonFeet()&&subject===hero&&!isTop()){
       weaponEye="foot";
+      cameraRig.diving=!!swim?.underwater;
+      if(!cameraRig.diving)cameraRig.wantedElevation=Math.max(-.13,cameraRig.wantedElevation);
       const f=-Math.expm1(-24*dt);
       cameraRig.yaw+=angle(cameraRig.yaw,cameraRig.wantedYaw)*f;
       cameraRig.elevation+=(cameraRig.wantedElevation-cameraRig.elevation)*f;
-      Object.assign(cam,{x:hero.x,y:hero.y+1.57+motion.lift,z:hero.z,yaw:cameraRig.yaw,pitch:.255-cameraRig.elevation,focal:1.15});
+      const y=swim?cameraRig.swimEye(hero,swim,dt):hero.y+1.57+motion.lift;
+      Object.assign(cam,{x:hero.x,y,z:hero.z,yaw:cameraRig.yaw,pitch:.255-cameraRig.elevation,focal:1.15});
       cameraRig.hideActor=true;return;
     }
     cameraRig.update(cam,subject,spur.aboard?spur.engine:airLine.player&&!airLine.transfer?airLine.plane:transit.aboard?transit.bus:cabs.playerHeld?taxi:windowRide?.held?windowRide.vehicle:deckStep?.v||skiff||transfer?.v||car||motos.bike||cycles.riding||skate.rider,dt,elapsed,{flight:!!(airLine.player||parachute),skate:!!skate.rider,rear:!motos.bike&&!airLine.aboard&&!skate.rider&&!transit.aboard&&!pickup&&held("KeyV"),court:!!pickup,swim,lift:pickup?pickup.human.lift:hero.down?.fall?.lift??motion.lift,ground:airLine.aboard?(airLine.transfer?hero.y:airLine.plane.y):skiff?0:skate.rider?skate.rider.y+skate.rider.air*.42:parachute||boardwalk.player||roofs.raised?hero.y:cycles.riding?roadLevel(subject.x,subject.z)+cycles.riding.air*.65:footLevel(subject.x,subject.z,subject===hero?hero.y:0),
@@ -113315,7 +113485,8 @@ window.BayRevueInk=[
       if(!models.has("cut-little-dot"))BayCutWildlife.install(model);
       list.push(["cut-little-dot",boat.x,boat.y-2.16,boat.z,boat.yaw,boat.pitch,boat.roll]);
     }
-    sailHulls(list,see);shorePeople(list,see,t,true);BaySwimmerArt.world(list,swim.actor(hero),t,hours);
+    sailHulls(list,see);shorePeople(list,see,t,true);
+    if(weaponEye!=="foot")BaySwimmerArt.world(list,swim.actor(hero),t,hours);
     for(const a of list)view.draw(...a);
     if(view.rasterActive)view.raster.present();
     $("targetTag").hidden=true;
@@ -113464,8 +113635,8 @@ window.BayRevueInk=[
       if(motos.finder){const project=rideScenery.paint(map,cam,motos.job.brief,t,{hours,wheel:boardwalk.wheel,neon,model,cars,cpu:view.cpu},motos.captureRequest);exposeMoto(map,null,project);$("targetTag").hidden=true;return;}
       const p=play?cameraSubject():{x:65,z:0};
       const photo=shooting(),yaw=photo?meet.jules.yaw:play&&!paintPreview?cameraRig.yaw+cameraRig.lookBack:0;
-      const ahead=play&&!paintPreview?(swim?2.8:boardwalkFrame.ahead)*(1-cameraRig.elevation):0;
-      const span=motos.bike?35+Math.min(27,Math.abs(motos.bike.speed)):swim?(swim.underwater?23:34):boardwalkFrame.span;
+      const ahead=play&&!paintPreview?boardwalkFrame.ahead*(1-cameraRig.elevation):0;
+      const span=motos.bike?35+Math.min(27,Math.abs(motos.bike.speed)):boardwalkFrame.span;
       let scale=play?clamp(h/(span*cameraRig.zoom),2,60):h/237;
       if(paintPreview)scale=h/24;
       const offset=besideTicket?w*.14/scale:0;
@@ -114188,7 +114359,7 @@ window.BayRevueInk=[
       if(!airLine.aboard&&!car&&!skiff&&!swim&&!film)shadows.push(["shadowFoot",hero.x,hero.y+.025,hero.z,hero.yaw]);
       view.drawStreetList(shadows);
     }
-    if(atSea){shorePeople(visible,see,t,false);if(swim)BaySwimmerArt.world(visible,swim.actor(hero),t,hours);}
+    if(atSea){shorePeople(visible,see,t,false);if(swim&&weaponEye!=="foot")BaySwimmerArt.world(visible,swim.actor(hero),t,hours);}
     if(active?.field&&!listening()&&!swim&&!car&&!skiff&&!transfer&&!deckStep&&cutArtReady)
       BayCutWildlife.carryRecorder(visible,hero,hero.y+motion.lift,t);
     drawCourse(see);
@@ -114713,7 +114884,8 @@ window.BayRevueInk=[
     }
     $("mode").textContent=deckStep?(deckStep.entering?"Boarding":"Tying up"):skiff?bay.hulls[skiff.kind].name:transfer?(transfer.exiting?"Stepping out":transfer.roomRide?"Boarding passenger side":transfer.passenger?"Riding with Jules":"Taking the wheel"):ridingWithJules()||roomPassenger?"Passenger seat":car?formatVehicle(car):"On foot";
     const call=watchCrew.call,diving=!!swim?.underwater,swimmer=call?.slip.name.split(" ")[0];
-    if(swim)$("mode").textContent=swim.exit?(swim.exit.type==="launch"?"Over the side":"Climbing aboard"):diving?"Free diving":watchCrew.towing?"On the float":"Swimming";
+    if(swim)$("mode").textContent=swim.exit?({launch:"Over the side",ladder:"Climbing out",board:"Climbing aboard",bank:"Wading ashore"})[swim.exit.type]:
+      diving?"Free diving":watchCrew.towing?"On the float":swim.stand>.45&&swim.drop<.35?"Wading":"Swimming";
     if(windowRide?.held)$("mode").textContent=windowRide.social?"Riding with "+BaySecondUnit.names[unit.other]:"Window Seat · Passenger";
     if(cabs.playerHeld)$("mode").textContent=b.stage==="ride"?"Cab 17 · Passenger":b.stage==="out"?"Stepping out":"Boarding Cab 17";
     if(cycles.riding)$("mode").textContent=cycles.transfer?(cycles.transfer.out?"Stepping off":"Getting on"):"Beach cruiser";

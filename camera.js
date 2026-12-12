@@ -4,6 +4,7 @@
   const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
   const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
   const smooth=(a,b,rate,dt)=>a+(b-a)*-Math.expm1(-rate*dt);
+  const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
   const overhang=v=>Math.max(0,(v?.footprint?.halfLength||0)-2);
   const chaseBoom=(v,blend,pace)=>4.55+blend*(2.25+pace*1.35+overhang(v)*2.55);
   // Sweep a small near-plane volume along the boom, including its height under awnings.
@@ -47,6 +48,7 @@
       this.distance=(long?chaseBoom(subject,1,0):4.6)*this.zoom;this.safeDistance=this.distance;
       this.lastLook=-20;this.manualAim=false;this.lastCarYaw=null;this.carBlend=long?1:0;this.lookBack=0;
       this.reversing=0;this.behindCar=false;this.hideActor=false;this.diving=false;
+      this.waterTail=this.immersion=0;
     }
     orbit(dx,dy,time) {
       if(Math.abs(dx)+Math.abs(dy)<.02)return;
@@ -55,6 +57,22 @@
       this.lastLook=time;this.manualAim=true;
     }
     changeZoom(amount){this.zoom=clamp(this.zoom+amount,.68,1.65);}
+    // Both views cross the waterline at the same time as the surface and
+    // underwater render passes switch, including the shallower return trip.
+    waterline(swim,dt){
+      const depth=swim.exit?0:swim.depth||0;
+      this.immersion=this.diving?1:clamp(depth/BaySwimming.diveDepth,Math.max(0,this.immersion-2.15*dt),1);
+      return this.diving?1-ease((depth-BaySwimming.diveDepth)/.75):ease(this.immersion);
+    }
+    swimEye(subject,swim,dt){
+      const edge=this.waterline(swim,dt);
+      if(this.diving)return (subject.y+.13)*(1-edge)-.006*edge;
+      const exit=swim.exit,stand=exit?ease(exit.type==="launch"?1-exit.f:exit.f):swim.stand;
+      const feet=exit?subject.y:swim.standY;
+      const surface=Math.max(.08,subject.y+.31-.1*swim.stroke);
+      const eye=surface+(.065-surface)*edge;
+      return eye+(feet+1.57-eye)*stand;
+    }
     recenter(heading,time){this.wantedYaw=this.yaw+wrap(heading-this.yaw);this.wantedElevation=.255;this.lastLook=time-.8;this.manualAim=false;}
     update(out,subject,vehicle,dt,time,options={}) {
       const speed=vehicle?Math.abs(vehicle.speed):0, pace=clamp(speed/31,0,1);
@@ -97,7 +115,27 @@
       // Keep the horizon level, tracking the rising centre of the body rather
       // than the chassis origin that swings over the roof when it overturns.
       const rise=roll?Math.max(0,roll.height+(Math.cos(roll.angle)-1)*bayCarLayout(vehicle.kind).glass[5]*.5):0;
-      const ground=options.ground||0,pivotY=swim?subject.y+(swim.exit?1.22:.15):ground+rise+(options.skate ? .84 : options.court?1.59:1.26)+(.10+.43*overhang(vehicle))*b+this.jumpLift;
+      const ground=options.ground||0;
+      let pivotY=ground+rise+(options.skate ? .84 : options.court?1.59:1.26)+(.10+.43*overhang(vehicle))*b+this.jumpLift;
+      let aimLift=.27+b*.24,minHeight=ground+.46,waterline=0;
+      // Keep the boom on the chest as its reference changes from feet to water.
+      // Allow the last bit of vertical travel to settle after the handoff.
+      if(swim){
+        const exit=swim.exit,stand=exit?ease(exit.type==="launch"?1-exit.f:exit.f):swim.stand||0;
+        const feet=exit?subject.y:swim.standY??ground;
+        pivotY=subject.y+.15+stand*(feet+1.26-subject.y-.15);
+        aimLift*=stand;
+        minHeight=.4+stand*(feet+.06);
+        this.waterTail=.4;
+        waterline=this.waterline(swim,dt);
+      }else if(this.waterTail>0){
+        this.waterTail=Math.max(0,this.waterTail-dt);this.immersion=0;
+      }
+      if(this.waterTail>0&&!relocated&&anchor.y!=null){
+        pivotY=smooth(anchor.y,pivotY,13,dt);
+        aimLift=smooth(anchor.aimLift,aimLift,13,dt);
+      }
+      anchor.y=pivotY;anchor.aimLift=aimLift;
       const realPivot={x:subject.x,y:pivotY,z:subject.z};
       const anchorEye={x:anchor.x,y:pivotY,z:anchor.z};
       const nearby=(a,b)=>this.space?this.space.near(a.x,a.z,Math.max(Math.abs(a.x-b.x),Math.abs(a.z-b.z))+.24):this.obstacles;
@@ -107,27 +145,40 @@
       const shoulder=.47*(1-b),radius=this.distance,flat=Math.cos(this.elevation)*radius;
       const xOff=-sn*flat+cs*shoulder,zOff=-cs*flat-sn*shoulder;
       const yOff=Math.sin(this.elevation)*radius+.20*b;
-      const minHeight=swim&&!swim.exit ? .40 : ground+.46;
-      const eyeHeight=(x,z,y)=>this.diving?clamp(y,Math.min(-.17,BaySwimming.floor(x,z)+.29),-.15):Math.max(minHeight,y,options.terrain?options.terrain(x,z)+.46:-Infinity);
+      const eyeLevel=(x,z,y)=>{
+        const height=this.diving?clamp(y,Math.min(-.17,BaySwimming.floor(x,z)+.29),-.15):Math.max(minHeight,y,options.terrain?options.terrain(x,z)+.46:-Infinity);
+        return waterline?height+((this.diving?-.006:.065)-height)*waterline:height;
+      };
       const ideal={x:pivot.x+xOff,z:pivot.z+zOff};
-      ideal.y=eyeHeight(ideal.x,ideal.z,pivot.y+yOff);
+      ideal.y=eyeLevel(ideal.x,ideal.z,pivot.y+yOff);
       let clearance=safeFraction(pivot,ideal,nearby(pivot,ideal))*radius;
-      if(this.diving)for(let part=.2;part<=1;part+=.2){
-        if(BaySwimming.floor(pivot.x+xOff*part,pivot.z+zOff*part)>-.54){clearance=Math.min(clearance,radius*(part-.15));break;}
+      if(this.diving||waterline){
+        // Start retracting before the camera goes under. Interpolate the
+        // crossing between samples instead of jumping a fifth of the boom.
+        let previous=BaySwimming.floor(pivot.x,pivot.z);
+        for(let i=1;i<=5;i++){
+          const part=i*.2,bed=BaySwimming.floor(pivot.x+xOff*part,pivot.z+zOff*part);
+          if(bed>-.54){
+            const hit=part-.2+(previous<-.54?.2*(-.54-previous)/(bed-previous):0);
+            clearance=Math.min(clearance,radius*(1-(1-Math.max(.05,hit))*(this.diving?1:waterline)));
+            break;
+          }
+          previous=bed;
+        }
       }
       this.safeDistance=relocated||clearance<this.safeDistance?clearance:smooth(this.safeDistance,clearance,5.6,dt);
       const ratio=clamp(this.safeDistance/radius,0,1);
       const lift=(1-clamp(this.safeDistance/(vehicle?3.8:2.1),0,1))*(vehicle?2.65:.72);
       const eye={x:pivot.x+xOff*ratio,z:pivot.z+zOff*ratio};
-      eye.y=eyeHeight(eye.x,eye.z,pivot.y+yOff*ratio+lift);
+      eye.y=eyeLevel(eye.x,eye.z,pivot.y+yOff*ratio+lift);
       const safe=safeFraction(pivot,eye,nearby(pivot,eye));
       out.x=pivot.x+(eye.x-pivot.x)*safe;out.y=pivot.y+(eye.y-pivot.y)*safe;out.z=pivot.z+(eye.z-pivot.z)*safe;
-      if(swim||options.terrain)out.y=eyeHeight(out.x,out.z,out.y);
+      if(safe<1&&(swim||options.terrain))out.y=eyeLevel(out.x,out.z,out.y);
       const lead=b*(.70+pace*2.25), ahead=.38+lead;
       const aimX=pivot.x+sn*ahead+cs*shoulder*.75,aimZ=pivot.z+cs*ahead-sn*shoulder*.75;
       // On the tight ward landing the boom lifts over the player's shoulder as it retracts.
       // Carry that lift into the aim so a wall behind the player doesn't pitch the view at their shoes.
-      const aimY=pivot.y+(swim?0:.27+b*.24)+(options.enclosedLanding?lift*.75:0);
+      const aimY=pivot.y+aimLift+(options.enclosedLanding?lift*.75:0);
       out.yaw=Math.atan2(aimX-out.x,aimZ-out.z);
       out.pitch=Math.atan2(aimY-out.y,Math.max(.15,Math.hypot(aimX-out.x,aimZ-out.z)));
       out.focal=options.court?1.19:1.56-b*(.04+.145*pace);

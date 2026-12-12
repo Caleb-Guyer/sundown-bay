@@ -7612,7 +7612,7 @@
   }
   function firstPersonFeet(){
     const wardAir=motion.jumpTime>=0&&!roofs.raised&&BayCountyVisits.stairFloor(hero.x,hero.z,hero.y)!=null;
-    return play&&(onStreetFeet()||wardAir&&cityFootMovement())&&!room&&!campaign.scene&&!campaign.table&&!streetRisk.down&&!unit.eye&&!unit.transition&&!aprons.round;
+    return play&&(!!swim||onStreetFeet()||wardAir&&cityFootMovement())&&!room&&!campaign.scene&&!campaign.table&&!streetRisk.down&&!unit.eye&&!unit.transition&&!aprons.round;
   }
   function nearbyDeliverySpot(v){
     for(const radius of [6,10,15,21])for(const turn of [0,.25,-.25,.5,-.5,.75,-.75,1]){
@@ -9889,13 +9889,22 @@
     }
     return true;
   }
-  function enterSurf(height=0){
+  function enterSurf(height=0,walking=false){
     if(active?.dash)dropJob();
-    swim=new BaySwimming.Swim(hero,height);swim.vx=motion.vx;swim.vz=motion.vz;motion.reset();
+    swim=new BaySwimming.Swim(hero,height);
+    if(walking)swim.fromFeet(hero,motion);
+    else{swim.vx=motion.vx;swim.vz=motion.vz;motion.reset();}
     hero.y=BaySwimming.surfaceY(hero,streetTime);sound.cue("splash");lastHud=lastMap=-10;
   }
+  function walkAshore(){
+    // Preserve the gait phase and the last pull's velocity through the shallows.
+    const water=swim;swim=null;roofs.reset();
+    motion.vx=water.vx;motion.vz=water.vz;
+    hero.y=footLevel(hero.x,hero.z);
+    lastHud=lastMap=-10;
+  }
   function seaExit(){
-    if(!swim||swim.depth>.55||swim.exit)return null;
+    if(!swim||swim.underwater||swim.depth>.55||swim.exit)return null;
     let best=null,range=2.65;
     const ladder=BayDrawbridge.ladder,dockGap=dist(hero,ladder);
     if(dockGap<range&&BayDrawbridge.local(hero.x,hero.z).s>4.5){best={type:"ladder",l:ladder,end:BayDrawbridge.iceStep};range=dockGap;}
@@ -9915,7 +9924,11 @@
   function seaTransfer(a){
     if(a.type==="board"&&a.v===pip&&pip.dock===boatYard.dock&&(works.alda.cross||!works.alda.ride)){note("Alda Santana","Let me get aboard first.",2);return;}
     if(watchCrew.towing){note("Sol Beach patrol","Bring the swimmer to the shallows, or press F to let Tali take over.",2.8);return;}
-    a.f=0;a.start={...hero,y:hero.y-1.25};swim.exit=a;keys.clear();lastHud=-10;
+    beginWaterExit(a);keys.clear();lastHud=-10;
+  }
+  function beginWaterExit(a){
+    a.f=0;a.start={...hero};swim.exit=a;
+    if(a.type!=="bank")motion.reset();
   }
   function overGunwale(){
     if(active?.ferry){note("Inez Cruz","Let’s finish the crossing first.",2.4);return false;}
@@ -9923,23 +9936,35 @@
     for(const [x,z] of [[1.72,-1],[-1.72,-1],[0,-3.45]]){
       const water=BayDriving.world(v,x,z);if(!openToSwim(water.x,water.z,0))continue;
       const seat=seatPoint(v);skiff=null;regattaResult=null;Object.assign(v,{speed:0,vx:0,vz:0,yawRate:0,throttle:0});
-      motion.reset();swim=new BaySwimming.Swim(hero);
-      swim.exit={type:"launch",v,start:{...seat,y:v.y+.12},end:{...water,y:BaySwimming.surfaceY(water,streetTime)-1.25,yaw:Math.atan2(water.x-v.x,water.z-v.z)},f:0};
+      Object.assign(hero,seat);swim=new BaySwimming.Swim(hero);
+      swim.exit={type:"launch",v,start:seat,end:{...water,y:BaySwimming.surfaceY(water,streetTime),yaw:Math.atan2(water.x-v.x,water.z-v.z)},f:0};
       keys.clear();lastHud=-10;return true;
     }
     note("At the helm","Move the hull clear of the pier to go over the side.",2.5);return false;
   }
   function stepSeaTransfer(dt){
-    const a=swim.exit,duration=a.type==="launch"?.83:a.type==="board"?1.16:1.34;
+    const a=swim.exit,launch=a.type==="launch",boarding=a.type==="board",bank=a.type==="bank";
+    const duration=launch?.94:boarding?1.24:bank?.46:1.34;
     a.f=Math.min(1,a.f+dt/duration);
-    const f=a.f*a.f*(3-2*a.f),end=a.type==="board"?seatPoint(a.v):a.end;
-    hero.x=a.start.x+(end.x-a.start.x)*f;hero.z=a.start.z+(end.z-a.start.z)*f;
-    hero.y=a.start.y+(end.y-a.start.y)*f+Math.sin(a.f*Math.PI)*(a.type==="launch"?.32:.15);
+    const f=a.f*a.f*(3-2*a.f),end=boarding?seatPoint(a.v):a.end;
+    const x=hero.x,z=hero.z;
+    // Pull up at the edge before stepping past it. The body uses the same
+    // continuous world origin as the camera throughout the handoff.
+    const past=clamp((a.f-.56)/.44,0,1),along=launch||bank?f:.62*f+.38*past*past*(3-2*past);
+    hero.x=a.start.x+(end.x-a.start.x)*along;hero.z=a.start.z+(end.z-a.start.z)*along;
+    if(launch)end.y=BaySwimming.surfaceY(end,streetTime);
+    hero.y=a.start.y+(end.y-a.start.y)*f+Math.sin(f*Math.PI)*(launch?.20:bank?.035:.08);
     hero.yaw=a.start.yaw+angle(a.start.yaw,end.yaw)*f;
+    swim.phase+=2.3*dt;
+    if(launch||boarding)pilot(a.v,1,dt);
+    else motion.step(dt,bank?Math.hypot(hero.x-x,hero.z-z):0,0);
     if(a.f<1)return;
-    if(a.type==="launch"){
-      swim.exit=null;hero.y=BaySwimming.surfaceY(hero,streetTime);sound.cue("splash");note("Over the side","Swim back to the hull and press E to climb aboard.",3);
-    }else if(a.type==="board"){
+    if(bank){
+      walkAshore();
+      if(a.island&&!save.airmail.island){save.airmail.island=true;persist();}
+    }else if(launch){
+      motion.reset();swim.exit=null;hero.y=BaySwimming.surfaceY(hero,streetTime);sound.cue("splash");note("Over the side","Swim back to the hull and press E to climb aboard.",3);
+    }else if(boarding){
       const v=a.v,d=v.dock,side=v.side;swim=null;skiff=v;v.dock=null;if(v===pip)works.dirty=true;else if(v!==manta)hullChoice=v.kind;
       if(d)active?.ferry?.reserveBoat(v,d,side);
       pilot(v,1,dt);Object.assign(hero,seatPoint(v));note(bay.hulls[v.kind].name,"Back at the helm.",2);
@@ -9953,16 +9978,21 @@
       dive:held("Space"),fast:held("ShiftLeft","ShiftRight"),towing:watchCrew.towing};
     if(!swim.exit&&swim.depth<.3&&dist(hero,airStops[1])<13&&!BayGullKey.siteAt(hero.x,hero.z)){
       const x=hero.x+control.x*.49,z=hero.z+control.z*.49,y=BayGullKey.landFloor(x,z);
-      if(y!=null&&y<.32&&BayGullKey.siteAt(x,z,.22)){Object.assign(hero,{x,z,y});resetFeet();if(!save.airmail.island){save.airmail.island=true;persist();}lastHud=-10;return;}
-    }
-    if(swim.depth<.45&&(control.x||control.z)&&BayCut.tidalBasin(hero.x,hero.z)){
-      const x=hero.x+control.x*.92,z=hero.z+control.z*.92;
-      if(BayCut.land(x,z,.25)&&footLevel(x,z)<.85&&valid(x,z,.24)){
-        Object.assign(hero,{x,z,y:footLevel(x,z)});resetFeet();lastHud=-10;return;
+      if(y!=null&&y<.32&&BayGullKey.siteAt(x,z,.22)){
+        beginWaterExit({type:"bank",island:true,end:{x,z,y,yaw:hero.yaw}});return;
       }
     }
-    const wasUnder=swim.underwater;
-    if(swim.step(dt,hero,streetTime,control,openToSwim)){resetFeet();lastHud=-10;}
+    if(!swim.underwater&&swim.depth<.45&&(control.x||control.z)&&BayCut.tidalBasin(hero.x,hero.z)){
+      const x=hero.x+control.x*.92,z=hero.z+control.z*.92;
+      if(BayCut.land(x,z,.25)&&footLevel(x,z)<.85&&valid(x,z,.24)){
+        beginWaterExit({type:"bank",end:{x,z,y:footLevel(x,z),yaw:Math.atan2(control.x,control.z)}});return;
+      }
+    }
+    const wasUnder=swim.underwater,standing=swim.stand,x=hero.x,z=hero.z,yawBefore=hero.yaw;
+    const ashore=swim.step(dt,hero,streetTime,control,openToSwim);
+    if(swim.stand||ashore)motion.step(dt,Math.hypot(hero.x-x,hero.z-z),angle(yawBefore,hero.yaw)/Math.max(dt,.001));
+    else if(standing)motion.reset();
+    if(ashore)walkAshore();
     else if(wasUnder!==swim.underwater){lastHud=-10;if(!swim.underwater)sound.cue("splash");}
   }
   function pilot(v,f,dt){
@@ -14651,7 +14681,7 @@
     }else if(helloPose?.kind==="wave"&&neighbors.chat){
       const p=neighbors.chat.p;hero.yaw+=angle(hero.yaw,Math.atan2(p.x-hero.x,p.z-hero.z))*-Math.expm1(-6.8*dt);
     }
-    const floor=roofs.level?roofs.floor(hero):footLevel(hero.x,hero.z,hero.y);
+    const oldGround=hero.y,floor=roofs.level?roofs.floor(hero):footLevel(hero.x,hero.z,hero.y);
     // A visitor pushed into solid risers should walk back out at sidewalk level.
     if(floor-hero.y<=.40||BayCountyVisits.stairClear(hero.x,hero.z,walkingRadius,hero.y))
       hero.y=ease(hero.y,floor,27,dt);
@@ -14680,17 +14710,17 @@
       const bite=campana.biteTime>0?Math.sin(Math.PI*campana.biteTime/.5):0;
       motion.handTarget={paleta:true,x:.28-.18*bite,y:.99+.11*reach+.49*bite,z:.22+.32*reach-.08*bite,weight:.96};
     }
-    walkedIntoWater(oldX,oldZ,motion.lift);
+    walkedIntoWater(oldX,oldZ,motion.lift,oldGround);
   }
-  function walkedIntoWater(oldX,oldZ,lift){
+  function walkedIntoWater(oldX,oldZ,lift,oldGround=hero.y){
     if(hero.z>281&&hero.z<309&&BayDrawbridge.landingLevel(oldX,oldZ,-.3)!=null&&!bay.landing(hero.x,hero.z)&&BayDrawbridge.channel(hero.x,hero.z)){
-      enterSurf(hero.y+lift);return true;
+      hero.y=oldGround;enterSurf(hero.y+lift,true);return true;
     }
     if(BayCut.tidalBasin(hero.x,hero.z)&&!BayCut.land(hero.x,hero.z,-.45)&&!bay.landing(hero.x,hero.z)&&BaySwimming.water(hero.x,hero.z)){
-      enterSurf(hero.y+lift);return true;
+      hero.y=oldGround;enterSurf(hero.y+lift,true);return true;
     }
-    if(hero.x>208&&!(BayButtonwoodYard.onRamp(hero.x,hero.z)&&hero.y>-.52)&&!bay.landing(hero.x,hero.z,-.15)&&BaySwimming.water(hero.x,hero.z)&&
-      hero.x>BaySwimming.coast(hero.z)+2.65&&lift<.16){enterSurf(Math.max(0,hero.y+lift));return true;}
+    if(hero.x>208&&!(BayButtonwoodYard.onRamp(hero.x,hero.z)&&hero.y>-.52)&&!bay.landing(hero.x,hero.z)&&BaySwimming.water(hero.x,hero.z)&&
+      hero.x>BaySwimming.coast(hero.z)+2.65&&lift<.16){hero.y=oldGround;enterSurf(hero.y+lift,true);return true;}
     return false;
   }
   function sinkRoadCar(v,shore){
@@ -16735,6 +16765,7 @@
     if(coffee.stage==="walk"||coffee.stage==="table"){span=coffee.stage==="walk"?29:16;ahead=1.5;}
     if(onStreetFeet()&&luggage.hand(save.luggage)){span=29;ahead=2.5;}
     if(active?.story?.field){span=19;ahead=1.7;beside=0;}
+    if(swim){span=34-11*swim.dive;ahead=2.8;beside=0;}
     f.span=ease(f.span,span,4.7,dt);f.ahead=ease(f.ahead,ahead,4.7,dt);f.beside=ease(f.beside,beside,5.5,dt);
   }
   const keyView={mix:0,x:0,z:0};
@@ -16972,10 +17003,13 @@
     if(!isTop()&&triageCamera(cam,footCamera))return;
     if(footCamera&&firstPersonFeet()&&subject===hero&&!isTop()){
       weaponEye="foot";
+      cameraRig.diving=!!swim?.underwater;
+      if(!cameraRig.diving)cameraRig.wantedElevation=Math.max(-.13,cameraRig.wantedElevation);
       const f=-Math.expm1(-24*dt);
       cameraRig.yaw+=angle(cameraRig.yaw,cameraRig.wantedYaw)*f;
       cameraRig.elevation+=(cameraRig.wantedElevation-cameraRig.elevation)*f;
-      Object.assign(cam,{x:hero.x,y:hero.y+1.57+motion.lift,z:hero.z,yaw:cameraRig.yaw,pitch:.255-cameraRig.elevation,focal:1.15});
+      const y=swim?cameraRig.swimEye(hero,swim,dt):hero.y+1.57+motion.lift;
+      Object.assign(cam,{x:hero.x,y,z:hero.z,yaw:cameraRig.yaw,pitch:.255-cameraRig.elevation,focal:1.15});
       cameraRig.hideActor=true;return;
     }
     cameraRig.update(cam,subject,spur.aboard?spur.engine:airLine.player&&!airLine.transfer?airLine.plane:transit.aboard?transit.bus:cabs.playerHeld?taxi:windowRide?.held?windowRide.vehicle:deckStep?.v||skiff||transfer?.v||car||motos.bike||cycles.riding||skate.rider,dt,elapsed,{flight:!!(airLine.player||parachute),skate:!!skate.rider,rear:!motos.bike&&!airLine.aboard&&!skate.rider&&!transit.aboard&&!pickup&&held("KeyV"),court:!!pickup,swim,lift:pickup?pickup.human.lift:hero.down?.fall?.lift??motion.lift,ground:airLine.aboard?(airLine.transfer?hero.y:airLine.plane.y):skiff?0:skate.rider?skate.rider.y+skate.rider.air*.42:parachute||boardwalk.player||roofs.raised?hero.y:cycles.riding?roadLevel(subject.x,subject.z)+cycles.riding.air*.65:footLevel(subject.x,subject.z,subject===hero?hero.y:0),
@@ -17956,7 +17990,8 @@
       if(!models.has("cut-little-dot"))BayCutWildlife.install(model);
       list.push(["cut-little-dot",boat.x,boat.y-2.16,boat.z,boat.yaw,boat.pitch,boat.roll]);
     }
-    sailHulls(list,see);shorePeople(list,see,t,true);BaySwimmerArt.world(list,swim.actor(hero),t,hours);
+    sailHulls(list,see);shorePeople(list,see,t,true);
+    if(weaponEye!=="foot")BaySwimmerArt.world(list,swim.actor(hero),t,hours);
     for(const a of list)view.draw(...a);
     if(view.rasterActive)view.raster.present();
     $("targetTag").hidden=true;
@@ -18105,8 +18140,8 @@
       if(motos.finder){const project=rideScenery.paint(map,cam,motos.job.brief,t,{hours,wheel:boardwalk.wheel,neon,model,cars,cpu:view.cpu},motos.captureRequest);exposeMoto(map,null,project);$("targetTag").hidden=true;return;}
       const p=play?cameraSubject():{x:65,z:0};
       const photo=shooting(),yaw=photo?meet.jules.yaw:play&&!paintPreview?cameraRig.yaw+cameraRig.lookBack:0;
-      const ahead=play&&!paintPreview?(swim?2.8:boardwalkFrame.ahead)*(1-cameraRig.elevation):0;
-      const span=motos.bike?35+Math.min(27,Math.abs(motos.bike.speed)):swim?(swim.underwater?23:34):boardwalkFrame.span;
+      const ahead=play&&!paintPreview?boardwalkFrame.ahead*(1-cameraRig.elevation):0;
+      const span=motos.bike?35+Math.min(27,Math.abs(motos.bike.speed)):boardwalkFrame.span;
       let scale=play?clamp(h/(span*cameraRig.zoom),2,60):h/237;
       if(paintPreview)scale=h/24;
       const offset=besideTicket?w*.14/scale:0;
@@ -18829,7 +18864,7 @@
       if(!airLine.aboard&&!car&&!skiff&&!swim&&!film)shadows.push(["shadowFoot",hero.x,hero.y+.025,hero.z,hero.yaw]);
       view.drawStreetList(shadows);
     }
-    if(atSea){shorePeople(visible,see,t,false);if(swim)BaySwimmerArt.world(visible,swim.actor(hero),t,hours);}
+    if(atSea){shorePeople(visible,see,t,false);if(swim&&weaponEye!=="foot")BaySwimmerArt.world(visible,swim.actor(hero),t,hours);}
     if(active?.field&&!listening()&&!swim&&!car&&!skiff&&!transfer&&!deckStep&&cutArtReady)
       BayCutWildlife.carryRecorder(visible,hero,hero.y+motion.lift,t);
     drawCourse(see);
@@ -19354,7 +19389,8 @@
     }
     $("mode").textContent=deckStep?(deckStep.entering?"Boarding":"Tying up"):skiff?bay.hulls[skiff.kind].name:transfer?(transfer.exiting?"Stepping out":transfer.roomRide?"Boarding passenger side":transfer.passenger?"Riding with Jules":"Taking the wheel"):ridingWithJules()||roomPassenger?"Passenger seat":car?formatVehicle(car):"On foot";
     const call=watchCrew.call,diving=!!swim?.underwater,swimmer=call?.slip.name.split(" ")[0];
-    if(swim)$("mode").textContent=swim.exit?(swim.exit.type==="launch"?"Over the side":"Climbing aboard"):diving?"Free diving":watchCrew.towing?"On the float":"Swimming";
+    if(swim)$("mode").textContent=swim.exit?({launch:"Over the side",ladder:"Climbing out",board:"Climbing aboard",bank:"Wading ashore"})[swim.exit.type]:
+      diving?"Free diving":watchCrew.towing?"On the float":swim.stand>.45&&swim.drop<.35?"Wading":"Swimming";
     if(windowRide?.held)$("mode").textContent=windowRide.social?"Riding with "+BaySecondUnit.names[unit.other]:"Window Seat · Passenger";
     if(cabs.playerHeld)$("mode").textContent=b.stage==="ride"?"Cab 17 · Passenger":b.stage==="out"?"Stepping out":"Boarding Cab 17";
     if(cycles.riding)$("mode").textContent=cycles.transfer?(cycles.transfer.out?"Stepping off":"Getting on"):"Beach cruiser";

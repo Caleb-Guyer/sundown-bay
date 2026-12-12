@@ -131,8 +131,8 @@
       out[k]=(b[k]+v*(c1+t*(c2+t*c3)))*(k?1:side);
     }
   }
-  function frame(f,p,t){
-    const pose=p.pose,phase=Number.isFinite(p.phase)?p.phase:t*3.4,pace=clamp(p.pace||0,0,1);
+  function frame(f,p,t,pose=p.pose){
+    const phase=Number.isFinite(p.phase)?p.phase:t*3.4,pace=clamp(p.pace||0,0,1);
     const wave=pose==="wave",climb=pose==="climb",tow=pose==="tow",dive=pose==="dive",stroke=pose==="stroke";
     const bodyTurn=Math.sin(phase+.32),swim=stroke||dive,step=clamp(p.climb||0,0,1);
     let pitch,roll,yaw,height,headPitch,headYaw,headRoll;
@@ -194,6 +194,56 @@
       }
     }
   }
+  // Convert the actual walking or helm pose into swim targets. Blend the joint
+  // goals before solving so the elbows and knees keep their segment lengths.
+  function angles(out,{m}){
+    set(out,Math.atan2(-m[6],m[5]),Math.atan2(-m[8],m[0]),Math.asin(clamp(m[4],-1,1)));
+  }
+  function relative(out,end,origin){
+    set(out,end[0]-origin[0],end[1]-origin[1],end[2]-origin[2]);
+  }
+  function gaitFrame(f,r,motion,offset){
+    r.update(motion,true);
+    r.pelvis.map(r.pelvis.pivot,f.hip);f.hip[1]+=offset;
+    angles(f.pelvis,r.pelvis);angles(f.chest,r.chest);angles(f.head,r.head);
+    for(let i=0;i<2;i++){
+      const source=r.sides[i],l=f.limbs[i];
+      source.forearm.map(source.handPivot,source.hand);
+      relative(l.hand,source.hand,source.shoulder);relative(l.elbow,source.elbow,source.shoulder);
+      relative(l.ankle,source.ankle,source.hip);relative(l.knee,source.knee,source.hip);
+      angles(l.shoe,source.shoe);
+    }
+  }
+  function blendGoals(f,target,amount){
+    for(let i=0;i<f.parts.length;i++){
+      const a=f.parts[i],b=target.parts[i];
+      for(let k=0;k<3;k++)a[k]+=amount*(b[k]-a[k]);
+    }
+  }
+  function playerFrame(a,p,t){
+    const f=a.current,other=a.target;
+    // Both cycles run on the same clock through a change of pace. Starting a
+    // pull midway through a kick no longer freezes the outgoing pose.
+    const stroke=smooth(p.stroke);
+    frame(f,p,t,stroke===1?"stroke":"tread");
+    if(stroke>0&&stroke<1){frame(other,p,t,"stroke");blendGoals(f,other,stroke);}
+    if(p.dive){frame(other,p,t,"dive");blendGoals(f,other,p.dive);}
+    if(p.stand&&p.gait){
+      gaitFrame(other,a.walk??=BayPlayerMesh.skeleton(),p.gait,p.standY-p.y);
+      blendGoals(f,other,p.stand);
+    }
+    if(!p.transfer)return;
+    const step=p.climb;
+    if(p.transfer!=="bank"){
+      frame(other,p,t,"climb");
+      // Reach, pull up, then bring both feet under the body before the handoff.
+      blendGoals(f,other,smooth(step/.77));
+    }
+    if(p.gait){
+      gaitFrame(other,a.walk??=BayPlayerMesh.skeleton(),p.gait,0);
+      blendGoals(f,other,p.transfer==="bank"?smooth(step):smooth((step-.58)/.42));
+    }
+  }
   function solve(a,b,c,offset,pole,upper,lower){
     let dx=offset[0],dy=offset[1],dz=offset[2];const n=Math.hypot(dx,dy,dz)||1;
     dx/=n;dy/=n;dz/=n;
@@ -242,20 +292,24 @@
     const worldY=p.y||0;
     if(a.stamp===t&&a.pose===p.pose&&a.phase===p.phase&&a.climb===p.climb&&a.pace===p.pace&&a.vy===p.vy&&a.worldY===worldY)return a;
     const first=a.stamp<0||t<a.stamp||t-a.stamp>.45;
-    if(first||a.pose!==p.pose){
+    const controlled=style==="player"&&p.stroke!=null;
+    if(!controlled&&(first||a.pose!==p.pose)){
       a.changed=first?t-1:t;
       a.transfer=!first&&(a.pose==="climb")!==(p.pose==="climb");a.sourceY=a.worldY;
       for(let i=0;i<a.current.parts.length;i++)Object.assign(a.previous.parts[i],a.current.parts[i]);
     }
     a.stamp=t;a.pose=p.pose;a.phase=p.phase;a.climb=p.climb;a.pace=p.pace;a.vy=p.vy;a.worldY=worldY;a.dirty=true;
-    frame(a.target,p,t);
-    const f=a.current,weight=smooth((t-a.changed)/.27);
-    for(let i=0;i<f.parts.length;i++){
-      const from=a.previous.parts[i],to=a.target.parts[i],out=f.parts[i];
-      for(let k=0;k<3;k++)out[k]=weight===1?to[k]:mix(from[k],to[k],weight);
+    const f=a.current;
+    if(controlled)playerFrame(a,p,t);
+    else{
+      frame(a.target,p,t);
+      const weight=smooth((t-a.changed)/.27);
+      for(let i=0;i<f.parts.length;i++){
+        const from=a.previous.parts[i],to=a.target.parts[i],out=f.parts[i];
+        for(let k=0;k<3;k++)out[k]=weight===1?to[k]:mix(from[k],to[k],weight);
+      }
+      if(a.transfer&&weight<1)f.hip[1]+=(a.sourceY-worldY)*(1-weight);
     }
-    // The dock transition changes the origin from the water surface to the soles of the shoes.
-    if(a.transfer&&weight<1)f.hip[1]+=(a.sourceY-worldY)*(1-weight);
     const r=a.rig;
     r.pelvis.place(f.hip,...f.pelvis);r.pelvis.map(r.chest.pivot,r.pivot);r.chest.place(r.pivot,...f.chest);
     r.chest.map(r.head.pivot,r.pivot);r.head.place(r.pivot,...f.head);

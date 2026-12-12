@@ -2,6 +2,8 @@
 (() => {
   "use strict";
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=(a,b,k,dt)=>a+(b-a)*-Math.expm1(-k*dt);
+  const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+  const diveDepth=.73,surfaceDepth=.40;
   const sites=[
     {id:"keys",name:"Blue motel keys",place:"Bicycle reef",x:231,z:-33,owner:"Ink",pay:65,
       clue:"Across from the tower. My blue key tag slipped off the handlebars of the bicycle in the eelgrass."},
@@ -56,8 +58,19 @@
   class Swim {
     constructor(p,fromHeight=0){
       this.depth=0;this.air=1;this.forced=false;this.underwater=false;this.phase=0;this.pace=0;
-      this.vx=0;this.vz=0;this.vy=0;this.exit=null;this.entry=Math.min(.52,Math.max(0,fromHeight)*.33);this.initial=this.entry;
+      this.vx=0;this.vz=0;this.vy=0;this.exit=null;this.entry=0;this.initial=0;
+      this.stand=0;this.standY=p.y||0;this.stroke=0;this.dive=0;
+      this.drop=Math.max(0,fromHeight);
       this.diveReady=true;this.covered=false;this.opening=null;
+    }
+    fromFeet(p,motion){
+      // Keep the current stride and world-space soles for the first wet frame.
+      this.stand=1;this.standY=p.y+motion.lift;this.startY=this.standY;
+      this.entry=this.initial=.48+Math.min(.25,this.drop*.22);
+      this.vx=motion.vx;this.vz=motion.vz;
+      this.phase=motion.phase*Math.PI*2;
+      this.pace=clamp(Math.hypot(this.vx,this.vz)/4.55,0,1);
+      this.stroke=this.pace;
     }
     step(dt,p,t,control,clear){
       let dx=control.x,dz=control.z;
@@ -73,8 +86,8 @@
       const next=clamp(this.depth-this.vy*dt,0,limit);
       this.covered=next<this.depth&&!clear(p.x,p.z,next);
       if(this.covered)this.vy=0;else this.depth=next;
-      if(!this.underwater&&this.depth>.73)this.underwater=true;
-      else if(this.underwater&&this.depth<.40)this.underwater=false;
+      if(!this.underwater&&this.depth>diveDepth)this.underwater=true;
+      else if(this.underwater&&this.depth<surfaceDepth)this.underwater=false;
       // A passing launch can displace a surface swimmer. Beneath a pier, a low-air ascent follows the edge into clear water.
       const displaced=!clear(p.x,p.z,this.depth);
       if(displaced||this.forced&&this.covered){
@@ -84,29 +97,47 @@
       }else this.opening=null;
       const magnitude=Math.hypot(dx,dz),useAir=control.fast&&magnitude ? .071 : .052;
       this.air=clamp(this.air+dt*(this.depth>.38?-useAir:.23),0,1);
-      const speed=tow?(control.fast?3.20:2.27):this.underwater?(control.fast?4.00:2.78):(control.fast?4.55:2.95);
+      this.dive=smooth((this.depth-.07)/.78);
+      const speed=tow?(control.fast?3.20:2.27):control.fast?4.55-.55*this.dive:2.95-.17*this.dive;
       const amount=magnitude?1/Math.max(1,magnitude):0;
-      const swell=this.underwater?.035:.10;
+      const swell=.10-.065*this.dive;
       const vx=dx*amount*speed+Math.sin(t*.21+p.z*.08)*swell, vz=dz*amount*speed+Math.sin(t*.17+p.x*.1)*swell;
-      this.vx=ease(this.vx,vx,4.8,dt);this.vz=ease(this.vz,vz,4.8,dt);
-      const nx=p.x+this.vx*dt,nz=p.z+this.vz*dt;
+      // Integrate the whole velocity curve. Coast through the last pull instead
+      // of dropping into a tread as soon as the player releases the key.
+      const response=magnitude?5.2:3.9,gain=-Math.expm1(-response*dt);
+      const nx=p.x+vx*dt+(this.vx-vx)*gain/response,nz=p.z+vz*dt+(this.vz-vz)*gain/response;
+      this.vx+=(vx-this.vx)*gain;this.vz+=(vz-this.vz)*gain;
       if(displaced&&this.opening||clear(nx,p.z,this.depth))p.x=nx;else this.vx*=.24;
       if(displaced&&this.opening||clear(p.x,nz,this.depth))p.z=nz;else this.vz*=.24;
       if(magnitude>.05){
         const wanted=Math.atan2(dx,dz),turn=Math.atan2(Math.sin(wanted-p.yaw),Math.cos(wanted-p.yaw));
-        p.yaw+=turn*-Math.expm1(-8*dt);
+        p.yaw+=clamp(turn*-Math.expm1(-8*dt),-5.6*dt,5.6*dt);
       }
-      this.pace=ease(this.pace,magnitude?Math.min(1,Math.hypot(this.vx,this.vz)/4.4):0,4.5,dt);
-      this.phase+=dt*(this.underwater?2.8+3.5*this.pace:2.3+4.0*this.pace);
+      const moving=clamp((Math.hypot(this.vx,this.vz)-.14)/4.26,0,1);
+      this.pace=ease(this.pace,moving,6,dt);
+      this.stroke+=clamp(smooth((this.pace-.055)/.44)-this.stroke,-dt*2.15,dt*2.15);
+      this.phase+=dt*(2.3+4*this.pace+.5*this.dive*(1-this.pace));
       this.entry=Math.max(0,this.entry-dt);
-      const splash=this.initial>0&&this.entry>0?.37*Math.sin(Math.PI*this.entry/this.initial):0;
-      p.y=surfaceY(p,t)*(1-clamp(this.depth/.68,0,1))-this.depth+splash;
-      return !diving&&this.depth<.52&&beach(p.z)&&p.x<coast(p.z)+1.15&&!BayMarina.landing(p.x,p.z);
+      const progress=this.entry?1-this.entry/this.initial:1;
+      const immersion=smooth(progress);
+      const shore=beach(p.z)?p.x-coast(p.z):Infinity;
+      const wade=shore>=-1&&shore<4.05?(1-smooth((shore-1.30)/2.75))*(1-this.dive):0;
+      this.stand=1-immersion*(1-wade);
+      if(this.stand){
+        const ground=wade?Math.max(-.82,floor(p.x,p.z)):Math.min(this.startY??0,0);
+        // A drop from a pier carries the launch height into the arc. At the
+        // beach the feet instead follow the sloped bottom on the way out.
+        this.standY=this.entry?(this.startY+(ground-this.startY)*progress*progress):ground;
+      }
+      const dip=this.entry?Math.min(.13,this.drop*.13)*Math.sin(Math.PI*progress)**2:0;
+      p.y=surfaceY(p,t)*(1-smooth(this.depth/.68))-this.depth-dip;
+      return !diving&&this.depth<.52&&shore<1.15&&!BayMarina.landing(p.x,p.z);
     }
     actor(p){
       const climbing=!!this.exit;
       return {x:p.x,z:p.z,y:p.y,yaw:p.yaw,style:"player",haircut:p.haircut,pose:climbing?"climb":this.depth>.38?"dive":this.pace>.12?"stroke":"tread",
-        phase:this.phase,pace:this.pace,depth:this.depth,vy:this.vy,climb:this.exit?.type==="launch"?1-this.exit.f:this.exit?.f||0};
+        phase:this.phase,pace:this.pace,depth:this.depth,vy:this.vy,climb:this.exit?.type==="launch"?1-this.exit.f:this.exit?.f||0,
+        transfer:this.exit?.type,stroke:this.stroke,dive:this.dive,stand:this.stand,standY:this.standY,gait:p.motion};
     }
   }
   function read(raw){
@@ -115,5 +146,5 @@
     const helps={};for(const id of ["ink","des","lark"])helps[id]=Number.isSafeInteger(raw?.helps?.[id])?clamp(raw.helps[id],0,99999):0;
     return {returned,carried,helps,next:Number.isInteger(raw?.next)?clamp(raw.next,0,2):0};
   }
-  window.BaySwimming={coast,floor,shelf,shelfWidth,sites,ladders,water,wetSand,beach,wave,surfaceY,insideHull,nearestOpening,Swim,read};
+  window.BaySwimming={coast,floor,shelf,shelfWidth,sites,ladders,diveDepth,surfaceDepth,water,wetSand,beach,wave,surfaceY,insideHull,nearestOpening,Swim,read};
 })();
