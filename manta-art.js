@@ -115,7 +115,14 @@
   }
   const keyedRole=role=>role==="frankie"?"frankie":"driver";
   const riderModel=(role,pose)=>"manta-rider-"+keyedRole(role)+"-"+(Object.hasOwn(poses,pose)?pose:"cruise");
-  function rider(g,role,pose){
+  function mountedRider(model,lead,pose,cut){
+    const key=riderModel(lead,pose);
+    if(!cut)return key;
+    const styled=key+"-cut"+cut;
+    model(styled,g=>rider(g,keyedRole(lead),pose,cut));
+    return styled;
+  }
+  function rider(g,role,pose,cut=0){
     const p=poses[pose],palette=people[role];
     const [hy,hz]=p.hip,[sy,sz]=p.shoulder,[cy,cz]=p.head;
     const middle=(a,b,t)=>a+(b-a)*t;
@@ -138,8 +145,16 @@
     }
     g.pole([0,sy-.012,sz],[0,cy-.062,cz],.070,palette.skin,8);
     shell(g,[[0,cy-.11,cz+.006,.064,.078],[0,cy-.049,cz,.091,.096],[0,cy+.039,cz-.006,.099,.103],[0,cy+.099,cz-.016,.077,.08]],palette.skin);
-    shell(g,[[0,cy+.036,cz-.026,.102,.09],[0,cy+.075,cz-.022,.104,.104],[0,cy+.123,cz-.031,.065,.074],[0,cy+.13,cz-.035,.034,.041]],palette.hair);
-    if(role==="frankie"){
+    if(cut===1){
+      shell(g,[[0,cy+.034,cz-.01,.102,.106],[0,cy+.15,cz-.02,.11,.111],[0,cy+.17,cz-.02,.096,.093]],"#3c3032");
+    }else if(cut===2){
+      shell(g,[[0,cy+.031,cz-.01,.103,.104],[0,cy+.096,cz-.014,.106,.104],[0,cy+.146,cz-.015,.069,.070]],"#81472e");
+      for(let i=0;i<9;i++){
+        const a=i*tau/9;
+        g.cyl(.081*Math.sin(a),cy+.092+.012*(i%3),cz-.013+.079*Math.cos(a),.036,.046,.083,6,i%2?"#a75b39":"#904d32");
+      }
+    }else shell(g,[[0,cy+.036,cz-.026,.102,.09],[0,cy+.075,cz-.022,.104,.104],[0,cy+.123,cz-.031,.065,.074],[0,cy+.13,cz-.035,.034,.041]],palette.hair);
+    if(role==="frankie"&&!cut){
       shell(g,[[-.021,cy-.097,cz-.099,.039,.035],[-.024,cy-.046,cz-.110,.059,.051],[-.014,cy+.038,cz-.095,.070,.071]],palette.hair);
       g.box(-.023,cy-.064,cz-.109,.090,.015,.072,orange);
     }
@@ -189,7 +204,7 @@
   }
   const footprint=rows=>rows.map(([z,w])=>[w,z]).concat(rows.slice().reverse().map(([z,w])=>[-w,z]));
   const outline=footprint(ribs),hoodPrint=footprint(hood),padPrint=footprint(saddle);
-  function drawMap(c,x,y,s,yaw,rider=null,pose="cruise",height=0){
+  function drawMap(c,x,y,s,yaw,rider=null,pose="cruise",height=0,cut=0){
     if(!(s>0))return;
     const lift=Math.max(0,height||0);
     c.save();c.translate(x,y);c.rotate(yaw);c.scale(s,-s);
@@ -215,8 +230,12 @@
       }
       oval(c,col.jacket,0,(p.hip[1]+p.shoulder[1])/2,.195,.14);
       mark(c,enamel,[[-.14,p.hip[1]+.015],[0,p.hip[1]],[.14,p.hip[1]+.015]],.027);
-      oval(c,col.skin,0,p.head[1],.099,.108);oval(c,col.hair,0,p.head[1]-.021,.101,.098);
-      if(rider==="frankie")oval(c,col.hair,-.018,p.head[1]-.109,.055,.058);
+      oval(c,col.skin,0,p.head[1],.099,.108);
+      if(cut)BayMapPeople.haircut(c,cut,0,p.head[1]-.021);
+      else{
+        oval(c,col.hair,0,p.head[1]-.021,.101,.098);
+        if(rider==="frankie")oval(c,col.hair,-.018,p.head[1]-.109,.055,.058);
+      }
     }
     c.restore();
   }
@@ -230,5 +249,5 @@
     c.fillStyle=sun;for(let i=0;i<7;i++)c.fillRect(-1.39+i*.43,2.89,.20,.11);
     c.restore();
   }
-  window.BayMantaArt=Object.freeze({install,riderModel,drawMap,drawKicker});
+  window.BayMantaArt=Object.freeze({install,riderModel,mountedRider,drawMap,drawKicker});
 })();

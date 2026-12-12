@@ -406,7 +406,7 @@
     return rise?Math.atan2(Math.sin(angle),Math.cos(angle))*(1-rise):angle;
   }
   function bodyMesh(g,look,kind,side=-1,brace=0){
-    const rig=new BayPlayerMesh(look.colors,look.role),motion=new BayPlayerMotion();
+    const rig=new BayPlayerMesh(look.colors,look.role,look.haircut),motion=new BayPlayerMotion();
     look.dress?.(rig);
     // Use this car's hip height and footwell without moving its actual doors.
     if(kind)BayCarAccess.pose({kind,x:0,z:0,yaw:0,steer:0},side,1,{},motion,()=>0,0,side===1);

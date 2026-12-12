@@ -105,7 +105,7 @@
     }
     actor(p){
       const climbing=!!this.exit;
-      return {x:p.x,z:p.z,y:p.y,yaw:p.yaw,style:"player",pose:climbing?"climb":this.depth>.38?"dive":this.pace>.12?"stroke":"tread",
+      return {x:p.x,z:p.z,y:p.y,yaw:p.yaw,style:"player",haircut:p.haircut,pose:climbing?"climb":this.depth>.38?"dive":this.pace>.12?"stroke":"tread",
         phase:this.phase,pace:this.pace,depth:this.depth,vy:this.vy,climb:this.exit?.type==="launch"?1-this.exit.f:this.exit?.f||0};
     }
   }

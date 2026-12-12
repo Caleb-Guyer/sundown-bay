@@ -449,6 +449,7 @@
           pose.boarding={key:door.key,seat:door.seat,angle:door.angle};
         if(typeof m.outfit==="string"&&/^[a-z0-9-]{1,30}$/.test(m.outfit))pose.outfit=m.outfit;
         if(m.lead==="guest"||m.lead==="frankie")pose.lead=m.lead;
+        if(m.haircut===1||m.haircut===2)pose.haircut=m.haircut;
         if(Number.isInteger(m.wanted)&&m.wanted>=0&&m.wanted<=6)pose.wanted=m.wanted;
         if(cars.includes(m.kind)){
           pose.color=knownCoats.has(m.coat)?m.coat:paints[m.paint];
@@ -499,7 +500,7 @@
       const guests=[];
       for(const [id,p] of this.peers){
         if(!p[place]||t-p.at>3500)continue;
-        const g={...p[place],id,name:this.names.get(id)||"Friend",lead:p.lead,outfit:p.outfit};
+        const g={...p[place],id,name:this.names.get(id)||"Friend",lead:p.lead,outfit:p.outfit,haircut:p.haircut};
         const prev=this.priorPoses.get(id),a=prev?.[place];
         if(a&&gap(a,g)<3&&p.at-prev.at<=500){
           const f=Math.max(0,Math.min(1,(t-p.at)/Math.max(40,p.at-prev.at)));

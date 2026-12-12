@@ -506,7 +506,7 @@
     g.quad([x-.038,y-.033,z-.005],[x+.038,y-.033,z-.005],[x+.035,y-.047,z+.034],[x-.035,y-.047,z+.034],sole);
   }
 
-  window.buildBayPerson = function buildBayPerson(g,skin="#ae785c",shirt="#39af9e",trousers="#334557",phase=0,role="local",gesture=0,markPart,walk=null) {
+  window.buildBayPerson = function buildBayPerson(g,skin="#ae785c",shirt="#39af9e",trousers="#334557",phase=0,role="local",gesture=0,markPart,walk=null,haircut=0) {
     const driver=role==="driver", runner=role==="runner", tourist=role==="tourist";
     const dock=role==="dockhand", courier=role==="courier", fisher=role==="fisher";
     const stride=Math.sin(phase),bob=(walk?.moving ? .022 : .012)*Math.abs(stride);
@@ -515,7 +515,7 @@
     const pants=driver?"#556d80":trousers;
     const seam=tint(top,"#344b56",.26),hem=tint(pants,"#a3aca1",.30);
     const shadeSkin=tint(skin,"#613e44",.22),sunSkin=tint(skin,"#f3c59c",.21);
-    const hair=driver?"#302e37":(parseInt(shirt.slice(-2),16)%2?"#543a36":"#32323b");
+    const hair=haircut===2?"#81472e":haircut===1?"#3c3032":driver?"#302e37":(parseInt(shirt.slice(-2),16)%2?"#543a36":"#32323b");
     const hairLight=tint(hair,"#b38b6c",.23),darkPants=tint(pants,"#283746",.22);
     const shoeTop=dock?"#947557":runner?"#79a59c":driver?"#638389":"#839594";
     const shoeHeel=dock?"#76614f":driver?"#ce9077":"#8b786a";
@@ -673,12 +673,32 @@
       }
       const capped=tourist||dock||fisher;
       const hairline=ring(1.687,.101,.092,.096);
-      const crown=ring(driver?1.753:1.751,.094,driver?.121:.091,.090);
+      // Sol's cuts replace the crest in the head joint. All poses, including
+      // diving and seated turns, then use the very same transform as the face.
+      const crown=haircut?ring(1.736,.104,.099,.103):ring(driver?1.753:1.751,.094,driver?.121:.091,.090);
       joinRings(g,hairline,crown,[hair,hairLight,hair,hair,hair,hair,hair,hairLight]);
-      const crest=head([driver?-.034:.008,driver?1.801:1.778,driver?.037:0]);
-      for(let i=0;i<8;i++)g.tri(crown[i],crown[(i+1)%8],crest,i%3?hair:hairLight);
       headQuad([-.075,1.704,-.095],[.076,1.704,-.095],[.065,1.608,-.091],[-.062,1.597,-.091],hair);
-      if(driver) {
+      if(haircut===1){
+        const rim=ring(1.818,.110,.102,.109),top=ring(1.838,.099,.090,.097);
+        joinRings(g,crown,rim,[hair,hairLight,hair,hair]);
+        joinRings(g,rim,top,["#4d3c39",hairLight]);
+        for(let i=1;i<7;i++)g.tri(top[0],top[i],top[i+1],"#4d3c39");
+      }else{
+        const crest=head(haircut?[0,1.808,-.006]:[driver?-.034:.008,driver?1.801:1.778,driver?.037:0]);
+        for(let i=0;i<8;i++)g.tri(crown[i],crown[(i+1)%8],crest,i%3?hair:hairLight);
+      }
+      if(haircut===2){
+        // Interlocking faceted curls meet the hairline even at the temples.
+        for(let i=0;i<9;i++){
+          const a=i*Math.PI*2/9,x=.079*Math.cos(a),z=.078*Math.sin(a),y=1.757+.012*(i%3);
+          const curl=bodyRing(y,.049,.046,.046).map(p=>head([p[0]+x,y,p[2]+z]));
+          const peak=head([x*.91,y+.051,z*.91]),base=head([x*.94,y-.057,z*.94]);
+          for(let j=0;j<8;j++){
+            const u=curl[j],v=curl[(j+1)%8];
+            g.tri(u,v,peak,(i+j)%3?"#a75b39":hairLight);g.tri(v,u,base,i%2?hair:"#904d32");
+          }
+        }
+      }else if(driver&&!haircut) {
         headTri([-.090,1.724,.087],[.062,1.717,.107],[-.067,1.665,.102],hair);
         headTri([-.079,1.753,-.055],[-.011,1.773,-.067],[-.060,1.713,-.092],hairLight);
         headTri([.027,1.745,-.092],[.078,1.737,-.069],[.046,1.688,-.096],hairLight);

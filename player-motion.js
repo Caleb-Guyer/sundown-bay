@@ -245,13 +245,14 @@
 
   class PlayerMesh {
     static skeleton(){return new PlayerMesh(null);}
-    constructor(colors,role="driver"){
+    constructor(colors,role="driver",haircut=0){
       this.pelvis=new Bone(point(0,hipY,0));this.chest=new Bone(point(0,1.0,0));this.head=new Bone(point(0,1.515,0));
       this.sides=[makeSide(-1),makeSide(1)];this.pivot=point();
       if(role==="photographer"){this.camera=new Bone(point(-.036,1.18,.151));this.eyePoint=point();}
       this.bindings=[];this.lastRevision=-1;
       if(colors===null){this.rest=this.vertices=new Float32Array(0);return;}
-      this.buildBody((mesh,mark)=>buildBayPerson(mesh,...colors,0,role,0,mark));
+      this.haircut=haircut===1||haircut===2?haircut:0;
+      this.buildBody((mesh,mark)=>buildBayPerson(mesh,...colors,0,role,0,mark,null,this.haircut));
     }
     buildBody(build){
       const mesh=new BayMesh(),parts=[];

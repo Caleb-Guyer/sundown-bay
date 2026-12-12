@@ -214,10 +214,9 @@
   const motion=new BayPlayerMotion(),kits=new Map();
   hero.motion=motion;
   Object.defineProperty(hero,"motion",{value:motion});
-  let playerMesh=hasStreetView()?new BayPlayerMesh(personColors[0]):null,playerModel="player";
+  let playerMesh=null,playerModel="player";
   let dashResult=null,ghostMesh=null,maraMesh=null,lastMaraMotion=null;
   const idlePose=new BayPlayerMotion();
-  if(playerMesh){kits.set("street",playerMesh);view.add("player",playerMesh,true);}
   const cam={x:153,y:3.2,z:-33,yaw:-.18,pitch:-.16};
   const cameraRig=new BayCamera(solids.concat(city.cameraObstacles||[],BayCutArt.camera,BayValetPlaces.cameraBlocks,BaySoundShell.cameraBlocks,BayPalmaWash.cameraBlocks,BayDrawbridgeArt.camera,BayMarlinRoofArt.camera,roofDesk,BayBusStopArt.cameraBlocks(BayTransit.stops),BayGullKey.cameraBlocks,BayPalmClinic.cameraBlocks,BayCountyVisits.stairCamera,BayCoastCamera.cameraBlocks,BayGullMotors.cameraBlocks,BayPalmDiner.cameraBlocks,BayBrisas.cameraBlocks,BayButtonwoodYard.cameraBlocks),true);
   const driverSeat=new BayDriversView(),roadside=new BayCamera.Roadside(cameraRig);
@@ -443,30 +442,38 @@
   const aprons=new BayApronGoal.Game();
   const courtPins=courts.map(g=>({...BayCourtBench.spot(g.site),id:g.site.id,kind:"pickup-court",name:g.site.name}));
   locations.push(...courtPins);
-  function customKit(id){
-    const token="low-tide/"+unit.lead+"/"+id;
-    if(!kits.has(token)){
-      const frank=unit.lead==="frankie",mesh=new BayPlayerMesh(frank?BayScoutArt.colors:personColors[0],frank?"local":"driver");
-      BayThreadsArt.dress(mesh,id,unit.lead);view.add(token,mesh,true);kits.set(token,mesh);
+  Object.defineProperty(hero,"haircut",{get:()=>save.barberBook.styles[unit.lead]});
+  Object.defineProperty(otherBody,"haircut",{get:()=>save.barberBook.styles[unit.other]});
+  function leadAppearance(lead,outfit,haircut=0){
+    const frank=lead==="frankie";
+    return {id:lead+"/"+outfit+(haircut?"/cut"+haircut:""),colors:frank?BayScoutArt.colors:personColors[0],
+      role:frank?"local":"driver",haircut,hair:haircut===2?"#a75b39":haircut===1?"#3c3032":"#473b36",
+      dress(mesh){
+        if(threads.custom(outfit))BayThreadsArt.dress(mesh,outfit,lead);
+        else{if(frank)BayScoutArt.dress(mesh);BayCourtPlayers.kit(mesh,outfit);}
+      }};
+  }
+  // Reuse the renderer slot when changing cuts, including a fitting-room
+  // preview that may have been cached before the last visit to Sol.
+  function fittedMesh(cache,key,lead,outfit,cut){
+    let mesh=cache.get(key);
+    if(mesh?.haircut!==cut){
+      const look=leadAppearance(lead,outfit,cut);
+      mesh=new BayPlayerMesh(look.colors,look.role,cut);look.dress(mesh);
+      view.add(key,mesh,true);cache.set(key,mesh);
     }
-    return token;
+    return mesh;
+  }
+  function kitKey(id){
+    if(threads.custom(id))return "low-tide/"+unit.lead+"/"+id;
+    if(unit.lead==="frankie")return "frankie/"+id;
+    return id==="street"?"player":"player-kit/"+id;
   }
   function wearKit(id){
     if(!hasStreetView())return;
-    if(threads.custom(id)){
-      const token=customKit(id);
-      playerMesh=kits.get(token);playerModel=token;playerMesh.lastRevision=-1;return;
-    }
-    if(unit.lead==="frankie"){
-      const token="frankie/"+id;
-      if(!kits.has(token)){const mesh=new BayPlayerMesh(BayScoutArt.colors,"local");BayScoutArt.dress(mesh);BayCourtPlayers.kit(mesh,id);view.add(token,mesh,true);kits.set(token,mesh);}
-      playerMesh=kits.get(token);playerModel=token;playerMesh.lastRevision=-1;return;
-    }
-    const key=id==="street"?"player":"player-kit/"+id;
-    if(!kits.has(id)){
-      const mesh=new BayPlayerMesh(personColors[0]);BayCourtPlayers.kit(mesh,id);view.add(key,mesh,true);kits.set(id,mesh);
-    }
-    playerMesh=kits.get(id);playerModel=key;playerMesh.lastRevision=-1;
+    playerModel=kitKey(id);
+    playerMesh=fittedMesh(kits,playerModel,unit.lead,id,hero.haircut);
+    playerMesh.lastRevision=-1;
   }
   wearKit(worn());
   const cycles=new BayPedal.Fleet(save.bikes),boardwalk=new BayBoardwalk.Service(save.boardwalk);
@@ -634,6 +641,7 @@
     }
     if(latest?.barberBook?.rev>save.barberBook.rev){
       save.barberBook=BaySolsChair.read(latest.barberBook);
+      if(playerMesh&&playerMesh.haircut!==hero.haircut)wearKit(worn());
       if(Number.isSafeInteger(latest.wallet))save.wallet=latest.wallet;
     }
     if(latest?.civic){
@@ -2686,11 +2694,7 @@
     for(const s of BayOffClock.sites)if(see(s,78))BayFotoBoothArt.world(list,model,s,afternoon.photo?.site===s,afternoon.photo?.flash||0);
     if(otherBody.streetClaimLook||otherBody.down||!see(otherBody,68)||afternoon.photo&&!afternoon.photo.solo)return;
     const id=unit.other,frank=id==="frankie",look=worn(id),key="second-unit/"+id+(look==="street"?"":"/"+look);
-    let mesh=crewBodies.get(key);
-    if(!mesh){mesh=new BayPlayerMesh(frank?BayScoutArt.colors:personColors[0],frank?"local":"driver");
-      if(threads.custom(look))BayThreadsArt.dress(mesh,look,id);
-      else{if(frank)BayScoutArt.dress(mesh);BayCourtPlayers.kit(mesh,look);}
-      view.add(key,mesh,true);crewBodies.set(key,mesh);}
+    const mesh=fittedMesh(crewBodies,key,id,look,otherBody.haircut);
     if(otherMotion.ride)otherMotion.ride.coverArm=afternoon.seated&&coverFlash?.ride===afternoon.vehicle&&coverFlash.until>elapsed?passengerWindowArm(afternoon.vehicle):null;
     let changed=mesh.update(otherMotion);
     const raised=otherBody.raised||0;
@@ -12115,11 +12119,8 @@
       return local(print?"print-romy":"payroll-jules",print?BayPayroll.printColors:BayPayroll.colors);
     }
     if(p===otherBody||p===hero){
-      const id=p===hero?unit.lead:unit.other,frank=id==="frankie",outfit=worn(id);
-      return local(id+"/"+outfit,frank?BayScoutArt.colors:personColors[0],frank?"local":"driver",mesh=>{
-        if(threads.custom(outfit))BayThreadsArt.dress(mesh,outfit,id);
-        else{if(frank)BayScoutArt.dress(mesh);BayCourtPlayers.kit(mesh,outfit);}
-      });
+      const id=p===hero?unit.lead:unit.other;
+      return leadAppearance(id,worn(id),p.haircut);
     }
     if(gullActors.includes(p))return local("gull-"+p.role,BayDealerPeople.colors[p.role],"local",mesh=>BayDealerPeople.dress(mesh,p.role));
     if(palm.people.includes(p)){
@@ -12193,7 +12194,7 @@
         pool.find(b=>!activeImpactRigs.has(b)&&b.lastDraw!==last);
       if(!body){
         if(pool.length>=4)return false;
-        const rig=new BayPlayerMesh(look.colors,look.role);look.dress?.(rig);rig.update(new BayPlayerMotion(),true);
+        const rig=new BayPlayerMesh(look.colors,look.role,look.haircut);look.dress?.(rig);rig.update(new BayPlayerMotion(),true);
         const key="fallen/"+look.id+"/moving-"+pool.length;view.add(key,rig,true);
         body={key,rig};pool.push(body);
       }
@@ -12349,10 +12350,6 @@
     }
     const yaw=g.phase==="places"&&partner?partner.yaw:Math.PI;
     view.draw(key,p.x,.04,p.z,yaw);
-    if(!partner&&save.barberBook.styles[unit.lead]){
-      venueBodyDraws.length=0;BayHotHeels.haircut(venueBodyDraws,model,mesh,{x:p.x,y:.04,z:p.z,yaw},save.barberBook.styles[unit.lead]);
-      for(const part of venueBodyDraws)view.draw(...part);
-    }
   }
   function addDownSeat(list,actor,v,side,ground){
     const layout=bayCarLayout(v.kind),body=roadBody(v);
@@ -12433,7 +12430,7 @@
       const book=save.barberBook;
       if(book.styles[visit.lead]===visit.cut){leaveBarber();return;}
       if(save.wallet<20){leaveBarber("A cut is twenty.");return;}
-      save.wallet-=20;book.styles[visit.lead]=visit.cut;book.rev++;persist();
+      save.wallet-=20;book.styles[visit.lead]=visit.cut;book.rev++;wearKit(worn());persist();
       try{localStorage.setItem(BaySolsChair.legacyKey,JSON.stringify(book.styles));}catch{}
       leaveBarber(BayHotHeels.cuts[visit.cut]+" · $20");speak("Sol","Camera’s inside. Stand on the tape so I get the cut in the frame.");
     });
@@ -17137,7 +17134,7 @@
     return {mode:modeName,lastDance:play?lastDance.run:null,airFleet:play?airFleet:null,countyCrew:play&&countyCrew.site?countyCrew:null,walkerIndex,romyHome:modeName==="street"&&play?(minutePassenger()||romyOutside()||(campaign.scene?.id==="walkHomeDoor"?homeWalk:null)):null,payroll:modeName==="street"?(active?.featurePrint?.ride||active?.payroll||payrollReceipt||printAftermath||lastPayroll()):null,streetAction:play&&modeName==="street"?streetAction:null,cx,cz,scale,solids,threads:play?{site:threads.site,strip:modeName==="street"&&dist(pos(),threads.site)<80?featuredStrip():null}:null,coffee:play?coffee:null,curbWire:play?curbWire:null,wireTV:play&&modeName==="street"?updateWireTV(streetTime):null,campana:play?campana:null,paletaHeld:play&&paletaOnFoot()?campanaHeld():null,gutters:play?gutters:null,crew:play?{lead:unit.lead,otherLook:worn(unit.other),other:otherBody,afternoon,ride:otherCar,finder:!!unit.eye,met:unit.met,desk:scoutDesk,outing:windowRide,print:scoutHouseCard()}:null,rainWalk:play?rainWalk:null,buttonwood:play?works:null,brisas:play?club:null,palmHouse:play?palm:null,palmDiner:play?BayPalmRoom.frameState(palm,pos()):null,
       triageSeat:play&&clinicSeat(),clinicExam:play&&walkInTriage,wardLocked:modeName==="street"&&wardDoorLocked(),
       keyPrints:play&&modeName==="street"&&save.rescue.laundry?.stage==="filed"?save.rescue.laundry:null,
-      palmPeople:play&&modeName==="street"?BayPalmRoom.nearPeople(palm,hero).map(a=>({a,opts:BayPalmRoom.poseOptions(palm,a,worn(),personColors)})):null,motorSales:play?gull.render:null,dealerCrew:play?gull:null,gullPeople:play&&modeName==="street"?gullActors.concat(gull.exchange?.ready?[hero]:[]).map(a=>({a,opts:gullPose(a)})):null,motos:play?motos:null,rescue:play?rescue:null,airLine:play?airLine:null,airCrew,airCarried:save.airmail.bag&&onStreetFeet()?hero:null,courts,pickup,valet,skate:play?skate:null,deckHand:skateCarried()?hero:null,deckSeat:stowedDeck(),keyMapActor:exchangingKey()?keyMapActor:null,streetCar:displayCar,motorists:modeName==="street"&&play?motoristsNear(q=>Math.abs(q.x-cx)<88&&Math.abs(q.z-cz)<88,.05):[],player:{x:p.x,y:p.y,z:p.z,yaw:p.yaw,down:hero.down,kit:worn(),lead:unit.lead,neighborPose:helloPose,skin:unit.lead==="guest"?personColors[0][0]:BayExposureArt.palette[0],shirt:BayThreadsArt.colors[worn()]||BayCourtPlayers.kitColors[worn()]||(unit.lead==="guest"?personColors[0][1]:BayExposureArt.palette[1]),driving,kind:car?.kind,color:displayCar?.color||"#99ebc6",motion,damage:car?.damage,towRig:car?.towRig,
+      palmPeople:play&&modeName==="street"?BayPalmRoom.nearPeople(palm,hero).map(a=>({a,opts:BayPalmRoom.poseOptions(palm,a,worn(),personColors)})):null,motorSales:play?gull.render:null,dealerCrew:play?gull:null,gullPeople:play&&modeName==="street"?gullActors.concat(gull.exchange?.ready?[hero]:[]).map(a=>({a,opts:gullPose(a)})):null,motos:play?motos:null,rescue:play?rescue:null,airLine:play?airLine:null,airCrew,airCarried:save.airmail.bag&&onStreetFeet()?hero:null,courts,pickup,valet,skate:play?skate:null,deckHand:skateCarried()?hero:null,deckSeat:stowedDeck(),keyMapActor:exchangingKey()?keyMapActor:null,streetCar:displayCar,motorists:modeName==="street"&&play?motoristsNear(q=>Math.abs(q.x-cx)<88&&Math.abs(q.z-cz)<88,.05):[],player:{x:p.x,y:p.y,z:p.z,yaw:p.yaw,down:hero.down,kit:worn(),lead:unit.lead,haircut:hero.haircut,neighborPose:helloPose,skin:unit.lead==="guest"?personColors[0][0]:BayExposureArt.palette[0],shirt:BayThreadsArt.colors[worn()]||BayCourtPlayers.kitColors[worn()]||(unit.lead==="guest"?personColors[0][1]:BayExposureArt.palette[1]),driving,kind:car?.kind,color:displayCar?.color||"#99ebc6",motion,damage:car?.damage,towRig:car?.towRig,
       steer:car?.steer,brakes:car?.brakes,handbrake:car?.handbrake,reversing:car?.reversing,flatSide:car?.flatSide,passengerDoor:car?.passengerDoor,inCabin:!!windowRide?.held&&windowRide.seat>.54||!!airLine.player&&!airLine.transfer||transit.aboard||(!!transfer||cabs.playerHeld)&&(motion.ride?.seat||0)>.54},skids,story:active?.story,pressVan,
       summerCaps:play?summerCaps:null,portSpur:play?spur:null,redCork:play,angling:active?.angling,coastCup:play?cup:null,oceanBeat:play?beat:null,engineCompany:play?company:null,sevenScene,starlite:play?starliteSite:null,starliteVisit:theatre.visit,starliteFrame:theatreFilm,atProjector:!!theatre.run,starliteLit:cityDusk()>.28,pavement:play?pavement:null,cabService:play?cabs:null,cineSecond:!!save.cab.reel,recovery:play?recovery:null,
       fruitBag:play&&modeName==="street"&&fruitInHand(),
@@ -17351,7 +17348,7 @@
     const look=streetAppearance(a),who=rearSeatId(v,side),key="bench-motion/"+who;
     let entry=rearCabinBodies.get(who);
     if(!entry||entry.look!==look.id){
-      const rig=new BayPlayerMesh(look.colors,look.role),motion=new BayPlayerMotion();
+      const rig=new BayPlayerMesh(look.colors,look.role,look.haircut),motion=new BayPlayerMotion();
       look.dress?.(rig);entry={rig,motion,look:look.id};rearCabinBodies.set(who,entry);view.add(key,rig,true);
     }
     if(entry.side!==side||entry.kind!==v.kind){
@@ -17390,7 +17387,7 @@
       const covering=missionSeat&&a===julesAtMarlin&&coverFlash?.ride===v&&coverFlash.until>elapsed;
       const look=streetAppearance(a),key="seated/"+look.id+"/"+v.kind+"/"+place+(covering?"/cover":"");
       model(key,g=>{
-        const m=new BayPlayerMotion(),rig=new BayPlayerMesh(look.colors,look.role);look.dress?.(rig);
+        const m=new BayPlayerMotion(),rig=new BayPlayerMesh(look.colors,look.role,look.haircut);look.dress?.(rig);
         BayCarAccess.pose({kind:v.kind,x:0,z:0,yaw:0,steer:0},side,1,{},m,()=>0,0,rear||side===1,rear);
         if(covering)m.ride.coverArm=passengerWindowArm(v);
         rig.update(m);g.vertices=rig.vertices;
@@ -17553,7 +17550,7 @@
       const a=claim.driver||claim.worker;
       if(!a||a.down||!see(a,65))continue;
       const key="fleet-driver/"+v.id;
-      if(!claim.mesh){const look=a.streetClaimLook;claim.mesh=new BayPlayerMesh(look.colors,look.role);look.dress?.(claim.mesh);view.add(key,claim.mesh,true);}
+      if(!claim.mesh){const look=a.streetClaimLook;claim.mesh=new BayPlayerMesh(look.colors,look.role,look.haircut);look.dress?.(claim.mesh);view.add(key,claim.mesh,true);}
       if(claim.mesh.update(a.motion))view.updateAnimated(key);
       list.push([key,a.x,a.y+a.motion.lift,a.z,a.yaw]);
     }
@@ -17846,7 +17843,7 @@
       }
       const key="motorist/"+(p.id.startsWith("road")?p.car.id:p.id);
       if(!p.mesh){
-        const look=streetAppearance(p);p.mesh=new BayPlayerMesh(look.colors,look.role);
+        const look=streetAppearance(p);p.mesh=new BayPlayerMesh(look.colors,look.role,look.haircut);
         look.dress?.(p.mesh);view.add(key,p.mesh,true);
       }
       if(!cabin||t>=(p.skinAt||0)){
@@ -18071,8 +18068,8 @@
             let reflected,mirrorMesh;
             const twin=room.place==="store"&&BayTurnstileFloor.reflection(room);
             if(twin){
-              reflected=room.fitting?customKit(room.fitting.item.id):playerModel;
-              mirrorMesh=room.fitting?kits.get(reflected):playerMesh;
+              reflected=room.fitting?kitKey(room.fitting.item.id):playerModel;
+              mirrorMesh=room.fitting?fittedMesh(kits,reflected,unit.lead,room.fitting.item.id,hero.haircut):playerMesh;
               const pose=room.mirrorPose||(room.mirrorPose=new BayPlayerMotion());
               pose.step(dt,0,0);
               if(mirrorMesh.update(pose))view.updateAnimated(reflected);
@@ -18081,11 +18078,6 @@
             if(wardGuests)for(const p of wardGuests){
               // Two visitors can arrive in the same doorway. Keep the first-person eye clear of the other body.
               if(Math.hypot(cam.x-p.x,cam.z-p.z)>.42)view.draw(roomFoot(p,dt),p.x,0,p.z,p.yaw);
-            }
-            if(twin&&save.barberBook.styles[unit.lead]){
-              const details=room.mirrorHair||(room.mirrorHair=[]);details.length=0;twin.y=0;
-              BayHotHeels.haircut(details,model,mirrorMesh,twin,save.barberBook.styles[unit.lead]);
-              for(const piece of details)view.draw(...piece);
             }
           }
         }
@@ -18380,7 +18372,7 @@
       for(const a of tactical)if(!a.down&&see(a,70)){
         const key=(a.bayGuard?"bay-guard/":"county-tactical/")+a.side;
         if(!a.mesh){
-          const look=streetAppearance(a);a.mesh=new BayPlayerMesh(look.colors,look.role);look.dress(a.mesh);
+          const look=streetAppearance(a);a.mesh=new BayPlayerMesh(look.colors,look.role,look.haircut);look.dress(a.mesh);
           view.add(key,a.mesh,true);
         }
         if(a.mesh.update(a.motion))view.updateAnimated(key);
@@ -18811,7 +18803,7 @@
         }
         if(changed)view.updateAnimated(playerModel);
         if(skiff&&!deckStep){
-          if(skiff===manta)visible.push([BayMantaArt.riderModel(unit.lead,mantaRide.air?"air":Math.abs(manta.steer)>.4?"carve":"cruise"),manta.x,manta.y,manta.z,manta.yaw,manta.pitch,manta.lean]);
+          if(skiff===manta)visible.push([BayMantaArt.mountedRider(model,unit.lead,mantaRide.air?"air":Math.abs(manta.steer)>.4?"carve":"cruise",hero.haircut),manta.x,manta.y,manta.z,manta.yaw,manta.pitch,manta.lean]);
           else{const p=seatPoint(skiff);visible.push([playerModel,p.x,p.y,p.z,skiff.yaw,skiff.pitch,skiff.lean]);}
         }else if(windowRide?.seat===1){drawInSeat(visible,playerModel,windowRide.vehicle,1);
         }else if(transfer?.escaping){
@@ -18822,7 +18814,6 @@
         else visible.push([playerModel,hero.x,hero.y+motion.lift,hero.z,hero.yaw]);
       }
     }
-    if(play&&!car&&!skiff&&!room&&!hideActor&&!unit.eye&&!film&&!hero.down&&save.barberBook.styles[unit.lead])BayHotHeels.haircut(visible,model,playerMesh,hero,save.barberBook.styles[unit.lead]);
     if(play)crashTeam.world(visible,model,see,t);
     if(play)stops.world(visible,model,see,t,sidewalkModel,footLevel,view,personColors);
     if(view.scale>.74&&view.beginShadow()){
@@ -21581,11 +21572,9 @@
   function roomLook(p){
     const frank=p.lead==="frankie",lead=frank?"frankie":"guest";
     const outfit=Object.hasOwn(BayCourtPlayers.kitColors,p.outfit)?p.outfit:"street";
-    return {id:"friend/"+lead+"/"+outfit,colors:frank?BayScoutArt.colors:personColors[0],role:frank?"local":"driver",hair:"#473b36",
-      dress(mesh){
-        if(threads.custom(outfit))BayThreadsArt.dress(mesh,outfit,lead);
-        else {if(frank)BayScoutArt.dress(mesh);BayCourtPlayers.kit(mesh,outfit);}
-      }};
+    const look=leadAppearance(lead,outfit,p.haircut);
+    look.id="friend/"+look.id;
+    return look;
   }
   function roomMapLooks(guests){
     for(const p of guests){
@@ -21612,7 +21601,7 @@
     let actor=roomActors.get(id);
     if(actor?.down)actor.down=null;
     if(actor?.look!==look.id){
-      const mesh=new BayPlayerMesh(look.colors,look.role);look.dress(mesh);
+      const mesh=new BayPlayerMesh(look.colors,look.role,look.haircut);look.dress(mesh);
       actor={mesh,look:look.id,motion:new BayPlayerMotion(),x:p.x,z:p.z};roomActors.set(id,actor);view.add(key,mesh,true);
     }
     const distance=Math.min(Math.hypot(p.x-actor.x,p.z-actor.z),12*dt);
@@ -22056,6 +22045,7 @@
     const pose={kind,x:p.x,z:p.z,y,yaw:p.yaw||0,paint:color?BayFriendDrive.nearestPaint(color):unit.lead==="frankie"?2:1,paused:!!panel||document.hidden};
     if(kind==="foot"&&hero.down?.fall&&(hero.down.tumble||fallenInStreet)){pose.y=hero.y;pose.tumble=BayFriendDrive.packTumble(hero.down);}
     pose.outfit=worn();pose.lead=unit.lead;pose.wanted=heat;
+    if(hero.haircut)pose.haircut=hero.haircut;
     if(room?.kind==="heels"&&!campaign.scene&&!campaign.table&&!streetRisk.down){
       pose.club=BayHotHeels.guestPose({x:room.x,z:room.z,yaw:Math.atan2(Math.sin(room.yaw),Math.cos(room.yaw)),
         stride:room.bob>.004?Math.sin(room.stride):0,trustedDance:save.lastDance.trusted,high:room.rollBest||0,roll:room.game?.type==="roll"?room.game:null,

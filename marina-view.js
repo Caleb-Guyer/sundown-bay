@@ -119,7 +119,7 @@
           for(const side of [-1,1]){const x=w.x+side*cs*span,z=w.z-side*sn*span;c.moveTo(px(x),py(z));c.lineTo(px(x-sn*1.1+side*.33*cs),py(z-cs*1.1-side*.33*sn));}}
         if(drawingWake){c.stroke();c.restore();}
         if(v.kind==="manta"){
-          if(visible(px(v.x),py(v.z),5*s))BayMantaArt.drawMap(c,px(v.x),py(v.z),s,v.yaw,water.player===v&&opt.aboard?water.lead:null,water.mantaRide.air?"air":Math.abs(v.steer)>.4?"carve":"cruise",water.mantaRide.height);
+          if(visible(px(v.x),py(v.z),5*s))BayMantaArt.drawMap(c,px(v.x),py(v.z),s,v.yaw,water.player===v&&opt.aboard?water.lead:null,water.mantaRide.air?"air":Math.abs(v.steer)>.4?"carve":"cruise",water.mantaRide.height,opt.player?.haircut);
         }else if(v.kind!=="pip")art(v.kind,v,v.yaw,v.kind==="patrol"?lightPhase(v,opt.time):0);
       }else if(v!==water.player&&visible(px(v.x),py(v.z))){
         if(v.kind==="patrol")patrolBlip(c,v,px(v.x),py(v.z),s,ui,opt.time);

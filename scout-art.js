@@ -23,7 +23,7 @@
     const inner=[[.79,.59],[.40,.66],[.08,.60],[-.17,.45],[-.34,.16],[-.34,-.13],[-.15,-.41],[.14,-.55],[.48,-.59],[.83,-.54]];
     for(let i=1;i<outer.length;i++)g.quad(...[outer[i-1],outer[i],inner[i],inner[i-1]].map(([u,v])=>point(x+r*u,y+r*v)),color);
   }
-  function clothes(g,mark){
+  function clothes(g,mark,haircut){
     const front=(x,y)=>[x,y,.137-Math.max(0,Math.abs(x)-.085)*.34];
     const back=(x,y)=>[x,y,-.141+Math.max(0,Math.abs(x)-.088)*.38];
     const piece=(face,p,c)=>poly(g,p.map(([x,y])=>face(x,y)),c);
@@ -68,6 +68,13 @@
       g.box(shoe,.159,-.065,.058,.030,.017,"#945f48");
     }
     mark("head");
+    if(!haircut)houseCut(g);
+    for(const side of [-1,1]){
+      const x=side*.102,p=Array.from({length:9},(_,i)=>[x,1.590+.012*Math.cos(i*tau/8),.006+.009*Math.sin(i*tau/8)]);
+      pipe(g,p,.0028,gold,4);
+    }
+  }
+  function houseCut(g){
     // A side part sweeps over the ear into a loose knot at the nape. The irregular hem leaves two curls free.
     const rowsHair=[ring(-.009,1.679,-.010,.108,.107,14),ring(-.004,1.732,-.012,.111,.109,14),
       ring(.002,1.761,-.022,.091,.083,14),ring(.010,1.776,-.027,.047,.045,14)];
@@ -82,15 +89,11 @@
     }
     pipe(g,[[.038,1.751,.052],[.061,1.739,.057],[.089,1.708,.038],[.100,1.676,.022]],.0056,"#715451");
     pipe(g,[[-.093,1.660,-.041],[-.112,1.617,-.045],[-.099,1.585,-.045],[-.088,1.574,-.031]],.0078,hair);
-    for(const side of [-1,1]){
-      const x=side*.102,p=Array.from({length:9},(_,i)=>[x,1.590+.012*Math.cos(i*tau/8),.006+.009*Math.sin(i*tau/8)]);
-      pipe(g,p,.0028,gold,4);
-    }
   }
   function dress(mesh){
     if(!mesh||mesh.scoutDressed)return mesh;
     const extra=new BayMesh(),groups=[];
-    clothes(extra,(part,side=1)=>groups.push({part,side,at:extra.vertices.length/6}));
+    clothes(extra,(part,side=1)=>groups.push({part,side,at:extra.vertices.length/6}),mesh.haircut);
     const rest=new Float32Array(mesh.rest.length+extra.vertices.length);rest.set(mesh.rest);rest.set(extra.vertices,mesh.rest.length);
     for(let i=0;i<groups.length;i++){
       const group=groups[i],end=groups[i+1]?.at??extra.vertices.length/6;
@@ -328,10 +331,15 @@
       oval(c,-.066,.076,.070,.035,"#cf875f",-.34);
     }
     const head=.065+.030*run;
-    oval(c,-.025,head-.118,.076,.082,hair,-.25);
-    stroke(c,[[-.072,head-.122],[-.078,head-.163],[-.060,head-.179]],hairLight,.016);
-    oval(c,0,head+.005,.104,.111,colors[0]);oval(c,-.004,head-.013,.105,.104,hair,-.20);
-    stroke(c,[[.049,head+.071],[.075,head+.043],[.085,head+.007]],hairLight,.014);
+    if(actor.haircut){
+      oval(c,0,head+.005,.104,.111,colors[0]);
+      BayMapPeople.haircut(c,actor.haircut,0,head-.013);
+    }else{
+      oval(c,-.025,head-.118,.076,.082,hair,-.25);
+      stroke(c,[[-.072,head-.122],[-.078,head-.163],[-.060,head-.179]],hairLight,.016);
+      oval(c,0,head+.005,.104,.111,colors[0]);oval(c,-.004,head-.013,.105,.104,hair,-.20);
+      stroke(c,[[.049,head+.071],[.075,head+.043],[.085,head+.007]],hairLight,.014);
+    }
     oval(c,.099,head-.006,.009,.015,gold);c.restore();
   }
   function mapCamera(c,px,py,s,actor,time=0,raised=false){

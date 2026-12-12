@@ -86,19 +86,6 @@
   }
   function streetDoorMap(c,px,py,s){doorMap(c,px(hinge.x),py(hinge.z),s,Math.PI/2-swing);}
   const cuts=["House cut","High top","Copper curls"];
-  function haircut(list,model,mesh,actor,cut){
-    if(!cut||!mesh?.head)return;
-    const key="sols/cut"+cut;
-    model(key,g=>{
-      if(cut===1){g.box(0,.045,-.007,.214,.12,.206,"#3c3032");g.box(0,.113,-.01,.203,.025,.195,"#4d3c39");}
-      else{
-        g.cyl(0,.032,0,.084,.092,.088,9,"#81472e");
-        for(let i=0;i<9;i++){const a=i*Math.PI*2/9;g.cyl(.076*Math.cos(a),.027+.019*(i%3),.073*Math.sin(a),.045,.052,.080,7,i%2?"#a75b39":"#81472e");}
-      }
-    });
-    const h=mesh.head.map([0,1.725,-.005],[]),p=BayDriving.world(actor,h[0],h[2]);
-    list.push([key,p.x,actor.y+h[1],p.z,actor.yaw]);
-  }
   const poles=[-2.6,0,2.6],uppers=["#e85a59","#e3bd64","#57aaba"];
   const floorSpot={x:8,z:1.2},tableSpot={x:-8,z:-1.5},jukebox={x:3.3,z:-3.65};
   const arcade={x:18,z:.15}, cups=[[-.73,5.74,50],[.73,5.74,50],[0,5.08,30],[-.73,4.48,20],[.73,4.48,20],[0,3.95,10]];
@@ -1269,5 +1256,5 @@
   function drawNessa(view,model,t,actor){
     performerModels(model,1);actor.outside=true;dancer(view,1,t,actor);
   }
-  window.BayHotHeels={door,roomX,roomZ,houses,curbMesh,moveDoor,atSill,openPassage,outside,facadeMap,streetDoorMap,get swing(){return swing;},clear,walkClear,draw,map,drawNessa,position,occupants,music,records,Decks,barber,cuts,haircut,action,raceFlyer,begin,input,tick,prompt,visit,open,guestPose,danceFoot,scoreLine,hasPrizePuck:()=>best("rail-three")>0,hasCitrusRibbon:()=>best("citrus-ribbon")>0};
+  window.BayHotHeels={door,roomX,roomZ,houses,curbMesh,moveDoor,atSill,openPassage,outside,facadeMap,streetDoorMap,get swing(){return swing;},clear,walkClear,draw,map,drawNessa,position,occupants,music,records,Decks,barber,cuts,action,raceFlyer,begin,input,tick,prompt,visit,open,guestPose,danceFoot,scoreLine,hasPrizePuck:()=>best("rail-three")>0,hasCitrusRibbon:()=>best("citrus-ribbon")>0};
 })();

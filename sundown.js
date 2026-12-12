@@ -15900,7 +15900,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     g.quad([x-.038,y-.033,z-.005],[x+.038,y-.033,z-.005],[x+.035,y-.047,z+.034],[x-.035,y-.047,z+.034],sole);
   }
 
-  window.buildBayPerson = function buildBayPerson(g,skin="#ae785c",shirt="#39af9e",trousers="#334557",phase=0,role="local",gesture=0,markPart,walk=null) {
+  window.buildBayPerson = function buildBayPerson(g,skin="#ae785c",shirt="#39af9e",trousers="#334557",phase=0,role="local",gesture=0,markPart,walk=null,haircut=0) {
     const driver=role==="driver", runner=role==="runner", tourist=role==="tourist";
     const dock=role==="dockhand", courier=role==="courier", fisher=role==="fisher";
     const stride=Math.sin(phase),bob=(walk?.moving ? .022 : .012)*Math.abs(stride);
@@ -15909,7 +15909,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const pants=driver?"#556d80":trousers;
     const seam=tint(top,"#344b56",.26),hem=tint(pants,"#a3aca1",.30);
     const shadeSkin=tint(skin,"#613e44",.22),sunSkin=tint(skin,"#f3c59c",.21);
-    const hair=driver?"#302e37":(parseInt(shirt.slice(-2),16)%2?"#543a36":"#32323b");
+    const hair=haircut===2?"#81472e":haircut===1?"#3c3032":driver?"#302e37":(parseInt(shirt.slice(-2),16)%2?"#543a36":"#32323b");
     const hairLight=tint(hair,"#b38b6c",.23),darkPants=tint(pants,"#283746",.22);
     const shoeTop=dock?"#947557":runner?"#79a59c":driver?"#638389":"#839594";
     const shoeHeel=dock?"#76614f":driver?"#ce9077":"#8b786a";
@@ -16067,12 +16067,32 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
       const capped=tourist||dock||fisher;
       const hairline=ring(1.687,.101,.092,.096);
-      const crown=ring(driver?1.753:1.751,.094,driver?.121:.091,.090);
+      // Sol's cuts replace the crest in the head joint. All poses, including
+      // diving and seated turns, then use the very same transform as the face.
+      const crown=haircut?ring(1.736,.104,.099,.103):ring(driver?1.753:1.751,.094,driver?.121:.091,.090);
       joinRings(g,hairline,crown,[hair,hairLight,hair,hair,hair,hair,hair,hairLight]);
-      const crest=head([driver?-.034:.008,driver?1.801:1.778,driver?.037:0]);
-      for(let i=0;i<8;i++)g.tri(crown[i],crown[(i+1)%8],crest,i%3?hair:hairLight);
       headQuad([-.075,1.704,-.095],[.076,1.704,-.095],[.065,1.608,-.091],[-.062,1.597,-.091],hair);
-      if(driver) {
+      if(haircut===1){
+        const rim=ring(1.818,.110,.102,.109),top=ring(1.838,.099,.090,.097);
+        joinRings(g,crown,rim,[hair,hairLight,hair,hair]);
+        joinRings(g,rim,top,["#4d3c39",hairLight]);
+        for(let i=1;i<7;i++)g.tri(top[0],top[i],top[i+1],"#4d3c39");
+      }else{
+        const crest=head(haircut?[0,1.808,-.006]:[driver?-.034:.008,driver?1.801:1.778,driver?.037:0]);
+        for(let i=0;i<8;i++)g.tri(crown[i],crown[(i+1)%8],crest,i%3?hair:hairLight);
+      }
+      if(haircut===2){
+        // Interlocking faceted curls meet the hairline even at the temples.
+        for(let i=0;i<9;i++){
+          const a=i*Math.PI*2/9,x=.079*Math.cos(a),z=.078*Math.sin(a),y=1.757+.012*(i%3);
+          const curl=bodyRing(y,.049,.046,.046).map(p=>head([p[0]+x,y,p[2]+z]));
+          const peak=head([x*.91,y+.051,z*.91]),base=head([x*.94,y-.057,z*.94]);
+          for(let j=0;j<8;j++){
+            const u=curl[j],v=curl[(j+1)%8];
+            g.tri(u,v,peak,(i+j)%3?"#a75b39":hairLight);g.tri(v,u,base,i%2?hair:"#904d32");
+          }
+        }
+      }else if(driver&&!haircut) {
         headTri([-.090,1.724,.087],[.062,1.717,.107],[-.067,1.665,.102],hair);
         headTri([-.079,1.753,-.055],[-.011,1.773,-.067],[-.060,1.713,-.092],hairLight);
         headTri([.027,1.745,-.092],[.078,1.737,-.069],[.046,1.688,-.096],hairLight);
@@ -18983,13 +19003,14 @@ window.buildBayCity = function buildBayCity(g,water) {
 
   class PlayerMesh {
     static skeleton(){return new PlayerMesh(null);}
-    constructor(colors,role="driver"){
+    constructor(colors,role="driver",haircut=0){
       this.pelvis=new Bone(point(0,hipY,0));this.chest=new Bone(point(0,1.0,0));this.head=new Bone(point(0,1.515,0));
       this.sides=[makeSide(-1),makeSide(1)];this.pivot=point();
       if(role==="photographer"){this.camera=new Bone(point(-.036,1.18,.151));this.eyePoint=point();}
       this.bindings=[];this.lastRevision=-1;
       if(colors===null){this.rest=this.vertices=new Float32Array(0);return;}
-      this.buildBody((mesh,mark)=>buildBayPerson(mesh,...colors,0,role,0,mark));
+      this.haircut=haircut===1||haircut===2?haircut:0;
+      this.buildBody((mesh,mark)=>buildBayPerson(mesh,...colors,0,role,0,mark,null,this.haircut));
     }
     buildBody(build){
       const mesh=new BayMesh(),parts=[];
@@ -21387,6 +21408,19 @@ window.buildBayCity = function buildBayCity(g,water) {
   function rect(ctx,x,y,w,h,color) {
     ctx.fillStyle=color;ctx.fillRect(x,y,w,h);
   }
+  // Draw in the current head's local coordinates so lift, lean and scale are shared.
+  function haircut(ctx,cut,x,y){
+    if(cut===1){
+      rect(ctx,x-.11,y-.099,.22,.198,"#3c3032");
+      rect(ctx,x-.097,y-.089,.194,.167,"#4d3c39");
+    }else if(cut===2){
+      disc(ctx,x,y,.085,"#81472e");
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        disc(ctx,x+.076*Math.cos(a),y+.073*Math.sin(a),.045,i%2?"#a75b39":"#81472e");
+      }
+    }
+  }
   function line(ctx,x1,y1,x2,y2,color,width) {
     ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);
     ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();
@@ -22058,10 +22092,11 @@ window.buildBayCity = function buildBayCity(g,water) {
     segment(0,1,shirt,.36);
     if(p.role==="photographer")rect(c,points[2]-.10,points[3]-.06,.17,.11,"#394748");
     disc(c,points[4],points[5],.16,skin);
-    disc(c,points[4],points[5]-.038,.12,p.cap||p.hair||d.appearance?.cap||d.appearance?.hair||"#473b36");
+    if(p.haircut)haircut(c,p.haircut,points[4],points[5]-.038);
+    else disc(c,points[4],points[5]-.038,.12,p.cap||p.hair||d.appearance?.cap||d.appearance?.hair||"#473b36");
   }
   function personSprite(c,p,x,y,s,hero,bearing=0,ghost=false,low=false) {
-    if(low&&s<=16&&!hero&&!ghost&&!p.down&&!p.startle&&!p.sprayPose&&p.gesture!==4&&(!p.stride||p.shirt)&&Math.abs(p.stride||0)<=1&&pedestrianPrint(c,p,x,y,s))return;
+    if(low&&s<=16&&!hero&&!ghost&&!p.haircut&&!p.down&&!p.startle&&!p.sprayPose&&p.gesture!==4&&(!p.stride||p.shirt)&&Math.abs(p.stride||0)<=1&&pedestrianPrint(c,p,x,y,s))return;
     c.save();c.translate(x,y);
     if(p.down){
       fallenSprite(c,p,s,bearing);c.restore();return;
@@ -22099,7 +22134,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       c.fillStyle=ghost?"#a5ffec":window.BayCourtPlayers?.kitColors[p.kit]||"#398e86";c.beginPath();c.ellipse(0,0,.26,.145+.04*m.crouch,0,0,Math.PI*2);c.fill();
       if(!ghost&&p.kit&&p.kit!=="street")for(const side of [-1,1])line(c,side*.19,-.071,side*.17,.08,"#eedaa1",.027);
       line(c,-.09,.080,.045,.093,"#b0b9a0",.036);c.restore();
-      disc(c,0,-.064-.032*m.run,.102,"#b68160");disc(c,0,-.049-.032*m.run,.093,"#37343c");
+      disc(c,0,-.064-.032*m.run,.102,"#b68160");
+      if(p.haircut)haircut(c,p.haircut,0,-.049-.032*m.run);
+      else disc(c,0,-.049-.032*m.run,.093,"#37343c");
       c.restore();return;
     }
     const guard=recoil?.guard||0,air=recoil?.air||0,lead=recoil?.lead||1;
@@ -22117,10 +22154,12 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
     }
     c.fillStyle=p.shirt || (hero?"#41a797":"#cb8a78");c.beginPath();c.ellipse(0,.015,.355,.19,0,0,Math.PI*2);c.fill();
-    disc(c,0,-.074,.154,p.skin||"#c58b68");disc(c,0,-.041,.127,p.cap||p.hair||"#53443e");
+    disc(c,0,-.074,.154,p.skin||"#c58b68");
+    if(p.haircut)haircut(c,p.haircut,0,-.041);
+    else disc(c,0,-.041,.127,p.cap||p.hair||"#53443e");
     c.restore();
   }
-  window.BayMapPeople={draw:personSprite};
+  window.BayMapPeople={draw:personSprite,haircut};
   function streetActor(c,a,x,y,s,t) {
     c.save();c.translate(x,y);c.rotate(a.yaw||0);
     const k=(a.type==="cyclist"||a.type==="gull")?Math.max(2.8,s*1.24):s;
@@ -22391,7 +22430,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     const street=opt.mode==="street",radar=opt.mode==="radar",atlas=opt.mode==="atlas";
     const p=street?palette.street:palette.chart,t=opt.elapsed||0;
     const streetTime=Number.isFinite(opt.time)?opt.time:t;
-    const solids=opt.solids||empty, cars=opt.cars||empty, player=opt.player;
+    const solids=opt.solids||empty, cars=opt.cars||empty;
+    const player=street&&opt.haircut&&opt.player&&opt.player.haircut==null?{...opt.player,haircut:opt.haircut}:opt.player;
     const belowWardDeck=street&&BayCountyVisits.onUpperLanding(player)
       ? ride=>BayCountyVisits.underLanding(ride.x,ride.z,(ride.y??0)+(ride.air||0)):null;
     const px=x=>w/2+(x-opt.cx)*s,py=z=>h/2-(z-opt.cz)*s;
@@ -23050,7 +23090,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(visible(px(q.desk.x),py(q.desk.z),4*s))BayScoutArt.mapDesk(ctx,px,py,s,q.desk,streetTime,q.print);
       for(const site of BayOffClock.sites)if(visible(px(site.x),py(site.z),4*s))BayFotoBoothArt.map(ctx,site,px,py,s,q.afternoon?.photo?.site===site,q.afternoon?.photo?.flash||0);
       if((!q.afternoon?.photo||q.afternoon.photo.solo)&&!q.afternoon?.seated&&(!q.ride||q.afternoon?.phase==="out")&&visible(px(a.x),py(a.z),3*s)){
-        if(BayLowTide.custom(q.otherLook))BayThreadsArt.map(ctx,px(a.x),py(a.z),Math.max(3,s*1.8),{...a,lead:q.lead==="guest"?"frankie":"guest"},q.otherLook,rotation);
+        if(BayLowTide.custom(q.otherLook))BayThreadsArt.map(ctx,px(a.x),py(a.z),Math.max(3,s*1.8),{...a,haircut:a.haircut,lead:q.lead==="guest"?"frankie":"guest"},q.otherLook,rotation);
         else if(q.lead==="guest")BayScoutArt.mapPerson(ctx,px,py,s,a,streetTime,a.raised||0);
         else personSprite(ctx,a,px(a.x),py(a.z),Math.max(3,s*1.8),true,rotation);
       }
@@ -23130,13 +23170,6 @@ window.buildBayCity = function buildBayCity(g,water) {
           if(opt.masterInHand){
             ctx.save();ctx.translate(x,y);ctx.rotate(player.yaw);ctx.scale(s,s);
             rect(ctx,.25,-.16,.14,.09,"#cfab69");rect(ctx,.27,-.15,.10,.045,"#f5e5be");ctx.restore();
-          }
-          if(opt.haircut){
-            const size=Math.max(3,s*1.8);
-            ctx.save();ctx.translate(x,y);ctx.rotate(player.yaw);ctx.scale(size,size);
-            if(opt.haircut===1)rect(ctx,-.13,-.18,.26,.22,"#413539");
-            else for(let i=0;i<7;i++){const a=i*Math.PI*2/7;disc(ctx,.08*Math.cos(a),-.07+.078*Math.sin(a),.062,i%2?"#a75b39":"#81472e");}
-            ctx.restore();
           }
           if(opt.streetAction?.slot&&player.motion.handTarget?.streetGun){
             ctx.save();ctx.translate(x,y);ctx.rotate(player.yaw);const long=opt.streetAction.slot===2;
@@ -23290,7 +23323,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         else if(street&&p.kind==="chute"){
           ctx.save();ctx.translate(x,y);ctx.rotate(p.yaw);ctx.scale(s,s);ctx.fillStyle="#e0985c";ctx.beginPath();ctx.ellipse(0,0,2.7,1.06,0,0,Math.PI*2);ctx.fill();ctx.restore();
         }
-        else if(street&&p.kind==="foot")personSprite(ctx,{yaw:p.yaw,shirt:p.shirt||BayFriendDrive.paints[p.paint],skin:p.skin||"#ac795e",
+        else if(street&&p.kind==="foot")personSprite(ctx,{yaw:p.yaw,shirt:p.shirt||BayFriendDrive.paints[p.paint],skin:p.skin||"#ac795e",haircut:p.haircut,
           down:p.tumble?{age:3,duration:3+p.tumble.remaining,fall:p.tumble}:null},x,y,Math.max(2.3,s*1.42),false,rotation,false,opt.lowDetail);
         if(street&&p.vehicleId){
           const mark=palmaMarks?.get(p.vehicleId);
@@ -31060,7 +31093,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     actor(p){
       const climbing=!!this.exit;
-      return {x:p.x,z:p.z,y:p.y,yaw:p.yaw,style:"player",pose:climbing?"climb":this.depth>.38?"dive":this.pace>.12?"stroke":"tread",
+      return {x:p.x,z:p.z,y:p.y,yaw:p.yaw,style:"player",haircut:p.haircut,pose:climbing?"climb":this.depth>.38?"dive":this.pace>.12?"stroke":"tread",
         phase:this.phase,pace:this.pace,depth:this.depth,vy:this.vy,climb:this.exit?.type==="launch"?1-this.exit.f:this.exit?.f||0};
     }
   }
@@ -31992,9 +32025,10 @@ window.buildBayCity = function buildBayCity(g,water) {
   const casts=new Map();
   function actor(p,t){
     const style=Object.hasOwn(colors,p.style)?p.style:"player",key=style+"/"+(p.id??style);
+    const haircut=style==="player"?(p.haircut||0):0;
     let a=casts.get(key);
-    if(!a){
-      const rig=new BayPlayerMesh(colors[style],style==="player"?"driver":"runner");addCostume(rig,style);
+    if(!a||a.rig.haircut!==haircut){
+      const rig=new BayPlayerMesh(colors[style],style==="player"?"driver":"runner",haircut);addCostume(rig,style);
       for(const side of rig.sides){side.arm.swimBasis=armBasis(side.arm);side.forearm.swimBasis=armBasis(side.forearm);}
       a={rig,key:"swimmer/"+key,style,current:makeFrame(),target:makeFrame(),previous:makeFrame(),pose:"",stamp:-1,lastDepth:0,brokeAt:-Infinity,
         head:point(),hips:point(),shoulders:point(),crown:point(),grip:point(),visor:point(),toes:[point(),point()],localGPU:null};
@@ -32171,7 +32205,9 @@ window.buildBayCity = function buildBayCity(g,water) {
         line(l.shoulder,q,.146,outfit.top,alpha);
       }oval(l.hand,.044,.049,skin,alpha);
     }
-    oval(a.head,.122,.127,skin);oval(a.crown,.112,.116,outfit.hair);
+    oval(a.head,.122,.127,skin);
+    if(a.rig.haircut)BayMapPeople.haircut(ctx,a.rig.haircut,a.crown[0],py(a.crown));
+    else oval(a.crown,.112,.116,outfit.hair);
     if(a.style==="tali")line(a.crown,a.visor,.113,"#e7d3ae");
     else if(a.style==="ink"||a.style==="des"){
       const q=a.style==="ink"?a.visor:a.crown,z=q[2]+.036;
@@ -32959,7 +32995,14 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   const keyedRole=role=>role==="frankie"?"frankie":"driver";
   const riderModel=(role,pose)=>"manta-rider-"+keyedRole(role)+"-"+(Object.hasOwn(poses,pose)?pose:"cruise");
-  function rider(g,role,pose){
+  function mountedRider(model,lead,pose,cut){
+    const key=riderModel(lead,pose);
+    if(!cut)return key;
+    const styled=key+"-cut"+cut;
+    model(styled,g=>rider(g,keyedRole(lead),pose,cut));
+    return styled;
+  }
+  function rider(g,role,pose,cut=0){
     const p=poses[pose],palette=people[role];
     const [hy,hz]=p.hip,[sy,sz]=p.shoulder,[cy,cz]=p.head;
     const middle=(a,b,t)=>a+(b-a)*t;
@@ -32982,8 +33025,16 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     g.pole([0,sy-.012,sz],[0,cy-.062,cz],.070,palette.skin,8);
     shell(g,[[0,cy-.11,cz+.006,.064,.078],[0,cy-.049,cz,.091,.096],[0,cy+.039,cz-.006,.099,.103],[0,cy+.099,cz-.016,.077,.08]],palette.skin);
-    shell(g,[[0,cy+.036,cz-.026,.102,.09],[0,cy+.075,cz-.022,.104,.104],[0,cy+.123,cz-.031,.065,.074],[0,cy+.13,cz-.035,.034,.041]],palette.hair);
-    if(role==="frankie"){
+    if(cut===1){
+      shell(g,[[0,cy+.034,cz-.01,.102,.106],[0,cy+.15,cz-.02,.11,.111],[0,cy+.17,cz-.02,.096,.093]],"#3c3032");
+    }else if(cut===2){
+      shell(g,[[0,cy+.031,cz-.01,.103,.104],[0,cy+.096,cz-.014,.106,.104],[0,cy+.146,cz-.015,.069,.070]],"#81472e");
+      for(let i=0;i<9;i++){
+        const a=i*tau/9;
+        g.cyl(.081*Math.sin(a),cy+.092+.012*(i%3),cz-.013+.079*Math.cos(a),.036,.046,.083,6,i%2?"#a75b39":"#904d32");
+      }
+    }else shell(g,[[0,cy+.036,cz-.026,.102,.09],[0,cy+.075,cz-.022,.104,.104],[0,cy+.123,cz-.031,.065,.074],[0,cy+.13,cz-.035,.034,.041]],palette.hair);
+    if(role==="frankie"&&!cut){
       shell(g,[[-.021,cy-.097,cz-.099,.039,.035],[-.024,cy-.046,cz-.110,.059,.051],[-.014,cy+.038,cz-.095,.070,.071]],palette.hair);
       g.box(-.023,cy-.064,cz-.109,.090,.015,.072,orange);
     }
@@ -33033,7 +33084,7 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   const footprint=rows=>rows.map(([z,w])=>[w,z]).concat(rows.slice().reverse().map(([z,w])=>[-w,z]));
   const outline=footprint(ribs),hoodPrint=footprint(hood),padPrint=footprint(saddle);
-  function drawMap(c,x,y,s,yaw,rider=null,pose="cruise",height=0){
+  function drawMap(c,x,y,s,yaw,rider=null,pose="cruise",height=0,cut=0){
     if(!(s>0))return;
     const lift=Math.max(0,height||0);
     c.save();c.translate(x,y);c.rotate(yaw);c.scale(s,-s);
@@ -33059,8 +33110,12 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
       oval(c,col.jacket,0,(p.hip[1]+p.shoulder[1])/2,.195,.14);
       mark(c,enamel,[[-.14,p.hip[1]+.015],[0,p.hip[1]],[.14,p.hip[1]+.015]],.027);
-      oval(c,col.skin,0,p.head[1],.099,.108);oval(c,col.hair,0,p.head[1]-.021,.101,.098);
-      if(rider==="frankie")oval(c,col.hair,-.018,p.head[1]-.109,.055,.058);
+      oval(c,col.skin,0,p.head[1],.099,.108);
+      if(cut)BayMapPeople.haircut(c,cut,0,p.head[1]-.021);
+      else{
+        oval(c,col.hair,0,p.head[1]-.021,.101,.098);
+        if(rider==="frankie")oval(c,col.hair,-.018,p.head[1]-.109,.055,.058);
+      }
     }
     c.restore();
   }
@@ -33074,7 +33129,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     c.fillStyle=sun;for(let i=0;i<7;i++)c.fillRect(-1.39+i*.43,2.89,.20,.11);
     c.restore();
   }
-  window.BayMantaArt=Object.freeze({install,riderModel,drawMap,drawKicker});
+  window.BayMantaArt=Object.freeze({install,riderModel,mountedRider,drawMap,drawKicker});
 })();
 
 ;
@@ -33200,7 +33255,7 @@ window.buildBayCity = function buildBayCity(g,water) {
           for(const side of [-1,1]){const x=w.x+side*cs*span,z=w.z-side*sn*span;c.moveTo(px(x),py(z));c.lineTo(px(x-sn*1.1+side*.33*cs),py(z-cs*1.1-side*.33*sn));}}
         if(drawingWake){c.stroke();c.restore();}
         if(v.kind==="manta"){
-          if(visible(px(v.x),py(v.z),5*s))BayMantaArt.drawMap(c,px(v.x),py(v.z),s,v.yaw,water.player===v&&opt.aboard?water.lead:null,water.mantaRide.air?"air":Math.abs(v.steer)>.4?"carve":"cruise",water.mantaRide.height);
+          if(visible(px(v.x),py(v.z),5*s))BayMantaArt.drawMap(c,px(v.x),py(v.z),s,v.yaw,water.player===v&&opt.aboard?water.lead:null,water.mantaRide.air?"air":Math.abs(v.steer)>.4?"carve":"cruise",water.mantaRide.height,opt.player?.haircut);
         }else if(v.kind!=="pip")art(v.kind,v,v.yaw,v.kind==="patrol"?lightPhase(v,opt.time):0);
       }else if(v!==water.player&&visible(px(v.x),py(v.z))){
         if(v.kind==="patrol")patrolBlip(c,v,px(v.x),py(v.z),s,ui,opt.time);
@@ -72224,7 +72279,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const inner=[[.79,.59],[.40,.66],[.08,.60],[-.17,.45],[-.34,.16],[-.34,-.13],[-.15,-.41],[.14,-.55],[.48,-.59],[.83,-.54]];
     for(let i=1;i<outer.length;i++)g.quad(...[outer[i-1],outer[i],inner[i],inner[i-1]].map(([u,v])=>point(x+r*u,y+r*v)),color);
   }
-  function clothes(g,mark){
+  function clothes(g,mark,haircut){
     const front=(x,y)=>[x,y,.137-Math.max(0,Math.abs(x)-.085)*.34];
     const back=(x,y)=>[x,y,-.141+Math.max(0,Math.abs(x)-.088)*.38];
     const piece=(face,p,c)=>poly(g,p.map(([x,y])=>face(x,y)),c);
@@ -72269,6 +72324,13 @@ window.buildBayCity = function buildBayCity(g,water) {
       g.box(shoe,.159,-.065,.058,.030,.017,"#945f48");
     }
     mark("head");
+    if(!haircut)houseCut(g);
+    for(const side of [-1,1]){
+      const x=side*.102,p=Array.from({length:9},(_,i)=>[x,1.590+.012*Math.cos(i*tau/8),.006+.009*Math.sin(i*tau/8)]);
+      pipe(g,p,.0028,gold,4);
+    }
+  }
+  function houseCut(g){
     // A side part sweeps over the ear into a loose knot at the nape. The irregular hem leaves two curls free.
     const rowsHair=[ring(-.009,1.679,-.010,.108,.107,14),ring(-.004,1.732,-.012,.111,.109,14),
       ring(.002,1.761,-.022,.091,.083,14),ring(.010,1.776,-.027,.047,.045,14)];
@@ -72283,15 +72345,11 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     pipe(g,[[.038,1.751,.052],[.061,1.739,.057],[.089,1.708,.038],[.100,1.676,.022]],.0056,"#715451");
     pipe(g,[[-.093,1.660,-.041],[-.112,1.617,-.045],[-.099,1.585,-.045],[-.088,1.574,-.031]],.0078,hair);
-    for(const side of [-1,1]){
-      const x=side*.102,p=Array.from({length:9},(_,i)=>[x,1.590+.012*Math.cos(i*tau/8),.006+.009*Math.sin(i*tau/8)]);
-      pipe(g,p,.0028,gold,4);
-    }
   }
   function dress(mesh){
     if(!mesh||mesh.scoutDressed)return mesh;
     const extra=new BayMesh(),groups=[];
-    clothes(extra,(part,side=1)=>groups.push({part,side,at:extra.vertices.length/6}));
+    clothes(extra,(part,side=1)=>groups.push({part,side,at:extra.vertices.length/6}),mesh.haircut);
     const rest=new Float32Array(mesh.rest.length+extra.vertices.length);rest.set(mesh.rest);rest.set(extra.vertices,mesh.rest.length);
     for(let i=0;i<groups.length;i++){
       const group=groups[i],end=groups[i+1]?.at??extra.vertices.length/6;
@@ -72529,10 +72587,15 @@ window.buildBayCity = function buildBayCity(g,water) {
       oval(c,-.066,.076,.070,.035,"#cf875f",-.34);
     }
     const head=.065+.030*run;
-    oval(c,-.025,head-.118,.076,.082,hair,-.25);
-    stroke(c,[[-.072,head-.122],[-.078,head-.163],[-.060,head-.179]],hairLight,.016);
-    oval(c,0,head+.005,.104,.111,colors[0]);oval(c,-.004,head-.013,.105,.104,hair,-.20);
-    stroke(c,[[.049,head+.071],[.075,head+.043],[.085,head+.007]],hairLight,.014);
+    if(actor.haircut){
+      oval(c,0,head+.005,.104,.111,colors[0]);
+      BayMapPeople.haircut(c,actor.haircut,0,head-.013);
+    }else{
+      oval(c,-.025,head-.118,.076,.082,hair,-.25);
+      stroke(c,[[-.072,head-.122],[-.078,head-.163],[-.060,head-.179]],hairLight,.016);
+      oval(c,0,head+.005,.104,.111,colors[0]);oval(c,-.004,head-.013,.105,.104,hair,-.20);
+      stroke(c,[[.049,head+.071],[.075,head+.043],[.085,head+.007]],hairLight,.014);
+    }
     oval(c,.099,head-.006,.009,.015,gold);c.restore();
   }
   function mapCamera(c,px,py,s,actor,time=0,raised=false){
@@ -74189,8 +74252,13 @@ window.buildBayCity = function buildBayCity(g,water) {
       stroke(0,-.146,0,-.065,f.light,.097);
       for(const x of [-.126,-.064,0,.064,.126])stroke(0,.139,x,.06,f.thread,.025);
     }
-    ellipse(0,-.064-.031*run,.104,.108,skin);ellipse(0,-.047-.031*run,.096,.094,frank?"#483b40":"#37343c");
-    if(frank)ellipse(-.019,.031-.031*run,.063,.055,"#44363a");ctx.restore();
+    ellipse(0,-.064-.031*run,.104,.108,skin);
+    if(p.haircut)BayMapPeople.haircut(ctx,p.haircut,0,-.047-.031*run);
+    else{
+      ellipse(0,-.047-.031*run,.096,.094,frank?"#483b40":"#37343c");
+      if(frank)ellipse(-.019,.031-.031*run,.063,.055,"#44363a");
+    }
+    ctx.restore();
   }
   window.BayThreadsArt=Object.freeze({colors,dress,preview,map});
 })();
@@ -81652,7 +81720,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     return rise?Math.atan2(Math.sin(angle),Math.cos(angle))*(1-rise):angle;
   }
   function bodyMesh(g,look,kind,side=-1,brace=0){
-    const rig=new BayPlayerMesh(look.colors,look.role),motion=new BayPlayerMotion();
+    const rig=new BayPlayerMesh(look.colors,look.role,look.haircut),motion=new BayPlayerMotion();
     look.dress?.(rig);
     // Use this car's hip height and footwell without moving its actual doors.
     if(kind)BayCarAccess.pose({kind,x:0,z:0,yaw:0,steer:0},side,1,{},motion,()=>0,0,side===1);
@@ -86534,6 +86602,7 @@ window.buildBayCity = function buildBayCity(g,water) {
           pose.boarding={key:door.key,seat:door.seat,angle:door.angle};
         if(typeof m.outfit==="string"&&/^[a-z0-9-]{1,30}$/.test(m.outfit))pose.outfit=m.outfit;
         if(m.lead==="guest"||m.lead==="frankie")pose.lead=m.lead;
+        if(m.haircut===1||m.haircut===2)pose.haircut=m.haircut;
         if(Number.isInteger(m.wanted)&&m.wanted>=0&&m.wanted<=6)pose.wanted=m.wanted;
         if(cars.includes(m.kind)){
           pose.color=knownCoats.has(m.coat)?m.coat:paints[m.paint];
@@ -86584,7 +86653,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       const guests=[];
       for(const [id,p] of this.peers){
         if(!p[place]||t-p.at>3500)continue;
-        const g={...p[place],id,name:this.names.get(id)||"Friend",lead:p.lead,outfit:p.outfit};
+        const g={...p[place],id,name:this.names.get(id)||"Friend",lead:p.lead,outfit:p.outfit,haircut:p.haircut};
         const prev=this.priorPoses.get(id),a=prev?.[place];
         if(a&&gap(a,g)<3&&p.at-prev.at<=500){
           const f=Math.max(0,Math.min(1,(t-p.at)/Math.max(40,p.at-prev.at)));
@@ -87846,19 +87915,6 @@ window.BayRevueInk=[
   }
   function streetDoorMap(c,px,py,s){doorMap(c,px(hinge.x),py(hinge.z),s,Math.PI/2-swing);}
   const cuts=["House cut","High top","Copper curls"];
-  function haircut(list,model,mesh,actor,cut){
-    if(!cut||!mesh?.head)return;
-    const key="sols/cut"+cut;
-    model(key,g=>{
-      if(cut===1){g.box(0,.045,-.007,.214,.12,.206,"#3c3032");g.box(0,.113,-.01,.203,.025,.195,"#4d3c39");}
-      else{
-        g.cyl(0,.032,0,.084,.092,.088,9,"#81472e");
-        for(let i=0;i<9;i++){const a=i*Math.PI*2/9;g.cyl(.076*Math.cos(a),.027+.019*(i%3),.073*Math.sin(a),.045,.052,.080,7,i%2?"#a75b39":"#81472e");}
-      }
-    });
-    const h=mesh.head.map([0,1.725,-.005],[]),p=BayDriving.world(actor,h[0],h[2]);
-    list.push([key,p.x,actor.y+h[1],p.z,actor.yaw]);
-  }
   const poles=[-2.6,0,2.6],uppers=["#e85a59","#e3bd64","#57aaba"];
   const floorSpot={x:8,z:1.2},tableSpot={x:-8,z:-1.5},jukebox={x:3.3,z:-3.65};
   const arcade={x:18,z:.15}, cups=[[-.73,5.74,50],[.73,5.74,50],[0,5.08,30],[-.73,4.48,20],[.73,4.48,20],[0,3.95,10]];
@@ -89029,7 +89085,7 @@ window.BayRevueInk=[
   function drawNessa(view,model,t,actor){
     performerModels(model,1);actor.outside=true;dancer(view,1,t,actor);
   }
-  window.BayHotHeels={door,roomX,roomZ,houses,curbMesh,moveDoor,atSill,openPassage,outside,facadeMap,streetDoorMap,get swing(){return swing;},clear,walkClear,draw,map,drawNessa,position,occupants,music,records,Decks,barber,cuts,haircut,action,raceFlyer,begin,input,tick,prompt,visit,open,guestPose,danceFoot,scoreLine,hasPrizePuck:()=>best("rail-three")>0,hasCitrusRibbon:()=>best("citrus-ribbon")>0};
+  window.BayHotHeels={door,roomX,roomZ,houses,curbMesh,moveDoor,atSill,openPassage,outside,facadeMap,streetDoorMap,get swing(){return swing;},clear,walkClear,draw,map,drawNessa,position,occupants,music,records,Decks,barber,cuts,action,raceFlyer,begin,input,tick,prompt,visit,open,guestPose,danceFoot,scoreLine,hasPrizePuck:()=>best("rail-three")>0,hasCitrusRibbon:()=>best("citrus-ribbon")>0};
 })();
 
 ;
@@ -95517,10 +95573,9 @@ window.BayRevueInk=[
   const motion=new BayPlayerMotion(),kits=new Map();
   hero.motion=motion;
   Object.defineProperty(hero,"motion",{value:motion});
-  let playerMesh=hasStreetView()?new BayPlayerMesh(personColors[0]):null,playerModel="player";
+  let playerMesh=null,playerModel="player";
   let dashResult=null,ghostMesh=null,maraMesh=null,lastMaraMotion=null;
   const idlePose=new BayPlayerMotion();
-  if(playerMesh){kits.set("street",playerMesh);view.add("player",playerMesh,true);}
   const cam={x:153,y:3.2,z:-33,yaw:-.18,pitch:-.16};
   const cameraRig=new BayCamera(solids.concat(city.cameraObstacles||[],BayCutArt.camera,BayValetPlaces.cameraBlocks,BaySoundShell.cameraBlocks,BayPalmaWash.cameraBlocks,BayDrawbridgeArt.camera,BayMarlinRoofArt.camera,roofDesk,BayBusStopArt.cameraBlocks(BayTransit.stops),BayGullKey.cameraBlocks,BayPalmClinic.cameraBlocks,BayCountyVisits.stairCamera,BayCoastCamera.cameraBlocks,BayGullMotors.cameraBlocks,BayPalmDiner.cameraBlocks,BayBrisas.cameraBlocks,BayButtonwoodYard.cameraBlocks),true);
   const driverSeat=new BayDriversView(),roadside=new BayCamera.Roadside(cameraRig);
@@ -95746,30 +95801,38 @@ window.BayRevueInk=[
   const aprons=new BayApronGoal.Game();
   const courtPins=courts.map(g=>({...BayCourtBench.spot(g.site),id:g.site.id,kind:"pickup-court",name:g.site.name}));
   locations.push(...courtPins);
-  function customKit(id){
-    const token="low-tide/"+unit.lead+"/"+id;
-    if(!kits.has(token)){
-      const frank=unit.lead==="frankie",mesh=new BayPlayerMesh(frank?BayScoutArt.colors:personColors[0],frank?"local":"driver");
-      BayThreadsArt.dress(mesh,id,unit.lead);view.add(token,mesh,true);kits.set(token,mesh);
+  Object.defineProperty(hero,"haircut",{get:()=>save.barberBook.styles[unit.lead]});
+  Object.defineProperty(otherBody,"haircut",{get:()=>save.barberBook.styles[unit.other]});
+  function leadAppearance(lead,outfit,haircut=0){
+    const frank=lead==="frankie";
+    return {id:lead+"/"+outfit+(haircut?"/cut"+haircut:""),colors:frank?BayScoutArt.colors:personColors[0],
+      role:frank?"local":"driver",haircut,hair:haircut===2?"#a75b39":haircut===1?"#3c3032":"#473b36",
+      dress(mesh){
+        if(threads.custom(outfit))BayThreadsArt.dress(mesh,outfit,lead);
+        else{if(frank)BayScoutArt.dress(mesh);BayCourtPlayers.kit(mesh,outfit);}
+      }};
+  }
+  // Reuse the renderer slot when changing cuts, including a fitting-room
+  // preview that may have been cached before the last visit to Sol.
+  function fittedMesh(cache,key,lead,outfit,cut){
+    let mesh=cache.get(key);
+    if(mesh?.haircut!==cut){
+      const look=leadAppearance(lead,outfit,cut);
+      mesh=new BayPlayerMesh(look.colors,look.role,cut);look.dress(mesh);
+      view.add(key,mesh,true);cache.set(key,mesh);
     }
-    return token;
+    return mesh;
+  }
+  function kitKey(id){
+    if(threads.custom(id))return "low-tide/"+unit.lead+"/"+id;
+    if(unit.lead==="frankie")return "frankie/"+id;
+    return id==="street"?"player":"player-kit/"+id;
   }
   function wearKit(id){
     if(!hasStreetView())return;
-    if(threads.custom(id)){
-      const token=customKit(id);
-      playerMesh=kits.get(token);playerModel=token;playerMesh.lastRevision=-1;return;
-    }
-    if(unit.lead==="frankie"){
-      const token="frankie/"+id;
-      if(!kits.has(token)){const mesh=new BayPlayerMesh(BayScoutArt.colors,"local");BayScoutArt.dress(mesh);BayCourtPlayers.kit(mesh,id);view.add(token,mesh,true);kits.set(token,mesh);}
-      playerMesh=kits.get(token);playerModel=token;playerMesh.lastRevision=-1;return;
-    }
-    const key=id==="street"?"player":"player-kit/"+id;
-    if(!kits.has(id)){
-      const mesh=new BayPlayerMesh(personColors[0]);BayCourtPlayers.kit(mesh,id);view.add(key,mesh,true);kits.set(id,mesh);
-    }
-    playerMesh=kits.get(id);playerModel=key;playerMesh.lastRevision=-1;
+    playerModel=kitKey(id);
+    playerMesh=fittedMesh(kits,playerModel,unit.lead,id,hero.haircut);
+    playerMesh.lastRevision=-1;
   }
   wearKit(worn());
   const cycles=new BayPedal.Fleet(save.bikes),boardwalk=new BayBoardwalk.Service(save.boardwalk);
@@ -95937,6 +96000,7 @@ window.BayRevueInk=[
     }
     if(latest?.barberBook?.rev>save.barberBook.rev){
       save.barberBook=BaySolsChair.read(latest.barberBook);
+      if(playerMesh&&playerMesh.haircut!==hero.haircut)wearKit(worn());
       if(Number.isSafeInteger(latest.wallet))save.wallet=latest.wallet;
     }
     if(latest?.civic){
@@ -97989,11 +98053,7 @@ window.BayRevueInk=[
     for(const s of BayOffClock.sites)if(see(s,78))BayFotoBoothArt.world(list,model,s,afternoon.photo?.site===s,afternoon.photo?.flash||0);
     if(otherBody.streetClaimLook||otherBody.down||!see(otherBody,68)||afternoon.photo&&!afternoon.photo.solo)return;
     const id=unit.other,frank=id==="frankie",look=worn(id),key="second-unit/"+id+(look==="street"?"":"/"+look);
-    let mesh=crewBodies.get(key);
-    if(!mesh){mesh=new BayPlayerMesh(frank?BayScoutArt.colors:personColors[0],frank?"local":"driver");
-      if(threads.custom(look))BayThreadsArt.dress(mesh,look,id);
-      else{if(frank)BayScoutArt.dress(mesh);BayCourtPlayers.kit(mesh,look);}
-      view.add(key,mesh,true);crewBodies.set(key,mesh);}
+    const mesh=fittedMesh(crewBodies,key,id,look,otherBody.haircut);
     if(otherMotion.ride)otherMotion.ride.coverArm=afternoon.seated&&coverFlash?.ride===afternoon.vehicle&&coverFlash.until>elapsed?passengerWindowArm(afternoon.vehicle):null;
     let changed=mesh.update(otherMotion);
     const raised=otherBody.raised||0;
@@ -107418,11 +107478,8 @@ window.BayRevueInk=[
       return local(print?"print-romy":"payroll-jules",print?BayPayroll.printColors:BayPayroll.colors);
     }
     if(p===otherBody||p===hero){
-      const id=p===hero?unit.lead:unit.other,frank=id==="frankie",outfit=worn(id);
-      return local(id+"/"+outfit,frank?BayScoutArt.colors:personColors[0],frank?"local":"driver",mesh=>{
-        if(threads.custom(outfit))BayThreadsArt.dress(mesh,outfit,id);
-        else{if(frank)BayScoutArt.dress(mesh);BayCourtPlayers.kit(mesh,outfit);}
-      });
+      const id=p===hero?unit.lead:unit.other;
+      return leadAppearance(id,worn(id),p.haircut);
     }
     if(gullActors.includes(p))return local("gull-"+p.role,BayDealerPeople.colors[p.role],"local",mesh=>BayDealerPeople.dress(mesh,p.role));
     if(palm.people.includes(p)){
@@ -107496,7 +107553,7 @@ window.BayRevueInk=[
         pool.find(b=>!activeImpactRigs.has(b)&&b.lastDraw!==last);
       if(!body){
         if(pool.length>=4)return false;
-        const rig=new BayPlayerMesh(look.colors,look.role);look.dress?.(rig);rig.update(new BayPlayerMotion(),true);
+        const rig=new BayPlayerMesh(look.colors,look.role,look.haircut);look.dress?.(rig);rig.update(new BayPlayerMotion(),true);
         const key="fallen/"+look.id+"/moving-"+pool.length;view.add(key,rig,true);
         body={key,rig};pool.push(body);
       }
@@ -107652,10 +107709,6 @@ window.BayRevueInk=[
     }
     const yaw=g.phase==="places"&&partner?partner.yaw:Math.PI;
     view.draw(key,p.x,.04,p.z,yaw);
-    if(!partner&&save.barberBook.styles[unit.lead]){
-      venueBodyDraws.length=0;BayHotHeels.haircut(venueBodyDraws,model,mesh,{x:p.x,y:.04,z:p.z,yaw},save.barberBook.styles[unit.lead]);
-      for(const part of venueBodyDraws)view.draw(...part);
-    }
   }
   function addDownSeat(list,actor,v,side,ground){
     const layout=bayCarLayout(v.kind),body=roadBody(v);
@@ -107736,7 +107789,7 @@ window.BayRevueInk=[
       const book=save.barberBook;
       if(book.styles[visit.lead]===visit.cut){leaveBarber();return;}
       if(save.wallet<20){leaveBarber("A cut is twenty.");return;}
-      save.wallet-=20;book.styles[visit.lead]=visit.cut;book.rev++;persist();
+      save.wallet-=20;book.styles[visit.lead]=visit.cut;book.rev++;wearKit(worn());persist();
       try{localStorage.setItem(BaySolsChair.legacyKey,JSON.stringify(book.styles));}catch{}
       leaveBarber(BayHotHeels.cuts[visit.cut]+" · $20");speak("Sol","Camera’s inside. Stand on the tape so I get the cut in the frame.");
     });
@@ -112440,7 +112493,7 @@ window.BayRevueInk=[
     return {mode:modeName,lastDance:play?lastDance.run:null,airFleet:play?airFleet:null,countyCrew:play&&countyCrew.site?countyCrew:null,walkerIndex,romyHome:modeName==="street"&&play?(minutePassenger()||romyOutside()||(campaign.scene?.id==="walkHomeDoor"?homeWalk:null)):null,payroll:modeName==="street"?(active?.featurePrint?.ride||active?.payroll||payrollReceipt||printAftermath||lastPayroll()):null,streetAction:play&&modeName==="street"?streetAction:null,cx,cz,scale,solids,threads:play?{site:threads.site,strip:modeName==="street"&&dist(pos(),threads.site)<80?featuredStrip():null}:null,coffee:play?coffee:null,curbWire:play?curbWire:null,wireTV:play&&modeName==="street"?updateWireTV(streetTime):null,campana:play?campana:null,paletaHeld:play&&paletaOnFoot()?campanaHeld():null,gutters:play?gutters:null,crew:play?{lead:unit.lead,otherLook:worn(unit.other),other:otherBody,afternoon,ride:otherCar,finder:!!unit.eye,met:unit.met,desk:scoutDesk,outing:windowRide,print:scoutHouseCard()}:null,rainWalk:play?rainWalk:null,buttonwood:play?works:null,brisas:play?club:null,palmHouse:play?palm:null,palmDiner:play?BayPalmRoom.frameState(palm,pos()):null,
       triageSeat:play&&clinicSeat(),clinicExam:play&&walkInTriage,wardLocked:modeName==="street"&&wardDoorLocked(),
       keyPrints:play&&modeName==="street"&&save.rescue.laundry?.stage==="filed"?save.rescue.laundry:null,
-      palmPeople:play&&modeName==="street"?BayPalmRoom.nearPeople(palm,hero).map(a=>({a,opts:BayPalmRoom.poseOptions(palm,a,worn(),personColors)})):null,motorSales:play?gull.render:null,dealerCrew:play?gull:null,gullPeople:play&&modeName==="street"?gullActors.concat(gull.exchange?.ready?[hero]:[]).map(a=>({a,opts:gullPose(a)})):null,motos:play?motos:null,rescue:play?rescue:null,airLine:play?airLine:null,airCrew,airCarried:save.airmail.bag&&onStreetFeet()?hero:null,courts,pickup,valet,skate:play?skate:null,deckHand:skateCarried()?hero:null,deckSeat:stowedDeck(),keyMapActor:exchangingKey()?keyMapActor:null,streetCar:displayCar,motorists:modeName==="street"&&play?motoristsNear(q=>Math.abs(q.x-cx)<88&&Math.abs(q.z-cz)<88,.05):[],player:{x:p.x,y:p.y,z:p.z,yaw:p.yaw,down:hero.down,kit:worn(),lead:unit.lead,neighborPose:helloPose,skin:unit.lead==="guest"?personColors[0][0]:BayExposureArt.palette[0],shirt:BayThreadsArt.colors[worn()]||BayCourtPlayers.kitColors[worn()]||(unit.lead==="guest"?personColors[0][1]:BayExposureArt.palette[1]),driving,kind:car?.kind,color:displayCar?.color||"#99ebc6",motion,damage:car?.damage,towRig:car?.towRig,
+      palmPeople:play&&modeName==="street"?BayPalmRoom.nearPeople(palm,hero).map(a=>({a,opts:BayPalmRoom.poseOptions(palm,a,worn(),personColors)})):null,motorSales:play?gull.render:null,dealerCrew:play?gull:null,gullPeople:play&&modeName==="street"?gullActors.concat(gull.exchange?.ready?[hero]:[]).map(a=>({a,opts:gullPose(a)})):null,motos:play?motos:null,rescue:play?rescue:null,airLine:play?airLine:null,airCrew,airCarried:save.airmail.bag&&onStreetFeet()?hero:null,courts,pickup,valet,skate:play?skate:null,deckHand:skateCarried()?hero:null,deckSeat:stowedDeck(),keyMapActor:exchangingKey()?keyMapActor:null,streetCar:displayCar,motorists:modeName==="street"&&play?motoristsNear(q=>Math.abs(q.x-cx)<88&&Math.abs(q.z-cz)<88,.05):[],player:{x:p.x,y:p.y,z:p.z,yaw:p.yaw,down:hero.down,kit:worn(),lead:unit.lead,haircut:hero.haircut,neighborPose:helloPose,skin:unit.lead==="guest"?personColors[0][0]:BayExposureArt.palette[0],shirt:BayThreadsArt.colors[worn()]||BayCourtPlayers.kitColors[worn()]||(unit.lead==="guest"?personColors[0][1]:BayExposureArt.palette[1]),driving,kind:car?.kind,color:displayCar?.color||"#99ebc6",motion,damage:car?.damage,towRig:car?.towRig,
       steer:car?.steer,brakes:car?.brakes,handbrake:car?.handbrake,reversing:car?.reversing,flatSide:car?.flatSide,passengerDoor:car?.passengerDoor,inCabin:!!windowRide?.held&&windowRide.seat>.54||!!airLine.player&&!airLine.transfer||transit.aboard||(!!transfer||cabs.playerHeld)&&(motion.ride?.seat||0)>.54},skids,story:active?.story,pressVan,
       summerCaps:play?summerCaps:null,portSpur:play?spur:null,redCork:play,angling:active?.angling,coastCup:play?cup:null,oceanBeat:play?beat:null,engineCompany:play?company:null,sevenScene,starlite:play?starliteSite:null,starliteVisit:theatre.visit,starliteFrame:theatreFilm,atProjector:!!theatre.run,starliteLit:cityDusk()>.28,pavement:play?pavement:null,cabService:play?cabs:null,cineSecond:!!save.cab.reel,recovery:play?recovery:null,
       fruitBag:play&&modeName==="street"&&fruitInHand(),
@@ -112654,7 +112707,7 @@ window.BayRevueInk=[
     const look=streetAppearance(a),who=rearSeatId(v,side),key="bench-motion/"+who;
     let entry=rearCabinBodies.get(who);
     if(!entry||entry.look!==look.id){
-      const rig=new BayPlayerMesh(look.colors,look.role),motion=new BayPlayerMotion();
+      const rig=new BayPlayerMesh(look.colors,look.role,look.haircut),motion=new BayPlayerMotion();
       look.dress?.(rig);entry={rig,motion,look:look.id};rearCabinBodies.set(who,entry);view.add(key,rig,true);
     }
     if(entry.side!==side||entry.kind!==v.kind){
@@ -112693,7 +112746,7 @@ window.BayRevueInk=[
       const covering=missionSeat&&a===julesAtMarlin&&coverFlash?.ride===v&&coverFlash.until>elapsed;
       const look=streetAppearance(a),key="seated/"+look.id+"/"+v.kind+"/"+place+(covering?"/cover":"");
       model(key,g=>{
-        const m=new BayPlayerMotion(),rig=new BayPlayerMesh(look.colors,look.role);look.dress?.(rig);
+        const m=new BayPlayerMotion(),rig=new BayPlayerMesh(look.colors,look.role,look.haircut);look.dress?.(rig);
         BayCarAccess.pose({kind:v.kind,x:0,z:0,yaw:0,steer:0},side,1,{},m,()=>0,0,rear||side===1,rear);
         if(covering)m.ride.coverArm=passengerWindowArm(v);
         rig.update(m);g.vertices=rig.vertices;
@@ -112856,7 +112909,7 @@ window.BayRevueInk=[
       const a=claim.driver||claim.worker;
       if(!a||a.down||!see(a,65))continue;
       const key="fleet-driver/"+v.id;
-      if(!claim.mesh){const look=a.streetClaimLook;claim.mesh=new BayPlayerMesh(look.colors,look.role);look.dress?.(claim.mesh);view.add(key,claim.mesh,true);}
+      if(!claim.mesh){const look=a.streetClaimLook;claim.mesh=new BayPlayerMesh(look.colors,look.role,look.haircut);look.dress?.(claim.mesh);view.add(key,claim.mesh,true);}
       if(claim.mesh.update(a.motion))view.updateAnimated(key);
       list.push([key,a.x,a.y+a.motion.lift,a.z,a.yaw]);
     }
@@ -113149,7 +113202,7 @@ window.BayRevueInk=[
       }
       const key="motorist/"+(p.id.startsWith("road")?p.car.id:p.id);
       if(!p.mesh){
-        const look=streetAppearance(p);p.mesh=new BayPlayerMesh(look.colors,look.role);
+        const look=streetAppearance(p);p.mesh=new BayPlayerMesh(look.colors,look.role,look.haircut);
         look.dress?.(p.mesh);view.add(key,p.mesh,true);
       }
       if(!cabin||t>=(p.skinAt||0)){
@@ -113374,8 +113427,8 @@ window.BayRevueInk=[
             let reflected,mirrorMesh;
             const twin=room.place==="store"&&BayTurnstileFloor.reflection(room);
             if(twin){
-              reflected=room.fitting?customKit(room.fitting.item.id):playerModel;
-              mirrorMesh=room.fitting?kits.get(reflected):playerMesh;
+              reflected=room.fitting?kitKey(room.fitting.item.id):playerModel;
+              mirrorMesh=room.fitting?fittedMesh(kits,reflected,unit.lead,room.fitting.item.id,hero.haircut):playerMesh;
               const pose=room.mirrorPose||(room.mirrorPose=new BayPlayerMotion());
               pose.step(dt,0,0);
               if(mirrorMesh.update(pose))view.updateAnimated(reflected);
@@ -113384,11 +113437,6 @@ window.BayRevueInk=[
             if(wardGuests)for(const p of wardGuests){
               // Two visitors can arrive in the same doorway. Keep the first-person eye clear of the other body.
               if(Math.hypot(cam.x-p.x,cam.z-p.z)>.42)view.draw(roomFoot(p,dt),p.x,0,p.z,p.yaw);
-            }
-            if(twin&&save.barberBook.styles[unit.lead]){
-              const details=room.mirrorHair||(room.mirrorHair=[]);details.length=0;twin.y=0;
-              BayHotHeels.haircut(details,model,mirrorMesh,twin,save.barberBook.styles[unit.lead]);
-              for(const piece of details)view.draw(...piece);
             }
           }
         }
@@ -113683,7 +113731,7 @@ window.BayRevueInk=[
       for(const a of tactical)if(!a.down&&see(a,70)){
         const key=(a.bayGuard?"bay-guard/":"county-tactical/")+a.side;
         if(!a.mesh){
-          const look=streetAppearance(a);a.mesh=new BayPlayerMesh(look.colors,look.role);look.dress(a.mesh);
+          const look=streetAppearance(a);a.mesh=new BayPlayerMesh(look.colors,look.role,look.haircut);look.dress(a.mesh);
           view.add(key,a.mesh,true);
         }
         if(a.mesh.update(a.motion))view.updateAnimated(key);
@@ -114114,7 +114162,7 @@ window.BayRevueInk=[
         }
         if(changed)view.updateAnimated(playerModel);
         if(skiff&&!deckStep){
-          if(skiff===manta)visible.push([BayMantaArt.riderModel(unit.lead,mantaRide.air?"air":Math.abs(manta.steer)>.4?"carve":"cruise"),manta.x,manta.y,manta.z,manta.yaw,manta.pitch,manta.lean]);
+          if(skiff===manta)visible.push([BayMantaArt.mountedRider(model,unit.lead,mantaRide.air?"air":Math.abs(manta.steer)>.4?"carve":"cruise",hero.haircut),manta.x,manta.y,manta.z,manta.yaw,manta.pitch,manta.lean]);
           else{const p=seatPoint(skiff);visible.push([playerModel,p.x,p.y,p.z,skiff.yaw,skiff.pitch,skiff.lean]);}
         }else if(windowRide?.seat===1){drawInSeat(visible,playerModel,windowRide.vehicle,1);
         }else if(transfer?.escaping){
@@ -114125,7 +114173,6 @@ window.BayRevueInk=[
         else visible.push([playerModel,hero.x,hero.y+motion.lift,hero.z,hero.yaw]);
       }
     }
-    if(play&&!car&&!skiff&&!room&&!hideActor&&!unit.eye&&!film&&!hero.down&&save.barberBook.styles[unit.lead])BayHotHeels.haircut(visible,model,playerMesh,hero,save.barberBook.styles[unit.lead]);
     if(play)crashTeam.world(visible,model,see,t);
     if(play)stops.world(visible,model,see,t,sidewalkModel,footLevel,view,personColors);
     if(view.scale>.74&&view.beginShadow()){
@@ -116884,11 +116931,9 @@ window.BayRevueInk=[
   function roomLook(p){
     const frank=p.lead==="frankie",lead=frank?"frankie":"guest";
     const outfit=Object.hasOwn(BayCourtPlayers.kitColors,p.outfit)?p.outfit:"street";
-    return {id:"friend/"+lead+"/"+outfit,colors:frank?BayScoutArt.colors:personColors[0],role:frank?"local":"driver",hair:"#473b36",
-      dress(mesh){
-        if(threads.custom(outfit))BayThreadsArt.dress(mesh,outfit,lead);
-        else {if(frank)BayScoutArt.dress(mesh);BayCourtPlayers.kit(mesh,outfit);}
-      }};
+    const look=leadAppearance(lead,outfit,p.haircut);
+    look.id="friend/"+look.id;
+    return look;
   }
   function roomMapLooks(guests){
     for(const p of guests){
@@ -116915,7 +116960,7 @@ window.BayRevueInk=[
     let actor=roomActors.get(id);
     if(actor?.down)actor.down=null;
     if(actor?.look!==look.id){
-      const mesh=new BayPlayerMesh(look.colors,look.role);look.dress(mesh);
+      const mesh=new BayPlayerMesh(look.colors,look.role,look.haircut);look.dress(mesh);
       actor={mesh,look:look.id,motion:new BayPlayerMotion(),x:p.x,z:p.z};roomActors.set(id,actor);view.add(key,mesh,true);
     }
     const distance=Math.min(Math.hypot(p.x-actor.x,p.z-actor.z),12*dt);
@@ -117359,6 +117404,7 @@ window.BayRevueInk=[
     const pose={kind,x:p.x,z:p.z,y,yaw:p.yaw||0,paint:color?BayFriendDrive.nearestPaint(color):unit.lead==="frankie"?2:1,paused:!!panel||document.hidden};
     if(kind==="foot"&&hero.down?.fall&&(hero.down.tumble||fallenInStreet)){pose.y=hero.y;pose.tumble=BayFriendDrive.packTumble(hero.down);}
     pose.outfit=worn();pose.lead=unit.lead;pose.wanted=heat;
+    if(hero.haircut)pose.haircut=hero.haircut;
     if(room?.kind==="heels"&&!campaign.scene&&!campaign.table&&!streetRisk.down){
       pose.club=BayHotHeels.guestPose({x:room.x,z:room.z,yaw:Math.atan2(Math.sin(room.yaw),Math.cos(room.yaw)),
         stride:room.bob>.004?Math.sin(room.stride):0,trustedDance:save.lastDance.trusted,high:room.rollBest||0,roll:room.game?.type==="roll"?room.game:null,

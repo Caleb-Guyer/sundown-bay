@@ -393,8 +393,13 @@
       stroke(0,-.146,0,-.065,f.light,.097);
       for(const x of [-.126,-.064,0,.064,.126])stroke(0,.139,x,.06,f.thread,.025);
     }
-    ellipse(0,-.064-.031*run,.104,.108,skin);ellipse(0,-.047-.031*run,.096,.094,frank?"#483b40":"#37343c");
-    if(frank)ellipse(-.019,.031-.031*run,.063,.055,"#44363a");ctx.restore();
+    ellipse(0,-.064-.031*run,.104,.108,skin);
+    if(p.haircut)BayMapPeople.haircut(ctx,p.haircut,0,-.047-.031*run);
+    else{
+      ellipse(0,-.047-.031*run,.096,.094,frank?"#483b40":"#37343c");
+      if(frank)ellipse(-.019,.031-.031*run,.063,.055,"#44363a");
+    }
+    ctx.restore();
   }
   window.BayThreadsArt=Object.freeze({colors,dress,preview,map});
 })();

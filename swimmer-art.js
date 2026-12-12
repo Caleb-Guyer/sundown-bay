@@ -227,9 +227,10 @@
   const casts=new Map();
   function actor(p,t){
     const style=Object.hasOwn(colors,p.style)?p.style:"player",key=style+"/"+(p.id??style);
+    const haircut=style==="player"?(p.haircut||0):0;
     let a=casts.get(key);
-    if(!a){
-      const rig=new BayPlayerMesh(colors[style],style==="player"?"driver":"runner");addCostume(rig,style);
+    if(!a||a.rig.haircut!==haircut){
+      const rig=new BayPlayerMesh(colors[style],style==="player"?"driver":"runner",haircut);addCostume(rig,style);
       for(const side of rig.sides){side.arm.swimBasis=armBasis(side.arm);side.forearm.swimBasis=armBasis(side.forearm);}
       a={rig,key:"swimmer/"+key,style,current:makeFrame(),target:makeFrame(),previous:makeFrame(),pose:"",stamp:-1,lastDepth:0,brokeAt:-Infinity,
         head:point(),hips:point(),shoulders:point(),crown:point(),grip:point(),visor:point(),toes:[point(),point()],localGPU:null};
@@ -406,7 +407,9 @@
         line(l.shoulder,q,.146,outfit.top,alpha);
       }oval(l.hand,.044,.049,skin,alpha);
     }
-    oval(a.head,.122,.127,skin);oval(a.crown,.112,.116,outfit.hair);
+    oval(a.head,.122,.127,skin);
+    if(a.rig.haircut)BayMapPeople.haircut(ctx,a.rig.haircut,a.crown[0],py(a.crown));
+    else oval(a.crown,.112,.116,outfit.hair);
     if(a.style==="tali")line(a.crown,a.visor,.113,"#e7d3ae");
     else if(a.style==="ink"||a.style==="des"){
       const q=a.style==="ink"?a.visor:a.crown,z=q[2]+.036;
