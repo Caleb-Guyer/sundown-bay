@@ -8252,7 +8252,7 @@
     if(!blocker.path&&Math.abs(blocker.speed)<.5)v.passHold={body:blocker,until:streetTime+.48};
   }
   const rivalRadio={speak,trafficHonk,send:data=>sendPassing("rival",data)};
-  let rivalChase=null;
+  let rivalChase=null,returningRival=null;
   function stakeEvent(a,event){
     const r=a.s.route,x=a.stakes,bet=x.mode==="pinks",ah=BayAfterHours;
     if(event==="armed"){
@@ -8280,7 +8280,7 @@
     }
     if(win){
       if(old)ah.release(save,r.id);
-      if(bet)ah.prize(save,r);
+      if(bet){ah.prize(save,r);returningRival=a.s.v;}
       else{save.wallet+=x.purse;save.paid++;}
       if(old)rememberMotor(a.p);
     }
@@ -8300,8 +8300,8 @@
     if(car&&!heat&&!transfer&&!active&&!green.run?.stakes&&Math.abs(car.speed)<.6&&car!==roomPassenger&&BayAfterHours.holder(save.afterHours,car.garageKey)){
       if(!car.handBackAt||elapsed>=car.handBackAt){car.handBackAt=elapsed+1;switchCar();}
     }
-    for(const s of green.sites){
-      if(s.v.plate===s.route.plate&&save.motorBook.titles[BayAfterHours.key(s.route.id)]&&!s.v.path&&s.v!==car&&dist(s.v,pos())>45)restorePinkCars();
+    if(returningRival&&!returningRival.path&&returningRival!==car&&dist(returningRival,pos())>45){
+      restorePinkCars();returningRival=null;
     }
     green.callouts(dt,car,greenFree(),save.green,rivalRadio);
     if(waypoint?.kind==="green-loan"){
@@ -8377,6 +8377,7 @@
       if(s&&BayOnGreen.lined(s.route,car))return ["H","Trade Keys · Race your "+save.green.cards[s.route.id].best.toFixed(2)+" s"];
     }
     if(!greenFree())return null;
+    if(!green.run&&!motorRun&&canThankMina())return ["H","Thank Mina for the ride"];
     const call=green.callPrompt(car);if(call)return call;
     if(!green.run&&!motorRun&&!stops.reserved(car)){
       const meeting=rollingMeet.action(hours,car,waypoint,friendWorld?.live);
@@ -8534,6 +8535,9 @@
     if(heat||!BayBoulevardLanes.ask(car,cars,streetTime))return false;
     note("Driver behind you","Two flashes · They’re slowing to let you in.",2.8);return true;
   }
+  function canThankMina(){
+    return !active&&!heat&&save.meterCopy?.found&&save.meterCopy.key===car?.garageKey&&streetTime-lastCabHello>75&&dist(car,taxi)<19&&seesNeighbor(taxi);
+  }
   function honk(){
     if(elapsed<hornReady)return;hornReady=elapsed+.67;car.hornAt=streetTime;sound.cue("horn");
     const pass=active?.story?.signal(car);
@@ -8546,6 +8550,9 @@
         lastMap=lastHud=-10;note("Trade Keys","Hold the car here until the light turns green.",3);return;
       }
     }
+    // The voucher drop-off and the evening meet share a curb. Mina gets
+    // the first signal in the recovered car, then the meet can answer.
+    if(!green.run&&!motorRun&&canThankMina()){cabHornAt=streetTime+.56;return;}
     if(green.answer(car,greenFree(),rememberCityPin,note))return;
     if(!green.run&&!motorRun&&greenFree()&&!stops.reserved(car)&&rollingMeet.respond(hours,car,waypoint,friendWorld?.live,{saveTime,note,speak,trafficHonk,rememberCityPin}))return;
     if(!active&&askForGap())return;
@@ -8558,9 +8565,6 @@
     if(curbVehicle()&&Math.abs(car.speed)<11){
       const w=curbWire.hail(car,wireEnv);
       if(w){note((w.curbName||w.name)+" · Camera rolling","Make your pass while the phone is up.",2.5);}
-    }
-    if(!active&&!heat&&save.meterCopy?.found&&save.meterCopy.key===car.garageKey&&streetTime-lastCabHello>75&&dist(car,taxi)<19&&seesNeighbor(taxi)){
-      cabHornAt=streetTime+.56;
     }
     for(const p of walkers){
       const d=dist(p,car);if(d>16||!seesNeighbor(p))continue;
