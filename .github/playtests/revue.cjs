@@ -41,6 +41,28 @@ module.exports=async function revue({js,key,tap,send,verify,boot,quiet,snap,mode
   await verify("document.querySelector('.career-license')&&document.querySelector('#panelBody').innerText.includes('Sundown Gold Cup')");
   await snap("city-standing");await tap("Escape");await verify("document.querySelector('#panel').hidden");
   const stage=async expr=>js(`{const p=${expr};Object.assign(q.h,{x:p.x,z:p.z,y:q.ground(p.x,p.z),yaw:p.yaw||0});}`);
+  if(mode==="street"){
+    await verify("q.h&&q.rig&&q.frames>0");
+    for(const id of ["bottle-alley","point-light"]){
+      const site=await js(`BaySunfish.sites.find(site=>site.id===${JSON.stringify(id)})`);
+      await stage(JSON.stringify(site.curb));
+      const yaw=Math.atan2(site.x-site.curb.x,site.z-site.curb.z);
+      const frame=await js("q.rig.reset(q.h,"+yaw+");q.frames+15");
+      await verify("q.frames>="+frame);
+      await snap("sunfish-"+id+"-curb");
+      await approach(site.x,site.z,.75);
+      await tap("KeyF");
+      await verify(`document.querySelector('#panel[data-screen=sunfish]:not([hidden]) canvas.sunfish-game[data-phase=ready]')?.getBoundingClientRect().width>100&&
+        document.querySelector('#panelTitle').textContent.includes(${JSON.stringify(site.title)})`);
+      await tap("Space");
+      await verify("!!document.querySelector('canvas.sunfish-game[data-phase=playing]')");
+      await snap("sunfish-"+id+"-game");await tap("Escape");
+      await verify(`document.querySelector('#panel').hidden&&!document.querySelector('#hud').hidden&&
+        Math.hypot(q.h.x-(${site.x}),q.h.z-(${site.z}))<2&&Math.abs(q.h.y-q.ground(q.h.x,q.h.z))<.35`);
+      await quiet();
+    }
+    console.log("PASS walked from both Sunfish Point curbs, played Bottle Alley and Point Light, and returned to the street.");
+  }
   await stage("({x:154,z:419,yaw:0})");await js("q.rig.reset(q.h,0);true");
   await verify("Math.abs(q.h.z-419)<1.5");await snap("north-cut-approach");
   await js(`{const p=BayMotorPark.dirtAccess[0],n=BayMotorPark.dirtAccess[2];
@@ -49,7 +71,7 @@ module.exports=async function revue({js,key,tap,send,verify,boot,quiet,snap,mode
   await stage("BayDriving.world(q.parkCar,-1.9,0)");
   await tap("KeyJ");await js("document.querySelector('#pause-tab-motors').click()");
   await verify("document.querySelector('#pause-view').innerText.includes('Quarry Sideways')&&document.querySelector('#pause-view').innerText.includes('Car collection')");
-  await verify("document.querySelectorAll('.club-race-card canvas').length===8");await snap("motor-cards");
+  await verify("document.querySelectorAll('.club-race-card canvas').length===BayMotorPark.events.length&&document.querySelector('#pause-view').innerText.includes('Sunfish Run')");await snap("motor-cards");
   await js("[...document.querySelectorAll('#pause-view button')].find(b=>b.innerText.includes('Palma Club Circuit')).click()");
   if(mode==="street"){await tap("KeyZ");await verify("JSON.parse(localStorage.getItem('sundownBay.camera')).foot===true");await tap("KeyZ");}
   await tap("KeyE");await verify("q.driver===q.parkCar&&!q.seatTransfer");
@@ -361,4 +383,25 @@ module.exports=async function revue({js,key,tap,send,verify,boot,quiet,snap,mode
   finally{await key("keyUp","KeyW");}
   await snap("ridge-pursuit");await quiet();
   console.log("PASS",mode,"five-star ridge drive with Air One tracking the moving coupe",await js("({clearance:q.clearance,spotAboveRoad:q.lightHeight,litScans:q.lit})"));
+  if(mode==="street"){
+    await boot(`localStorage.removeItem("sundownBay.countyWarrant.v1");
+      localStorage.setItem("sundownBay.v1",JSON.stringify({motorBook:{titles:{
+        "cruiser@14.75,39.16":{name:"Guard Saltpan Tank",plate:"BAY 490",park:{x:72,z:29,yaw:0}}
+      }}}));`,observe+`{const launch=BayStreetAction.Action.prototype.launch;q.fired=0;
+      BayStreetAction.Action.prototype.launch=function(start,end,yaw,vehicle,guard){
+        if(!guard)q.fired++;return launch.apply(this,arguments);
+      };}`);
+    await verify("q.h&&q.rig&&q.fleet?.some(v=>v.countyArmor==='tank')");
+    await js("q.tank=q.fleet.find(v=>v.countyArmor==='tank');true");
+    await stage("BayDriving.world(q.tank,-1.85,0)");
+    await tap("KeyE");
+    const ready="document.querySelector('#tankStatus:not([hidden])')?.textContent.includes('Fire cannon')";
+    await verify("q.driver===q.tank&&"+ready);
+    await snap("sunfish-tank-ready");
+    await tap("KeyB");await tap("KeyB");
+    await verify("q.fired===1&&document.querySelector('#tankStatus').textContent.includes('Ready in')");
+    await snap("sunfish-tank-reload");
+    await verify(ready);assert.equal(await js("q.fired"),1);await quiet();
+    console.log("PASS entered a registered tank and used B with visible feedback and a shared cooldown.");
+  }
 };

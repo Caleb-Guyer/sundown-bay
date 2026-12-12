@@ -799,6 +799,13 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
 .discharge-copy footer span {font:italic .98rem/1.3 Georgia,serif}
 @media(max-width:450px){.discharge-copy header{grid-template-columns:1fr}.discharge-copy header span{text-align:left}.discharge-copy dl{grid-template-columns:6.25rem 1fr;column-gap:6px}}
 .pocket-find {display:block;width:min(100%,30rem);height:auto;margin:.6rem auto;border-radius:2px}
+.panel[data-screen="sunfish"] {width:min(94vw,43rem,132vh);background:#112e35;color:#fff0c8;border:2px solid #ffc079;padding:clamp(8px,1.8vh,16px)}
+.panel[data-screen="sunfish"] .panel-head {border:0;margin:0;padding:0 0 .55rem;align-items:center}
+.panel[data-screen="sunfish"] .eyebrow {color:#ffbe78}
+.panel[data-screen="sunfish"] h2 {font-size:clamp(1.4rem,4.5vh,2rem)}
+.panel[data-screen="sunfish"] p {text-align:center;color:#fff0c8;line-height:1.3;font-size:clamp(12px,2.4vh,16px)}
+.panel[data-screen="sunfish"] .sunfish-tally {margin:.4rem auto .2rem;color:#90ecc6;font:bold .88rem Consolas,monospace}
+.sunfish-game {display:block;width:100%;height:auto}
 .panel[data-screen="ridge-wind"] {width:min(26rem,94vw);background:#e7dfc7;color:#273b34;border:4px solid #536555;border-radius:5px}
 .panel[data-screen="ridge-wind"] :is(h2,.kicker,p) {color:#34483c}
 .ridge-instructions {margin:.3rem 0 .75rem;font:1rem/1.35 Georgia,serif}

@@ -7,7 +7,7 @@
     [-111,104,"OLD PALMS"],[-121,-97,"PORT SOL"],[-43,-164,"EL MERCADO"],
     [27,32,"NEON MILE"],[107,165,"BOARDWALK"],[169,57,"SOL BEACH"],
     [160,284,"PELICAN CUT"],[99,365,"OYSTER KEY"],[154,414,"LANTERN KEY"],[335,56,"BREAKWATER BAY"],[347,-49,"GULL KEY"],[94,-242,"CANAL MUNICIPAL"],
-    [-47,698,"LANTERN RIDGE"],[151,617,"OLD QUARRY"],[437,86,"ALCATRAZ"]
+    [-47,698,"LANTERN RIDGE"],[151,617,"OLD QUARRY"],[437,86,"ALCATRAZ"],[5,1126,"SUNFISH POINT"]
   ];
   colors.raceOpen="#f5b968";colors.raceDone="#86d2ab";
   function streets(c,data){
@@ -94,7 +94,7 @@
       }
     }
     const properties=data.marks.filter(m=>m.type==="listing"||m.type==="home");
-    const countyPlaces=data.marks.filter(m=>["institution","clinic-stairs","drift-yard","lookout","ridge-stop","visitor-pier","packing-house","motor-paddock"].includes(m.pin.kind));
+    const countyPlaces=data.marks.filter(m=>["institution","clinic-stairs","drift-yard","lookout","ridge-stop","visitor-pier","packing-house","motor-paddock","sunfish"].includes(m.pin.kind));
     if(countyPlaces.length&&!data.activity){
       const row=legendKey("place","County places"),select=el("select","atlas-county");
       select.setAttribute("aria-label","Route to a county destination");
@@ -197,7 +197,7 @@
       ctx.setTransform(bw/w,0,0,bh/h,0,0);
       ctx.fillStyle="#121b21";ctx.fillRect(0,0,w,h);
       scale=Math.min(w/555,h/425)*zoom;
-      cx=clamp(cx,-410,540);cz=clamp(cz,-320,1050);
+      cx=clamp(cx,-410,540);cz=clamp(cz,-320,1320);
       const X=x=>w/2+(x-cx)*scale,Y=z=>h/2-(z-cz)*scale;
       ctx.save();ctx.translate(X(0),Y(0));ctx.scale(scale,-scale);streets(ctx,data);ctx.restore();
       ctx.strokeStyle="#879ba712";ctx.lineWidth=1;ctx.beginPath();

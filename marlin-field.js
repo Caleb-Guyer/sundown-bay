@@ -411,12 +411,16 @@
   function horizon(view,model){
     model("marlin-field/horizon",g=>{
       // Extend the coast below the playable terrain. The visible edge meanders around the bay.
-      for(let z=-1200;z<1200;z+=80){
+      for(let z=-1200;z<960;z+=80){
         const edge=k=>200+22*Math.sin(k*.006)+12*Math.cos(k*.014);
         const a=edge(z),b=edge(z+80);
         g.quad([-1400,-2.2,z],[-1400,-2.2,z+80],[b,-2.2,z+80],[a,-2.2,z],"#9da88b");
         g.quad([a,-2.2,z],[b,-2.2,z+80],[b+5,-2.2,z+80],[a+5,-2.2,z],"#d6bd97");
         g.quad([a+5,-2.2,z],[b+5,-2.2,z+80],[1500,-2.2,z+80],[1500,-2.2,z],"#448e95");
+      }
+      // Keep the sea just under the surveyed shoreline and inside the terrain skirts.
+      for(let z=960;z<2400;z+=80){
+        g.quad([-1400,-.1,z],[-1400,-.1,z+80],[1500,-.1,z+80],[1500,-.1,z],"#448e95");
       }
     });
     view.draw("marlin-field/horizon");

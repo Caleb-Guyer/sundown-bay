@@ -35,7 +35,8 @@
     course("harbor","Dock Shift Dash","Street sprint",[[-69,-124],[-69,-72],[-72,-3],[-138,-3],[-141,62]].map(point),1,185,15),
     course("neon","Marquee Mile","Street race",[[3,-43],[3,0],[71,3],[75,72],[137,75],[141,136]].map(point),1,230,16),
     course("quarry","Over the Scales","Hillclimb",[[105,568],[149,593],[170,614],[157,632],[119,638],[100,654],[114,670],[159,682]].map(point),1,280,15),
-    course("slide","Quarry Sideways","Drift run",[[180,703],[163,723],[112,739],[78,761],[62,792],[45,818]].map(point),1,310,12)
+    course("slide","Quarry Sideways","Drift run",[[180,703],[163,723],[112,739],[78,761],[62,792],[45,818]].map(point),1,310,12),
+    course("sunfish","Sunfish Run","Coastal sprint",BaySunfish.road.map(point),1,480,16)
   ];
   const invitations=[
     {...course("box-office","Box Office Invitational","Headline circuit",lap(asphalt,true),2,1400,10.5),rank:1,entry:180},

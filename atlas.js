@@ -1089,6 +1089,7 @@
     // Only sample the source rectangle the rotated camera can actually see.
     const reachX=(Math.abs(cs)*w+Math.abs(sn)*h)*.5/s+1;
     const reachZ=(Math.abs(sn)*w+Math.abs(cs)*h)*.5/s+1;
+    if(opt.cz+reachZ>960)rect(ctx,-pad,-pad,w+pad*2,Math.max(0,py(960)+pad),p.ocean);
     function drawLayer(image,bounds=extent){
       drawGroundWindow(ctx,image,bounds,opt.cx-reachX,opt.cz-reachZ,opt.cx+reachX,opt.cz+reachZ,px,py,s);
     }

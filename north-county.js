@@ -4,13 +4,17 @@
   const rows=[
     [414,146,162,0],[442,131,174,0],[480,45,210,4],[526,-65,248,13],
     [580,-185,261,26],[652,-238,286,42],[720,-282,291,61],
-    [801,-300,267,73],[888,-253,219,49],[958,-131,155,22],[990,-42,76,0]
+    [801,-300,267,73],[888,-253,219,49],[958,-131,155,22],[995,-126,155,13],
+    [1040,-173,184,6],[1090,-222,215,3],[1158,-220,211,3],
+    [1204,-162,183,3],[1249,-81,153,3],[1260,-47,107,0]
   ];
+  const north=rows.at(-1)[0];
   const roads=[
     ["ridge","Lantern Ridge Road",5.4,[[154,414],[154,440],[139,477],[103,514],[67,550],[21,576],[-36,600],[-76,629],[-117,662],[-161,687],[-193,699],[-203,718],[-184,733],[-138,747],[-90,767],[-53,792],[-29,829],[8,852],[52,872]]],
     ["quarry","Quarry Switchbacks",4.6,[[67,550],[105,568],[149,593],[170,614],[157,632],[119,638],[100,654],[114,670],[159,682],[180,703],[163,723],[112,739],[78,761],[62,792],[45,818],[8,852]]],
     ["mesa","County Line Highway",5.6,[[-117,662],[-142,627],[-127,598],[-91,570],[-45,548],[1,536],[39,532],[67,550]]],
-    ["summit","Fire Lookout Road",4.2,[[52,872],[88,890],[97,919],[79,937],[48,945],[13,935],[-4,915],[7,893],[52,872]]]
+    ["summit","Fire Lookout Road",4.2,[[52,872],[88,890],[97,919],[79,937],[48,945],[13,935],[-4,915],[7,893],[52,872]]],
+    ["sunfish","Sunfish Coast Road",5.2,BaySunfish.road]
   ];
   const prison={id:"county-prison",kind:"institution",x:-177,z:736,name:"Palm County Prison · visitor gate",place:"county"};
   const lookout={id:"ridge-lookout",kind:"lookout",x:48.66,z:956.5,name:"Lantern Ridge · fire lookout"};
@@ -107,7 +111,9 @@
   function turnoutStop(target){return target?.kind==="ridge-stop"||target?.kind==="lookout-crate"||target?.kind==="lookout"||target?.kind==="packing-house";}
   const locals=[
     {id:"ridge-ines",name:"Inés Palma",x:fruit.x,z:fruit.z,yaw:-1.9,role:"local",style:2,colors:["#a36c51","#bc7451","#4c6462"]},
-    {id:"ridge-lee",name:"Lee Bell",x:station.x,z:station.z,yaw:2.0,role:"local",style:3,colors:["#95694c","#658179","#575b50"]}
+    {id:"ridge-lee",name:"Lee Bell",x:station.x,z:station.z,yaw:2.0,role:"local",style:3,colors:["#95694c","#658179","#575b50"]},
+    {id:"sunfish-maisie",name:"Maisie Cross",x:-116.3,z:1137.6,yaw:2.3,role:"local",style:1,colors:["#ad7255","#db5745","#374a61"]},
+    {id:"sunfish-tom",name:"Tom Cross",x:42.2,z:1233,yaw:-2,role:"local",style:3,colors:["#895642","#ebaf4b","#36555e"]}
   ];
   const crateKey="sundownBay.lookout-crate.v1";
   let crate="";
@@ -119,7 +125,15 @@
     weighed=true;try{localStorage.setItem(crateKey+".ticket","18");}catch{}
     return "18 lb · Windfalls · Fire lookout. A copy of the weight ticket is tucked under the twine.";
   }
-  function errand(p){
+  function errand(p,records){
+    if(p===locals[2]){
+      if(records?.["bottle-alley"]===9)return {line:"Nine cans and I still owe you a bear. Tell my dad at Point Light I need more prizes."};
+      return {line:"Four balls, three stacks. Aim down the middle and let go when the needle hits green."};
+    }
+    if(p===locals[3]){
+      if(records?.["point-light"]===5)return {line:"Five skiffs home. That’s every boat I sent out. Maisie’s keeping a seat for me on the wheel."};
+      return {line:"Fog rolls in fast here. Give each skipper a second in the light so they can get a bearing."};
+    }
     const stand=p===locals[0];
     if(stand&&crate==="aboard")return {line:BayRidgeWatch.latest?"I tied the canvas like Lee said. His oranges go up Fire Lookout Road.":"Fire Lookout Road. There's a gravel pull-off below Lee's desk.",pin:delivery};
     if(stand&&!crate)crate="aboard";
@@ -152,14 +166,14 @@
     }
     return lane;
   }
-  const roadPins=[prison,lookout,quarry],places=[...roadPins,jail,island,fruit,station,packing,BayMotorPark.paddock];
+  const roadPins=[prison,lookout,quarry],places=[...roadPins,jail,island,fruit,station,packing,BayMotorPark.paddock,...BaySunfish.sites];
   const grades=rows.map((p,i)=>{
     if(!i||i===rows.length-1)return 0;
     const a=rows[i-1],b=rows[i+1],incoming=(p[3]-a[3])/(p[0]-a[0]),outgoing=(b[3]-p[3])/(b[0]-p[0]);
     return incoming*outgoing>0?2*incoming*outgoing/(incoming+outgoing):0;
   });
   function section(z){
-    if(z<414||z>990)return null;
+    if(z<414||z>north)return null;
     let i=1;while(i<rows.length-1&&z>rows[i][0])i++;
     const a=rows[i-1],b=rows[i],t=(z-a[0])/(b[0]-a[0]);
     const span=b[0]-a[0],blend=t*t*(3-2*t);
@@ -167,13 +181,14 @@
     return {left:a[1]+(b[1]-a[1])*t,right:a[2]+(b[2]-a[2])*t,rise};
   }
   function land(x,z,r=0){
-    const s=section(z);return !!s&&x>=s.left+r&&x<=s.right-r&&z<=990-r;
+    const s=section(z);return !!s&&x>=s.left+r&&x<=s.right-r&&z<=north-r;
   }
   function surveyHeight(x,z){
     const s=section(z);if(!s)return .24;
     const u=Math.min(1,Math.max(0,(x-s.left)/(s.right-s.left)));
     const ridge=Math.min(1,u*5,(1-u)*5);
-    return .24+s.rise*ridge*ridge*(3-2*ridge)*(.78+.22*Math.cos((x+55)*.012));
+    const plain=Math.min(1,Math.max(0,(z-958)/130));
+    return .24+s.rise*ridge*ridge*(3-2*ridge)*(1-(1-plain)*.22*(1-Math.cos((x+55)*.012)));
   }
   function islandLand(x,z,r=0){
     return (x>=402+r&&x<=428-r&&Math.abs(z-56)<3.6-r)||
@@ -189,7 +204,10 @@
     [118,488,23,19],[56,521,28,13],[-51,583,35,13],[203,604,32,20],
     [115,604,18,13],[120,625,16,8],[179,646,21,15],[159,659,16,10],[-49,650,33,21],
     [-161,717,22,12],[-109,727,30,9],[56,710,31,17],[142,760,33,18],[-89,807,32,17],
-    [26,841,19,12],[75,855,18,11],[-38,907,25,14],[44,922,19,11]
+    [26,841,19,12],[75,855,18,11],[-38,907,25,14],[44,922,19,11],
+    [-89,984,17,23],[30,1002,28,18],[123,1020,18,26],[-128,1060,23,21],[-22,1060,44,34],
+    [57,1092,26,28],[-155,1100,25,12],[-57,1130,18,23],[168,1126,16,29],
+    [18,1161,34,23],[-98,1196,26,14],[111,1222,18,14],[-24,1239,22,10]
   ];
   const treesByGrove=[];
   let fruitTrees;
@@ -283,7 +301,7 @@
     });
   });
   function height(x,z){
-    if(z<414||z>990)return .24;
+    if(z<414||z>north)return .24;
     let lo=0,hi=terrainRows.length-1;
     while(hi-lo>1){const m=(lo+hi)>>1;if(terrainRows[m]<=z)lo=m;else hi=m;}
     const a=survey[lo],b=survey[hi],t=(z-terrainRows[lo])/(terrainRows[hi]-terrainRows[lo]);
@@ -296,12 +314,12 @@
   }
   // Trace the short radio and lamp sightlines against the same surveyed hillside as the wheels.
   function sightFraction(a,b,limit=1){
-    if(Math.max(a.z,b.z)<414||Math.min(a.z,b.z)>990||Math.min(a.y,b.y)>74||limit<=0)return limit;
+    if(Math.max(a.z,b.z)<414||Math.min(a.y,b.y)>74||Math.min(a.z,b.z)>north||limit<=0)return limit;
     const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
     let first=0,last=limit;
     if(dz){
-      const south=(414-a.z)/dz,north=(990-a.z)/dz;
-      first=Math.max(first,Math.min(south,north));last=Math.min(last,Math.max(south,north));
+      const south=(414-a.z)/dz,far=(north-a.z)/dz;
+      first=Math.max(first,Math.min(south,far));last=Math.min(last,Math.max(south,far));
     }
     if(last<first)return limit;
     const below=t=>{
@@ -353,6 +371,10 @@
     c.lineWidth=.5;c.strokeStyle="#eadfb4";c.stroke();
   }
   function terrain(g,z0,z1){
+    if(z1===north){
+      const row=survey.at(-1),lip=row.map(([x,,z],j)=>[x,-.28,z+2+Math.sin(j*1.7)]);
+      for(let j=0;j<columns;j++)g.quad(row[j],lip[j],lip[j+1],row[j+1],"#cdb68b");
+    }
     for(let i=terrainRows.indexOf(z0);terrainRows[i]<z1;i++){
       const a=survey[i],b=survey[i+1];
       for(let u=0;u<columns;u++){
@@ -786,7 +808,9 @@
   function world(list,model,see,clock,t=0,van=null){
     if(see({x:5,z:682},118)){model("motor-park/course",g=>BayMotorPark.world(g,height));list.push(["motor-park/course",0,0,0]);}
     if(see(island,145)){model("ridge/annex",islandModel);list.push(["ridge/annex",0,0,0]);}
-    if(!see({x:0,z:710},490))return;
+    const pointVisible=see({x:0,z:1100},262);
+    if(!pointVisible&&!see({x:0,z:710},490))return;
+    if(pointVisible)BaySunfishArt.world(list,model,see,clock,t);
     if(see(packing,108)){
       model("ridge/palma-citrus",packingHouse);list.push(["ridge/palma-citrus",0,0,0]);
       const b=sheds[0],lift=van?.groveDoor||0;
@@ -822,15 +846,17 @@
         model("ridge/fruit-box",fruitBox);
         const z=site.z+3.1;list.push(["ridge/fruit-box",site.x+2.43,height(site.x,z)+1.153,z-1.33,.09]);
       }
-      const p=locals[i];if(!p.down&&see(p,52)){
-        const phase=p.postWalking?Math.round(p.postStride*4/Math.PI)%8:0,keeper=key+"/keeper"+(p.postWalking?"/step-"+phase:"");
-        model(keeper,g=>buildBayPerson(g,...p.colors,phase*Math.PI/4,p.role,0,null,{moving:!!p.postWalking}));
-        list.push([keeper,p.x,floor(p.x,p.z),p.z,p.yaw]);
-      }
+    }
+    for(const p of locals)if(!p.down&&see(p,52)){
+      const phase=p.postWalking?Math.round(p.postStride*4/Math.PI)%8:0;
+      const keeper="ridge/"+p.id+"/keeper"+(p.postWalking?"/step-"+phase:"");
+      model(keeper,g=>buildBayPerson(g,...p.colors,phase*Math.PI/4,p.role,0,null,{moving:!!p.postWalking}));
+      list.push([keeper,p.x,floor(p.x,p.z),p.z,p.yaw]);
     }
     for(let i=1;i<rows.length;i++){
       const a=rows[i-1],b=rows[i],lo=a[0],hi=b[0],mid={x:(a[1]+a[2]+b[1]+b[2])/4,z:(lo+hi)/2};
-      if(!see(mid,Math.max(85,(b[2]-b[1])/2+45)))continue;
+      const reach=Math.max(mid.x-Math.min(a[1],b[1]),Math.max(a[2],b[2])-mid.x);
+      if(!see(mid,Math.max(85,reach+45)))continue;
       const k="ridge/land-"+i;model(k,g=>terrain(g,lo,hi));list.push([k,0,0,0]);
     }
     for(const r of BayCut.routes)if(r.northern)for(let i=0;i<r.points.length-1;i+=3){
@@ -915,6 +941,7 @@
       }
     }
     BayMotorPark.chart(c,frame);
+    if(!frame||frame.z+frame.rz>970)BaySunfishArt.chart(c,frame);
     for(const [i,p] of [fruit,station].entries()){
       c.fillStyle=i?"#697f80":"#af6c55";c.fillRect(p.x-3.3,p.z+1,6.6,4.3);
       c.fillStyle="#d4b28b";c.fillRect(p.x-3.3,p.z+3.03,6.6,.19);c.fillRect(p.x-2.8,p.z+.70,5.6,.28);
@@ -922,8 +949,8 @@
         const width=side===BayRidgeWatch.tieSide()?.22:.55,left=p.x+side*2.99-(side<0?width:0);
         for(let band=0;band<5;band++){c.fillStyle=band%2?"#cdb18a":"#b87753";c.fillRect(left,p.z+1.42+band*.552,width,.552);}
       }
-      if(frame&&!locals[i].down){c.fillStyle=locals[i].colors[1];c.fillRect(locals[i].x-.22,locals[i].z-.19,.44,.38);}
     }
+    if(frame)for(const p of locals)if(!p.down){c.fillStyle=p.colors[1];c.fillRect(p.x-.22,p.z-.19,.44,.38);}
     c.beginPath();c.ellipse(437,70,25,16,0,0,Math.PI*2);c.fillStyle="#80856b";c.fill();c.fillStyle="#a39077";c.fillRect(402,52.4,26,7.2);
     for(const b of walls.concat(islandWalls)){c.fillStyle="#ab9e87";c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);}
   }
@@ -935,7 +962,7 @@
     for(const p of citrusRows())buildings.push({...p,w:.25,d:.25,top:height(p.x,p.z)+2.6,streetProp:true});
     for(const s of signs)for(const side of [-1,1])buildings.push({...postAt(s,side),w:.19,d:.19,top:height(s.x,s.z)+boardTop,streetProp:true});
     for(const dx of [-2.5,2.5])for(const dz of [-1.88,1.88])buildings.push({x:52+dx,z:956.5+dz,w:.32,d:.32,top:BayRidgeWatch.deck,streetProp:true});
-    return buildings;
+    return buildings.concat(BaySunfishArt.obstacles());
   }
   function treeContact(x,z,r,y){
     for(const [i,patch] of groves.entries()){

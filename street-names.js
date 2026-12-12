@@ -105,7 +105,7 @@
     [32,-106,39,-37,102].forEach((x,i)=>print(streets[i],x,i*72-144));
     print("Canal Road",-195,107,-Math.PI/2);
     if(scale>=1.55){
-      for(const [i,mark] of [6,10,3,1].entries()){
+      for(const [i,mark] of [6,10,3,1,15].entries()){
         const [,name,,points]=BayNorthCounty.roads[i],[a,b]=points.slice(mark,mark+2);
         let angle=Math.atan2(a[1]-b[1],b[0]-a[0]);
         if(Math.abs(angle)>Math.PI/2)angle+=angle>0?-Math.PI:Math.PI;

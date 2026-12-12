@@ -58,7 +58,7 @@
     p.throttle=clamp(p.throttle+thrust*dt*.81,0,1);p.engine=ease(p.engine,1,3,dt);
     p.prop=(p.prop+dt*(13+54*p.throttle)*p.engine)%(Math.PI*2);
     let turn=clamp(controls.turn||0,-1,1);
-    if(!ground&&(p.x< -416||p.x>542||p.z< -320||p.z>1055)){
+    if(!ground&&(p.x< -416||p.x>542||p.z< -320||p.z>1325)){
       const home=Math.atan2(105-p.x,Math.min(915,Math.max(-175,p.z))-p.z),error=angle(p.yaw,home);
       if(Math.abs(error)>.36)turn=clamp(error*1.7,-1,1);
     }
@@ -134,7 +134,7 @@
     p.pitch=ease(p.pitch,p.speed*.012,3.3,dt);p.bank=ease(p.bank,rudder*Math.min(.32,Math.abs(p.speed)*.018),3.3,dt);
     p.vy=ease(p.vy,lift>0?lift*9*clamp((210-p.y)/5,0,1):lift*(ground!=null&&p.y-ground<2?1.3:6),2.7,dt);
     const x=p.x+p.vx*dt,z=p.z+p.vz*dt,y=p.y+p.vy*dt;
-    if(x< -416||x>542||z< -320||z>1055){p.speed=p.vx=p.vz=0;}else{p.x=x;p.z=z;}
+    if(x< -416||x>542||z< -320||z>1325){p.speed=p.vx=p.vz=0;}else{p.x=x;p.z=z;}
     const h=env.rotorPad?.(p.x,p.z)??(env.runway(p.x,p.z)?.14:null);
     if(y>.35&&env.obstacle(p.x,p.z,y,p.yaw))return "grounded";
     p.y=y;
