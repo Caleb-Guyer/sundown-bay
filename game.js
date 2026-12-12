@@ -18696,9 +18696,10 @@
     if(curbEye)passReel.expose(scene,$("sky"));
     if(printing)printTake(run,scene,$("sky"));
   }
+  let starterMeter=null;
   function curbHelp(){
     const hint=stops.hint();if(!hint)return false;
-    const [,key,label,needle]=hint;
+    const [call,key,label,needle]=hint;
     contextHint(key,label);
     if(needle!=null){
       const box=$("context");
@@ -18707,6 +18708,7 @@
         dial=document.createElement("span");dial.id="starterDial";
         dial.setAttribute("aria-hidden","true");box.append(dial);
       }
+      starterMeter={dial,call,ready:stops.hit(call)};
       dial.style.setProperty("--charge",(needle*100).toFixed(1)+"%");
     }
     return true;
@@ -23913,6 +23915,13 @@
       if(needle)paintNeedle();
       if(band.take)drumHud();
       if(elapsed-lastHud>.10){hud();lastHud=elapsed;}
+      // The rest of the HUD refreshes at 10 Hz. Time the starter against what the driver sees.
+      if(starterMeter){
+        const {dial,call}=starterMeter;
+        if(call.phase!=="fix"||!dial.isConnected)starterMeter=null;
+        else if(stops.hit(call)!==starterMeter.ready){hud();lastHud=elapsed;}
+        else dial.style.setProperty("--charge",(stops.needle(call)*100).toFixed(1)+"%");
+      }
       const radarInterval=(isTop()?overheadQuality.scale:view.scale)<=.75?(speed>8?.15:.24):.09;
       if(elapsed-lastMap>radarInterval){drawMini();lastMap=elapsed;}
     }

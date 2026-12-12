@@ -255,7 +255,7 @@
             continue;
           }
         }
-        if(Math.abs(at.x-s.start.x)>35||Math.abs(at.z-s.start.z)>35)continue;
+        if(Math.abs(at.x-s.start.x)>35||Math.abs(at.z-s.start.z)>35){s.greeted=false;continue;}
         const d=gap(at,s.start);
         if(d>28){s.greeted=false;continue;}
         if(d<17&&!s.greeted&&s.phase==="wait"&&this.available()&&e.quiet()){

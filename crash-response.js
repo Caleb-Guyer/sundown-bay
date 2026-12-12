@@ -150,7 +150,7 @@
         const q=line.pose(v.dir,a,line.lane);Object.assign(v,q);
         if(!this.env.fitsCar(v,q.x,q.z,q.yaw))continue;
         if(this.env.cars.some(p=>!outside(q,p,8)&&gap(q,p)<7)||this.fleet.some(p=>gap(q,p)<11))continue;
-        v.at=a;v.clock=-1;v.speed=13;v.fade=0;this.fleet.push(v);return;
+        v.at=a;v.clock=-1;v.speed=13;this.fleet.push(v);return;
       }
     }
     move(v,dt,player){
@@ -211,7 +211,7 @@
       }
       v.blocked=0;v.vx=(next.x-v.x)/dt;v.vz=(next.z-v.z)/dt;
       Object.assign(v,next,{at,speed:speed*sign});
-      v.fade=inbound?Math.min(1,(v.fade??1)+dt*1.4):smooth(left/11);
+
     }
     work(v,i){
       const u=units[i],time=Math.min(v.clock,u.hold-v.clock);
@@ -259,7 +259,7 @@
           if(v.clock===finished){this.fleet.splice(this.fleet.indexOf(v),1);continue;}
           if(!far&&v.clock<0)this.level=Math.max(this.level,clamp(1-gap(player,v)/96,0,1)*.8);
         }else{
-          v.clock+=dt;v.brakes=1;v.fade=1;
+          v.clock+=dt;v.brakes=1;
           if(!far)this.work(v,i);
         }
         if(far||v.clock<0||v.clock>=u.hold){v.workerOut=v.pumpWorking=false;v.passengerDoor=0;v.kit=null;}
@@ -276,7 +276,7 @@
         v.model??=this.env.carSkin(v.kind,v.color);
         const open=v.passengerDoor>.01&&see(v,38);
         if(open)this.env.addRig(list,b,ground);
-        else list.push([v.model,b.x,ground,b.z,b.yaw,b.pitch,b.lean,0,v,0,v.fade??1]);
+        else list.push([v.model,b.x,ground,b.z,b.yaw,b.pitch,b.lean,0,v]);
         if(see(v,60)){
           if(v.damage)BayBodyworkArt.world(list,model,b,ground,t);
           const seat=v.footprint;

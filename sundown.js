@@ -93671,7 +93671,7 @@ window.BayRevueInk=[
         const q=line.pose(v.dir,a,line.lane);Object.assign(v,q);
         if(!this.env.fitsCar(v,q.x,q.z,q.yaw))continue;
         if(this.env.cars.some(p=>!outside(q,p,8)&&gap(q,p)<7)||this.fleet.some(p=>gap(q,p)<11))continue;
-        v.at=a;v.clock=-1;v.speed=13;v.fade=0;this.fleet.push(v);return;
+        v.at=a;v.clock=-1;v.speed=13;this.fleet.push(v);return;
       }
     }
     move(v,dt,player){
@@ -93732,7 +93732,7 @@ window.BayRevueInk=[
       }
       v.blocked=0;v.vx=(next.x-v.x)/dt;v.vz=(next.z-v.z)/dt;
       Object.assign(v,next,{at,speed:speed*sign});
-      v.fade=inbound?Math.min(1,(v.fade??1)+dt*1.4):smooth(left/11);
+
     }
     work(v,i){
       const u=units[i],time=Math.min(v.clock,u.hold-v.clock);
@@ -93780,7 +93780,7 @@ window.BayRevueInk=[
           if(v.clock===finished){this.fleet.splice(this.fleet.indexOf(v),1);continue;}
           if(!far&&v.clock<0)this.level=Math.max(this.level,clamp(1-gap(player,v)/96,0,1)*.8);
         }else{
-          v.clock+=dt;v.brakes=1;v.fade=1;
+          v.clock+=dt;v.brakes=1;
           if(!far)this.work(v,i);
         }
         if(far||v.clock<0||v.clock>=u.hold){v.workerOut=v.pumpWorking=false;v.passengerDoor=0;v.kit=null;}
@@ -93797,7 +93797,7 @@ window.BayRevueInk=[
         v.model??=this.env.carSkin(v.kind,v.color);
         const open=v.passengerDoor>.01&&see(v,38);
         if(open)this.env.addRig(list,b,ground);
-        else list.push([v.model,b.x,ground,b.z,b.yaw,b.pitch,b.lean,0,v,0,v.fade??1]);
+        else list.push([v.model,b.x,ground,b.z,b.yaw,b.pitch,b.lean,0,v]);
         if(see(v,60)){
           if(v.damage)BayBodyworkArt.world(list,model,b,ground,t);
           const seat=v.footprint;
@@ -94391,7 +94391,7 @@ window.BayRevueInk=[
             continue;
           }
         }
-        if(Math.abs(at.x-s.start.x)>35||Math.abs(at.z-s.start.z)>35)continue;
+        if(Math.abs(at.x-s.start.x)>35||Math.abs(at.z-s.start.z)>35){s.greeted=false;continue;}
         const d=gap(at,s.start);
         if(d>28){s.greeted=false;continue;}
         if(d<17&&!s.greeted&&s.phase==="wait"&&this.available()&&e.quiet()){
@@ -113196,9 +113196,10 @@ window.BayRevueInk=[
     if(curbEye)passReel.expose(scene,$("sky"));
     if(printing)printTake(run,scene,$("sky"));
   }
+  let starterMeter=null;
   function curbHelp(){
     const hint=stops.hint();if(!hint)return false;
-    const [,key,label,needle]=hint;
+    const [call,key,label,needle]=hint;
     contextHint(key,label);
     if(needle!=null){
       const box=$("context");
@@ -113207,6 +113208,7 @@ window.BayRevueInk=[
         dial=document.createElement("span");dial.id="starterDial";
         dial.setAttribute("aria-hidden","true");box.append(dial);
       }
+      starterMeter={dial,call,ready:stops.hit(call)};
       dial.style.setProperty("--charge",(needle*100).toFixed(1)+"%");
     }
     return true;
@@ -118413,6 +118415,13 @@ window.BayRevueInk=[
       if(needle)paintNeedle();
       if(band.take)drumHud();
       if(elapsed-lastHud>.10){hud();lastHud=elapsed;}
+      // The rest of the HUD refreshes at 10 Hz. Time the starter against what the driver sees.
+      if(starterMeter){
+        const {dial,call}=starterMeter;
+        if(call.phase!=="fix"||!dial.isConnected)starterMeter=null;
+        else if(stops.hit(call)!==starterMeter.ready){hud();lastHud=elapsed;}
+        else dial.style.setProperty("--charge",(stops.needle(call)*100).toFixed(1)+"%");
+      }
       const radarInterval=(isTop()?overheadQuality.scale:view.scale)<=.75?(speed>8?.15:.24):.09;
       if(elapsed-lastMap>radarInterval){drawMini();lastMap=elapsed;}
     }
