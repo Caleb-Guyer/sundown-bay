@@ -79,7 +79,7 @@ module.exports=async function featurePrint({js,send,waitFor,key,tap,mode}){
   await waitFor(save+".featurePrint.pair?.end==="+end);
   await tap("KeyF");await waitFor("!bq.room.seated&&!bq.room.transition");
   await js("Object.assign(bq.room,BayCineRoom.points.exit)");await tap("KeyF");
-  await js("bq.at({x:150.52,z:-11.78})");await tap("KeyF");await click("Fold a copy for later");
+  await js("bq.at(BayDriving.world(new BayPavement.Street().props.find(p=>p.id==='ocean'),0,1.03))");await tap("KeyF");await click("Fold a copy for later");
   await waitFor("document.querySelector('.bay-front-page')?.getAttribute('aria-label').includes('frames 183 and "+(183+end)+"')");
   await tap("Escape");await enter();
   await js("Object.assign(bq.room,{x:.41,z:BayCineRoom.adaChair.z})");await tap("KeyN");

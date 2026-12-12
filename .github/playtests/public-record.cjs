@@ -861,7 +861,11 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     assert.equal(await js("typeof BayRoomSamples"),"undefined");await js("loadRoomVoices()");await waitFor("window.BayRoomSamples");
     const signal=await js(`(()=>{const sink=new OfflineAudioContext(1,128,11025);
       const pcm=BayRoomVoices.buffer(sink,'${voice}').getChannelData(0);return pcm.reduce((v,x)=>v+x*x,0)/pcm.length;})()`);assert(signal>.0001);
-    await loadFootAt({x:149.03,z:-10.91});await waitFor("document.querySelector('#context').innerText.includes('Bay Wire')");
+    const paperCurb=await js(`(()=>{
+      const box=new BayPavement.Street().props.find(p=>p.id==="ocean");
+      return BayDriving.world(box,0,1.03);
+    })()`);
+    await loadFootAt(paperCurb);await waitFor("document.querySelector('#context').innerText.includes('Bay Wire')");
     await tap("KeyF");await waitFor("document.querySelector('.bay-front-page')?.getAttribute('aria-label')?.includes('Mara Vega')");
     const press=new RegExp(aboard?"Two lunches":"Public landing");
     assert(press.test(await js("document.querySelector('.bay-front-page').getAttribute('aria-label')")));
