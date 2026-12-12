@@ -101,10 +101,9 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 .lobby-tab textarea{resize:vertical;font:12px/1.4 monospace}
 .friend-button{justify-self:start;background:#244f51;color:#fff5dc;border:0;border-radius:2px;padding:.45rem .85rem;font-weight:650}
 @media(min-width:1000px) and (min-height:500px){
-  /* Keep the same backing layer across pause/resume. Rebuilding a full-size
-     landscape behind the menu makes software compositors resize it twice. */
+  /* Keep one layer and expand its frozen picture behind the pause menu. */
   #game.budget-street.street-fitted:has(#world:not([hidden])) #sceneFrame{transform-origin:center;will-change:transform;contain:paint}
-  #game.budget-street.street-fitted:has(#world:not([hidden])):not(.in-chapter) #sceneFrame{transform:scale(var(--street-fit))}
+  #game.budget-street.street-fitted:has(#world:not([hidden])):not(.in-chapter):not(:has(> #shade.rest-shade:not([hidden]))) #sceneFrame{transform:scale(var(--street-fit))}
 }
 #scoutFinder{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 #game.scout-framing #objective,#game.scout-framing .vehicle,#game.scout-framing #receiverCard,#game.scout-framing .location,#game.scout-framing .account,#game.scout-framing .radar,#game.scout-framing .shortcuts,#game.scout-framing #targetTag{visibility:hidden}

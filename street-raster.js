@@ -206,7 +206,12 @@
     }
     begin(view,camera,dusk,weather,inset=null){
       this.view=view;const basis=view.basis,aspect=innerWidth/innerHeight;
-      const width=inset?.w||Math.min(368,Math.max(248,Math.round(innerWidth*(view.scale||.65)*(view.widthScale??1)*.42))),height=inset?.h||Math.max(2,Math.round(width/aspect));
+      // When the compositor is struggling the fitted picture can be much
+      // smaller than the viewport. Size the backing store for the picture.
+      // Keep the near field, mirrors and all projected UI at their usual LOD.
+      const compact=view.softwareDisplay&&!inset&&view.frameFit<=.70&&innerWidth>=1000&&innerHeight>=500;
+      const width=inset?.w||Math.min(368,Math.max(248,Math.round(innerWidth*(view.scale||.65)*(view.widthScale??1)*.42*(compact?.84:1)))),height=inset?.h||Math.max(2,Math.round(width/aspect));
+      this.detailScale=compact?1.52:view.softwareDisplay?1.22:1;
       // Keep the display canvas at the opaque pixel buffer's native size.
       // Its transform covers the original viewport without stretching the HUD.
       if(!inset&&this.displaySurface&&(this.width!==width||this.height!==height||this.displayWidth!==innerWidth||this.displayHeight!==innerHeight)){
@@ -301,7 +306,7 @@
         if(!changing&&(d+r<near||d-r>600||Math.abs(m[0]*u+m[1]*h+m[2]*n+m[3])>d*basis.horizontal+r*basis.xMargin||
           Math.abs(m[4]*u+m[5]*h+m[6]*n+m[7])>d*basis.vertical+r*basis.yMargin))continue;
         if(groups.length>1&&!view.inFrame(group,x,y,z,yaw,tilt,roll))continue;
-        const gap=d-r,detailRange=view.softwareDisplay?gap*1.22:gap;
+        const gap=d-r,detailRange=gap<14&&view.softwareDisplay?gap*1.22:gap*this.detailScale;
         // Each ambulance lens is smaller than the trim cutoff but still flashes across the street.
         const lod=changing||detailRange<7||this.texture?.levels||responseLamp&&gap<40||model.keepSilhouette&&gap<75?0:detailRange<17?1:detailRange<32?2:detailRange<65?3:detailRange<120?4:5;
         const indices=group.lods[lod]||meshIndices(group,lod),fog=clamp((gap-58)/400,0,.55),light=1-fog;
