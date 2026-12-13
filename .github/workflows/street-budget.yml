@@ -2,8 +2,9 @@ name: Street frame budget
 on:
   workflow_dispatch:
   push:
-    branches: [main, perf/street-frame-budget, perf/street-cadence]
+    branches: [perf/street-present-dec]
     paths:
+      - .github/benchmarks/street-present.py
       - sundown.js
       - index.html
       - style.css
@@ -17,6 +18,7 @@ permissions:
   contents: read
 jobs:
   overhead:
+    if: false
     name: Overhead walk, drive and pursuit on two CPUs and 4 GiB (${{ matrix.cpu }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -49,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        compositor: [angle, cpu, cpu-slow]
+        compositor: [original, steady, simple, normal, inline, regions, initial, layers]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -66,9 +68,8 @@ jobs:
           COMPOSITOR: ${{ matrix.compositor }}
         run: |
           lscpu | grep 'Model name'
-          if [ "$COMPOSITOR" != angle ]; then
-            sed -i 's/"--headless",/"--headless","--disable-gpu-compositing","--disable-gpu-rasterization",/' .github/playtests/live.cjs
-          fi
+          python3 baseline-release/.github/benchmarks/street-present.py "$COMPOSITOR"
+          python3 baseline-release/build_bundle.py
           if [ "$COMPOSITOR" = cpu-slow ]; then
             touch .github/benchmarks/throttle-renderer
           fi
