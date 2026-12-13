@@ -67,6 +67,27 @@ module.exports=async({js,tap,waitFor,mode,send})=>{
       pair.driverFrame=requestAnimationFrame(driver);
     }pair.driverFrame=requestAnimationFrame(driver);true`);
   const sampleCPU=process.argv.includes("--sample-cpu");
+  await js(`const main=drawBayMap,prevFrame=BayFrameCheck.prototype.frame;
+    const stage=document.createElement('canvas'),g=stage.getContext("2d",{alpha:false,willReadFrequently:true});
+    pair.timing=[];pair.mapMs=0;
+    window.drawBayMap=function(c,s){
+      if(s.mode!=="street")return main(c,s);
+      const start=performance.now();
+      if(${process.argv.includes("--compact")})s.scale*=1.65;
+      if(${process.argv.includes("--staged")}){
+        if(stage.width!==c.canvas.width||stage.height!==c.canvas.height){stage.width=c.canvas.width;stage.height=c.canvas.height}
+        main(g,s);c.drawImage(stage,0,0);
+      }else main(c,s);
+      pair.mapMs=performance.now()-start;
+    };
+    BayFrameCheck.prototype.frame=function(t,p,w,h,begin){
+      const r=this.run;
+      if(r?.drawEnd&&r.last!==null){
+        const b=pair.timing[Math.floor(r.ms/5000)]??=[0,0,0,0,0,0,0,0,0];
+        b[0]++;b[1]+=t-r.last;b[2]+=r.drawEnd-r.tickStart;b[3]+=pair.mapMs;b[4]+=begin-r.drawEnd;b[5]=Math.max(b[5],pair.mapMs);b[6]=w;b[7]=p.x;b[8]=p.z;
+      }
+      return prevFrame.apply(this,arguments);
+    };true`);
   if(sampleCPU){
     await send("Profiler.enable");
     await send("Profiler.setSamplingInterval",{interval:800});
@@ -95,6 +116,7 @@ module.exports=async({js,tap,waitFor,mode,send})=>{
       console.log("CPU sample",tag,p.samples.length,JSON.stringify([...values].sort((a,b)=>b[1]-a[1]).slice(0,48)));
     }
   }
+  console.log("PERF segment breakdown",JSON.stringify(await js("pair.timing.map(b=>b.map((x,i)=>+(i>0&&i<5?x/b[0]:x).toFixed(1)))")));
   const lost=await js("pair.lost||null");
   assert(!lost,"Driver lost the benchmark car: "+JSON.stringify(lost));const sample=await js(row),blocks=await js("pair.blocks.size");
   assert(sample.seconds>=60&&sample.metres>120&&blocks>=4);return {...sample,blocks};

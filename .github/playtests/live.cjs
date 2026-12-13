@@ -208,6 +208,17 @@ async function run() {
       localStorage.setItem("sundownBay.secondUnit.v1",JSON.stringify({solo:true,guest:{x:-94.6,z:57.8,yaw:Math.PI}}));
     `});
     if(streetCadence)await send("Page.addScriptToEvaluateOnNewDocument",{source:"("+require("./street-cadence.cjs").install+")()"});
+    if(compare&&!process.argv.includes("--control")){
+      await send("Page.addScriptToEvaluateOnNewDocument",{source:`{
+        for(const proto of [HTMLCanvasElement.prototype,OffscreenCanvas.prototype]){
+          const get=proto.getContext;
+          proto.getContext=function(k,o,...rest){return get.call(this,k,k==="2d"?{...o,willReadFrequently:true}:o,...rest)};
+        }
+        addEventListener("DOMContentLoaded",()=>{
+          const el=document.createElement("style");el.textContent="#vignette,#sky{display:none!important} #game .vehicle,#game .location{filter:none!important} #overhead{will-change:transform;contain:paint}";document.head.append(el);
+        })
+      }`});
+    }
     await send("Page.navigate", { url: site + "?playtest=" + Date.now() });
     await waitFor("document.readyState==='complete' && typeof BayCurbWire==='object'");
     if(publicOpening){
