@@ -4883,15 +4883,7 @@
     }
   }
   function roadsideClear(x,z,margin){
-    for(const road of BayCut.routes){
-      const w=road.halfWidth+margin;
-      for(const {a,b,dx,dz,inverseSquare} of road.segments){
-        if(x<Math.min(a.x,b.x)-w||x>Math.max(a.x,b.x)+w||z<Math.min(a.z,b.z)-w||z>Math.max(a.z,b.z)+w)continue;
-        const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)*inverseSquare));
-        if((x-a.x-t*dx)**2+(z-a.z-t*dz)**2<w*w)return false;
-      }
-    }
-    return true;
+    return BayCut.roadsideClear(x,z,margin);
   }
   // Build each nearby road segment once. Wheels crossing a grid boundary can
   // reuse the same triangle and its interpolation coefficients on either side.
@@ -5572,6 +5564,21 @@
   function nearRoad(x,z,byEdge=false){
     return closest(x,z,tiles.get(tileKey(Math.floor(x/tileSize),Math.floor(z/tileSize))),reach,byEdge);
   }
+  // Hundreds of plants are checked when the radar first reaches the marsh.
+  // Any road can overlap a plant, including a wider one beyond the nearest
+  // centerline. Use the full survey if the clearance exceeds the tile padding.
+  function roadsideClear(x,z,margin){
+    const candidates=margin>=0&&maxWidth+margin<=reach
+      ?tiles.get(tileKey(Math.floor(x/tileSize),Math.floor(z/tileSize))):allSegments;
+    if(!candidates)return true;
+    for(const {route,segment} of candidates){
+      const w=route.halfWidth+margin,{a,b,dx,dz,inverseSquare}=segment;
+      if(x<Math.min(a.x,b.x)-w||x>Math.max(a.x,b.x)+w||z<Math.min(a.z,b.z)-w||z>Math.max(a.z,b.z)+w)continue;
+      const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)*inverseSquare));
+      if((x-a.x-t*dx)**2+(z-a.z-t*dz)**2<w*w)return false;
+    }
+    return true;
+  }
   function nearest(x,z){
     return nearRoad(x,z)||closest(x,z,allSegments,Infinity);
   }
@@ -5683,7 +5690,7 @@
       return point(p.x+1.20*dz/length,p.z-1.20*dx/length);
     });
   }
-  window.BayCut={gate,mouth,camp,pads,keys,station,dock,routes,coast,tidalBasin,nearest,area,height,walkHeight,waterY,verge,apron,grade,land,surface,route,circuit,junction,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
+  window.BayCut={gate,mouth,camp,pads,keys,station,dock,routes,coast,tidalBasin,nearest,roadsideClear,area,height,walkHeight,waterY,verge,apron,grade,land,surface,route,circuit,junction,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
 })();
 
 ;
@@ -6140,16 +6147,19 @@
     const pt=(p,l)=>{const [x,z]=side(p,l*w*(1+.16*Math.sin(p.s*.071)));return [x,waterY(z)+y,z];};
     for(let j=1;j<points.length;j++){const a=points[j-1],b=points[j];g.quad(pt(a,-1),pt(a,1),pt(b,1),pt(b,-1),col);}
   }
-  function waterMesh(g){
+  function* waterMesh(g){
     const {floorSections,islands,ripples,creases,routes}=landscape();
+    yield;
     for(let i=1;i<floorSections.length;i++){
       const a=floorSections[i-1],b=floorSections[i],v=(p,x,offset=0)=>[x,waterY(p.z)+offset,p.z];
       g.quad(v(a,a.left),v(a,a.right),v(b,b.right),v(b,b.left),sea);
       g.quad(v(a,a.right-2.3,.005),v(a,a.right+.25,.005),v(b,b.right+.25,.005),v(b,b.right-2.3,.005),"#527c73");
     }
     for(const c of creases){wetChannel(g,c.samples,c.w,"#517e77",.004);wetChannel(g,c.samples,c.w*.62,"#497971",.006);}
+    yield;
     channelSurface((points,color,lift)=>face(g,points,color,(_,z)=>waterY(z)+lift),true);
     for(const i of islands){
+      yield;
       for(const p of i.outer)face(g,p,"#68867b",(_,z)=>waterY(z)+.009);
       for(const p of i.shore)face(g,p,"#8c947a",(_,z)=>waterY(z)+.026);
       for(const p of i.top)face(g,p,[silt,"#8f9971","#96a071"][i.shade],(_,z)=>waterY(z)+.051);
@@ -6250,13 +6260,14 @@
     };
     return clipped;
   }
-  function roadMesh(mesh,highway=false){
+  function* roadMesh(mesh,highway=false){
     const g=mesh;
     const routes=landscape().routes,r=random(4001);
     for(const route of routes){
       if(route.id.endsWith("-span")!==highway)continue;
       const unpaved=route.id==="shell",w=route.halfWidth,arr=route.samples;
       for(let i=1;i<arr.length;i++){
+        if(i%6===0)yield;
         const a=arr[i-1],b=arr[i],z=(a.z+b.z)*.5;
         const m=site().mouth,turn=route.id==="approach"&&z>=m.bank&&z<m.end;
         if(route.id==="causeway"&&z>258&&z<272)continue;
@@ -6814,8 +6825,28 @@
     }
     ctx.restore();
   }
+  // Split large meshes at natural boundaries. If a camera cut needs a model
+  // mid-build, drain the same iterator and publish the complete mesh once.
+  function staged(steps){
+    let mesh,iterator;
+    function finish(g){
+      const parts=iterator||steps(g);
+      while(!parts.next().done){}
+      if(mesh)g.vertices=mesh.vertices;
+      iterator=mesh=null;
+    }
+    finish.warm=deadline=>{
+      const end=performance.now()+Math.min(2,deadline.timeRemaining()-1);
+      if(!iterator){mesh=new BayMesh();iterator=steps(mesh);}
+      do{if(iterator.next().done)return true;}while(performance.now()<end);
+      return false;
+    };
+    return finish;
+  }
   function install(model){
-    model("cut-wetland",waterMesh);model("cut-roads",g=>roadMesh(g));model("cut-key-highway",g=>{roadMesh(g,true);keyJunctionMesh(g);});model("cut-horizon",distantTreeLine);
+    model("cut-wetland",staged(waterMesh));model("cut-roads",staged(roadMesh));
+    model("cut-key-highway",staged(function*(g){yield* roadMesh(g,true);keyJunctionMesh(g);}));
+    model("cut-horizon",distantTreeLine);
     for(let i=0;i<foliageAreas.length;i++)model("cut-growth-"+i,g=>paintFoliage(g,i));
     model("cut-entry",g=>{gateSign(g);forkMarker(g);});model("cut-camp",workYard);model("cut-pier",pierMesh);
     model("cut-lamps",signalLights);model("cut-lamp-pools",lampPools);
@@ -96355,13 +96386,20 @@ window.BayRevueInk=[
     // Warm only the terrain within a short approach to the current view.
     // The draw pass builds a newly visible piece immediately, even after a camera cut.
     const ahead=(p,r)=>Math.abs(p.x-eye.x)<r+32&&Math.abs(p.z-eye.z)<r+32;
-    const queue=name=>{if(cutTerrainBuilders.has(name))pending.push(()=>prepareCutTerrain(name));};
+    const queue=name=>{
+      const build=cutTerrainBuilders.get(name);
+      if(build)pending.push(deadline=>{
+        if(!cutTerrainBuilders.has(name))return;
+        if(build.warm&&!build.warm(deadline))return false;
+        prepareCutTerrain(name);
+      });
+    };
     BayCutArt.world({draw:queue,drawSearchlight:queue},ahead,hours,t);
     registerCutModels((name,build)=>{if(!models.has(name))pending.push(()=>model(name,build));});
     let next=0;
     function buildOne(deadline){
       if(cutArtReady)return;
-      if(next<pending.length&&deadline.timeRemaining()>3)pending[next++]();
+      if(next<pending.length&&deadline.timeRemaining()>3&&pending[next](deadline)!==false)next++;
       if(next<pending.length)window.requestIdleCallback(buildOne);else cutArtReady=true;
     }
     window.requestIdleCallback(buildOne);
@@ -116153,6 +116191,11 @@ window.BayRevueInk=[
     if(!$("speech").hidden&&elapsed>speechTill)$("speech").hidden=true;
   }
   function closePanel(){
+    // The solo street camera and game clock freeze on Pause. Keep a current
+    // dashboard on its normal cadence instead of repainting every readout
+    // and the radar on the same frame as the first steering input.
+    const resumeDrive=panel==="pause"&&view.rasterDisplayed&&!isTop()&&car&&radarCar===car&&
+      !transfer&&friendDrive.phase!=="connected"&&elapsed-radarTime<.15;
     coastRound=null;
     windDial=null;
     if(panel==="friend-drive"){replacementLobby="";friendDrive.stopBrowsing();}
@@ -116169,7 +116212,8 @@ window.BayRevueInk=[
     if(panel==="field-proof"&&active?.field?.phase==="review"){active.field.phase="return";cameraSnap();}
     if(panel==="take-result"&&active?.take?.receipt)wrapTake();
     paintPreview=null;
-    panel="";$("panel").hidden=true;$("shade").hidden=true;$("hud").hidden=!play;keys.clear();resetPointer();sound.pause(false);document.activeElement?.blur();lastHud=-10;lastMap=-10;
+    panel="";$("panel").hidden=true;$("shade").hidden=true;$("hud").hidden=!play;keys.clear();resetPointer();sound.pause(false);document.activeElement?.blur();
+    if(!resumeDrive)lastHud=lastMap=-10;
   }
   function makeButton(title,detail,right,fn,className="row-action"){
     const b=document.createElement("button"),block=document.createElement("span"),strong=document.createElement("strong"),small=document.createElement("small"),end=document.createElement("em");

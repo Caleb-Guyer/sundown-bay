@@ -64,7 +64,9 @@ module.exports=async function streetRestarts({js,tap,waitFor},mode=require("node
     const gaps=arr=>arr.slice(1).map((v,j)=>[Math.round(v-arr[j]),Math.round(arr[j])]).sort((a,b)=>b[0]-a[0]);
     const peak=gaps(a.ticks),cross=a.radar[0];
     const around=peak.find(([len,start])=>start+len>=cross-60&&start<=cross+300);
-    console.log("PERF resume",mode,i,m,JSON.stringify({build,first:Math.round(a.wall[0]),cpu:[a.step,a.world,a.opaque],idle:a.idle,press:a.press,next:Math.round(a.next),metres:+a.metres.toFixed(1),n:a.wall.length,cross,around,worst:peak.slice(0,3),wall:gaps(a.wall)[0]}));
+    const late=peak.filter(([len])=>len>34).length;
+    const second=peak.filter(([len,start])=>start<1000);
+    console.log("PERF resume",mode,i,m,JSON.stringify({build,first:Math.round(a.wall[0]),cpu:[a.step,a.world,a.opaque],idle:a.idle,press:a.press,next:Math.round(a.next),metres:+a.metres.toFixed(1),n:a.wall.length,cross,around,worst:peak.slice(0,3),wall:gaps(a.wall)[0],late,second:[second.length,second[0][0]]}));
     assert(a.wall.length>10&&a.metres>2);
   }
 };

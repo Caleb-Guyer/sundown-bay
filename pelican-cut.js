@@ -69,6 +69,21 @@
   function nearRoad(x,z,byEdge=false){
     return closest(x,z,tiles.get(tileKey(Math.floor(x/tileSize),Math.floor(z/tileSize))),reach,byEdge);
   }
+  // Hundreds of plants are checked when the radar first reaches the marsh.
+  // Any road can overlap a plant, including a wider one beyond the nearest
+  // centerline. Use the full survey if the clearance exceeds the tile padding.
+  function roadsideClear(x,z,margin){
+    const candidates=margin>=0&&maxWidth+margin<=reach
+      ?tiles.get(tileKey(Math.floor(x/tileSize),Math.floor(z/tileSize))):allSegments;
+    if(!candidates)return true;
+    for(const {route,segment} of candidates){
+      const w=route.halfWidth+margin,{a,b,dx,dz,inverseSquare}=segment;
+      if(x<Math.min(a.x,b.x)-w||x>Math.max(a.x,b.x)+w||z<Math.min(a.z,b.z)-w||z>Math.max(a.z,b.z)+w)continue;
+      const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)*inverseSquare));
+      if((x-a.x-t*dx)**2+(z-a.z-t*dz)**2<w*w)return false;
+    }
+    return true;
+  }
   function nearest(x,z){
     return nearRoad(x,z)||closest(x,z,allSegments,Infinity);
   }
@@ -180,5 +195,5 @@
       return point(p.x+1.20*dz/length,p.z-1.20*dx/length);
     });
   }
-  window.BayCut={gate,mouth,camp,pads,keys,station,dock,routes,coast,tidalBasin,nearest,area,height,walkHeight,waterY,verge,apron,grade,land,surface,route,circuit,junction,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
+  window.BayCut={gate,mouth,camp,pads,keys,station,dock,routes,coast,tidalBasin,nearest,roadsideClear,area,height,walkHeight,waterY,verge,apron,grade,land,surface,route,circuit,junction,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
 })();

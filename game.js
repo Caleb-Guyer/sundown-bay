@@ -533,13 +533,20 @@
     // Warm only the terrain within a short approach to the current view.
     // The draw pass builds a newly visible piece immediately, even after a camera cut.
     const ahead=(p,r)=>Math.abs(p.x-eye.x)<r+32&&Math.abs(p.z-eye.z)<r+32;
-    const queue=name=>{if(cutTerrainBuilders.has(name))pending.push(()=>prepareCutTerrain(name));};
+    const queue=name=>{
+      const build=cutTerrainBuilders.get(name);
+      if(build)pending.push(deadline=>{
+        if(!cutTerrainBuilders.has(name))return;
+        if(build.warm&&!build.warm(deadline))return false;
+        prepareCutTerrain(name);
+      });
+    };
     BayCutArt.world({draw:queue,drawSearchlight:queue},ahead,hours,t);
     registerCutModels((name,build)=>{if(!models.has(name))pending.push(()=>model(name,build));});
     let next=0;
     function buildOne(deadline){
       if(cutArtReady)return;
-      if(next<pending.length&&deadline.timeRemaining()>3)pending[next++]();
+      if(next<pending.length&&deadline.timeRemaining()>3&&pending[next](deadline)!==false)next++;
       if(next<pending.length)window.requestIdleCallback(buildOne);else cutArtReady=true;
     }
     window.requestIdleCallback(buildOne);
@@ -20331,6 +20338,11 @@
     if(!$("speech").hidden&&elapsed>speechTill)$("speech").hidden=true;
   }
   function closePanel(){
+    // The solo street camera and game clock freeze on Pause. Keep a current
+    // dashboard on its normal cadence instead of repainting every readout
+    // and the radar on the same frame as the first steering input.
+    const resumeDrive=panel==="pause"&&view.rasterDisplayed&&!isTop()&&car&&radarCar===car&&
+      !transfer&&friendDrive.phase!=="connected"&&elapsed-radarTime<.15;
     coastRound=null;
     windDial=null;
     if(panel==="friend-drive"){replacementLobby="";friendDrive.stopBrowsing();}
@@ -20347,7 +20359,8 @@
     if(panel==="field-proof"&&active?.field?.phase==="review"){active.field.phase="return";cameraSnap();}
     if(panel==="take-result"&&active?.take?.receipt)wrapTake();
     paintPreview=null;
-    panel="";$("panel").hidden=true;$("shade").hidden=true;$("hud").hidden=!play;keys.clear();resetPointer();sound.pause(false);document.activeElement?.blur();lastHud=-10;lastMap=-10;
+    panel="";$("panel").hidden=true;$("shade").hidden=true;$("hud").hidden=!play;keys.clear();resetPointer();sound.pause(false);document.activeElement?.blur();
+    if(!resumeDrive)lastHud=lastMap=-10;
   }
   function makeButton(title,detail,right,fn,className="row-action"){
     const b=document.createElement("button"),block=document.createElement("span"),strong=document.createElement("strong"),small=document.createElement("small"),end=document.createElement("em");
