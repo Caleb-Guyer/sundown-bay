@@ -541,7 +541,7 @@
     }
   }
   // Cache short orthographic prints of the real meshes. The depth buffer is temporary.
-  const prints=new Map();
+  const prints=window.BayPlanArt?.shell||new Map();
   function bake(name,build,yaw,density){
     if(prints.has(name))return prints.get(name);
     const mesh=new BayMesh();build(mesh);

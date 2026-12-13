@@ -367,7 +367,7 @@
 
   // The overhead renderer prints the same geometry once, retaining the clock, folds,
   // fobs and hand lettering without putting triangles into the street-map frame loop.
-  const stamps=new Map();
+  const stamps=window.BayPlanArt?.valet||new Map();
   function print(key,density){
     if(stamps.has(key))return stamps.get(key);
     const mesh=new BayMesh(),facade=key==="valet-wall";

@@ -18071,6 +18071,7 @@
     const run=active?.take,replay=run?.phase==="landed"&&(run.endTime>=.32||!!run.afterPrint);
     const printing=replay&&!run.receipt,film=replay?(run.approach||run.peak):run;
     const top=isTop(),map=$("overhead");let scene=$("world");setHidden(scene,top);setHidden(map,!top);
+    if(top)window.BayPlanArt?.prepare();
     $("game").classList.toggle("budget-overhead",top&&overheadQuality.scale<=.8);
     showHeldWeapon(play&&!top&&!panel&&!film&&!curbEye&&!campaign.scene&&!campaign.table&&!streetRisk.down);
     const haze=$("tireHaze");setHidden(haze,true);

@@ -623,14 +623,21 @@
       rec={image,pen,phase:(posePhase++%11)/11};smallFigures.set(actor,rec);
     }
     const frame=t===null?null:Math.floor(t*10+rec.phase);
-    if(rec.frame!==frame||rec.yaw!==actor.yaw||rec.paint!==paint){
+    const heading=paint===skateFigure||paint===skateCamera?group.rotation||0:0;
+    if(rec.frame!==frame||rec.yaw!==actor.yaw||rec.paint!==paint||Math.abs(heading-rec.heading)>.09){
       const pen=rec.pen;
       pen.clearRect(0,0,64,64);
       paint(pen,actor,32,32,16,t??0,group);
-      rec.frame=frame;rec.yaw=actor.yaw;rec.paint=paint;
+      rec.frame=frame;rec.yaw=actor.yaw;rec.paint=paint;rec.heading=heading;
     }
     c.drawImage(rec.image,x-2*s,y-2*s,4*s,4*s);
     return true;
+  }
+  function skateFigure(c,a,x,y,s,t,opt){
+    BaySkateArt.map(c,opt,()=>x,()=>y,s,a,t);
+  }
+  function skateCamera(c,a,x,y,s,t,opt){
+    BaySkateArt.filmerMap(c,opt,()=>x,()=>y,s,a,t,a.weight);
   }
   function rearCabinMap(c,v,x,y,s,opt){
     if(v.kind!=="estate"||!opt.rearCabinPose||!v.rearImpact&&!v.rollover&&!v.wrecked?.inverted)return;
@@ -1080,7 +1087,7 @@
     const w=ctx.canvas.width,h=ctx.canvas.height,s=opt.scale;
     if(!(w>0 && h>0 && s>0)) return;
     const street=opt.mode==="street",radar=opt.mode==="radar",atlas=opt.mode==="atlas";
-    const small=street&&opt.lowDetail&&s<=8;
+    const small=street&&opt.lowDetail&&s<=12;
     const p=street?palette.street:palette.chart,t=opt.elapsed||0;
     const streetTime=Number.isFinite(opt.time)?opt.time:t;
     const solids=opt.solids||empty, cars=opt.cars||empty;
@@ -1195,7 +1202,7 @@
       BayBridgePacketArt.map(ctx,opt,px,py,s,visible);
     }
     if(street&&visible(px(193),py(305),105*s))BayCutWildlife.map(ctx,px,py,s,opt.weather,streetTime,visible);
-    if(street&&opt.dusk>.01){
+    if(street&&opt.dusk>.01&&!opt.weather){
       ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=opt.dusk*.35;
       rect(ctx,0,0,w,h,"#23304f");ctx.restore();
     }
@@ -1576,7 +1583,10 @@
       if(unit&&unit.seat<.61&&!unit.actor.down){
         const a=unit.actor,ax=px(a.x),ay=py(a.z);
         if(visible(ax,ay,12)){
-          if(street)BayOceanBeatArt.mapPerson(ctx,a,px,py,s,streetTime);
+          if(street){
+            if(!small||!smallFigure(ctx,a,ax,ay,s,streetTime,BayOceanBeatArt.mapPerson))
+              BayOceanBeatArt.mapPerson(ctx,a,px,py,s,streetTime);
+          }
           else{disc(ctx,ax,ay,3.3*ui,ink);disc(ctx,ax,ay,2.1*ui,car.sees?"#ff9287":"#a4eaff");}
         }
       }
@@ -1629,7 +1639,11 @@
       }
     }
     if(street)BayPayroll.mapCounters(ctx,px,py,s,visible);
-    if(street&&opt.oceanBeat&&opt.oceanBeat.seat<.55&&opt.oceanBeat.phase!=="relief"&&!opt.oceanBeat.actor.down){const a=opt.oceanBeat.actor;if(visible(px(a.x),py(a.z),12))BayOceanBeatArt.mapPerson(ctx,a,px,py,s,streetTime);}
+    if(street&&opt.oceanBeat&&opt.oceanBeat.seat<.55&&opt.oceanBeat.phase!=="relief"&&!opt.oceanBeat.actor.down){
+      const a=opt.oceanBeat.actor;
+      if(visible(px(a.x),py(a.z),12)&&(!small||opt.oceanBeat.seat>0||!smallFigure(ctx,a,px(a.x),py(a.z),s,streetTime,BayOceanBeatArt.mapPerson)))
+        BayOceanBeatArt.mapPerson(ctx,a,px,py,s,streetTime);
+    }
     if(opt.coastCup)BayCoastCupArt.map(ctx,opt,px,py,s,visible);
     if(opt.redCork)BayRedCorkArt.map(ctx,opt,px,py,s,visible);
     if(opt.portSpur)BayPortSpurArt.map(ctx,opt,px,py,s,visible);
@@ -1696,8 +1710,11 @@
     if(street&&opt.skate){
       for(const c of opt.skate.crew){
         if(c.site.loan&&opt.skate.saved.deck!==c.site.id&&visible(px(c.site.loan.x),py(c.site.loan.z),s))BaySkateArt.map(ctx,opt,px,py,s,c.site.loan,streetTime);
-        if(!c.r.down&&visible(px(c.r.x),py(c.r.z),2*s))BaySkateArt.map(ctx,opt,px,py,s,c.r,streetTime);
-        const f=c.filmer;if(!f.down&&visible(px(f.x),py(f.z),2*s))BaySkateArt.filmerMap(ctx,opt,px,py,s,f,streetTime,f.weight);
+        const r=c.r,f=c.filmer,passer=small&&!opt.skate.rider&&!opt.skate.run;
+        if(!r.down&&visible(px(r.x),py(r.z),2*s)&&(!passer||r.air||!smallFigure(ctx,r,px(r.x),py(r.z),s,streetTime,skateFigure,opt)))
+          BaySkateArt.map(ctx,opt,px,py,s,r,streetTime);
+        if(!f.down&&visible(px(f.x),py(f.z),2*s)&&(!passer||!smallFigure(ctx,f,px(f.x),py(f.z),s,streetTime,skateCamera,opt)))
+          BaySkateArt.filmerMap(ctx,opt,px,py,s,f,streetTime,f.weight);
       }
       if(opt.deckSeat&&opt.transit?.inside)BaySkateArt.map(ctx,opt,px,py,s,opt.deckSeat,streetTime);
     }
@@ -1801,7 +1818,10 @@
         }
         if(player.driving&&opt.streetCar&&player.neighborPose)BayNeighborGestures.mapDriver(ctx,px,py,s,opt.streetCar,player.neighborPose,player.skin,player.shirt);
         for(const a of opt.motorists||empty)if(!a.down&&visible(px(a.x),py(a.z),4*s)){
-          if(a.patrolDriver)BayOceanBeatArt.mapPerson(ctx,a,px,py,s,streetTime);
+          if(a.patrolDriver){
+            if(!small||a.motion?.ride||!smallFigure(ctx,a,px(a.x),py(a.z),s,streetTime,BayOceanBeatArt.mapPerson))
+              BayOceanBeatArt.mapPerson(ctx,a,px,py,s,streetTime);
+          }
           else if(!small||a.motion?.ride||a===opt.valet?.staff||!smallFigure(ctx,a,px(a.x),py(a.z),s,streetTime,BayMotorists.mapActor))
             BayMotorists.mapActor(ctx,a,px(a.x),py(a.z),s,streetTime,a===opt.valet?.staff?opt.valet.staffJob:null);
         }

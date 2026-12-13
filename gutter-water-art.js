@@ -97,7 +97,7 @@
     levels.set(level,faces);return faces;
   }
   const depth=p=>p.depth>.018?Math.max(1,Math.min(16,Math.round(p.depth*16))):0;
-  function markWater(state,t,visitPool,visitFan,triangle){
+  function markWater(state,t,visitPool,visitFan,triangle,ripple){
     // Marks carry opacity in their red channel, which is the renderer's water-vapour material.
     for(const p of state.pools){
       if(p.depth<.16||!(state.rain>.06)||!visitPool(p))continue;
@@ -108,6 +108,7 @@
         const wave=Math.floor(clock)*1.67+(p.seed||0)+k*3.64;
         const dx=Math.sin(wave*3.4)*p.halfWidth*.39,dz=Math.cos(wave*.94)*p.halfLength*.58;
         const x=p.x+cs*dx+sn*dz,z=p.z-sn*dx+cs*dz,r=.065+u*.35,w=.014+.012*(1-u),intensity=.38*(1-u/.78);
+        if(ripple){ripple(x,z,r,w,wave,intensity);continue;}
         let lastA=null,lastB=null;
         for(let i=0;i<=7;i++){
           const a=wave+i*.63,ca=Math.cos(a),sa=Math.sin(a);
@@ -208,10 +209,14 @@
       ctx.closePath();ctx.fill();
     });
     if(!(state.rain>.06)&&!state.fans.length)return;
-    ctx.save();const incoming=ctx.globalAlpha;ctx.fillStyle="#d3deda";
+    ctx.save();const incoming=ctx.globalAlpha;ctx.fillStyle=ctx.strokeStyle="#d3deda";
     markWater(state,t,visible,visible,(a,b,c,alpha)=>{
       ctx.globalAlpha=incoming*alpha;ctx.beginPath();ctx.moveTo(px(a[0]),py(a[2]));
       ctx.lineTo(px(b[0]),py(b[2]));ctx.lineTo(px(c[0]),py(c[2]));ctx.closePath();ctx.fill();
+    },(x,z,r,w,start,alpha)=>{
+      // One projected arc replaces the fourteen mesh triangles of a splash.
+      ctx.globalAlpha=incoming*alpha;ctx.lineWidth=w*scale;
+      ctx.beginPath();ctx.arc(px(x),py(z),(r+w*.5)*scale,-start-4.41,-start);ctx.stroke();
     });
     ctx.restore();
   }

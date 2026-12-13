@@ -64,13 +64,18 @@
     const minute=weather.minute,morning=Math.max(0,1-Math.abs(minute-385)/120);
     const sunset=Math.max(0,1-Math.abs(minute-1080)/115);
     ctx.save();
-    if(rain>.015||morning>.02||sunset>.02){
+    if(opt.dusk>.01||rain>.015||morning>.02||sunset>.02){
       ctx.save();ctx.setTransform(1,0,0,1,0,0);
-      if(morning>.02||sunset>.02){
-        ctx.fillStyle=sunset>morning?"#ed975c":"#9be3cf";
-        ctx.globalAlpha=Math.max(sunset*.115,morning*.085);ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
-      }
-      if(rain>.015){ctx.fillStyle="#364e5b";ctx.globalAlpha=rain*.20;ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);}
+      // The three colour washes are uniform. Compose them front to back
+      // once, then blend a single rectangle over the pavement.
+      const storm=rain>.015?rain*.20:0;
+      const glow=(morning>.02||sunset>.02?Math.max(sunset*.115,morning*.085):0)*(1-storm);
+      const dusk=(opt.dusk>.01?opt.dusk*.35:0)*(1-glow-storm);
+      const alpha=storm+glow+dusk;
+      const channel=(a,b,c)=>Math.round((a*dusk+b*glow+c*storm)/alpha);
+      const evening=sunset>morning;
+      ctx.fillStyle="rgb("+channel(35,evening?237:155,54)+","+channel(48,evening?151:227,78)+","+channel(79,evening?92:207,91)+")";
+      ctx.globalAlpha=alpha;ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
       ctx.restore();
     }
     if(wet>.025){

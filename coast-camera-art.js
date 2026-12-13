@@ -433,7 +433,7 @@
     for(const u of [-4.59,-2.10,.58,4.60])box(g,u,1.57,.07,.085,.86,.12,c.cream);
     workshop(g,true);negatives(g,true);
   }
-  const region={x:148.15,z:14.75,w:12.65,d:17.5},maps=[];
+  const region={x:148.15,z:14.75,w:12.65,d:17.5},maps=window.BayPlanArt?.camera||[];
   const leanX=.455,leanZ=.245;
   function paintedPlate(cut){
     const state=Number(cut);if(maps[state]!==undefined)return maps[state];

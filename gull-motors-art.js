@@ -514,7 +514,7 @@
     box(g,45.47,.77,48.45,.64,1.13,5.54,c.teal);box(g,45.47,1.37,48.45,.73,.075,5.70,c.wood);
     roadside(g,true);
   }
-  const plan={x:42.36,z:23.68,w:23.34,d:32.09},shearX=-.355,shearZ=.225,tiles=[];
+  const plan={x:42.36,z:23.68,w:23.34,d:32.09},shearX=-.355,shearZ=.225,tiles=window.BayPlanArt?.gull||[];
   const projected=(x,y,z)=>[x+shearX*y,z+shearZ*y];
   function tile(isCut){
     const k=Number(isCut);if(tiles[k]!==undefined)return tiles[k];
