@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        launch: [settings, button, pause]
+        launch: [retain, light, simple, headless, compact, software, plain, noMenu]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 4b12966bfc95b0856404d361efa3dc83a700d553
+          ref: 94b7b9501197e621d11e66fadc724513c10d32b6
           path: previous
           persist-credentials: false
       - name: Probe repeated pauses in isolated browsers
@@ -37,9 +37,10 @@ jobs:
           mkdir candidate
           cp baseline-release/{index.html,sundown.js} candidate/
           order="previous candidate"
-          if [[ "$LAUNCH" == button || "$LAUNCH" == pause ]]; then order="candidate previous"; fi
+          if [[ "$LAUNCH" == simple || "$LAUNCH" == headless || "$LAUNCH" == plain || "$LAUNCH" == compact ]]; then order="candidate previous"; fi
           for build in $order; do
             cp "$build"/{index.html,sundown.js} baseline-release/
+            if [[ "$build" == previous ]]; then echo base > .github/benchmarks/resume-mode; else echo "$LAUNCH" > .github/benchmarks/resume-mode; fi
             echo "PERF measuring $build"
             python3 .github/benchmarks/chromebook-runner.py street public
           done
