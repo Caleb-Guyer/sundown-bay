@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        method: [control, compact]
+        method: [tight, closer]
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
@@ -21,6 +21,10 @@ jobs:
           node .github/playtests/live.cjs overhead --compare-drive --${{ matrix.method }}
   budget:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        radius: [0.52, 0.66]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -34,4 +38,6 @@ jobs:
       - run: |
           lscpu | grep 'Model name'
           cp timing-reference/.github/benchmarks/frame-windows.cjs .github/benchmarks/
+          sed -i 's/let span=73+25\*cameraRig.carBlend/let span=${{ matrix.radius }}*(73+25*cameraRig.carBlend)/' game.js
+          python3 build_bundle.py
           python3 timing-reference/.github/benchmarks/chromebook-runner.py overhead candidate

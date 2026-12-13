@@ -73,7 +73,7 @@ module.exports=async({js,tap,waitFor,mode,send})=>{
     window.drawBayMap=function(c,s){
       if(s.mode!=="street")return main(c,s);
       const start=performance.now();
-      if(${process.argv.includes("--compact")})s.scale*=1.65;
+      s.scale*=${process.argv.includes("--tight")?2.6:2};
       if(${process.argv.includes("--staged")}){
         if(stage.width!==c.canvas.width||stage.height!==c.canvas.height){stage.width=c.canvas.width;stage.height=c.canvas.height}
         main(g,s);c.drawImage(stage,0,0);
