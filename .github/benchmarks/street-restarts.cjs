@@ -4,38 +4,29 @@ module.exports=async function probe({js,tap,waitFor}){
   const delay=ms=>new Promise(r=>setTimeout(r,ms));
   await js(`
     const rp={mode:'',runs:[],init:performance.now(),base:[v.x,v.z]};
-    const panel=document.getElementById('panel');
+    const resumePanel=document.getElementById('panel');
     function collect(src){
       if(!rp.armed)return;
       rp.armed=false;rp.active={start:performance.now(),src,h:[v.x,v.z],ticks:[],wall:[],cpu:[]};
       rp.runs.push(rp.active);
-      if(rp.go)dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));
+      requestAnimationFrame(observe);
     }
     addEventListener('keydown',e=>{if(e.code==='Escape')collect('key');},true);
     addEventListener('click',e=>{if(e.target.closest('.resume-game,#start-frame-check'))collect('click');},true);
-    const paint=BayStreetRaster.prototype.present;
-    BayStreetRaster.prototype.present=function(...args){
-      const val=paint.apply(this,args);
+    function observe(stamp){
       const a=rp.active;
-      if(a&&!panel.hidden&&this===walkTest.view?.streetRaster){
+      if(a&&resumePanel.hidden){
         const t=performance.now();
-        a.ticks.push(document.timeline.currentTime-a.start);a.wall.push(t-a.start);
-        a.fit=walkTest.view.frameFit||1;
+        a.ticks.push(stamp-a.start);a.wall.push(t-a.start);
+        a.fit=Number(document.getElementById("game").style.getPropertyValue('--street-fit'))||1;
         if(!a.next&&!a.nextAsked){a.nextAsked=true;requestAnimationFrame(()=>a.next=performance.now()-a.start);}
-        if(t-a.start>=2750){
+        if(t-a.start>=1900+(a.press||0)){
           dispatchEvent(new KeyboardEvent('keyup',{code:'KeyW'}));
           a.metres=Math.hypot(v.x-a.h[0],v.z-a.h[1]);rp.active=null;
         }
       }
-      return val;
-    };
-    if(!window.walkTest)window.walkTest={};
-    const baseBegin=BayView.prototype.begin;
-    BayView.prototype.begin=function(...args){
-      const r=baseBegin.apply(this,args);
-      if(this.rasterActive&&this.rasterDisplayed)walkTest.view=this;
-      return r;
-    };
+      if(rp.active)requestAnimationFrame(observe);
+    }
     true`);
   const modes=['settings','pause','button','settings','pause','button','pause','settings'];
   if(['pause','button','direct'].includes(mode))modes[0]=mode;
@@ -56,10 +47,11 @@ module.exports=async function probe({js,tap,waitFor}){
     else if(m==="button")await js("document.querySelector('.resume-game').click()");
     else if(m==="direct")await js("collect('plain')");
     else await require('../playtests/frame-check.cjs')({js,waitFor});
-    await waitFor("panel.hidden&&!rp.armed",5000);
+    await waitFor("resumePanel.hidden&&!rp.armed",5000);
     if(mode==='coast'&&!i)await delay(1250);
     await js("rp.active.press=Math.round(performance.now()-rp.active.start);dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));true");
-    await waitFor("!rp.active",6000);
+    try{await waitFor("!rp.active",6000);}catch(error){
+      console.log("PERF state",await js("JSON.stringify([rp.active?.ticks.length,resumePanel.hidden,resumePanel.innerText.slice(0,100),v.x,v.z])"));throw error;}
     const a=await js("rp.runs.at(-1)");
     const gaps=arr=>arr.slice(1).map((v,j)=>[Math.round(v-arr[j]),Math.round(arr[j])]).sort((a,b)=>b[0]-a[0]);
     console.log('PERF resume',mode,i,m,JSON.stringify({start:Math.round(a.start),first:Math.round(a.wall[0]),press:a.press,next:Math.round(a.next),metres:+a.metres.toFixed(1),fit:a.fit,n:a.wall.length,worst:gaps(a.ticks).slice(0,3),wall:gaps(a.wall)[0]}));
