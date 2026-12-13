@@ -19,3 +19,21 @@ if variant in ('walk','idle'):
 else:
     code='module.exports=c=>require("./drive.cjs")(c);'
 (dest/'chromebook.cjs').write_text(code)
+root=Path("baseline-release")
+css={
+'radar':'#miniButton',
+'speed':'#speed',
+'hud':'#hud',
+'car':'.vehicle',
+'scene':'#sceneFrame',
+}
+with (root/'style.css').open('a') as f:
+    if variant in css:f.write('\n#game '+css[variant]+'{visibility:hidden!important}\n')
+    if variant=='shadow':f.write('\n#hud *{text-shadow:none!important;box-shadow:none!important}\n')
+if variant=='north':
+    edit(dest/'drive.cjs','BayCoastCup.sample(38,1.7)','BayCoastCup.sample(60,1.7)')
+if variant=='stage':
+    edit(dest/'drive.cjs','await waitFor("stageDrive(pair.map,v)",20000);','await new Promise(r=>setTimeout(r,200));')
+if variant=='ink':
+    edit(root/'game.js','    drawBayMap(c.getContext("2d"),state);\n  }\n  function atlasFrame','    drawBayMap(c.getContext("2d"),state);\n  }\n  function atlasFrame')
+    with (root/'style.css').open('a') as f:f.write('\n#hud .radar canvas{border-radius:0!important}\n')

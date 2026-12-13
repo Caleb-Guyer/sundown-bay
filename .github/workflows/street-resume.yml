@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        launch: [settings, pause, button, wait, delay, direct, walk, learned, coast]
+        launch: [control, radar, speed, hud, car, stage, north, shadow, ink, scene]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,4 +29,5 @@ jobs:
           cp baseline-release/.github/playtests/{frame-check,coast-driver}.cjs .github/playtests/
           cp baseline-release/.github/benchmarks/{drive,street-restarts}.cjs .github/benchmarks/
           python3 baseline-release/.github/benchmarks/install-resume.py "$LAUNCH"
+          python3 baseline-release/build_bundle.py
           python3 .github/benchmarks/chromebook-runner.py street public

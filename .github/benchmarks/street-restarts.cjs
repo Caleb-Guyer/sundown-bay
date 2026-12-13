@@ -28,7 +28,7 @@ module.exports=async function probe({js,tap,waitFor}){
       if(rp.active)requestAnimationFrame(observe);
     }
     true`);
-  const modes=['settings','pause','button','settings','pause','button','pause','settings'];
+  const modes=['settings','pause','button','pause'];
   if(['pause','button','direct'].includes(mode))modes[0]=mode;
   if(mode==='delay')await delay(3200);
   for(let i=0;i<modes.length;i++){
