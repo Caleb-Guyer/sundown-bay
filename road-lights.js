@@ -50,13 +50,14 @@
       this.clip=null;this.firstCol=this.firstRow=0;this.endCol=this.endRow=size;
       this.canvasVersion=-1;this.stops=new Float32Array(rays+1);this.glare=new WeakMap();
     }
-    update(t,focus,own,cars,patrol,light,wet,bus,renderField=true,bounds=null){
+    update(t,focus,own,cars,patrol,light,wet,bus,renderField=true,bounds=null,lowDetail=false){
+      const compact=!!(lowDetail&&renderField&&bounds);
       const clip=this.clip;
       const covered=bounds&&clip?Math.abs(bounds.x-clip.x)+bounds.rx<=clip.rx&&
         Math.abs(bounds.z-clip.z)+bounds.rz<=clip.rz:!bounds&&!clip;
-      if(covered&&t>=this.last&&t-this.last<(Math.abs(own?.speed||0)>8?.045:.075)&&own===this.driver&&!!own?.mainBeam===this.high&&this.renderField===renderField)return;
+      if(this.compact===compact&&covered&&t>=this.last&&t-this.last<(Math.abs(own?.speed||0)>8?.045:.075)&&own===this.driver&&!!own?.mainBeam===this.high&&this.renderField===renderField)return;
       const dt=clamp(t-this.last,0,.16);
-      this.last=t;this.driver=own;this.high=!!own?.mainBeam;this.renderField=renderField;
+      this.last=t;this.driver=own;this.high=!!own?.mainBeam;this.renderField=renderField;this.compact=compact;
       // Keep a few metres around this frame for small moves between light updates.
       this.clip=bounds?{x:bounds.x,z:bounds.z,rx:bounds.rx+4,rz:bounds.rz+4}:null;
       const checkGlare=this.high&&light>.16;
@@ -78,6 +79,7 @@
       this.endCol=area?clamp(Math.ceil((area.x+area.rx-this.left)/metres),0,size):size;
       this.firstRow=area?clamp(Math.floor((this.north-area.z-area.rz)/metres),0,size):0;
       this.endRow=area?clamp(Math.ceil((this.north-area.z+area.rz)/metres),0,size):size;
+      this.inkLeft=this.inkTop=size;this.inkRight=this.inkBottom=0;
       const blocks=this.buildings.filter(b=>Math.abs(b.x-focus.x)<92+b.w&&Math.abs(b.z-focus.z)<92+b.d);
       const sources=[];
       let lampCount=0;
@@ -97,7 +99,11 @@
         const v=body.car,primary=v===own;
         const approaching=checkGlare&&!primary&&body.lamps&&v.path;
         if(!renderField&&!approaching)continue;
-        const obstacles=blocks.filter(b=>b!==body&&Math.abs(b.x-body.x)<58+b.r&&Math.abs(b.z-body.z)<58+b.r);
+        // A dipped beam extends at most 27 m plus the bumper and its
+        // spread. A high beam or a driver's glare check still needs full reach.
+        const reach=compact&&!approaching&&!(primary&&this.high)&&!flashing(v,t)?Math.min(58,body.r+29):58;
+        if(reach<58&&(Math.abs(v.x-area.x)>area.rx+reach+1||Math.abs(v.z-area.z)>area.rz+reach+1))continue;
+        const obstacles=blocks.filter(b=>b!==body&&Math.abs(b.x-body.x)<reach+b.r&&Math.abs(b.z-body.z)<reach+b.r);
         if(approaching)this.askToDip(v,own,t,dt,obstacles);
         if(!renderField)continue;
         if(body.signal){
@@ -116,7 +122,7 @@
           // The dipped passenger lamp picks up a little more of the right shoulder.
           const yaw=v.yaw+side*(main?.019:.037)+(main?0:.027);
           this.paint(x,z,Math.sin(yaw),Math.cos(yaw),length*(side<0&&!main?.88:1),spread,
-            main?[124,134,137]:[106,94,71],level,obstacles);
+            main?[124,134,137]:[106,94,71],level,obstacles,!primary&&!main);
         }
         const reverse=v.reversing||v.speed<-.45,brake=clamp(Math.max(v.brakes||0,v.handbrake||0),0,1);
         const tailGain=(.24+.76*brake)*(1+.38*wet);
@@ -124,7 +130,7 @@
           const u=side*body.w*.8,n=-body.d+.03;
           const x=v.x+n*body.s+u*body.c,z=v.z+n*body.c-u*body.s;
           this.paint(x,z,-body.s,-body.c,(reverse?6:2+3*brake)*(1+.65*wet),.28,
-            reverse?[120,128,122]:[145,22,13],level*(reverse?.91:tailGain),obstacles);
+            reverse?[120,128,122]:[145,22,13],level*(reverse?.91:tailGain),obstacles,!primary);
         }
       }
       if(renderField)this.version++;
@@ -145,7 +151,7 @@
       if(glare.exposure>.48&&t-glare.asked>18){v.headlightFlash=t;glare.asked=t;}
       this.glare.set(v,glare);
     }
-    paint(x,z,s,c,length,slope,rgb,gain,blocks){
+    paint(x,z,s,c,length,slope,rgb,gain,blocks,traffic=false){
       const half=length*slope+.45,tipX=x+s*length,tipZ=z+c*length;
       const minX=Math.max(this.firstCol,Math.floor((Math.min(x-.5,tipX-half*Math.abs(c))-this.left)/metres));
       const maxX=Math.min(this.endCol,Math.ceil((Math.max(x+.5,tipX+half*Math.abs(c))-this.left)/metres));
@@ -154,17 +160,37 @@
       // Start the visibility fan a little behind the lens so it has width at the bumper.
       const offset=.45/slope,ox=x-s*offset,oz=z-c*offset,full=length+offset,stops=this.stops;
       if(minX>=maxX||minY>=maxY)return;
-      stops.fill(full);
+      let fan=rays;
+      if(this.compact){
+        if(minX<this.inkLeft)this.inkLeft=minX;if(maxX>this.inkRight)this.inkRight=maxX;
+        if(minY<this.inkTop)this.inkTop=minY;if(maxY>this.inkBottom)this.inkBottom=maxY;
+        // Reduce only distant traffic's angular samples. Preserve the texture
+        // resolution, both player beams, flashers and anything reaching the
+        // central 30 m around the camera subject.
+        const near=size/2-20,far=size/2+20;
+        if(traffic&&(maxX<near||maxY<near||minX>far||minY>far))fan=length<11?8:16;
+      }
+      const factor=fan*.5/slope,diagonal=Math.sqrt(1+slope*slope);
+      stops.fill(full,0,fan+1);
       for(const b of blocks){
         const bx=b.x-ox,bz=b.z-oz,along=bx*s+bz*c,side=bx*c-bz*s;
         if(along+b.r<=0||along-b.r>full||Math.abs(side)>Math.max(0,along)*slope+b.r*(1+slope))continue;
         // Any ray that can hit the box must pass its bounding circle. Along
         // that ray, |side - along * angle| <= radius * sqrt(1 + angle²).
-        const reach=b.r*Math.sqrt(1+slope*slope),factor=rays*.5/slope;
-        const first=along>0?Math.max(0,Math.ceil((side-reach)/along*factor+rays*.5-1e-7)):0;
-        const last=along>0?Math.min(rays,Math.floor((side+reach)/along*factor+rays*.5+1e-7)):rays;
+        let reach=b.r*diagonal;
+        if(this.compact){
+          // A long wall almost parallel to the beam can fill its bounding
+          // circle yet touch none of its rays. Test the box's projected span.
+          const across=Math.abs(s*b.c-c*b.s),ahead=Math.abs(c*b.c+s*b.s);
+          const depth=b.w*across+b.d*ahead,width=b.w*ahead+b.d*across;
+          if(along+depth<0||along-depth>full||Math.abs(side)>width+(along+depth)*slope)continue;
+          reach=Math.min(reach,width+depth*slope);
+        }
+        const first=along>0?Math.max(0,Math.ceil((side-reach)/along*factor+fan*.5-1e-7)):0;
+        const last=along>0?Math.min(fan,Math.floor((side+reach)/along*factor+fan*.5+1e-7)):fan;
         for(let i=first;i<=last;i++){
-          const angle=(2*i/rays-1)*slope;
+          if(stops[i]<along-b.r)continue;
+          const angle=(2*i/fan-1)*slope;
           stops[i]=hit(b,ox,oz,s+c*angle,c-s*angle,stops[i]);
         }
       }
@@ -186,23 +212,29 @@
         let f=dx*s+dz*c,u=dx*c-dz*s;
         for(let px=first;px<endX;px++,f+=metres*s,u+=metres*c){
           if(f<0||f>=length)continue;
-          const ratio=u/((f+offset)*slope);
-          if(Math.abs(ratio)>=1)continue;
-          const pos=(ratio+1)*rays*.5,i=Math.floor(pos),end=stops[i]+(stops[i+1]-stops[i])*(pos-i);
+          const width=(f+offset)*slope;
+          if(u<=-width||u>=width)continue;
+          const ratio=u/width,pos=(ratio+1)*fan*.5,i=pos|0;
+          const end=stops[i]+(stops[i+1]-stops[i])*(pos-i);
           if(f+offset>=end)continue;
-          const core=1-smooth((Math.abs(ratio)-.23)/.77),fade=1-smooth((f/length-.22)/.78);
-          const amount=gain*core*fade*clamp((end-f-offset)/1.1,0,1);
+          const core=1-smooth(((ratio<0?-ratio:ratio)-.23)/.77),fade=1-smooth((f/length-.22)/.78);
+          const edge=end-f-offset,amount=gain*core*fade*(edge<1.1?edge/1.1:1);
           const p=(py*size+px)*4;
           this.pixels[p]+=rgb[0]*amount;this.pixels[p+1]+=rgb[1]*amount;this.pixels[p+2]+=rgb[2]*amount;
         }
       }
     }
     drawMap(ctx,px,py,scale){
-      const x=this.firstCol,y=this.firstRow,w=this.endCol-x,h=this.endRow-y;
+      // Keep a dark texel around the light for bilinear sampling. The rest of
+      // the unlit field is neutral under additive blending.
+      const x=this.compact?Math.max(this.firstCol,this.inkLeft-1):this.firstCol;
+      const y=this.compact?Math.max(this.firstRow,this.inkTop-1):this.firstRow;
+      const w=(this.compact?Math.min(this.endCol,this.inkRight+1):this.endCol)-x;
+      const h=(this.compact?Math.min(this.endRow,this.inkBottom+1):this.endRow)-y;
       if(!this.enabled||w<=0||h<=0)return;
       if(!this.canvas){
         this.canvas=document.createElement("canvas");this.canvas.width=this.canvas.height=size;
-        this.context=this.canvas.getContext("2d",{alpha:false});
+        this.context=this.canvas.getContext("2d",{alpha:false,willReadFrequently:true});
         this.image=new ImageData(this.pixels,size,size);
       }
       if(this.canvasVersion!==this.version){

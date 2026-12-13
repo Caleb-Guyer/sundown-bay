@@ -8826,13 +8826,14 @@
       this.clip=null;this.firstCol=this.firstRow=0;this.endCol=this.endRow=size;
       this.canvasVersion=-1;this.stops=new Float32Array(rays+1);this.glare=new WeakMap();
     }
-    update(t,focus,own,cars,patrol,light,wet,bus,renderField=true,bounds=null){
+    update(t,focus,own,cars,patrol,light,wet,bus,renderField=true,bounds=null,lowDetail=false){
+      const compact=!!(lowDetail&&renderField&&bounds);
       const clip=this.clip;
       const covered=bounds&&clip?Math.abs(bounds.x-clip.x)+bounds.rx<=clip.rx&&
         Math.abs(bounds.z-clip.z)+bounds.rz<=clip.rz:!bounds&&!clip;
-      if(covered&&t>=this.last&&t-this.last<(Math.abs(own?.speed||0)>8?.045:.075)&&own===this.driver&&!!own?.mainBeam===this.high&&this.renderField===renderField)return;
+      if(this.compact===compact&&covered&&t>=this.last&&t-this.last<(Math.abs(own?.speed||0)>8?.045:.075)&&own===this.driver&&!!own?.mainBeam===this.high&&this.renderField===renderField)return;
       const dt=clamp(t-this.last,0,.16);
-      this.last=t;this.driver=own;this.high=!!own?.mainBeam;this.renderField=renderField;
+      this.last=t;this.driver=own;this.high=!!own?.mainBeam;this.renderField=renderField;this.compact=compact;
       // Keep a few metres around this frame for small moves between light updates.
       this.clip=bounds?{x:bounds.x,z:bounds.z,rx:bounds.rx+4,rz:bounds.rz+4}:null;
       const checkGlare=this.high&&light>.16;
@@ -8854,6 +8855,7 @@
       this.endCol=area?clamp(Math.ceil((area.x+area.rx-this.left)/metres),0,size):size;
       this.firstRow=area?clamp(Math.floor((this.north-area.z-area.rz)/metres),0,size):0;
       this.endRow=area?clamp(Math.ceil((this.north-area.z+area.rz)/metres),0,size):size;
+      this.inkLeft=this.inkTop=size;this.inkRight=this.inkBottom=0;
       const blocks=this.buildings.filter(b=>Math.abs(b.x-focus.x)<92+b.w&&Math.abs(b.z-focus.z)<92+b.d);
       const sources=[];
       let lampCount=0;
@@ -8873,7 +8875,11 @@
         const v=body.car,primary=v===own;
         const approaching=checkGlare&&!primary&&body.lamps&&v.path;
         if(!renderField&&!approaching)continue;
-        const obstacles=blocks.filter(b=>b!==body&&Math.abs(b.x-body.x)<58+b.r&&Math.abs(b.z-body.z)<58+b.r);
+        // A dipped beam extends at most 27 m plus the bumper and its
+        // spread. A high beam or a driver's glare check still needs full reach.
+        const reach=compact&&!approaching&&!(primary&&this.high)&&!flashing(v,t)?Math.min(58,body.r+29):58;
+        if(reach<58&&(Math.abs(v.x-area.x)>area.rx+reach+1||Math.abs(v.z-area.z)>area.rz+reach+1))continue;
+        const obstacles=blocks.filter(b=>b!==body&&Math.abs(b.x-body.x)<reach+b.r&&Math.abs(b.z-body.z)<reach+b.r);
         if(approaching)this.askToDip(v,own,t,dt,obstacles);
         if(!renderField)continue;
         if(body.signal){
@@ -8892,7 +8898,7 @@
           // The dipped passenger lamp picks up a little more of the right shoulder.
           const yaw=v.yaw+side*(main?.019:.037)+(main?0:.027);
           this.paint(x,z,Math.sin(yaw),Math.cos(yaw),length*(side<0&&!main?.88:1),spread,
-            main?[124,134,137]:[106,94,71],level,obstacles);
+            main?[124,134,137]:[106,94,71],level,obstacles,!primary&&!main);
         }
         const reverse=v.reversing||v.speed<-.45,brake=clamp(Math.max(v.brakes||0,v.handbrake||0),0,1);
         const tailGain=(.24+.76*brake)*(1+.38*wet);
@@ -8900,7 +8906,7 @@
           const u=side*body.w*.8,n=-body.d+.03;
           const x=v.x+n*body.s+u*body.c,z=v.z+n*body.c-u*body.s;
           this.paint(x,z,-body.s,-body.c,(reverse?6:2+3*brake)*(1+.65*wet),.28,
-            reverse?[120,128,122]:[145,22,13],level*(reverse?.91:tailGain),obstacles);
+            reverse?[120,128,122]:[145,22,13],level*(reverse?.91:tailGain),obstacles,!primary);
         }
       }
       if(renderField)this.version++;
@@ -8921,7 +8927,7 @@
       if(glare.exposure>.48&&t-glare.asked>18){v.headlightFlash=t;glare.asked=t;}
       this.glare.set(v,glare);
     }
-    paint(x,z,s,c,length,slope,rgb,gain,blocks){
+    paint(x,z,s,c,length,slope,rgb,gain,blocks,traffic=false){
       const half=length*slope+.45,tipX=x+s*length,tipZ=z+c*length;
       const minX=Math.max(this.firstCol,Math.floor((Math.min(x-.5,tipX-half*Math.abs(c))-this.left)/metres));
       const maxX=Math.min(this.endCol,Math.ceil((Math.max(x+.5,tipX+half*Math.abs(c))-this.left)/metres));
@@ -8930,17 +8936,37 @@
       // Start the visibility fan a little behind the lens so it has width at the bumper.
       const offset=.45/slope,ox=x-s*offset,oz=z-c*offset,full=length+offset,stops=this.stops;
       if(minX>=maxX||minY>=maxY)return;
-      stops.fill(full);
+      let fan=rays;
+      if(this.compact){
+        if(minX<this.inkLeft)this.inkLeft=minX;if(maxX>this.inkRight)this.inkRight=maxX;
+        if(minY<this.inkTop)this.inkTop=minY;if(maxY>this.inkBottom)this.inkBottom=maxY;
+        // Reduce only distant traffic's angular samples. Preserve the texture
+        // resolution, both player beams, flashers and anything reaching the
+        // central 30 m around the camera subject.
+        const near=size/2-20,far=size/2+20;
+        if(traffic&&(maxX<near||maxY<near||minX>far||minY>far))fan=length<11?8:16;
+      }
+      const factor=fan*.5/slope,diagonal=Math.sqrt(1+slope*slope);
+      stops.fill(full,0,fan+1);
       for(const b of blocks){
         const bx=b.x-ox,bz=b.z-oz,along=bx*s+bz*c,side=bx*c-bz*s;
         if(along+b.r<=0||along-b.r>full||Math.abs(side)>Math.max(0,along)*slope+b.r*(1+slope))continue;
         // Any ray that can hit the box must pass its bounding circle. Along
         // that ray, |side - along * angle| <= radius * sqrt(1 + angle²).
-        const reach=b.r*Math.sqrt(1+slope*slope),factor=rays*.5/slope;
-        const first=along>0?Math.max(0,Math.ceil((side-reach)/along*factor+rays*.5-1e-7)):0;
-        const last=along>0?Math.min(rays,Math.floor((side+reach)/along*factor+rays*.5+1e-7)):rays;
+        let reach=b.r*diagonal;
+        if(this.compact){
+          // A long wall almost parallel to the beam can fill its bounding
+          // circle yet touch none of its rays. Test the box's projected span.
+          const across=Math.abs(s*b.c-c*b.s),ahead=Math.abs(c*b.c+s*b.s);
+          const depth=b.w*across+b.d*ahead,width=b.w*ahead+b.d*across;
+          if(along+depth<0||along-depth>full||Math.abs(side)>width+(along+depth)*slope)continue;
+          reach=Math.min(reach,width+depth*slope);
+        }
+        const first=along>0?Math.max(0,Math.ceil((side-reach)/along*factor+fan*.5-1e-7)):0;
+        const last=along>0?Math.min(fan,Math.floor((side+reach)/along*factor+fan*.5+1e-7)):fan;
         for(let i=first;i<=last;i++){
-          const angle=(2*i/rays-1)*slope;
+          if(stops[i]<along-b.r)continue;
+          const angle=(2*i/fan-1)*slope;
           stops[i]=hit(b,ox,oz,s+c*angle,c-s*angle,stops[i]);
         }
       }
@@ -8962,23 +8988,29 @@
         let f=dx*s+dz*c,u=dx*c-dz*s;
         for(let px=first;px<endX;px++,f+=metres*s,u+=metres*c){
           if(f<0||f>=length)continue;
-          const ratio=u/((f+offset)*slope);
-          if(Math.abs(ratio)>=1)continue;
-          const pos=(ratio+1)*rays*.5,i=Math.floor(pos),end=stops[i]+(stops[i+1]-stops[i])*(pos-i);
+          const width=(f+offset)*slope;
+          if(u<=-width||u>=width)continue;
+          const ratio=u/width,pos=(ratio+1)*fan*.5,i=pos|0;
+          const end=stops[i]+(stops[i+1]-stops[i])*(pos-i);
           if(f+offset>=end)continue;
-          const core=1-smooth((Math.abs(ratio)-.23)/.77),fade=1-smooth((f/length-.22)/.78);
-          const amount=gain*core*fade*clamp((end-f-offset)/1.1,0,1);
+          const core=1-smooth(((ratio<0?-ratio:ratio)-.23)/.77),fade=1-smooth((f/length-.22)/.78);
+          const edge=end-f-offset,amount=gain*core*fade*(edge<1.1?edge/1.1:1);
           const p=(py*size+px)*4;
           this.pixels[p]+=rgb[0]*amount;this.pixels[p+1]+=rgb[1]*amount;this.pixels[p+2]+=rgb[2]*amount;
         }
       }
     }
     drawMap(ctx,px,py,scale){
-      const x=this.firstCol,y=this.firstRow,w=this.endCol-x,h=this.endRow-y;
+      // Keep a dark texel around the light for bilinear sampling. The rest of
+      // the unlit field is neutral under additive blending.
+      const x=this.compact?Math.max(this.firstCol,this.inkLeft-1):this.firstCol;
+      const y=this.compact?Math.max(this.firstRow,this.inkTop-1):this.firstRow;
+      const w=(this.compact?Math.min(this.endCol,this.inkRight+1):this.endCol)-x;
+      const h=(this.compact?Math.min(this.endRow,this.inkBottom+1):this.endRow)-y;
       if(!this.enabled||w<=0||h<=0)return;
       if(!this.canvas){
         this.canvas=document.createElement("canvas");this.canvas.width=this.canvas.height=size;
-        this.context=this.canvas.getContext("2d",{alpha:false});
+        this.context=this.canvas.getContext("2d",{alpha:false,willReadFrequently:true});
         this.image=new ImageData(this.pixels,size,size);
       }
       if(this.canvasVersion!==this.version){
@@ -21796,12 +21828,15 @@ window.buildBayCity = function buildBayCity(g,water) {
   const shadowBuildings=new WeakMap();
   const streetGround=new WeakMap();
   function groundPatch(opt,base,roofs,rx,rz){
-    if(!base||!roofs||!opt.weather||rx>95||rz>95)return null;
+    if(!base||!roofs||!opt.weather||rx>128||rz>128)return null;
     let light=opt.weather.sun,opacity=light.strength*(1-.88*opt.weather.rain)*(1-opt.dusk);
     const key=opacity<.012?"unlit":Math.round(light.dx*13)+"/"+Math.round(light.dz*13)+"/"+Math.round(opacity*30);
     // The painted streets have 3.5 texels per metre. Reserve extra density for
     // close shots where the sharp edges of the cast shadows are also visible.
-    const density=opt.scale>16?8:4;
+    // A wide, rotating drive used to fall off the edge of the cache at 95 m.
+    // Keep both sides of the turn on the same square sheet. At driving zoom
+    // three texels per metre resolve the lane markings without a giant copy.
+    const density=opt.scale>16?8:opt.scale<=4?3:4;
     const signals=opt.scale<=8?opt.signals:null;
     let patch=streetGround.get(opt.solids);
     if(patch?.key===key){light=patch.light;opacity=patch.opacity;}
@@ -21809,7 +21844,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       opt.cx+rx<=patch.right&&opt.cz-rz>=patch.bottom)return patch;
     // Centre the backing sheet on a city block. Turning a corner or moving
     // a few metres keeps sampling the same sheet at the actual camera pose.
-    const block=32,halfX=(Math.ceil(rx/block)+1)*block,halfZ=(Math.ceil(rz/block)+1)*block;
+    const block=32,side=density<=4?Math.min(144,Math.ceil(Math.max(rx,rz)/block)*block+block):0;
+    const halfX=side||(Math.ceil(rx/block)+1)*block,halfZ=side||(Math.ceil(rz/block)+1)*block;
     const centerX=Math.round(opt.cx/block)*block,centerZ=Math.round(opt.cz/block)*block;
     const left=centerX-halfX,right=centerX+halfX,top=centerZ+halfZ,bottom=centerZ-halfZ;
     const w=(right-left)*density,h=(top-bottom)*density;
@@ -22036,7 +22072,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     // The flash, damage, steer and door poses still come from this exact car.
     // At dashboard-map scale only an unchanged body can use the shared print.
     if(!lowDetail||s<2||s>16||!printKinds.has(v.kind)||v.damage||v.hydraulic||v.flatSide||
-      v.doorAngle||v.passengerDoor||v.revueDoor||v.rearDoors?.[-1]||v.rearDoors?.[1]||movingLamps&&!separateLamps||Math.abs(v.steer||0)>.0001||BayStreetReactions.hornPulse(v,t)){
+      v.doorAngle||v.passengerDoor||v.revueDoor||v.rearDoors?.[-1]||v.rearDoors?.[1]||movingLamps&&!separateLamps||
+      Math.abs(v.steer||0)*s*.36>.42||BayStreetReactions.hornPulse(v,t)){
       carSprite(c,v,x,y,s,t);BayStreetCars.map(c,v,x,y,s,t);return false;
     }
     // Registry lenses appear at 2.2 px/m, coachwork changes at 3.5, and mirrors and plates at 4.
@@ -22066,6 +22103,30 @@ window.buildBayCity = function buildBayCity(g,water) {
     return true;
   }
   window.BayMapTraffic={draw:drawTraffic};
+  // The boardwalk characters have full articulated performances. At city
+  // zoom their entire pose covers a few pixels. Sample their local pose at
+  // 10 Hz, stagger the work and still project the live position every frame.
+  // Mounts, transfers and customer interactions always use the live artist.
+  const smallFigures=new WeakMap();
+  let posePhase=0;
+  function smallFigure(c,actor,x,y,s,t,paint,group){
+    let rec=smallFigures.get(actor);
+    if(!rec){
+      const image=mapSurface(64,64),pen=image?.getContext("2d");
+      if(!pen)return false;
+      pen.lineJoin="round";
+      rec={image,pen,phase:(posePhase++%11)/11};smallFigures.set(actor,rec);
+    }
+    const frame=t===null?null:Math.floor(t*10+rec.phase);
+    if(rec.frame!==frame||rec.yaw!==actor.yaw||rec.paint!==paint){
+      const pen=rec.pen;
+      pen.clearRect(0,0,64,64);
+      paint(pen,actor,32,32,16,t??0,group);
+      rec.frame=frame;rec.yaw=actor.yaw;rec.paint=paint;
+    }
+    c.drawImage(rec.image,x-2*s,y-2*s,4*s,4*s);
+    return true;
+  }
   function rearCabinMap(c,v,x,y,s,opt){
     if(v.kind!=="estate"||!opt.rearCabinPose||!v.rearImpact&&!v.rollover&&!v.wrecked?.inverted)return;
     const roll=v.rollover?.angle??(v.wrecked?.inverted?Math.PI:0),angle=Math.cos(roll);
@@ -22117,7 +22178,8 @@ window.buildBayCity = function buildBayCity(g,water) {
     const stride=p.stride||0;
     // At this scale one step between neighbouring drawings moves the shoe less than half a pixel.
     // Keep the hands tucked for the brief neutral part of the gait.
-    const pose=Math.abs(stride)<=.03?0:Math.sign(stride)*Math.max(1,Math.round(Math.abs(stride)*12));
+    const divisions=s<8?4:12;
+    const pose=Math.abs(stride)<=.03?0:Math.sign(stride)*Math.max(1,Math.round(Math.abs(stride)*divisions))*12/divisions;
     const key=(p.skin||"#c58b68")+"/"+(p.shirt||"#cb8a78")+"/"+(p.cap||p.hair||"")+"/"+pose;
     let print=peoplePrints.get(key);
     if(!print){
@@ -22513,6 +22575,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     const w=ctx.canvas.width,h=ctx.canvas.height,s=opt.scale;
     if(!(w>0 && h>0 && s>0)) return;
     const street=opt.mode==="street",radar=opt.mode==="radar",atlas=opt.mode==="atlas";
+    const small=street&&opt.lowDetail&&s<=8;
     const p=street?palette.street:palette.chart,t=opt.elapsed||0;
     const streetTime=Number.isFinite(opt.time)?opt.time:t;
     const solids=opt.solids||empty, cars=opt.cars||empty;
@@ -23084,7 +23147,11 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(opt.boardwalk)BayBoardwalkArt.map(ctx,opt,px,py,s,visible);
     if(opt.cycles)for(const b of [...opt.cycles.bikes,opt.cycles.javi]){
       const x=px(b.x),y=py(b.z);if(!visible(x,y,2*s+5*ui)||belowWardDeck?.(b))continue;
-      if(street){BayPedalArt.mapBike(ctx,b,x,y,s,streetTime);continue;}
+      if(street){
+        if(!small||b.rider||b.speed||b.air||b.down||b.steer||!smallFigure(ctx,b,x,y,s,null,BayPedalArt.mapBike))
+          BayPedalArt.mapBike(ctx,b,x,y,s,streetTime);
+        continue;
+      }
       if(opt.marina?.bayChart||b.rider)continue;
       ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.scale(ui,ui);
       ctx.fillStyle="#345452";ctx.fillRect(-5.5,-3.7,11,7.4);ctx.lineWidth=.9;ctx.strokeStyle="#f4d69f";
@@ -23230,9 +23297,13 @@ window.buildBayCity = function buildBayCity(g,water) {
         if(player.driving&&opt.streetCar&&player.neighborPose)BayNeighborGestures.mapDriver(ctx,px,py,s,opt.streetCar,player.neighborPose,player.skin,player.shirt);
         for(const a of opt.motorists||empty)if(!a.down&&visible(px(a.x),py(a.z),4*s)){
           if(a.patrolDriver)BayOceanBeatArt.mapPerson(ctx,a,px,py,s,streetTime);
-          else BayMotorists.mapActor(ctx,a,px(a.x),py(a.z),s,streetTime,a===opt.valet?.staff?opt.valet.staffJob:null);
+          else if(!small||a.motion?.ride||a===opt.valet?.staff||!smallFigure(ctx,a,px(a.x),py(a.z),s,streetTime,BayMotorists.mapActor))
+            BayMotorists.mapActor(ctx,a,px(a.x),py(a.z),s,streetTime,a===opt.valet?.staff?opt.valet.staffJob:null);
         }
-        if(opt.band)for(const p of opt.band.performers)if(!p.down&&!(p===opt.band.june&&opt.band.local?.down)&&visible(px(p.x),py(p.z),3*s))BayBandPlayers.mapActor(ctx,p,px(p.x),py(p.z),s,streetTime,opt.band);
+        if(opt.band)for(const p of opt.band.performers)if(!p.down&&!(p===opt.band.june&&opt.band.local?.down)&&visible(px(p.x),py(p.z),3*s)){
+          if(!small||p.motion?.ride||opt.band.take||!smallFigure(ctx,p,px(p.x),py(p.z),s,streetTime,BayBandPlayers.mapActor,opt.band))
+            BayBandPlayers.mapActor(ctx,p,px(p.x),py(p.z),s,streetTime,opt.band);
+        }
         if(opt.cabService)for(const p of opt.cabService.people){
           if(!p.ride||p.seat<=.55||!visible(px(p.x),py(p.z)))continue;
           const rider=BayDriving.world(p.ride,bayCarLayout(p.ride.kind).seatX,.36);
@@ -45055,9 +45126,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     const [x,z,w,h]=bounds;
     if(!image){
       const density=32,width=Math.ceil(w*density),height=Math.ceil(h*density);
-      if(typeof OffscreenCanvas==="function")image=new OffscreenCanvas(width,height);
+      if(window.BayMapRaster)image=BayMapRaster.surface(width,height);
+      else if(typeof OffscreenCanvas==="function")image=new OffscreenCanvas(width,height);
       else {image=document.createElement("canvas");image.width=width;image.height=height;}
-      const ink=image.getContext("2d");if(!ink){painter(c,id,gate);return;}
+      const ink=image?.getContext("2d");if(!ink){painter(c,id,gate);return;}
       ink.setTransform(width/w,0,0,height/h,-x*width/w,-z*height/h);
       ink.lineJoin="round";ink.lineCap="round";painter(ink,id,gate);prints.set(key,image);
     }
@@ -45139,7 +45211,26 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(grouped)parkedRim={angle,lamps,pieces};
     return pieces;
   }
-  function streetMap(c,opt,px,py,s,visible,ride){
+  // At road scale the width of each spoke is less than a pixel. Paint one
+  // wheel face in its own plane and rotate it before projecting it into town.
+  // Cabins still hang level, following the exact seat position each frame.
+  const rimSheets=[];
+  function rollingFace(c,side,angle,night){
+    const lamps=night>.27?2:night>.18?1:0;
+    const face=rimSheets[lamps]??=BayMapSheet(-10.5,-10.5,21,21,12,g=>{
+      const at=(r,a)=>[-r*Math.cos(a),r*Math.sin(a)];
+      for(let i=0;i<24;i++){
+        const a=i*tau/24,b=a+tau/24;
+        if(i%2===0)wheelLine(g,at(1.13,a+.14),at(9.43,a),i%3===0?.15:.10,i%3===0?ivory:"#afaf96");
+        wheelLine(g,at(radius,a),at(radius,b),.295,red);
+        wheelLine(g,at(9.46,a),at(9.46,b),.14,salmon);
+        if(i%2===0||lamps)wheelDot(g,at(10.045,a),lamps===2?.19:.126,lamps===2?"#ffe39f":ivory);
+      }
+    });
+    c.save();c.transform(.33,.13,0,1,side*2.12+.33*centre.y,.13*centre.y);c.rotate(-angle);
+    face(c);c.restore();
+  }
+  function streetMap(c,opt,px,py,s,visible,ride,distant=false){
     if(!visible(px(centre.x),py(centre.z),19*s))return;
     const angle=ride.angle||0,open=clamp(ride.gateOpen||0,0,1),night=opt.weather?.night||opt.dusk||0;
     c.save();c.translate(px(centre.x),py(centre.z));c.scale(s,-s);c.lineCap="round";c.lineJoin="round";
@@ -45184,10 +45275,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     line(point(4.41,1.18,-11.8),point(4.41,1.18,11.8),.13,blue);
     box(2.94,-3.62,4.28,-2.02,1.23,iron);box(-4.14,-1.67,-3.77,-1.34,2.50,blue);
     for(const side of [-1,1])for(const end of [-1,1])box(side*3.81-.76,end*6.98-.87,side*3.81+.76,end*6.98+.87,.51,"#9d9d89");
-    const pieces=rimPieces(ride,angle,night,point,volume,rim,grouped);
-    // At road zoom, the sign lettering and gate rails take up less than a pixel.
-    // Stroke them at the final resolution so they keep their coverage as the camera moves.
-    const usePrints=grouped&&s>=10;
+    const usePrints=distant||grouped&&s>=10;
     function drawCrest(side){
       const at=point(side*2.99,centre.y,0);c.save();c.translate(...at);
       if(usePrints)partPrint(c,"crest"+side,crestSheet,crestPrint,side,0);else crestPrint(c,side);
@@ -45212,7 +45300,27 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
       if(night>.24)dot(P(1.55,1.74,0),.078,"#ffdc95");
     }
-    for(const e of pieces){
+    if(distant){
+      // A cabin passes behind the axle on its lower arc and in front on
+      // its upper arc. The close view still sorts each individual beam.
+      const arc=upper=>{
+        for(let i=0;i<8;i++){
+          const p=cabin(ride,i),z=p.z-centre.z;
+          if((p.y>centre.y)!==upper)continue;
+          line(point(-2.20,p.y,z),point(2.20,p.y,z),.16,iron);
+          drawCar(i,z,p.floor);
+        }
+      };
+      arc(false);
+      for(const side of [1,-1]){
+        for(const end of [-1,1])line(point(side*3.81,.53,end*6.98),point(side*2.48,centre.y,0),.48,blue);
+        rollingFace(c,side,angle,night);
+      }
+      line(point(-2.89,centre.y,0),point(2.89,centre.y,0),.47,ink);
+      drawCrest(1);drawCrest(-1);arc(true);
+      c.restore();return;
+    }
+    for(const e of rimPieces(ride,angle,night,point,volume,rim,grouped)){
       if(e.car!==undefined)drawCar(e.car,e.z,e.y);
       else if(e.crest)drawCrest(e.crest);
       else if(e.p)dot(e.p,e.r,e.col);
@@ -45257,8 +45365,11 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   function map(c,opt,px,py,s,visible){
     if(opt.mode==="street"){
-      if(opt.wheel&&visible(px(centre.x),py(centre.z),19*s)&&!drawStopped(c,opt,px,py,s,opt.wheel))
-        streetMap(c,opt,px,py,s,visible,opt.wheel);
+      if(!opt.wheel||!visible(px(centre.x),py(centre.z),19*s))return;
+      const distant=opt.lowDetail&&s<=8&&!opt.boardwalk?.player&&!opt.directed&&
+        Math.hypot(opt.cx-centre.x,opt.cz-centre.z)>24;
+      if(!drawStopped(c,opt,px,py,s,opt.wheel))
+        streetMap(c,opt,px,py,s,visible,opt.wheel,distant);
     }else chart(c,opt,px,py,s,visible);
   }
   window.BayCoastWheelArt={install,world,map,mapPoint,floor,blocks,centre,gate,cabin,seat,seatY};
@@ -45834,11 +45945,14 @@ window.buildBayCity = function buildBayCity(g,water) {
     rect(c,-.529,-1.377,.237,.198,iron);rect(c,-.489,-1.331,.159,.148,butter);
     rect(c,-.376,-1.372,.247,.105,"#dbb58d");
   }
-  let boothPrint;
+  const boothPrints=[],rackPrints=[];
   function officePlan(c,service,t,night,lowDetail){
     if(lowDetail){
-      boothPrint??=BayMapSheet(-7.5,-5.15,10.5,8.35,24,officeBuilding);
-      boothPrint(c);
+      const lit=night>.17?1:0;
+      const print=boothPrints[lit]??=BayMapSheet(-7.5,-5.15,10.5,8.35,24,ink=>{
+        officeBuilding(ink);officeTrim(ink,lit);
+      });
+      print(c);
     }else officeBuilding(c);
     const a=strokeAt(service?.mags,t),trayY=-(1.156+.448*a.slide);
     rect(c,-.311,trayY-.122,.244,.244,deep);rect(c,-.291,trayY-.103,.206,.206,"#ceaa7d");
@@ -45854,12 +45968,15 @@ window.buildBayCity = function buildBayCity(g,water) {
       rect(c,u+.082,-1.447,.116,.111,stock[i]);
       for(let j=0;j<=i;j++)ellipse(c,u+.111+j*.029,-1.397,.008,.008,iron);
     }
+    if(!lowDetail)officeTrim(c,night>.17);
+  }
+  function officeTrim(c,lit){
     // Retained strip of the roof over the rear wall carries the painted name and a row of bulbs.
     rect(c,-1.82,1.297,3.64,.24,red);
     for(let i=0;i<12;i++)rect(c,-1.756+i*.306,1.303,.117,.215,"#dab78c");
     rect(c,-1.13,1.034,2.26,.323,deep);
     c.textAlign="center";c.font="bold .223px sans-serif";c.fillStyle=paper;c.fillText("COAST WHEEL",0,1.283);
-    if(night>.17)for(let i=0;i<10;i++)ellipse(c,-1.605+i*.356,-1.625,.034,.034,"#ffe0a5");
+    if(lit)for(let i=0;i<10;i++)ellipse(c,-1.605+i*.356,-1.625,.034,.034,"#ffe0a5");
   }
   function cap(c,id){
     if(id==="mags"){
@@ -45938,9 +46055,14 @@ window.buildBayCity = function buildBayCity(g,water) {
     const service=opt.boardwalk;
     if(opt.mode!=="street")return;
     const t=opt.time??opt.elapsed??0,night=opt.weather?.night||0;
+    const small=opt.lowDetail&&s<=8;
     if(visible(px(booth.x),py(booth.z),9*s))planAt(c,booth,px,py,s,ctx=>officePlan(ctx,service,t,night,opt.lowDetail&&s<=16));
-    for(const [p,isPier] of [[places.marlin,false],[places.north,true]])
-      if(visible(px(p.x),py(p.z),3*s))planAt(c,p,px,py,s,ctx=>rackPlan(ctx,isPier));
+    for(const [p,isPier] of [[places.marlin,false],[places.north,true]]){
+      if(!visible(px(p.x),py(p.z),3*s))continue;
+      const paint=ctx=>rackPlan(ctx,isPier);
+      const draw=small?(rackPrints[+isPier]??=BayMapSheet(-.5,-.7,2.75,1.8,18,paint)):paint;
+      planAt(c,p,px,py,s,draw);
+    }
     function draw(p){
       if(!p||p.down||!colors[p.id])return;
       const projected=p.y>.1&&window.BayCoastWheelArt?.mapPoint?BayCoastWheelArt.mapPoint(p):p;
@@ -51508,7 +51630,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     const soil=stamp(v.soil),rinse=stamp(v.rinse);if(!soil&&!rinse)return;
     const rec=mapBody(v,soil,rinse),s=bayCarLayout(v.kind);
     ctx.save();ctx.translate(x,y);ctx.rotate(v.yaw||0);ctx.scale(scale,-scale);
-    if(lowDetail&&scale<=16&&ctx.globalAlpha===1&&!(v.doorAngle>.008||v.passengerDoor>.008)&&closedPrint(ctx,rec,scale)){ctx.restore();return;}
+    // Below eight pixels per metre even a stopped car's salt lines are
+    // subpixel. Reuse its moving print without reading a new DOMMatrix.
+    if(lowDetail&&scale<=16&&ctx.globalAlpha===1&&!(v.doorAngle>.008||v.passengerDoor>.008)&&
+      (scale<=8?movingPrint(ctx,rec,scale):closedPrint(ctx,rec,scale))){ctx.restore();return;}
     for(let i=0;i<3;i++){
       if(!rec.parts[i].length)continue;
       ctx.save();
@@ -77015,17 +77140,47 @@ window.buildBayCity = function buildBayCity(g,water) {
     for(let j=0;j<4;j++)path(c,[334,168+j*2.5,343,167+j*2.5],"#929781",1);
     c.beginPath();c.moveTo(337,181);c.bezierCurveTo(323,217,348,214,343,191);c.strokeStyle="#44494a";c.lineWidth=1.8;c.stroke();
   }
-  function paint(canvas,elapsedSeconds,width=w){
+  // Less than 50 screen pixels across from the road. Keep the three cuts,
+  // pan, car blocking and colour script without rendering hundreds of tiny
+  // leaves, spokes and film grain that disappear in the final projection.
+  function roadside(c,t){
+    const lot=t>=10.5,beach=!lot&&t>=5.15;
+    rect(c,0,0,w,h,lot?"#9c7c88":"#e7aa9b");
+    if(!lot)oval(c,beach?292-(t-5.15)*1.4:342-t*.91,74,26,26,"#ffda9d");
+    rect(c,0,104,w,62,lot?"#515d60":beach?"#748e91":"#d7be96");
+    rect(c,0,155,w,79,lot?"#796d6c":beach?"#8b827e":"#b28e77");
+    if(lot){
+      const k=smooth((t-10.5)/4.45),x=104+k*124,y=228-k*92,r=1.17-k*.61;
+      rect(c,240,37,152,82,ink);rect(c,247,41,138,72,"#ffdfab");
+      rect(c,x-47*r,y-50*r,94*r,36*r,"#526869");rect(c,x-56*r,y-28*r,112*r,26*r,"#539c95");
+      for(const i of [-1,1])rect(c,x+(i*37-9)*r,y-22*r,18*r,11*r,k>.86?"#ff5344":"#ac5049");
+    }else{
+      const x=beach?198+11*Math.sin((t-5.15)*.78):60+t*20+t*t*5;
+      const r=beach?1.02:.60+.018*t;
+      if(beach){
+        for(let j=0;j<5;j++)rect(c,wrap(j*106-(t-5.15)*71,530)-72,208,51,3,cream);
+      }else{
+        rect(c,168-3.5*t,69,248,65,"#af7668");
+        for(let j=0;j<5;j++)rect(c,181-3.5*t+j*49,85,29,25,"#5c7277");
+        rect(c,243-3.5*t,39,90,29,"#729989");
+      }
+      rect(c,x-49*r,188-48*r,93*r,25*r,ink);
+      rect(c,x-107*r,188-30*r,214*r,30*r,"#488f8a");
+      for(const i of [-1,1])oval(c,x+i*67*r,183,15*r,15*r,ink);
+    }
+  }
+  function paint(canvas,elapsedSeconds,width=w,distant=false){
     const height=width*h/w;
     if(!canvas)return false;if(canvas.width!==width)canvas.width=width;if(canvas.height!==height)canvas.height=height;
     const c=canvas.getContext("2d");if(!c)return false;
     const t=wrap(Number.isFinite(elapsedSeconds)?elapsedSeconds:0,16),frame=Math.floor(t*16);
     c.save();c.setTransform(width/w,0,0,height/h,0,0);c.globalAlpha=1;c.lineCap="round";c.lineJoin="round";
     const drawFronds=width<w&&window.BayMapSheet?printedFronds:fronds;
-    if(t<5.15)motelier(c,t,drawFronds);else if(t<10.5)ocean(c,t-5.15,drawFronds);else starlite(c,t-10.5,drawFronds);
+    if(distant)roadside(c,t);
+    else if(t<5.15)motelier(c,t,drawFronds);else if(t<10.5)ocean(c,t-5.15,drawFronds);else starlite(c,t-10.5,drawFronds);
     // Sparse emulsion specks stay under one film pixel; neither grain nor cuts flash the screen.
     let seed=frame+8127;
-    for(let i=0;i<36;i++){
+    for(let i=0;i<(distant?0:36);i++){
       seed=(Math.imul(seed,1664525)+1013904223)>>>0;const x=(seed>>>8)%w,y=(seed>>>19)%h;
       rect(c,x,y,i%5===0?1.3:.7,.8,i%3?"rgba(254,230,186,.21)":"rgba(65,52,54,.22)");
     }
@@ -79307,7 +79462,8 @@ window.buildBayCity = function buildBayCity(g,water) {
       // Sample the same film clock at twice its projected width or greater.
       const full=this.visit||this.run||!(projectedWidth>0);
       const width=full||projectedWidth>104?416:projectedWidth>72?208:144,height=width*9/16;
-      const tick=Math.max(0,Math.floor(time*10)),key=reel.id+"/"+tick+"/"+cue+"/"+width;
+      const distant=overhead&&!full&&projectedWidth<50&&reel.id==="coast";
+      const tick=Math.max(0,Math.floor(time*10)),key=reel.id+"/"+tick+"/"+cue+"/"+width+(distant?"/far":"");
       // A passing car samples the small moving projection directly. Taking a
       // new GPU snapshot for every film tick stalls the next animation frame.
       const bitmap=overhead&&width===416&&typeof OffscreenCanvas!=="undefined"&&typeof OffscreenCanvas.prototype.transferToImageBitmap==="function";
@@ -79323,7 +79479,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(source.height!==height)source.height=height;
       const c=source.getContext("2d");
       c.save();c.scale(width/416,height/234);
-      if(reel.id==="coast")BayCoastRoadFilm.paint(source,tick/10,width);
+      if(reel.id==="coast")BayCoastRoadFilm.paint(source,tick/10,width,distant);
       else if(reel.id==="last-boat")BayLastBoat.film(c,this.run?.dub?.pier||options.moonPier,tick/10,take);
       else if(reel.id==="rabbit")BayWalkHome.movie(c,tick/10);
       else if(width<416)BayCineProgram.project(c,reel,tick,options?.pierPhoto);
@@ -113583,9 +113739,9 @@ window.BayRevueInk=[
     const p=BayDriving.world(person,.34,.08),swing=walking?Math.sin(motion.phase||0)*Math.min(.055,Math.hypot(motion.vx,motion.vz)*.012):0;
     list.push(["rosario-bag",p.x,footLevel(p.x,p.z)+.57+swing,p.z,person.yaw,.025*Math.sin(t*1.25)]);
   }
-  function updateRoadLighting(t,run,showField,bounds=null){
+  function updateRoadLighting(t,run,showField,bounds=null,lowDetail=false){
     if(play&&!swim?.underwater){
-      roadLights.update(t,cameraSubject(),run?.subject()||car,cars,crashTeam.fleet.length?patrol.concat(crashTeam.fleet):patrol,Math.max(cityDusk(),hours.night,.53*hours.rain),hours.wet,transit.bus,showField,bounds);
+      roadLights.update(t,cameraSubject(),run?.subject()||car,cars,crashTeam.fleet.length?patrol.concat(crashTeam.fleet):patrol,Math.max(cityDusk(),hours.night,.53*hours.rain),hours.wet,transit.bus,showField,bounds,lowDetail);
       view.roadLights=showField?roadLights:null;
     }else{roadLights.enabled=false;view.roadLights=null;}
   }
@@ -113624,6 +113780,7 @@ window.BayRevueInk=[
     const run=active?.take,replay=run?.phase==="landed"&&(run.endTime>=.32||!!run.afterPrint);
     const printing=replay&&!run.receipt,film=replay?(run.approach||run.peak):run;
     const top=isTop(),map=$("overhead");let scene=$("world");setHidden(scene,top);setHidden(map,!top);
+    $("game").classList.toggle("budget-overhead",top&&overheadQuality.scale<=.8);
     showHeldWeapon(play&&!top&&!panel&&!film&&!curbEye&&!campaign.scene&&!campaign.table&&!streetRisk.down);
     const haze=$("tireHaze");setHidden(haze,true);
     if(!insideSeat()||room)setHidden($("driverGlass"),true);
@@ -113860,7 +114017,7 @@ window.BayRevueInk=[
       }
       const bounds=overheadBounds(state,w,h);
       addVisibleWalkers(state,w,h,bounds);
-      updateRoadLighting(t,run,true,run?null:bounds);
+      updateRoadLighting(t,run,true,run?null:bounds,state.lowDetail&&state.scale<=12);
       const screen=overheadPatrolCamera??={};screen.cx=state.cx;screen.cz=state.cz;screen.scale=state.scale;screen.rotation=state.rotation||0;screen.w=w;screen.h=h;
       drawBayMap(map.getContext("2d"),state);if(unit.eye)scoutDevelop(map,null,scoutMapProject(state,w,h));if(insideSeat())seatOverlay(true,t,screen,map);$("targetTag").hidden=true;
       if(projector&&!projector.showing){
@@ -119526,6 +119683,12 @@ window.BayRevueInk=[
       // Judge a stretch of play. An occasional upload or texture decode should
       // not soften every following frame on an otherwise fast machine.
       this.time+=Math.min(seconds,.15);this.frames++;this.peak=Math.max(this.peak,seconds);
+      // Several missed refreshes in a short burst can precede a full second
+      // of stutter at a junction. Switch to the cached art on the next draw.
+      if(this.target===overheadQuality&&this.frames<=18&&this.late>=3&&seconds>1/28&&this.target.scale>.52){
+        this.target.scale=Math.max(.52,Math.min(.75,this.target.scale-.18));
+        this.reset();return;
+      }
       const visibleDisplay=presentation&&this.target===view&&view.softwareDisplay&&view.rasterDisplayed&&innerWidth>=1000&&innerHeight>=500;
       if(visibleDisplay){
         // Thirty consecutive frame intervals should fit in one second at the 33.4 ms deadline.

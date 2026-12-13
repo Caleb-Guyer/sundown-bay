@@ -73,7 +73,8 @@
       // Sample the same film clock at twice its projected width or greater.
       const full=this.visit||this.run||!(projectedWidth>0);
       const width=full||projectedWidth>104?416:projectedWidth>72?208:144,height=width*9/16;
-      const tick=Math.max(0,Math.floor(time*10)),key=reel.id+"/"+tick+"/"+cue+"/"+width;
+      const distant=overhead&&!full&&projectedWidth<50&&reel.id==="coast";
+      const tick=Math.max(0,Math.floor(time*10)),key=reel.id+"/"+tick+"/"+cue+"/"+width+(distant?"/far":"");
       // A passing car samples the small moving projection directly. Taking a
       // new GPU snapshot for every film tick stalls the next animation frame.
       const bitmap=overhead&&width===416&&typeof OffscreenCanvas!=="undefined"&&typeof OffscreenCanvas.prototype.transferToImageBitmap==="function";
@@ -89,7 +90,7 @@
       if(source.height!==height)source.height=height;
       const c=source.getContext("2d");
       c.save();c.scale(width/416,height/234);
-      if(reel.id==="coast")BayCoastRoadFilm.paint(source,tick/10,width);
+      if(reel.id==="coast")BayCoastRoadFilm.paint(source,tick/10,width,distant);
       else if(reel.id==="last-boat")BayLastBoat.film(c,this.run?.dub?.pier||options.moonPier,tick/10,take);
       else if(reel.id==="rabbit")BayWalkHome.movie(c,tick/10);
       else if(width<416)BayCineProgram.project(c,reel,tick,options?.pierPhoto);

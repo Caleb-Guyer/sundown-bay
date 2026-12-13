@@ -388,7 +388,10 @@
     const soil=stamp(v.soil),rinse=stamp(v.rinse);if(!soil&&!rinse)return;
     const rec=mapBody(v,soil,rinse),s=bayCarLayout(v.kind);
     ctx.save();ctx.translate(x,y);ctx.rotate(v.yaw||0);ctx.scale(scale,-scale);
-    if(lowDetail&&scale<=16&&ctx.globalAlpha===1&&!(v.doorAngle>.008||v.passengerDoor>.008)&&closedPrint(ctx,rec,scale)){ctx.restore();return;}
+    // Below eight pixels per metre even a stopped car's salt lines are
+    // subpixel. Reuse its moving print without reading a new DOMMatrix.
+    if(lowDetail&&scale<=16&&ctx.globalAlpha===1&&!(v.doorAngle>.008||v.passengerDoor>.008)&&
+      (scale<=8?movingPrint(ctx,rec,scale):closedPrint(ctx,rec,scale))){ctx.restore();return;}
     for(let i=0;i<3;i++){
       if(!rec.parts[i].length)continue;
       ctx.save();

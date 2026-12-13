@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        method: [control, cpu, staged, compact]
+        method: [control, compact]
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
@@ -19,3 +19,19 @@ jobs:
       - run: |
           lscpu | grep 'Model name'
           node .github/playtests/live.cjs overhead --compare-drive --${{ matrix.method }}
+  budget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: c12f49fdc4dc18dd041d13a23230a3fdeff05fd6
+          path: timing-reference
+          persist-credentials: false
+      - run: |
+          lscpu | grep 'Model name'
+          cp timing-reference/.github/benchmarks/frame-windows.cjs .github/benchmarks/
+          python3 timing-reference/.github/benchmarks/chromebook-runner.py overhead candidate

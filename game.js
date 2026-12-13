@@ -18020,9 +18020,9 @@
     const p=BayDriving.world(person,.34,.08),swing=walking?Math.sin(motion.phase||0)*Math.min(.055,Math.hypot(motion.vx,motion.vz)*.012):0;
     list.push(["rosario-bag",p.x,footLevel(p.x,p.z)+.57+swing,p.z,person.yaw,.025*Math.sin(t*1.25)]);
   }
-  function updateRoadLighting(t,run,showField,bounds=null){
+  function updateRoadLighting(t,run,showField,bounds=null,lowDetail=false){
     if(play&&!swim?.underwater){
-      roadLights.update(t,cameraSubject(),run?.subject()||car,cars,crashTeam.fleet.length?patrol.concat(crashTeam.fleet):patrol,Math.max(cityDusk(),hours.night,.53*hours.rain),hours.wet,transit.bus,showField,bounds);
+      roadLights.update(t,cameraSubject(),run?.subject()||car,cars,crashTeam.fleet.length?patrol.concat(crashTeam.fleet):patrol,Math.max(cityDusk(),hours.night,.53*hours.rain),hours.wet,transit.bus,showField,bounds,lowDetail);
       view.roadLights=showField?roadLights:null;
     }else{roadLights.enabled=false;view.roadLights=null;}
   }
@@ -18061,6 +18061,7 @@
     const run=active?.take,replay=run?.phase==="landed"&&(run.endTime>=.32||!!run.afterPrint);
     const printing=replay&&!run.receipt,film=replay?(run.approach||run.peak):run;
     const top=isTop(),map=$("overhead");let scene=$("world");setHidden(scene,top);setHidden(map,!top);
+    $("game").classList.toggle("budget-overhead",top&&overheadQuality.scale<=.8);
     showHeldWeapon(play&&!top&&!panel&&!film&&!curbEye&&!campaign.scene&&!campaign.table&&!streetRisk.down);
     const haze=$("tireHaze");setHidden(haze,true);
     if(!insideSeat()||room)setHidden($("driverGlass"),true);
@@ -18297,7 +18298,7 @@
       }
       const bounds=overheadBounds(state,w,h);
       addVisibleWalkers(state,w,h,bounds);
-      updateRoadLighting(t,run,true,run?null:bounds);
+      updateRoadLighting(t,run,true,run?null:bounds,state.lowDetail&&state.scale<=12);
       const screen=overheadPatrolCamera??={};screen.cx=state.cx;screen.cz=state.cz;screen.scale=state.scale;screen.rotation=state.rotation||0;screen.w=w;screen.h=h;
       drawBayMap(map.getContext("2d"),state);if(unit.eye)scoutDevelop(map,null,scoutMapProject(state,w,h));if(insideSeat())seatOverlay(true,t,screen,map);$("targetTag").hidden=true;
       if(projector&&!projector.showing){
@@ -23963,6 +23964,12 @@
       // Judge a stretch of play. An occasional upload or texture decode should
       // not soften every following frame on an otherwise fast machine.
       this.time+=Math.min(seconds,.15);this.frames++;this.peak=Math.max(this.peak,seconds);
+      // Several missed refreshes in a short burst can precede a full second
+      // of stutter at a junction. Switch to the cached art on the next draw.
+      if(this.target===overheadQuality&&this.frames<=18&&this.late>=3&&seconds>1/28&&this.target.scale>.52){
+        this.target.scale=Math.max(.52,Math.min(.75,this.target.scale-.18));
+        this.reset();return;
+      }
       const visibleDisplay=presentation&&this.target===view&&view.softwareDisplay&&view.rasterDisplayed&&innerWidth>=1000&&innerHeight>=500;
       if(visibleDisplay){
         // Thirty consecutive frame intervals should fit in one second at the 33.4 ms deadline.

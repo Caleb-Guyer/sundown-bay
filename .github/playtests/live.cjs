@@ -208,7 +208,7 @@ async function run() {
       localStorage.setItem("sundownBay.secondUnit.v1",JSON.stringify({solo:true,guest:{x:-94.6,z:57.8,yaw:Math.PI}}));
     `});
     if(streetCadence)await send("Page.addScriptToEvaluateOnNewDocument",{source:"("+require("./street-cadence.cjs").install+")()"});
-    if(compare&&!process.argv.includes("--control")){
+    if(false){
       await send("Page.addScriptToEvaluateOnNewDocument",{source:`{
         for(const proto of [HTMLCanvasElement.prototype,OffscreenCanvas.prototype]){
           const get=proto.getContext;
@@ -237,7 +237,7 @@ async function run() {
       await require("../benchmarks/pier-frames.cjs")({js,send,waitFor,key,tap,mode,asset});
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
     }
-    if (mode === "overhead"&&!chromebook) await send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    if (mode === "overhead") await send("Emulation.setCPUThrottlingRate", { rate: chromebook?2:4 });
     assert.equal(await js("document.querySelectorAll('#intro button').length"), 1);
     if(canvasStreet){
       assert.equal(mode,"street");

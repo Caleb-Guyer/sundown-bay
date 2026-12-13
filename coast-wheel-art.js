@@ -379,9 +379,10 @@
     const [x,z,w,h]=bounds;
     if(!image){
       const density=32,width=Math.ceil(w*density),height=Math.ceil(h*density);
-      if(typeof OffscreenCanvas==="function")image=new OffscreenCanvas(width,height);
+      if(window.BayMapRaster)image=BayMapRaster.surface(width,height);
+      else if(typeof OffscreenCanvas==="function")image=new OffscreenCanvas(width,height);
       else {image=document.createElement("canvas");image.width=width;image.height=height;}
-      const ink=image.getContext("2d");if(!ink){painter(c,id,gate);return;}
+      const ink=image?.getContext("2d");if(!ink){painter(c,id,gate);return;}
       ink.setTransform(width/w,0,0,height/h,-x*width/w,-z*height/h);
       ink.lineJoin="round";ink.lineCap="round";painter(ink,id,gate);prints.set(key,image);
     }
@@ -463,7 +464,26 @@
     if(grouped)parkedRim={angle,lamps,pieces};
     return pieces;
   }
-  function streetMap(c,opt,px,py,s,visible,ride){
+  // At road scale the width of each spoke is less than a pixel. Paint one
+  // wheel face in its own plane and rotate it before projecting it into town.
+  // Cabins still hang level, following the exact seat position each frame.
+  const rimSheets=[];
+  function rollingFace(c,side,angle,night){
+    const lamps=night>.27?2:night>.18?1:0;
+    const face=rimSheets[lamps]??=BayMapSheet(-10.5,-10.5,21,21,12,g=>{
+      const at=(r,a)=>[-r*Math.cos(a),r*Math.sin(a)];
+      for(let i=0;i<24;i++){
+        const a=i*tau/24,b=a+tau/24;
+        if(i%2===0)wheelLine(g,at(1.13,a+.14),at(9.43,a),i%3===0?.15:.10,i%3===0?ivory:"#afaf96");
+        wheelLine(g,at(radius,a),at(radius,b),.295,red);
+        wheelLine(g,at(9.46,a),at(9.46,b),.14,salmon);
+        if(i%2===0||lamps)wheelDot(g,at(10.045,a),lamps===2?.19:.126,lamps===2?"#ffe39f":ivory);
+      }
+    });
+    c.save();c.transform(.33,.13,0,1,side*2.12+.33*centre.y,.13*centre.y);c.rotate(-angle);
+    face(c);c.restore();
+  }
+  function streetMap(c,opt,px,py,s,visible,ride,distant=false){
     if(!visible(px(centre.x),py(centre.z),19*s))return;
     const angle=ride.angle||0,open=clamp(ride.gateOpen||0,0,1),night=opt.weather?.night||opt.dusk||0;
     c.save();c.translate(px(centre.x),py(centre.z));c.scale(s,-s);c.lineCap="round";c.lineJoin="round";
@@ -508,10 +528,7 @@
     line(point(4.41,1.18,-11.8),point(4.41,1.18,11.8),.13,blue);
     box(2.94,-3.62,4.28,-2.02,1.23,iron);box(-4.14,-1.67,-3.77,-1.34,2.50,blue);
     for(const side of [-1,1])for(const end of [-1,1])box(side*3.81-.76,end*6.98-.87,side*3.81+.76,end*6.98+.87,.51,"#9d9d89");
-    const pieces=rimPieces(ride,angle,night,point,volume,rim,grouped);
-    // At road zoom, the sign lettering and gate rails take up less than a pixel.
-    // Stroke them at the final resolution so they keep their coverage as the camera moves.
-    const usePrints=grouped&&s>=10;
+    const usePrints=distant||grouped&&s>=10;
     function drawCrest(side){
       const at=point(side*2.99,centre.y,0);c.save();c.translate(...at);
       if(usePrints)partPrint(c,"crest"+side,crestSheet,crestPrint,side,0);else crestPrint(c,side);
@@ -536,7 +553,27 @@
       }
       if(night>.24)dot(P(1.55,1.74,0),.078,"#ffdc95");
     }
-    for(const e of pieces){
+    if(distant){
+      // A cabin passes behind the axle on its lower arc and in front on
+      // its upper arc. The close view still sorts each individual beam.
+      const arc=upper=>{
+        for(let i=0;i<8;i++){
+          const p=cabin(ride,i),z=p.z-centre.z;
+          if((p.y>centre.y)!==upper)continue;
+          line(point(-2.20,p.y,z),point(2.20,p.y,z),.16,iron);
+          drawCar(i,z,p.floor);
+        }
+      };
+      arc(false);
+      for(const side of [1,-1]){
+        for(const end of [-1,1])line(point(side*3.81,.53,end*6.98),point(side*2.48,centre.y,0),.48,blue);
+        rollingFace(c,side,angle,night);
+      }
+      line(point(-2.89,centre.y,0),point(2.89,centre.y,0),.47,ink);
+      drawCrest(1);drawCrest(-1);arc(true);
+      c.restore();return;
+    }
+    for(const e of rimPieces(ride,angle,night,point,volume,rim,grouped)){
       if(e.car!==undefined)drawCar(e.car,e.z,e.y);
       else if(e.crest)drawCrest(e.crest);
       else if(e.p)dot(e.p,e.r,e.col);
@@ -581,8 +618,11 @@
   }
   function map(c,opt,px,py,s,visible){
     if(opt.mode==="street"){
-      if(opt.wheel&&visible(px(centre.x),py(centre.z),19*s)&&!drawStopped(c,opt,px,py,s,opt.wheel))
-        streetMap(c,opt,px,py,s,visible,opt.wheel);
+      if(!opt.wheel||!visible(px(centre.x),py(centre.z),19*s))return;
+      const distant=opt.lowDetail&&s<=8&&!opt.boardwalk?.player&&!opt.directed&&
+        Math.hypot(opt.cx-centre.x,opt.cz-centre.z)>24;
+      if(!drawStopped(c,opt,px,py,s,opt.wheel))
+        streetMap(c,opt,px,py,s,visible,opt.wheel,distant);
     }else chart(c,opt,px,py,s,visible);
   }
   window.BayCoastWheelArt={install,world,map,mapPoint,floor,blocks,centre,gate,cabin,seat,seatY};

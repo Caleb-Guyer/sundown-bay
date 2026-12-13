@@ -333,12 +333,15 @@
   const shadowBuildings=new WeakMap();
   const streetGround=new WeakMap();
   function groundPatch(opt,base,roofs,rx,rz){
-    if(!base||!roofs||!opt.weather||rx>95||rz>95)return null;
+    if(!base||!roofs||!opt.weather||rx>128||rz>128)return null;
     let light=opt.weather.sun,opacity=light.strength*(1-.88*opt.weather.rain)*(1-opt.dusk);
     const key=opacity<.012?"unlit":Math.round(light.dx*13)+"/"+Math.round(light.dz*13)+"/"+Math.round(opacity*30);
     // The painted streets have 3.5 texels per metre. Reserve extra density for
     // close shots where the sharp edges of the cast shadows are also visible.
-    const density=opt.scale>16?8:4;
+    // A wide, rotating drive used to fall off the edge of the cache at 95 m.
+    // Keep both sides of the turn on the same square sheet. At driving zoom
+    // three texels per metre resolve the lane markings without a giant copy.
+    const density=opt.scale>16?8:opt.scale<=4?3:4;
     const signals=opt.scale<=8?opt.signals:null;
     let patch=streetGround.get(opt.solids);
     if(patch?.key===key){light=patch.light;opacity=patch.opacity;}
@@ -346,7 +349,8 @@
       opt.cx+rx<=patch.right&&opt.cz-rz>=patch.bottom)return patch;
     // Centre the backing sheet on a city block. Turning a corner or moving
     // a few metres keeps sampling the same sheet at the actual camera pose.
-    const block=32,halfX=(Math.ceil(rx/block)+1)*block,halfZ=(Math.ceil(rz/block)+1)*block;
+    const block=32,side=density<=4?Math.min(144,Math.ceil(Math.max(rx,rz)/block)*block+block):0;
+    const halfX=side||(Math.ceil(rx/block)+1)*block,halfZ=side||(Math.ceil(rz/block)+1)*block;
     const centerX=Math.round(opt.cx/block)*block,centerZ=Math.round(opt.cz/block)*block;
     const left=centerX-halfX,right=centerX+halfX,top=centerZ+halfZ,bottom=centerZ-halfZ;
     const w=(right-left)*density,h=(top-bottom)*density;
@@ -573,7 +577,8 @@
     // The flash, damage, steer and door poses still come from this exact car.
     // At dashboard-map scale only an unchanged body can use the shared print.
     if(!lowDetail||s<2||s>16||!printKinds.has(v.kind)||v.damage||v.hydraulic||v.flatSide||
-      v.doorAngle||v.passengerDoor||v.revueDoor||v.rearDoors?.[-1]||v.rearDoors?.[1]||movingLamps&&!separateLamps||Math.abs(v.steer||0)>.0001||BayStreetReactions.hornPulse(v,t)){
+      v.doorAngle||v.passengerDoor||v.revueDoor||v.rearDoors?.[-1]||v.rearDoors?.[1]||movingLamps&&!separateLamps||
+      Math.abs(v.steer||0)*s*.36>.42||BayStreetReactions.hornPulse(v,t)){
       carSprite(c,v,x,y,s,t);BayStreetCars.map(c,v,x,y,s,t);return false;
     }
     // Registry lenses appear at 2.2 px/m, coachwork changes at 3.5, and mirrors and plates at 4.
@@ -603,6 +608,30 @@
     return true;
   }
   window.BayMapTraffic={draw:drawTraffic};
+  // The boardwalk characters have full articulated performances. At city
+  // zoom their entire pose covers a few pixels. Sample their local pose at
+  // 10 Hz, stagger the work and still project the live position every frame.
+  // Mounts, transfers and customer interactions always use the live artist.
+  const smallFigures=new WeakMap();
+  let posePhase=0;
+  function smallFigure(c,actor,x,y,s,t,paint,group){
+    let rec=smallFigures.get(actor);
+    if(!rec){
+      const image=mapSurface(64,64),pen=image?.getContext("2d");
+      if(!pen)return false;
+      pen.lineJoin="round";
+      rec={image,pen,phase:(posePhase++%11)/11};smallFigures.set(actor,rec);
+    }
+    const frame=t===null?null:Math.floor(t*10+rec.phase);
+    if(rec.frame!==frame||rec.yaw!==actor.yaw||rec.paint!==paint){
+      const pen=rec.pen;
+      pen.clearRect(0,0,64,64);
+      paint(pen,actor,32,32,16,t??0,group);
+      rec.frame=frame;rec.yaw=actor.yaw;rec.paint=paint;
+    }
+    c.drawImage(rec.image,x-2*s,y-2*s,4*s,4*s);
+    return true;
+  }
   function rearCabinMap(c,v,x,y,s,opt){
     if(v.kind!=="estate"||!opt.rearCabinPose||!v.rearImpact&&!v.rollover&&!v.wrecked?.inverted)return;
     const roll=v.rollover?.angle??(v.wrecked?.inverted?Math.PI:0),angle=Math.cos(roll);
@@ -654,7 +683,8 @@
     const stride=p.stride||0;
     // At this scale one step between neighbouring drawings moves the shoe less than half a pixel.
     // Keep the hands tucked for the brief neutral part of the gait.
-    const pose=Math.abs(stride)<=.03?0:Math.sign(stride)*Math.max(1,Math.round(Math.abs(stride)*12));
+    const divisions=s<8?4:12;
+    const pose=Math.abs(stride)<=.03?0:Math.sign(stride)*Math.max(1,Math.round(Math.abs(stride)*divisions))*12/divisions;
     const key=(p.skin||"#c58b68")+"/"+(p.shirt||"#cb8a78")+"/"+(p.cap||p.hair||"")+"/"+pose;
     let print=peoplePrints.get(key);
     if(!print){
@@ -1050,6 +1080,7 @@
     const w=ctx.canvas.width,h=ctx.canvas.height,s=opt.scale;
     if(!(w>0 && h>0 && s>0)) return;
     const street=opt.mode==="street",radar=opt.mode==="radar",atlas=opt.mode==="atlas";
+    const small=street&&opt.lowDetail&&s<=8;
     const p=street?palette.street:palette.chart,t=opt.elapsed||0;
     const streetTime=Number.isFinite(opt.time)?opt.time:t;
     const solids=opt.solids||empty, cars=opt.cars||empty;
@@ -1621,7 +1652,11 @@
     if(opt.boardwalk)BayBoardwalkArt.map(ctx,opt,px,py,s,visible);
     if(opt.cycles)for(const b of [...opt.cycles.bikes,opt.cycles.javi]){
       const x=px(b.x),y=py(b.z);if(!visible(x,y,2*s+5*ui)||belowWardDeck?.(b))continue;
-      if(street){BayPedalArt.mapBike(ctx,b,x,y,s,streetTime);continue;}
+      if(street){
+        if(!small||b.rider||b.speed||b.air||b.down||b.steer||!smallFigure(ctx,b,x,y,s,null,BayPedalArt.mapBike))
+          BayPedalArt.mapBike(ctx,b,x,y,s,streetTime);
+        continue;
+      }
       if(opt.marina?.bayChart||b.rider)continue;
       ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.scale(ui,ui);
       ctx.fillStyle="#345452";ctx.fillRect(-5.5,-3.7,11,7.4);ctx.lineWidth=.9;ctx.strokeStyle="#f4d69f";
@@ -1767,9 +1802,13 @@
         if(player.driving&&opt.streetCar&&player.neighborPose)BayNeighborGestures.mapDriver(ctx,px,py,s,opt.streetCar,player.neighborPose,player.skin,player.shirt);
         for(const a of opt.motorists||empty)if(!a.down&&visible(px(a.x),py(a.z),4*s)){
           if(a.patrolDriver)BayOceanBeatArt.mapPerson(ctx,a,px,py,s,streetTime);
-          else BayMotorists.mapActor(ctx,a,px(a.x),py(a.z),s,streetTime,a===opt.valet?.staff?opt.valet.staffJob:null);
+          else if(!small||a.motion?.ride||a===opt.valet?.staff||!smallFigure(ctx,a,px(a.x),py(a.z),s,streetTime,BayMotorists.mapActor))
+            BayMotorists.mapActor(ctx,a,px(a.x),py(a.z),s,streetTime,a===opt.valet?.staff?opt.valet.staffJob:null);
         }
-        if(opt.band)for(const p of opt.band.performers)if(!p.down&&!(p===opt.band.june&&opt.band.local?.down)&&visible(px(p.x),py(p.z),3*s))BayBandPlayers.mapActor(ctx,p,px(p.x),py(p.z),s,streetTime,opt.band);
+        if(opt.band)for(const p of opt.band.performers)if(!p.down&&!(p===opt.band.june&&opt.band.local?.down)&&visible(px(p.x),py(p.z),3*s)){
+          if(!small||p.motion?.ride||opt.band.take||!smallFigure(ctx,p,px(p.x),py(p.z),s,streetTime,BayBandPlayers.mapActor,opt.band))
+            BayBandPlayers.mapActor(ctx,p,px(p.x),py(p.z),s,streetTime,opt.band);
+        }
         if(opt.cabService)for(const p of opt.cabService.people){
           if(!p.ride||p.seat<=.55||!visible(px(p.x),py(p.z)))continue;
           const rider=BayDriving.world(p.ride,bayCarLayout(p.ride.kind).seatX,.36);
