@@ -1,0 +1,32 @@
+name: Street frame cost
+on:
+  push:
+    branches: [perf/street-resume-dec]
+permissions:
+  contents: read
+jobs:
+  resume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    strategy:
+      fail-fast: false
+      matrix:
+        launch: [settings, pause, button, wait, delay, direct, walk, learned, coast]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c12f49fdc4dc18dd041d13a23230a3fdeff05fd6
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: baseline-release
+          persist-credentials: false
+      - name: Probe repeated pauses in an isolated browser
+        env:
+          LAUNCH: ${{ matrix.launch }}
+        run: |
+          lscpu | grep 'Model name'
+          cp baseline-release/.github/playtests/{frame-check,coast-driver}.cjs .github/playtests/
+          cp baseline-release/.github/benchmarks/{drive,street-restarts}.cjs .github/benchmarks/
+          python3 baseline-release/.github/benchmarks/install-resume.py "$LAUNCH"
+          python3 .github/benchmarks/chromebook-runner.py street public
