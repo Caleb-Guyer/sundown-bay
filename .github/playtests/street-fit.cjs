@@ -67,10 +67,14 @@ module.exports=async function streetFit({js,send,tap,waitFor}){
     close(await js("document.querySelector('#sceneFrame').getBoundingClientRect().width"),compact.w,"Paused picture width");
     await tap("Escape");await waitFor(isStreet+"&&document.querySelector('#panel').hidden");
     await menu("settings");
+    const covered=await layout();
+    close(covered.scene.width,covered.w*covered.fit,"Restore the game size behind Settings");
+    close(covered.canvas.width,covered.scene.width,"Keep the Street surface aligned under the journal");
     await js("document.querySelector('#performance-tools > summary').click()");
     await waitFor("!document.querySelector('#start-frame-check').disabled");
     await js("document.querySelector('#start-frame-check').click()");
     await waitFor("document.querySelector('#panel').hidden");
+    close((await layout()).canvas.width,covered.canvas.width,"Resuming keeps the prepared surface size");
     // Observe ordinary unpaused Street frames, without setting the fit or injecting a frame interval.
     await waitFor(`(${fit})>.61&&((${record})?.[3]>.61||(${fit})===1&&!(${record}))`,105000);
     const larger=await layout();checkLayout(larger);

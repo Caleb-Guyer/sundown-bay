@@ -115225,8 +115225,9 @@ window.BayRevueInk=[
       if(d<blockDistance){roadblock=b;blockDistance=d;}
     }
     const marineNear=harbor.units.length&&(skiff||swim||deckStep||bay.landing(p.x,p.z));
-    $("blockCall").hidden=!marineNear&&!roadblock;
-    $("blockCall").className=marineNear?"dispatch-call marine":"dispatch-call";
+    const blockCall=$("blockCall"),blockClass=marineNear?"dispatch-call marine":"dispatch-call";
+    setHidden(blockCall,!marineNear&&!roadblock);
+    if(blockCall.className!==blockClass)blockCall.className=blockClass;
     if(marineNear){
       $("blockCall").textContent="Harbor Patrol · "+(harbor.units.length===1?"1 launch":harbor.units.length+" launches");
     }else if(roadblock){
@@ -115235,19 +115236,21 @@ window.BayRevueInk=[
       $("blockCall").textContent=roadblock.clearedAt!==undefined?"Roadblock cleared":ahead?
         "Spike strip · "+Math.round(dist(p,strip))+" m":"Roadblock · "+Math.round(blockDistance)+" m";
     }
-    $("airCall").hidden=!air;
+    setHidden($("airCall"),!air);
     if(air){
-      $("airCall").className=air.sees?"dispatch-call tracking":"dispatch-call";
-      $("airCall").textContent=air.light<.8?"Air One inbound":air.sees?"Air One · visual contact":"Air One · sweeping";
+      const airClass=air.sees?"dispatch-call tracking":"dispatch-call";
+      if($("airCall").className!==airClass)$("airCall").className=airClass;
+      setText($("airCall"),air.light<.8?"Air One inbound":air.sees?"Air One · visual contact":"Air One · sweeping");
     }
-    $("mode").textContent=deckStep?(deckStep.entering?"Boarding":"Tying up"):skiff?bay.hulls[skiff.kind].name:transfer?(transfer.exiting?"Stepping out":transfer.roomRide?"Boarding passenger side":transfer.passenger?"Riding with Jules":"Taking the wheel"):ridingWithJules()||roomPassenger?"Passenger seat":car?formatVehicle(car):"On foot";
+    let travelMode=deckStep?(deckStep.entering?"Boarding":"Tying up"):skiff?bay.hulls[skiff.kind].name:transfer?(transfer.exiting?"Stepping out":transfer.roomRide?"Boarding passenger side":transfer.passenger?"Riding with Jules":"Taking the wheel"):ridingWithJules()||roomPassenger?"Passenger seat":car?formatVehicle(car):"On foot";
     const call=watchCrew.call,diving=!!swim?.underwater,swimmer=call?.slip.name.split(" ")[0];
-    if(swim)$("mode").textContent=swim.exit?({launch:"Over the side",ladder:"Climbing out",board:"Climbing aboard",bank:"Wading ashore"})[swim.exit.type]:
+    if(swim)travelMode=swim.exit?({launch:"Over the side",ladder:"Climbing out",board:"Climbing aboard",bank:"Wading ashore"})[swim.exit.type]:
       diving?"Free diving":watchCrew.towing?"On the float":swim.stand>.45&&swim.drop<.35?"Wading":"Swimming";
-    if(windowRide?.held)$("mode").textContent=windowRide.social?"Riding with "+BaySecondUnit.names[unit.other]:"Window Seat · Passenger";
-    if(cabs.playerHeld)$("mode").textContent=b.stage==="ride"?"Cab 17 · Passenger":b.stage==="out"?"Stepping out":"Boarding Cab 17";
-    if(cycles.riding)$("mode").textContent=cycles.transfer?(cycles.transfer.out?"Stepping off":"Getting on"):"Beach cruiser";
-    if(boardwalk.player)$("mode").textContent=boardwalk.player.phase==="ride"?"Coast Wheel · Cabin "+(boardwalk.player.car+1):"Coast Wheel · Platform";
+    if(windowRide?.held)travelMode=windowRide.social?"Riding with "+BaySecondUnit.names[unit.other]:"Window Seat · Passenger";
+    if(cabs.playerHeld)travelMode=b.stage==="ride"?"Cab 17 · Passenger":b.stage==="out"?"Stepping out":"Boarding Cab 17";
+    if(cycles.riding)travelMode=cycles.transfer?(cycles.transfer.out?"Stepping off":"Getting on"):"Beach cruiser";
+    if(boardwalk.player)travelMode=boardwalk.player.phase==="ride"?"Coast Wheel · Cabin "+(boardwalk.player.car+1):"Coast Wheel · Platform";
+    setText($("mode"),travelMode);
     $("diveGauge").hidden=!swim||!!swim.exit||(!diving&&swim.air>.992);
     if(!$("diveGauge").hidden){
       const airLeft=Math.round(swim.air*100);
@@ -115265,10 +115268,12 @@ window.BayRevueInk=[
     $("tireCall").hidden=(!car?.flatSide&&(!damaged||car.damage[damaged]<.17))||!!transfer;
     if(!$("tireCall").hidden)$("tireCall").textContent=car.flatSide?tireStatus(car):BayRecovery.faultText(car);
     else if(car&&!transfer&&car.burn>.20){$("tireCall").hidden=false;$("tireCall").textContent=tireFeedback(car);}
-    $("speed").innerHTML=skiff&&!deckStep?'<em class="gear">'+(skiff.speed<-.6?"ASTERN":skiff.trim>.35?"TRIM UP":"AHEAD")+'</em>'+Math.round(Math.abs(skiff.speed)*1.944)+"<small>KN</small>":
+    let speedMarkup=skiff&&!deckStep?'<em class="gear">'+(skiff.speed<-.6?"ASTERN":skiff.trim>.35?"TRIM UP":"AHEAD")+'</em>'+Math.round(Math.abs(skiff.speed)*1.944)+"<small>KN</small>":
       car&&!transfer?gearBadge(car)+Math.round(Math.abs(car.speed)*2.237)+"<small>MPH</small>":"";
-    if(skiff===manta&&mantaRide.air)$("speed").innerHTML='<em class="gear">AIR</em>'+mantaRide.height.toFixed(1)+"<small>M</small>";
-    if(cycles.riding&&!cycles.transfer)$("speed").innerHTML='<em class="gear">'+(cycles.riding.air>.10?"AIR":cycles.riding.effort>.78?"SPRINT":cycles.riding.effort>.2?"PEDAL":"COAST")+'</em>'+Math.round(cycles.riding.speed*2.237)+"<small>MPH</small>";
+    if(skiff===manta&&mantaRide.air)speedMarkup='<em class="gear">AIR</em>'+mantaRide.height.toFixed(1)+"<small>M</small>";
+    if(cycles.riding&&!cycles.transfer)speedMarkup='<em class="gear">'+(cycles.riding.air>.10?"AIR":cycles.riding.effort>.78?"SPRINT":cycles.riding.effort>.2?"PEDAL":"COAST")+'</em>'+Math.round(cycles.riding.speed*2.237)+"<small>MPH</small>";
+    const speedDisplay=$("speed");
+    if(speedDisplay.innerHTML!==speedMarkup)speedDisplay.innerHTML=speedMarkup;
     const ferry=active?.ferry,meter=$("ferryMeter");
     meter.hidden=!ferry||ferry.phase!=="water"||skiff!==ferry.boat||dist(p,ferry.ship.gate)>30;
     if(!meter.hidden){
@@ -115288,7 +115293,7 @@ window.BayRevueInk=[
     let raceDirections=null;
     if(tar&&!active?.dash&&!active?.regatta&&!stunt){
       const story=active?.story,deadline=story?.route==="live"&&story.phase==="delivery"&&!story.pressMPH;
-      $("objectiveTag").textContent=active?active.job.name+(ferry?.phase==="water"?"  /  Last call "+watch(Math.ceil(ferry.remaining)).split(".")[0]:deadline?"  /  On air in "+Math.ceil(story.remaining)+" s":active.job.id==="race"&&active.running?"  /  "+watch(active.clock):""):"Map pin";
+      setText($("objectiveTag"),active?active.job.name+(ferry?.phase==="water"?"  /  Last call "+watch(Math.ceil(ferry.remaining)).split(".")[0]:deadline?"  /  On air in "+Math.ceil(story.remaining)+" s":active.job.id==="race"&&active.running?"  /  "+watch(active.clock):""):"Map pin");
       let verb="Reach ";if(active&&active.job.id!=="race")verb=active.index===0?"Pick up at ":"Drop off at ";
       if(active?.job.id==="tape")verb=active.index===0?"Meet Nia at ":"Meet the DJ at ";
       const destination=ferry?ferry.objective(car,skiff):story?story.objective(car):active?.job.id==="dash"?"Meet the lifeguards at the chalk line":verb+tar.name;
@@ -115304,7 +115309,7 @@ window.BayRevueInk=[
         if(line){speak("Mara Vega",line);speechTill=elapsed+2.9;}
       }
       const meters=Math.round(guide?.meters??dist(p,tar));
-      $("objectiveText").textContent=destination+(ferry&&meters<10?"":"  ·  "+meters+" m");
+      setText($("objectiveText"),destination+(ferry&&meters<10?"":"  ·  "+meters+" m"));
       if(active?.lastDance){
         const r=lastDance.run;
         $("objectiveText").textContent=(r.phase==="boarding"?"Hold still while Nessa gets in":
@@ -115328,7 +115333,7 @@ window.BayRevueInk=[
         $("objectiveText").textContent=!receiver?"Tune to Sol FM 88.3 in any car or in Room 14  ·  "+meters+" m":
           BayAirwaves.stationFor(receiver)==="sol"?"Stay on 88.3 for Mara’s broadcast":"Tune to Sol FM 88.3 with [ or ]";
       }
-      $("roadTurn").textContent=guide?.turn||(ferry?.phase==="water"?(meters>30?ferry.ship.route.name+"  ·  Port side":"Paloma "+Math.round(ferry.ship.speed*1.944)+" kn  ·  You "+Math.round(Math.abs(skiff?.speed||0)*1.944)+" kn"):"");
+      setText($("roadTurn"),guide?.turn||(ferry?.phase==="water"?(meters>30?ferry.ship.route.name+"  ·  Port side":"Paloma "+Math.round(ferry.ship.speed*1.944)+" kn  ·  You "+Math.round(Math.abs(skiff?.speed||0)*1.944)+" kn"):""));
       if(active?.inkWall){
         const wall=active.inkWall;
         $("objectiveText").textContent=(car?"Park on Ocean Drive for ":"Hang Nell’s print at ")+wall.name+" · "+meters+" m";
