@@ -191,10 +191,11 @@
     const entry=view.models.get(batchKey);if(entry)entry.count=end/6;
     view.updateAnimated(batchKey);list.push([batchKey,0,0,0,0,0,0,0,null,0,.9]);
   }
-  function overhead(ctx,px,py,scale,state,t=0){
+  function overhead(ctx,px,py,scale,state,t=0,inFrame){
     if(!state||scale<=0)return;
     const w=ctx.canvas.width,h=ctx.canvas.height,diagonal=Math.hypot(w,h)*.5;
-    const visible=p=>Math.hypot(px(p.x)-w*.5,py(p.z)-h*.5)<diagonal+(p.halfLength||4)*scale;
+    const visible=p=>inFrame?inFrame(px(p.x),py(p.z),((p.halfLength||4)+2)*scale):
+      Math.hypot(px(p.x)-w*.5,py(p.z)-h*.5)<diagonal+(p.halfLength||4)*scale;
     const draw=(p,yaw,faces,detail)=>{ctx.save();ctx.translate(px(p.x),py(p.z));ctx.rotate(yaw);ctx.scale(scale,scale);mapPrint(ctx,faces,detail);ctx.restore();};
     for(const p of state.pools){
       if(!visible(p))continue;

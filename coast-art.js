@@ -131,7 +131,20 @@
     lastPaint=t;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
     const g=canvas.getContext("2d");if(!g)return;
     g.clearRect(0,0,w,h);
-    projectRain(w,h,amount,t,overhead,yaw,rainX,(layer,unit,alpha)=>{
+    drawRain(g,w,h,amount,t,overhead,yaw,rainX);
+  }
+  let overheadYaw=null,overheadShift=0;
+  function overheadRain(g,weather,t,yaw){
+    const amount=weather?.rain||0;
+    if(amount<.025){overheadYaw=null;return;}
+    const turn=yaw-(overheadYaw??yaw);
+    overheadShift-=Math.atan2(Math.sin(turn),Math.cos(turn))*.22;overheadYaw=yaw;
+    g.save();g.setTransform(1,0,0,1,0,0);
+    drawRain(g,g.canvas.width,g.canvas.height,amount,t,true,yaw,overheadShift);
+    g.restore();
+  }
+  function drawRain(g,w,h,amount,t,overhead,yaw,shift){
+    projectRain(w,h,amount,t,overhead,yaw,shift,(layer,unit,alpha)=>{
       g.lineWidth=Math.max(.65,(.64+layer*.28)*unit);g.strokeStyle=layer===2?"#e5efeb":"#c1dfeb";
       g.globalAlpha=alpha;g.beginPath();
     },(x,y,slant,len)=>{g.moveTo(x,y);g.lineTo(x+slant*len,y+len);},()=>g.stroke());
@@ -158,5 +171,5 @@
       }
     },()=>{});
   }
-  window.BayCoastArt={lightTexture,mapSurface,rain,streetRain};
+  window.BayCoastArt={lightTexture,mapSurface,rain,overheadRain,streetRain};
 })();

@@ -8742,7 +8742,20 @@
     lastPaint=t;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
     const g=canvas.getContext("2d");if(!g)return;
     g.clearRect(0,0,w,h);
-    projectRain(w,h,amount,t,overhead,yaw,rainX,(layer,unit,alpha)=>{
+    drawRain(g,w,h,amount,t,overhead,yaw,rainX);
+  }
+  let overheadYaw=null,overheadShift=0;
+  function overheadRain(g,weather,t,yaw){
+    const amount=weather?.rain||0;
+    if(amount<.025){overheadYaw=null;return;}
+    const turn=yaw-(overheadYaw??yaw);
+    overheadShift-=Math.atan2(Math.sin(turn),Math.cos(turn))*.22;overheadYaw=yaw;
+    g.save();g.setTransform(1,0,0,1,0,0);
+    drawRain(g,g.canvas.width,g.canvas.height,amount,t,true,yaw,overheadShift);
+    g.restore();
+  }
+  function drawRain(g,w,h,amount,t,overhead,yaw,shift){
+    projectRain(w,h,amount,t,overhead,yaw,shift,(layer,unit,alpha)=>{
       g.lineWidth=Math.max(.65,(.64+layer*.28)*unit);g.strokeStyle=layer===2?"#e5efeb":"#c1dfeb";
       g.globalAlpha=alpha;g.beginPath();
     },(x,y,slant,len)=>{g.moveTo(x,y);g.lineTo(x+slant*len,y+len);},()=>g.stroke());
@@ -8769,7 +8782,7 @@
       }
     },()=>{});
   }
-  window.BayCoastArt={lightTexture,mapSurface,rain,streetRain};
+  window.BayCoastArt={lightTexture,mapSurface,rain,overheadRain,streetRain};
 })();
 
 ;
@@ -22852,7 +22865,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     if(street)for(const site of BayPictureJumps.sites){
       if(visible(px(site.x),py(site.z),s*(site.max+7)))BayPictureJumpArt.overhead(ctx,px,py,s,site,opt.lowDetail);
     }
-    if(street&&opt.gutters)BayGutterArt.overhead(ctx,px,py,s,opt.gutters,streetTime);
+    if(street&&opt.gutters)BayGutterArt.overhead(ctx,px,py,s,opt.gutters,streetTime,visible);
     let focusedFilm=null;
     if(opt.starlite&&visible(px(opt.starlite.x),py(opt.starlite.z),s*16)){
       const site=opt.starlite;
@@ -71763,10 +71776,11 @@ window.buildBayCity = function buildBayCity(g,water) {
     const entry=view.models.get(batchKey);if(entry)entry.count=end/6;
     view.updateAnimated(batchKey);list.push([batchKey,0,0,0,0,0,0,0,null,0,.9]);
   }
-  function overhead(ctx,px,py,scale,state,t=0){
+  function overhead(ctx,px,py,scale,state,t=0,inFrame){
     if(!state||scale<=0)return;
     const w=ctx.canvas.width,h=ctx.canvas.height,diagonal=Math.hypot(w,h)*.5;
-    const visible=p=>Math.hypot(px(p.x)-w*.5,py(p.z)-h*.5)<diagonal+(p.halfLength||4)*scale;
+    const visible=p=>inFrame?inFrame(px(p.x),py(p.z),((p.halfLength||4)+2)*scale):
+      Math.hypot(px(p.x)-w*.5,py(p.z)-h*.5)<diagonal+(p.halfLength||4)*scale;
     const draw=(p,yaw,faces,detail)=>{ctx.save();ctx.translate(px(p.x),py(p.z));ctx.rotate(yaw);ctx.scale(scale,scale);mapPrint(ctx,faces,detail);ctx.restore();};
     for(const p of state.pools){
       if(!visible(p))continue;
@@ -112477,9 +112491,19 @@ window.BayRevueInk=[
     if(bookOnly)b.append(makeButton("Sol FM Boardwalk van","The turntables are beside the van, south of the pier.","Map",()=>clockPin(radioPin)));
   }
   const boardwalkFrame={span:73,ahead:7,beside:0};
+  // Give the car more screen space on a small machine. Keep the road
+  // ahead in frame at speed, and always allow the full manual zoom-out.
+  function overheadSpan(blend,zoom,speed){
+    const normal=73+25*blend;
+    const compact=overheadQuality.close?32+10*blend:smallDevice?42+16*blend:normal;
+    const forward=Math.max(compact,Math.min(normal,(Math.abs(speed)*1.45+8)*blend));
+    return forward+(normal-forward)*clamp((zoom-1)/.65,0,1);
+  }
   function boardwalkFraming(dt){
     const b=cycles.riding,f=boardwalkFrame;
-    let span=73+25*cameraRig.carBlend,ahead=7+4*cameraRig.carBlend,beside=0;
+    const blend=cameraRig.carBlend;
+    let span=car||onStreetFeet()?overheadSpan(blend,cameraRig.zoom,car?.speed||0):73+25*blend;
+    let ahead=Math.min(7+4*blend,.21*span),beside=0;
     if(b){
       span=40+2.1*Math.min(12,b.speed);ahead=4+.55*b.speed;
       if(cycles.run?.phase==="meet"){
@@ -113788,7 +113812,8 @@ window.BayRevueInk=[
     const streetWeather=play&&!room&&!inShop&&!palm.match&&!BayPalmDiner.contains(observer.x,observer.z)&&!BayPalmClinic.receiving(observer)&&
       !swim?.underwater&&(top||!insideSeat()&&!busCameras()&&!airCockpit())?hours:null;
     const rainYaw=curbEye?.yaw??cam.yaw;
-    BayCoastArt.rain($("rain"),!top&&view.budgetStreet?null:streetWeather,t,top,rainYaw);
+    const canvasRain=top&&overheadQuality.scale<=.8&&!room&&!motos.finder&&!palm.match;
+    BayCoastArt.rain($("rain"),canvasRain||!top&&view.budgetStreet?null:streetWeather,t,top,rainYaw);
     if(palm.match){
       if(top){
         const factor=Math.min(1,1280/innerWidth,800/innerHeight),w=Math.round(innerWidth*factor),h=Math.round(innerHeight*factor);
@@ -114019,7 +114044,10 @@ window.BayRevueInk=[
       addVisibleWalkers(state,w,h,bounds);
       updateRoadLighting(t,run,true,run?null:bounds,state.lowDetail&&state.scale<=12);
       const screen=overheadPatrolCamera??={};screen.cx=state.cx;screen.cz=state.cz;screen.scale=state.scale;screen.rotation=state.rotation||0;screen.w=w;screen.h=h;
-      drawBayMap(map.getContext("2d"),state);if(unit.eye)scoutDevelop(map,null,scoutMapProject(state,w,h));if(insideSeat())seatOverlay(true,t,screen,map);$("targetTag").hidden=true;
+      const mapInk=map.getContext("2d");
+      drawBayMap(mapInk,state);
+      if(canvasRain)BayCoastArt.overheadRain(mapInk,streetWeather,t,rainYaw);
+      if(unit.eye)scoutDevelop(map,null,scoutMapProject(state,w,h));if(insideSeat())seatOverlay(true,t,screen,map);$("targetTag").hidden=true;
       if(projector&&!projector.showing){
         const p=projection(projector.venue);if(p)BayPavementShow.monitor(map,p.canvas);
       }
@@ -119573,7 +119601,7 @@ window.BayRevueInk=[
   addEventListener("blur",()=>{keys.clear();resetPointer();if(porchVisit||jacketBench)closePanel();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");});
   document.addEventListener("visibilitychange",()=>{if(document.hidden){streetResolution.suspendPresentation();suspendCityRecords();if(porchVisit||jacketBench)closePanel();keys.clear();sound.reel(null);if(play)saveTime();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");}});
   let last=performance.now(),lastIntroPaint=0,lastMenuPaint=0,pauseBackdrop=null;
-  const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1};
+  const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1,close:false};
   const streetFitKey="sundownBay.streetPresentation.v1";
   function applyStreetFit(fit,remember){
     if((view.frameFit||1)!==fit)resetPointer();
@@ -119685,9 +119713,12 @@ window.BayRevueInk=[
       this.time+=Math.min(seconds,.15);this.frames++;this.peak=Math.max(this.peak,seconds);
       // Several missed refreshes in a short burst can precede a full second
       // of stutter at a junction. Switch to the cached art on the next draw.
-      if(this.target===overheadQuality&&this.frames<=18&&this.late>=3&&seconds>1/28&&this.target.scale>.52){
-        this.target.scale=Math.max(.52,Math.min(.75,this.target.scale-.18));
-        this.reset();return;
+      if(this.target===overheadQuality&&this.frames<=18&&this.late>=3&&seconds>1/28){
+        if(this.target.scale<=.58)this.target.close=true;
+        if(this.target.scale>.52){
+          this.target.scale=Math.max(.52,Math.min(.75,this.target.scale-.18));
+          this.reset();return;
+        }
       }
       const visibleDisplay=presentation&&this.target===view&&view.softwareDisplay&&view.rasterDisplayed&&innerWidth>=1000&&innerHeight>=500;
       if(visibleDisplay){
@@ -119706,6 +119737,7 @@ window.BayRevueInk=[
       if(seconds>1/28)this.late++;
       if(this.time<1.25)return;
       const mean=this.time/this.frames,late=this.late/this.frames,scale=this.target.scale;
+      if(this.target===overheadQuality&&scale===this.floor&&late>.12)this.target.close=true;
       // A fully software browser can spend more time scaling the image to the
       // screen than drawing the city. Preserve the complete field of view.
       if(!this.excludeDisplayWindow)this.measurePresentation();
@@ -119733,7 +119765,11 @@ window.BayRevueInk=[
       }else this.slowTime=0;
       const ceiling=this.target.maxScale??1;
       this.headroom=mean<1/43&&late<.055?this.headroom+this.time:0;
-      if(!this.displayTrial&&this.headroom>=6&&(width<1||scale<ceiling)){
+      // A quiet block is no reason to switch back and forth at every turn.
+      if(this.target===overheadQuality&&this.target.close&&this.headroom>=24){
+        this.target.close=false;this.headroom=0;
+      }
+      if(!this.target.close&&!this.displayTrial&&this.headroom>=6&&(width<1||scale<ceiling)){
         if(width<1)this.target.widthScale=width<.84?.84:1;
         else this.target.scale=Math.min(ceiling,Math.round((scale+.06)*100)/100);
         this.headroom=0;

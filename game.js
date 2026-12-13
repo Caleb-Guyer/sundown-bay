@@ -16758,9 +16758,19 @@
     if(bookOnly)b.append(makeButton("Sol FM Boardwalk van","The turntables are beside the van, south of the pier.","Map",()=>clockPin(radioPin)));
   }
   const boardwalkFrame={span:73,ahead:7,beside:0};
+  // Give the car more screen space on a small machine. Keep the road
+  // ahead in frame at speed, and always allow the full manual zoom-out.
+  function overheadSpan(blend,zoom,speed){
+    const normal=73+25*blend;
+    const compact=overheadQuality.close?32+10*blend:smallDevice?42+16*blend:normal;
+    const forward=Math.max(compact,Math.min(normal,(Math.abs(speed)*1.45+8)*blend));
+    return forward+(normal-forward)*clamp((zoom-1)/.65,0,1);
+  }
   function boardwalkFraming(dt){
     const b=cycles.riding,f=boardwalkFrame;
-    let span=73+25*cameraRig.carBlend,ahead=7+4*cameraRig.carBlend,beside=0;
+    const blend=cameraRig.carBlend;
+    let span=car||onStreetFeet()?overheadSpan(blend,cameraRig.zoom,car?.speed||0):73+25*blend;
+    let ahead=Math.min(7+4*blend,.21*span),beside=0;
     if(b){
       span=40+2.1*Math.min(12,b.speed);ahead=4+.55*b.speed;
       if(cycles.run?.phase==="meet"){
@@ -18069,7 +18079,8 @@
     const streetWeather=play&&!room&&!inShop&&!palm.match&&!BayPalmDiner.contains(observer.x,observer.z)&&!BayPalmClinic.receiving(observer)&&
       !swim?.underwater&&(top||!insideSeat()&&!busCameras()&&!airCockpit())?hours:null;
     const rainYaw=curbEye?.yaw??cam.yaw;
-    BayCoastArt.rain($("rain"),!top&&view.budgetStreet?null:streetWeather,t,top,rainYaw);
+    const canvasRain=top&&overheadQuality.scale<=.8&&!room&&!motos.finder&&!palm.match;
+    BayCoastArt.rain($("rain"),canvasRain||!top&&view.budgetStreet?null:streetWeather,t,top,rainYaw);
     if(palm.match){
       if(top){
         const factor=Math.min(1,1280/innerWidth,800/innerHeight),w=Math.round(innerWidth*factor),h=Math.round(innerHeight*factor);
@@ -18300,7 +18311,10 @@
       addVisibleWalkers(state,w,h,bounds);
       updateRoadLighting(t,run,true,run?null:bounds,state.lowDetail&&state.scale<=12);
       const screen=overheadPatrolCamera??={};screen.cx=state.cx;screen.cz=state.cz;screen.scale=state.scale;screen.rotation=state.rotation||0;screen.w=w;screen.h=h;
-      drawBayMap(map.getContext("2d"),state);if(unit.eye)scoutDevelop(map,null,scoutMapProject(state,w,h));if(insideSeat())seatOverlay(true,t,screen,map);$("targetTag").hidden=true;
+      const mapInk=map.getContext("2d");
+      drawBayMap(mapInk,state);
+      if(canvasRain)BayCoastArt.overheadRain(mapInk,streetWeather,t,rainYaw);
+      if(unit.eye)scoutDevelop(map,null,scoutMapProject(state,w,h));if(insideSeat())seatOverlay(true,t,screen,map);$("targetTag").hidden=true;
       if(projector&&!projector.showing){
         const p=projection(projector.venue);if(p)BayPavementShow.monitor(map,p.canvas);
       }
@@ -23854,7 +23868,7 @@
   addEventListener("blur",()=>{keys.clear();resetPointer();if(porchVisit||jacketBench)closePanel();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");});
   document.addEventListener("visibilitychange",()=>{if(document.hidden){streetResolution.suspendPresentation();suspendCityRecords();if(porchVisit||jacketBench)closePanel();keys.clear();sound.reel(null);if(play)saveTime();if(play&&!panel&&!campaign.scene&&!campaign.table)openPanel("pause");}});
   let last=performance.now(),lastIntroPaint=0,lastMenuPaint=0,pauseBackdrop=null;
-  const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1};
+  const overheadQuality={scale:smallDevice ? .70 : 1,maxScale:smallDevice ? .75 : 1,close:false};
   const streetFitKey="sundownBay.streetPresentation.v1";
   function applyStreetFit(fit,remember){
     if((view.frameFit||1)!==fit)resetPointer();
@@ -23966,9 +23980,12 @@
       this.time+=Math.min(seconds,.15);this.frames++;this.peak=Math.max(this.peak,seconds);
       // Several missed refreshes in a short burst can precede a full second
       // of stutter at a junction. Switch to the cached art on the next draw.
-      if(this.target===overheadQuality&&this.frames<=18&&this.late>=3&&seconds>1/28&&this.target.scale>.52){
-        this.target.scale=Math.max(.52,Math.min(.75,this.target.scale-.18));
-        this.reset();return;
+      if(this.target===overheadQuality&&this.frames<=18&&this.late>=3&&seconds>1/28){
+        if(this.target.scale<=.58)this.target.close=true;
+        if(this.target.scale>.52){
+          this.target.scale=Math.max(.52,Math.min(.75,this.target.scale-.18));
+          this.reset();return;
+        }
       }
       const visibleDisplay=presentation&&this.target===view&&view.softwareDisplay&&view.rasterDisplayed&&innerWidth>=1000&&innerHeight>=500;
       if(visibleDisplay){
@@ -23987,6 +24004,7 @@
       if(seconds>1/28)this.late++;
       if(this.time<1.25)return;
       const mean=this.time/this.frames,late=this.late/this.frames,scale=this.target.scale;
+      if(this.target===overheadQuality&&scale===this.floor&&late>.12)this.target.close=true;
       // A fully software browser can spend more time scaling the image to the
       // screen than drawing the city. Preserve the complete field of view.
       if(!this.excludeDisplayWindow)this.measurePresentation();
@@ -24014,7 +24032,11 @@
       }else this.slowTime=0;
       const ceiling=this.target.maxScale??1;
       this.headroom=mean<1/43&&late<.055?this.headroom+this.time:0;
-      if(!this.displayTrial&&this.headroom>=6&&(width<1||scale<ceiling)){
+      // A quiet block is no reason to switch back and forth at every turn.
+      if(this.target===overheadQuality&&this.target.close&&this.headroom>=24){
+        this.target.close=false;this.headroom=0;
+      }
+      if(!this.target.close&&!this.displayTrial&&this.headroom>=6&&(width<1||scale<ceiling)){
         if(width<1)this.target.widthScale=width<.84?.84:1;
         else this.target.scale=Math.min(ceiling,Math.round((scale+.06)*100)/100);
         this.headroom=0;
