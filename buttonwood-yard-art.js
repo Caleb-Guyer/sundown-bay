@@ -639,8 +639,8 @@
     const pxm=fine?s>16?24:13:4,key=pxm+(cut?100:0);
     let cache=layer.images.get(key);
     if(!cache&&typeof document!=="undefined"){
-      const sheet=document.createElement("canvas");sheet.width=Math.ceil(layer.w*pxm);sheet.height=Math.ceil(layer.d*pxm);
-      const c=sheet.getContext?.("2d");
+      const sheet=BayMapRaster.surface(Math.ceil(layer.w*pxm),Math.ceil(layer.d*pxm));
+      const c=sheet?.getContext?.("2d");
       if(c){
         c.setTransform(pxm,0,0,-pxm,-layer.x0*pxm,layer.z1*pxm);c.lineJoin="bevel";c.lineCap="butt";
         layer.paint(c,topInk(c),fine,cut);layer.images.set(key,sheet);cache=sheet;

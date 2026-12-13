@@ -701,15 +701,7 @@
     }
   }
   function roadsideClear(x,z,margin){
-    for(const road of BayCut.routes){
-      const w=road.halfWidth+margin;
-      for(const {a,b,dx,dz,inverseSquare} of road.segments){
-        if(x<Math.min(a.x,b.x)-w||x>Math.max(a.x,b.x)+w||z<Math.min(a.z,b.z)-w||z>Math.max(a.z,b.z)+w)continue;
-        const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)*inverseSquare));
-        if((x-a.x-t*dx)**2+(z-a.z-t*dz)**2<w*w)return false;
-      }
-    }
-    return true;
+    return BayCut.roadsideClear(x,z,margin);
   }
   // Build each nearby road segment once. Wheels crossing a grid boundary can
   // reuse the same triangle and its interpolation coefficients on either side.

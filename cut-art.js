@@ -217,16 +217,19 @@
     const pt=(p,l)=>{const [x,z]=side(p,l*w*(1+.16*Math.sin(p.s*.071)));return [x,waterY(z)+y,z];};
     for(let j=1;j<points.length;j++){const a=points[j-1],b=points[j];g.quad(pt(a,-1),pt(a,1),pt(b,1),pt(b,-1),col);}
   }
-  function waterMesh(g){
+  function* waterMesh(g){
     const {floorSections,islands,ripples,creases,routes}=landscape();
+    yield;
     for(let i=1;i<floorSections.length;i++){
       const a=floorSections[i-1],b=floorSections[i],v=(p,x,offset=0)=>[x,waterY(p.z)+offset,p.z];
       g.quad(v(a,a.left),v(a,a.right),v(b,b.right),v(b,b.left),sea);
       g.quad(v(a,a.right-2.3,.005),v(a,a.right+.25,.005),v(b,b.right+.25,.005),v(b,b.right-2.3,.005),"#527c73");
     }
     for(const c of creases){wetChannel(g,c.samples,c.w,"#517e77",.004);wetChannel(g,c.samples,c.w*.62,"#497971",.006);}
+    yield;
     channelSurface((points,color,lift)=>face(g,points,color,(_,z)=>waterY(z)+lift),true);
     for(const i of islands){
+      yield;
       for(const p of i.outer)face(g,p,"#68867b",(_,z)=>waterY(z)+.009);
       for(const p of i.shore)face(g,p,"#8c947a",(_,z)=>waterY(z)+.026);
       for(const p of i.top)face(g,p,[silt,"#8f9971","#96a071"][i.shade],(_,z)=>waterY(z)+.051);
@@ -327,13 +330,14 @@
     };
     return clipped;
   }
-  function roadMesh(mesh,highway=false){
+  function* roadMesh(mesh,highway=false){
     const g=mesh;
     const routes=landscape().routes,r=random(4001);
     for(const route of routes){
       if(route.id.endsWith("-span")!==highway)continue;
       const unpaved=route.id==="shell",w=route.halfWidth,arr=route.samples;
       for(let i=1;i<arr.length;i++){
+        if(i%6===0)yield;
         const a=arr[i-1],b=arr[i],z=(a.z+b.z)*.5;
         const m=site().mouth,turn=route.id==="approach"&&z>=m.bank&&z<m.end;
         if(route.id==="causeway"&&z>258&&z<272)continue;
@@ -891,8 +895,28 @@
     }
     ctx.restore();
   }
+  // Split large meshes at natural boundaries. If a camera cut needs a model
+  // mid-build, drain the same iterator and publish the complete mesh once.
+  function staged(steps){
+    let mesh,iterator;
+    function finish(g){
+      const parts=iterator||steps(g);
+      while(!parts.next().done){}
+      if(mesh)g.vertices=mesh.vertices;
+      iterator=mesh=null;
+    }
+    finish.warm=deadline=>{
+      const end=performance.now()+Math.min(2,deadline.timeRemaining()-1);
+      if(!iterator){mesh=new BayMesh();iterator=steps(mesh);}
+      do{if(iterator.next().done)return true;}while(performance.now()<end);
+      return false;
+    };
+    return finish;
+  }
   function install(model){
-    model("cut-wetland",waterMesh);model("cut-roads",g=>roadMesh(g));model("cut-key-highway",g=>{roadMesh(g,true);keyJunctionMesh(g);});model("cut-horizon",distantTreeLine);
+    model("cut-wetland",staged(waterMesh));model("cut-roads",staged(roadMesh));
+    model("cut-key-highway",staged(function*(g){yield* roadMesh(g,true);keyJunctionMesh(g);}));
+    model("cut-horizon",distantTreeLine);
     for(let i=0;i<foliageAreas.length;i++)model("cut-growth-"+i,g=>paintFoliage(g,i));
     model("cut-entry",g=>{gateSign(g);forkMarker(g);});model("cut-camp",workYard);model("cut-pier",pierMesh);
     model("cut-lamps",signalLights);model("cut-lamp-pools",lampPools);

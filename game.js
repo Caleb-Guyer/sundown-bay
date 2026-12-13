@@ -533,13 +533,20 @@
     // Warm only the terrain within a short approach to the current view.
     // The draw pass builds a newly visible piece immediately, even after a camera cut.
     const ahead=(p,r)=>Math.abs(p.x-eye.x)<r+32&&Math.abs(p.z-eye.z)<r+32;
-    const queue=name=>{if(cutTerrainBuilders.has(name))pending.push(()=>prepareCutTerrain(name));};
+    const queue=name=>{
+      const build=cutTerrainBuilders.get(name);
+      if(build)pending.push(deadline=>{
+        if(!cutTerrainBuilders.has(name))return;
+        if(build.warm&&!build.warm(deadline))return false;
+        prepareCutTerrain(name);
+      });
+    };
     BayCutArt.world({draw:queue,drawSearchlight:queue},ahead,hours,t);
     registerCutModels((name,build)=>{if(!models.has(name))pending.push(()=>model(name,build));});
     let next=0;
     function buildOne(deadline){
       if(cutArtReady)return;
-      if(next<pending.length&&deadline.timeRemaining()>3)pending[next++]();
+      if(next<pending.length&&deadline.timeRemaining()>3&&pending[next](deadline)!==false)next++;
       if(next<pending.length)window.requestIdleCallback(buildOne);else cutArtReady=true;
     }
     window.requestIdleCallback(buildOne);
@@ -17636,13 +17643,19 @@
   let recoveryArtReady=false,wheelArtReady=false,pedalArtReady=false;
   // High-detail frames also use these meshes for projected street shadows.
   const wheelBounds={x:0,y:13,z:0,hw:13,hh:15,hd:15,r:25},performerBounds={x:0,y:1,z:0,hw:2.6,hh:2.6,hd:2.6,r:4.6};
+  // Include doors, lifts, custom trim and the longest service vehicles in every pose.
+  const vehicleBounds={x:0,y:0,z:0,r:12};
   function streetGroupVisible(bounds,p,y){
     return view.scale>.74||view.inFrame(bounds,p.x,y,p.z,0,0,0);
   }
   function drawBoardwalk(list,see,t){
     if(see(BayCoastWheelArt.centre,320)&&streetGroupVisible(wheelBounds,BayCoastWheelArt.centre,0)){
-      if(!wheelArtReady){BayCoastWheelArt.install(model);wheelArtReady=true;}
-      BayCoastWheelArt.world(list,see,t,hours,boardwalk.wheel);
+      if(!wheelArtReady){BayCoastWheelArt.install(registerVenueModel);wheelArtReady=true;}
+      // Keep the moving cabins and light waves. On a small raster the gate
+      // hardware and individual spokes are only visible near the pier.
+      const first=list.length,compact=view.rasterActive&&!boardwalk.player&&!unit.eye&&!motos.finder;
+      BayCoastWheelArt.world(list,see,t,hours,boardwalk.wheel,compact?32:115);
+      buildVenueModels(list,first);
     }
     if(!see(bikePin,110)&&!see(coastGate,135)&&!see(cycles.javi,80)&&!cycles.bikes.some(b=>see(b,75)))return;
     if(!pedalArtReady){BayBoardwalkArt.install(model);BayPedalArt.install(model);pedalArtReady=true;}
@@ -18659,6 +18672,9 @@
     for(const v of cars)if(!v.wrecked&&see(v,160)&&!(film&&BayTake.onSet(v))&&!(v===windowRide?.vehicle&&unit.eye?.window)&&!(v===car&&!transfer&&(hideActor||insideSeat()))){
       const trimNear=v.customs&&(v===owned||see(v,48));
       const ground=roadLevel(v.x,v.z)+.008+serviceLift(v===owned&&paintPreview?paintPreview:v)+(v.towLift||0)-(v.customs&&!trimNear?BayCustoms.lift(v):0);
+      // Cull the whole assembly before building a new rig, passengers and
+      // paint overlays. Mirrors and the projected-shadow pass have their own view.
+      if(view.rasterActive&&v!==owned&&!v.downSeats&&v!==works.trailer.hitched&&!streetGroupVisible(vehicleBounds,v,ground))continue;
       const rearOpen=v.rearDoors&&(v.rearDoors[-1]>.01||v.rearDoors[1]>.01);
       const closed=view.scale<=.74&&!v.countyArmor&&v!==owned&&v!==story?.ride&&!v.damage&&!v.doorAngle&&!v.passengerDoor&&!rearOpen&&
         !v.hydraulic&&!v.serviceCar&&!v.cupNumber&&!v.greenId&&v!==surfWagon&&v!==iceVan&&trafficShells.has(v.kind);
@@ -18700,7 +18716,10 @@
       BayStreetCars.world(visible,model,body,ground,t,dist(cam,v),v===car&&car.mainBeam);
       if(v.greenId&&see(v,62))BayOnGreenArt.car(visible,model,body,ground,v.greenGesture||0);
       if(v.rolling&&see(v,52))BayRollingMeet.world(visible,model,body,ground,roadLevel(v.x,v.z)+.008);
-      if(v.soil&&see(v,50))BayRoadGlass.world(visible,view,body,ground,t,dist(cam,v));
+      // Flecks on distant traffic are smaller than a software Street pixel.
+      // Keep the full wash detail on the player's car and any active wash.
+      if(v.soil&&see(v,view.rasterActive&&v!==owned&&v!==wash.target&&!v.washCells?20:50))
+        BayRoadGlass.world(visible,view,body,ground,t,dist(cam,v));
     }
     if(play&&save.bottles.orders&&see(BayBlueBottles.shelf,36)){
       const shelf=BayBlueBottles.shelf;BayBlueBottles.world(visible,model,save.bottles.last,shelf,shelf.y,shelf.yaw);
@@ -20319,6 +20338,11 @@
     if(!$("speech").hidden&&elapsed>speechTill)$("speech").hidden=true;
   }
   function closePanel(){
+    // The solo street camera and game clock freeze on Pause. Keep a current
+    // dashboard on its normal cadence instead of repainting every readout
+    // and the radar on the same frame as the first steering input.
+    const resumeDrive=panel==="pause"&&view.rasterDisplayed&&!isTop()&&car&&radarCar===car&&
+      !transfer&&friendDrive.phase!=="connected"&&elapsed-radarTime<.15;
     coastRound=null;
     windDial=null;
     if(panel==="friend-drive"){replacementLobby="";friendDrive.stopBrowsing();}
@@ -20335,7 +20359,8 @@
     if(panel==="field-proof"&&active?.field?.phase==="review"){active.field.phase="return";cameraSnap();}
     if(panel==="take-result"&&active?.take?.receipt)wrapTake();
     paintPreview=null;
-    panel="";$("panel").hidden=true;$("shade").hidden=true;$("hud").hidden=!play;keys.clear();resetPointer();sound.pause(false);document.activeElement?.blur();lastHud=-10;lastMap=-10;
+    panel="";$("panel").hidden=true;$("shade").hidden=true;$("hud").hidden=!play;keys.clear();resetPointer();sound.pause(false);document.activeElement?.blur();
+    if(!resumeDrive)lastHud=lastMap=-10;
   }
   function makeButton(title,detail,right,fn,className="row-action"){
     const b=document.createElement("button"),block=document.createElement("span"),strong=document.createElement("strong"),small=document.createElement("small"),end=document.createElement("em");
