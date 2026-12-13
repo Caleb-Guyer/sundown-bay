@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        launch: [trace, cpu2d, maponly, labels, marks, nocontent, ground, text, backward]
+        launch: [settings, button, pause, walk, coast]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,7 +21,12 @@ jobs:
         with:
           path: baseline-release
           persist-credentials: false
-      - name: Probe repeated pauses in an isolated browser
+      - uses: actions/checkout@v4
+        with:
+          ref: 4b12966bfc95b0856404d361efa3dc83a700d553
+          path: previous
+          persist-credentials: false
+      - name: Probe repeated pauses in isolated browsers
         env:
           LAUNCH: ${{ matrix.launch }}
         run: |
@@ -29,5 +34,12 @@ jobs:
           cp baseline-release/.github/playtests/{frame-check,coast-driver}.cjs .github/playtests/
           cp baseline-release/.github/benchmarks/{drive,street-restarts}.cjs .github/benchmarks/
           python3 baseline-release/.github/benchmarks/install-resume.py "$LAUNCH"
-          python3 baseline-release/build_bundle.py
-          python3 .github/benchmarks/chromebook-runner.py street public
+          mkdir candidate
+          cp baseline-release/{index.html,sundown.js} candidate/
+          order="previous candidate"
+          if [[ "$LAUNCH" == button || "$LAUNCH" == pause ]]; then order="candidate previous"; fi
+          for build in $order; do
+            cp "$build"/{index.html,sundown.js} baseline-release/
+            echo "PERF measuring $build"
+            python3 .github/benchmarks/chromebook-runner.py street public
+          done

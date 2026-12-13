@@ -1024,8 +1024,11 @@
     const key=!!street;
     if(!cache.has(key)){
       const res=street?3.3:1.72,width=Math.ceil(w*res),height=Math.ceil(h*res);
-      const canvas=typeof OffscreenCanvas==="function"?new OffscreenCanvas(width,height):document.createElement("canvas");
-      canvas.width=width;canvas.height=height;
+      // The radar first reaches the county as the driver accelerates on
+      // Ocean Drive. Use the radar's backing policy so this whole sheet
+      // never needs a synchronous GPU readback into a software map.
+      const canvas=BayMapRaster.surface(width,height);
+      if(!canvas)return;
       const c=canvas.getContext("2d");
       if(!c)return;
       c.setTransform(width/w,0,0,-height/h,-left*width/w,north*height/h);
