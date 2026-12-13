@@ -51,20 +51,23 @@
       tile.push(entry);
     }
   }
-  function closest(x,z,segments,limit){
+  function closest(x,z,segments,limit,byEdge=false){
     if(!segments)return null;
-    let best=null,smallest=Infinity,bestT,bestX,bestZ;
+    let best=null,smallest=Infinity,bestT,bestX,bestZ,bestSq;
     for(const entry of segments){
       const {route,segment}=entry;
       if(route.northern&&z<390||!route.northern&&z>455)continue;
       const t=Math.max(0,Math.min(1,((x-segment.a.x)*segment.dx+(z-segment.a.z)*segment.dz)*segment.inverseSquare));
       const px=segment.a.x+segment.dx*t,pz=segment.a.z+segment.dz*t,sq=(x-px)**2+(z-pz)**2;
-      if(sq<smallest){smallest=sq;best=entry;bestT=t;bestX=px;bestZ=pz;}
+      // Where the levee meets a wider highway, the nearest centerline can
+      // belong to the narrow road while both feet are still on pavement.
+      const score=byEdge?Math.sqrt(sq)-route.halfWidth:sq;
+      if(score<smallest){smallest=score;bestSq=sq;best=entry;bestT=t;bestX=px;bestZ=pz;}
     }
-    return best&&smallest<=limit*limit?{x:bestX,z:bestZ,route:best.route,segment:best.segment,t:bestT,d:Math.sqrt(smallest)}:null;
+    return best&&bestSq<=limit*limit?{x:bestX,z:bestZ,route:best.route,segment:best.segment,t:bestT,d:Math.sqrt(bestSq)}:null;
   }
-  function nearRoad(x,z){
-    return closest(x,z,tiles.get(tileKey(Math.floor(x/tileSize),Math.floor(z/tileSize))),reach);
+  function nearRoad(x,z,byEdge=false){
+    return closest(x,z,tiles.get(tileKey(Math.floor(x/tileSize),Math.floor(z/tileSize))),reach,byEdge);
   }
   function nearest(x,z){
     return nearRoad(x,z)||closest(x,z,allSegments,Infinity);
@@ -93,13 +96,44 @@
     if(z>313&&Math.abs(z-320)<3&&x>207)deck+=(.46-deck)*smooth((x-207)/4);
     return deck;
   }
+  // The last strip of a levee slopes into the channel. Use the same widths
+  // for the rendered bank, the walkable surface and the start of a swim.
+  const waterY=z=>.025+.101*Math.min(1,Math.max(0,(240-z)/12));
+  const verge=id=>id==="shell"?1.25:1.55;
+  const apron=(id,y,z)=>id==="shell"?.9:Math.min(3.25,Math.max(.55,(y-waterY(z))*1.30+.48));
+  function bankDistance(n,x,z){
+    // At a mitered bend the strips meet at a corner, not a round end cap.
+    if(n.t>0&&n.t<1)return n.d;
+    const s=n.segment,list=n.route.segments,other=list[list.indexOf(s)+(n.t===0?-1:1)];
+    if(!other)return n.d;
+    const dx=x-n.x,dz=z-n.z;
+    return Math.max(Math.abs(dx*s.dz-dz*s.dx)/s.length,Math.abs(dx*other.dz-dz*other.dx)/other.length);
+  }
+  function sloping(n,z){
+    return z>mouth.crest&&!n.route.northern&&!(n.route.id==="causeway"&&z>=247&&z<=282);
+  }
+  function walkHeight(x,z){
+    const y=height(x,z);
+    if(z<=mouth.crest||z>=414||ellipse(camp,x,z,0)||pads.some(p=>ellipse(p,x,z,0)))return y;
+    const n=nearRoad(x,z,true);
+    if(!n||!sloping(n,z)||n.d<=n.route.halfWidth)return y;
+    const id=n.route.id,across=bankDistance(n,x,z)-n.route.halfWidth-verge(id);
+    if(across<=0)return y;
+    const top=y+.014,edge=waterY(z)+.009;
+    return Math.min(y,top+(edge-top)*Math.min(1,across/apron(id,top,z)));
+  }
   function land(x,z,r=0){
     if(z>=414&&BayNorthCounty.land(x,z,r))return true;
     if(z<176||z>427||x<76||x>227)return false;
     if(x>164&&x<187&&z>238&&z<259&&window.BayDrawbridgeArt?.platformY(x,z)!=null)return true;
     if(ellipse(camp,x,z,r)||pads.some(p=>ellipse(p,x,z,r)))return true;
-    const n=maxWidth+2.1-r<=reach?nearRoad(x,z):nearest(x,z);
+    const n=maxWidth+2.1-r<=reach?nearRoad(x,z,true):nearest(x,z);
     if(!n)return false;
+    if(sloping(n,z)){
+      const id=n.route.id,flat=n.route.halfWidth+verge(id)-r;
+      if(n.d<flat)return true;
+      return bankDistance(n,x,z)<flat+apron(id,height(n.x,n.z)+.014,n.z);
+    }
     const raised=n.route.id==="causeway"&&z>250&&z<278;
     return n.d<n.route.halfWidth+(raised?.13:2.1)-r;
   }
@@ -146,5 +180,5 @@
       return point(p.x+1.20*dz/length,p.z-1.20*dx/length);
     });
   }
-  window.BayCut={gate,mouth,camp,pads,keys,station,dock,routes,coast,tidalBasin,nearest,area,height,grade,land,surface,route,circuit,junction,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
+  window.BayCut={gate,mouth,camp,pads,keys,station,dock,routes,coast,tidalBasin,nearest,area,height,walkHeight,waterY,verge,apron,grade,land,surface,route,circuit,junction,usesShellLevee:points=>points.some(p=>shellInterior.has(p)),setSpanSignal(fn){closedSpan=fn;}};
 })();

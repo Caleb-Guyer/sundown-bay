@@ -192,7 +192,7 @@
       grass:grass.filter(p=>!inChannel(p.x,p.z,1.5)),ripples,routes,creases};
     return land;
   }
-  const waterY=z=>.025+.101*clamp((240-z)/12,0,1);
+  const waterY=BayCut.waterY;
   // The timber landing ramps up on top of the dirt; its height belongs only to its boards.
   // The ridge's physics floor includes its paved ramp. Reusing it for the
   // dirt or the intersecting highways would lay a second ramp on top.
@@ -339,11 +339,11 @@
         if(route.id==="causeway"&&z>258&&z<272)continue;
         const bridge=route.id==="causeway"&&z>=247&&z<=282;
         const g=junctionPainter(mesh,route,a,b);
-        const feather=bridge?.44:unpaved?1.25:1.55;
+        const feather=bridge?.44:site().verge(route.id);
         const verge=bridge?"#797e72":unpaved?"#a59771":"#a59b7e";
         for(const side of [-1,1])if(!(turn&&side<0))strip(g,a,b,Math.min(side*w,side*(w+feather)),Math.max(side*w,side*(w+feather)),verge,.002);
         if(!bridge&&z>m.crest){
-          const apron=unpaved?.9:clamp((roadY(a.x,a.z)-waterY(a.z))*1.30+.48,.55,3.25);
+          const apron=site().apron(route.id,roadY(a.x,a.z),a.z);
           for(const l of [-1,1]){
             const inA=pointOn(a,l*(w+feather)),inB=pointOn(b,l*(w+feather));
             const sa=side(a,l*(w+feather+apron)),sb=side(b,l*(w+feather+apron));

@@ -369,7 +369,7 @@
     const ellipse=(x,y,a,b,col)=>{ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(x,y,a,b,0,0,tau);ctx.fill();};
     const stroke=(x,y,u,v,col,size)=>{ctx.strokeStyle=col;ctx.lineWidth=size;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();};
     ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
-    ellipse(.12,.17,.34-lift*.06,.27-lift*.06,"rgba(80,84,72,.38)");
+    if(!p.wetFeet)ellipse(.12,.17,.34-lift*.06,.27-lift*.06,"rgba(80,84,72,.38)");
     ctx.translate(Math.sin(bearing)*lift*.83,-Math.cos(bearing)*lift*.83);ctx.rotate(p.yaw||0);ctx.lineCap="round";
     for(const s of [-1,1]){
       const dz=m.feet?.[s===1?1:0]?.z??-s*stride*.25;stroke(s*.12,.07,s*.13,-dz,f.pants,.133);ellipse(s*.13,-dz-.052,.061,.105,f.shoe);

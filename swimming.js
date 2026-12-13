@@ -40,6 +40,15 @@
     return x>=coast(z)+(beach(z)?-.95:1.65)&&x<=width;
   }
   function wetSand(x,z){return beach(z)&&x>=(z>180?BayCut.coast(z)-7:206)&&x<=coast(z)+3.15;}
+  // A flat contact shadow needs dry ground beneath the whole footprint.
+  // A dock can sit above water, while a wader can still be on foot.
+  function dryFooting(x,z,y){
+    if(x<205&&z<205)return true;
+    if(y<0)return false;
+    if(BayMarina.landing(x,z))return true;
+    if(BayCut.tidalBasin(x,z))return BayCut.land(x,z,.9);
+    return !water(x,z);
+  }
   const wave=(x,z,t)=>.055+.045*Math.sin(t*1.81+z*.14+x*.08)+.023*Math.sin(t*2.61+x*.17-z*.09);
   const ladders=BayMarina.docks.map(d=>({id:d.id,dock:d,x:d.x+(d.ladderSide||1)*d.headW*.5,z:d.z+(d.id==="north"?3.35:0),y:d.level}));
   const surfaceY=(p,t)=>wave(p.x,p.z,t);
@@ -146,5 +155,5 @@
     const helps={};for(const id of ["ink","des","lark"])helps[id]=Number.isSafeInteger(raw?.helps?.[id])?clamp(raw.helps[id],0,99999):0;
     return {returned,carried,helps,next:Number.isInteger(raw?.next)?clamp(raw.next,0,2):0};
   }
-  window.BaySwimming={coast,floor,shelf,shelfWidth,sites,ladders,diveDepth,surfaceDepth,water,wetSand,beach,wave,surfaceY,insideHull,nearestOpening,Swim,read};
+  window.BaySwimming={coast,floor,shelf,shelfWidth,sites,ladders,diveDepth,surfaceDepth,water,wetSand,dryFooting,beach,wave,surfaceY,insideHull,nearestOpening,Swim,read};
 })();

@@ -725,7 +725,7 @@
     }
     const recoil=p.startle||p.sprayPose,lift=hero?p.motion.lift:recoil?.lift||0;
     if(ghost)c.globalAlpha*=.55;
-    else{
+    else if(!p.wetFeet){
       c.save();c.rotate(p.yaw||0);c.scale(s,s);c.globalAlpha*=1-lift*.40;
       c.fillStyle="#777c70";c.beginPath();c.ellipse(.12,.17,.36-lift*.07,.35-lift*.07,.45,0,Math.PI*2);c.fill();c.restore();
     }

@@ -313,7 +313,8 @@
     const seated=(m.ride?.seat||0)>.75,run=m.run||0,w=m.weight||0,swing=Math.cos((m.phase||0)*tau)*w;
     const lift=m.lift||0,kit=actor.kit&&actor.kit!=="street"&&window.BayCourtPlayers?.kitColors?.[actor.kit];
     const amount=clamp(Number(raised)||0),shirt=kit||denim;
-    at(c,px,py,sz,actor);oval(c,.10,-.14,.33-lift*.06,.27-lift*.04,"rgba(54,55,50,.35)",.38);
+    at(c,px,py,sz,actor);
+    if(!actor.wetFeet)oval(c,.10,-.14,.33-lift*.06,.27-lift*.04,"rgba(54,55,50,.35)",.38);
     c.translate(0,lift*.58);
     for(let i=0;i<2;i++){
       const side=i?1:-1,x=side*.12,z=feet[i]?.z??side*.055;
