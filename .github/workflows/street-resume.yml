@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        launch: [retain, light, simple, headless, compact, software, plain, noMenu]
+        launch: [settings, button, pause, walk, settle, hold]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,12 +35,11 @@ jobs:
           cp baseline-release/.github/benchmarks/{drive,street-restarts}.cjs .github/benchmarks/
           python3 baseline-release/.github/benchmarks/install-resume.py "$LAUNCH"
           mkdir candidate
-          cp baseline-release/{index.html,sundown.js} candidate/
+          cp baseline-release/{index.html,sundown.js,style.css} candidate/
           order="previous candidate"
-          if [[ "$LAUNCH" == simple || "$LAUNCH" == headless || "$LAUNCH" == plain || "$LAUNCH" == compact ]]; then order="candidate previous"; fi
+          if [[ "$LAUNCH" == button || "$LAUNCH" == settle || "$LAUNCH" == pause ]]; then order="candidate previous"; fi
           for build in $order; do
-            cp "$build"/{index.html,sundown.js} baseline-release/
-            if [[ "$build" == previous ]]; then echo base > .github/benchmarks/resume-mode; else echo "$LAUNCH" > .github/benchmarks/resume-mode; fi
+            cp "$build"/{index.html,sundown.js,style.css} baseline-release/
             echo "PERF measuring $build"
             python3 .github/benchmarks/chromebook-runner.py street public
           done

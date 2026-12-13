@@ -332,9 +332,9 @@
       }
     });
   }
-  function world(list,see,t,hours,ride){
+  function world(list,see,t,hours,ride,detailRange=115){
     if(!ride||!see(centre,320))return;
-    const angle=ride.angle||0,open=clamp(ride.gateOpen||0,0,1),night=hours?.night||0,nearby=see(centre,115);
+    const angle=ride.angle||0,open=clamp(ride.gateOpen||0,0,1),night=hours?.night||0,nearby=see(centre,detailRange);
     list.push([nearby?"coastwheel-station":"coastwheel-distant-station",centre.x,0,centre.z],
       [nearby?"coastwheel-rim":"coastwheel-distant-rim",centre.x,centre.y,centre.z,0,-angle]);
     for(let i=0;i<3;i++){
