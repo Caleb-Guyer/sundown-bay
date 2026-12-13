@@ -37,3 +37,16 @@ if variant=='stage':
 if variant=='ink':
     edit(root/'game.js','    drawBayMap(c.getContext("2d"),state);\n  }\n  function atlasFrame','    drawBayMap(c.getContext("2d"),state);\n  }\n  function atlasFrame')
     with (root/'style.css').open('a') as f:f.write('\n#hud .radar canvas{border-radius:0!important}\n')
+if variant=='cpu2d':
+    edit(Path('.github/playtests/live.cjs'),'localStorage.setItem("sundownBay.audio", "off");','''localStorage.setItem("sundownBay.audio", "off");
+      for(const target of [HTMLCanvasElement.prototype,OffscreenCanvas.prototype]){
+        const fn=target.getContext;
+        target.getContext=function(kind,opt){return fn.call(this,kind,kind==="2d"?{...opt,willReadFrequently:true}:opt);};
+      }''')
+if variant=='maponly':
+    edit(root/'game.js','  function drawMini(){','  function drawMini(){if(window.hitchBench)return;')
+if variant=='ground':
+    edit(root/'game.js','  function renderWorld(dt,t){','  function renderWorld(dt,t){if(window.hitchBench)return;')
+if variant=='backward':
+    f=dest/'street-restarts.cjs'
+    f.write_text(f.read_text().replace('KeyW','KeyS'))

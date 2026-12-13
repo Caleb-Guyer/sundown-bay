@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        launch: [control, radar, speed, hud, car, stage, north, shadow, ink, scene]
+        launch: [trace, cpu2d, maponly, labels, marks, nocontent, ground, text, backward]
     steps:
       - uses: actions/checkout@v4
         with:
