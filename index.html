@@ -89,6 +89,10 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 :is(.budget-street,.budget-overhead) :is(.location,.vehicle){filter:none}
 .budget-street #world{opacity:0}
 .budget-street #sky,.budget-overhead #sky{visibility:hidden}
+/* On a software compositor, keep the changing readouts in small, separate
+   layers. A speed change or radar refresh needn't repaint the whole HUD. */
+.budget-street #hud > :is(.account,.location,.vehicle,.shortcuts,#context,#miniButton),
+.budget-street #driveReadouts > #objective {will-change:transform}
 #sceneFrame {position:absolute;inset:0}
 #heldWeapon {position:absolute;right:0;bottom:0;width:min(44%,59vh);height:auto;pointer-events:none}
 #heldWeapon[data-side="left"] {right:auto;left:clamp(103px,calc(16.3vmin + 26px),177px)}
@@ -110,9 +114,10 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 .lobby-tab textarea{resize:vertical;font:12px/1.4 monospace}
 .friend-button{justify-self:start;background:#244f51;color:#fff5dc;border:0;border-radius:2px;padding:.45rem .85rem;font-weight:650}
 @media(min-width:1000px) and (min-height:500px){
-  /* Keep one layer and expand its frozen picture behind the pause menu. */
+  /* Only Pause has a transparent backdrop. Restore the playing size while
+     a solid journal page still covers it, before the player resumes. */
   #game.budget-street.street-fitted:has(#world:not([hidden])) #sceneFrame{transform-origin:center;will-change:transform;contain:paint}
-  #game.budget-street.street-fitted:has(#world:not([hidden])):not(.in-chapter):not(:has(> #shade.rest-shade:not([hidden]))) #sceneFrame{transform:scale(var(--street-fit))}
+  #game.budget-street.street-fitted:has(#world:not([hidden])):not(.in-chapter):not(:has(> #panel.city-menu:not([hidden]) .pause-shell[data-tab="pause"])) #sceneFrame{transform:scale(var(--street-fit))}
 }
 #scoutFinder{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 #game.scout-framing #objective,#game.scout-framing .vehicle,#game.scout-framing #receiverCard,#game.scout-framing .location,#game.scout-framing .account,#game.scout-framing .radar,#game.scout-framing .shortcuts,#game.scout-framing #targetTag{visibility:hidden}
@@ -1495,6 +1500,6 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   "passing.js",
   "game.js"
 ]</script>
-  <script src="sundown.js?v=1f7bdc7ec59f9841"></script>
+  <script src="sundown.js?v=711181e0d2c033d9"></script>
 </body>
 </html>

@@ -8,21 +8,10 @@ def change(name,old,new):
     s=f.read_text()
     assert old in s
     f.write_text(s.replace(old,new))
-if variant=="original": sys.exit()
-change("style.css",":not(:has(> #shade.rest-shade:not([hidden])))", ':not(:has(> #panel.city-menu:not([hidden]) .pause-shell[data-tab="pause"]))')
-if variant in ("simple","inline"):
-    change("style.css","transform-origin:center;will-change:transform;contain:paint","transform-origin:center")
-if variant=="normal":
-    change("street-raster.js","{...contextOptions,desynchronized:true}","contextOptions")
-if variant=="inline":
-    change("street-raster.js",'this.displaySurface&&typeof canvas.transferControlToOffscreen','false&&typeof canvas.transferControlToOffscreen')
-    change("street-raster.js",'if(!inset&&this.displaySurface&&','if(false&&')
-if variant=="regions":
+if variant=="warm":
     with (root/'style.css').open('a') as f:
-        f.write('\n.budget-street #hud>:is(.account,.location,.vehicle,.shortcuts,#context,#objective,#miniButton){will-change:transform}\n')
-if variant=="initial":
+        f.write('\n#game.budget-street:has(> #shade.rest-shade:not([hidden])) #hud[hidden]{display:block!important;visibility:hidden;pointer-events:none}\n')
+if variant.startswith("focus"):
     change("game.js","      recallStreetFit();","      if(smallDevice)applyStreetFit(.70,false);\n      recallStreetFit();")
-if variant=="layers":
-    with (root/'style.css').open('a') as f:
-        f.write('\n.budget-street #shade:not([hidden]),.budget-street #panel.city-menu:not([hidden]){will-change:transform;contain:paint}\n')
-    change("street-raster.js",'if(!inset&&this.displaySurface&&','if(false&&')
+if variant=="frame":
+    change("style.css","#game.budget-street.street-fitted:has(#world:not([hidden])) #sceneFrame{","#game.budget-street #sceneFrame{")

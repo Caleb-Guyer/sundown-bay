@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        compositor: [original, steady, simple, normal, inline, regions, initial, layers]
+        compositor: [corners, corners-b, corners-c, warm, focus, focus-b, frame]
     steps:
       - uses: actions/checkout@v4
         with:
