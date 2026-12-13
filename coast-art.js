@@ -64,13 +64,18 @@
     const minute=weather.minute,morning=Math.max(0,1-Math.abs(minute-385)/120);
     const sunset=Math.max(0,1-Math.abs(minute-1080)/115);
     ctx.save();
-    if(rain>.015||morning>.02||sunset>.02){
+    if(opt.dusk>.01||rain>.015||morning>.02||sunset>.02){
       ctx.save();ctx.setTransform(1,0,0,1,0,0);
-      if(morning>.02||sunset>.02){
-        ctx.fillStyle=sunset>morning?"#ed975c":"#9be3cf";
-        ctx.globalAlpha=Math.max(sunset*.115,morning*.085);ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
-      }
-      if(rain>.015){ctx.fillStyle="#364e5b";ctx.globalAlpha=rain*.20;ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);}
+      // The three colour washes are uniform. Compose them front to back
+      // once, then blend a single rectangle over the pavement.
+      const storm=rain>.015?rain*.20:0;
+      const glow=(morning>.02||sunset>.02?Math.max(sunset*.115,morning*.085):0)*(1-storm);
+      const dusk=(opt.dusk>.01?opt.dusk*.35:0)*(1-glow-storm);
+      const alpha=storm+glow+dusk;
+      const channel=(a,b,c)=>Math.round((a*dusk+b*glow+c*storm)/alpha);
+      const evening=sunset>morning;
+      ctx.fillStyle="rgb("+channel(35,evening?237:155,54)+","+channel(48,evening?151:227,78)+","+channel(79,evening?92:207,91)+")";
+      ctx.globalAlpha=alpha;ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
       ctx.restore();
     }
     if(wet>.025){
@@ -131,7 +136,20 @@
     lastPaint=t;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
     const g=canvas.getContext("2d");if(!g)return;
     g.clearRect(0,0,w,h);
-    projectRain(w,h,amount,t,overhead,yaw,rainX,(layer,unit,alpha)=>{
+    drawRain(g,w,h,amount,t,overhead,yaw,rainX);
+  }
+  let overheadYaw=null,overheadShift=0;
+  function overheadRain(g,weather,t,yaw){
+    const amount=weather?.rain||0;
+    if(amount<.025){overheadYaw=null;return;}
+    const turn=yaw-(overheadYaw??yaw);
+    overheadShift-=Math.atan2(Math.sin(turn),Math.cos(turn))*.22;overheadYaw=yaw;
+    g.save();g.setTransform(1,0,0,1,0,0);
+    drawRain(g,g.canvas.width,g.canvas.height,amount,t,true,yaw,overheadShift);
+    g.restore();
+  }
+  function drawRain(g,w,h,amount,t,overhead,yaw,shift){
+    projectRain(w,h,amount,t,overhead,yaw,shift,(layer,unit,alpha)=>{
       g.lineWidth=Math.max(.65,(.64+layer*.28)*unit);g.strokeStyle=layer===2?"#e5efeb":"#c1dfeb";
       g.globalAlpha=alpha;g.beginPath();
     },(x,y,slant,len)=>{g.moveTo(x,y);g.lineTo(x+slant*len,y+len);},()=>g.stroke());
@@ -158,5 +176,5 @@
       }
     },()=>{});
   }
-  window.BayCoastArt={lightTexture,mapSurface,rain,streetRain};
+  window.BayCoastArt={lightTexture,mapSurface,rain,overheadRain,streetRain};
 })();

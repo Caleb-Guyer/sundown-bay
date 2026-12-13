@@ -85,10 +85,10 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 #sky {pointer-events:none;background:#b8acac}
 #streetRaster {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}
 #world[hidden]+#streetRaster{display:none}
-.budget-street #vignette{display:none}
-.budget-street .location,.budget-street .vehicle{filter:none}
+.budget-street #vignette,.budget-overhead #vignette{display:none}
+:is(.budget-street,.budget-overhead) :is(.location,.vehicle){filter:none}
 .budget-street #world{opacity:0}
-.budget-street #sky{visibility:hidden}
+.budget-street #sky,.budget-overhead #sky{visibility:hidden}
 #sceneFrame {position:absolute;inset:0}
 #heldWeapon {position:absolute;right:0;bottom:0;width:min(44%,59vh);height:auto;pointer-events:none}
 #heldWeapon[data-side="left"] {right:auto;left:clamp(103px,calc(16.3vmin + 26px),177px)}
@@ -1242,6 +1242,7 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   "patrol-backup.js",
   "patrol-art.js",
   "locals.js",
+  "overhead-plans.js",
   "atlas.js",
   "cut-tape.js",
   "airwaves-score.js",
@@ -1494,6 +1495,6 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   "passing.js",
   "game.js"
 ]</script>
-  <script src="sundown.js?v=a09fc2a63539ddca"></script>
+  <script src="sundown.js?v=87d9f39e72439d75"></script>
 </body>
 </html>

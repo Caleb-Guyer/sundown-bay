@@ -622,7 +622,7 @@
     flush(view,buffers.water);view.draw("palma-water",0,0,0,0,0,0,.39,null,0,.79);
   }
   // A single orthographic print of each static piece uses the same paintwork and roof profile as the road view.
-  const prints=new Map();
+  const prints=window.BayPlanArt?.wash||new Map();
   function stamp(c,key,density,px,py,s){
     let p=prints.get(key);
     if(!p){

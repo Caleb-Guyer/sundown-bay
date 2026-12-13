@@ -226,7 +226,11 @@ async function run() {
       await require("../benchmarks/pier-frames.cjs")({js,send,waitFor,key,tap,mode,asset});
       assert.equal(await js("audioStarts+cursorRequests"),0);assert.deepEqual(errors,[]);return;
     }
-    if (mode === "overhead"&&!chromebook) await send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    if(mode==="overhead"){
+      const rate=chromebook?(fs.existsSync(path.resolve(__dirname,"../benchmarks/throttle-renderer"))?2:1):4;
+      if(rate>1)await send("Emulation.setCPUThrottlingRate",{rate});
+      console.log("Overhead CPU slowdown",rate);
+    }
     assert.equal(await js("document.querySelectorAll('#intro button').length"), 1);
     if(canvasStreet){
       assert.equal(mode,"street");

@@ -566,11 +566,14 @@
     rect(c,-.529,-1.377,.237,.198,iron);rect(c,-.489,-1.331,.159,.148,butter);
     rect(c,-.376,-1.372,.247,.105,"#dbb58d");
   }
-  let boothPrint;
+  const boothPrints=[],rackPrints=[];
   function officePlan(c,service,t,night,lowDetail){
     if(lowDetail){
-      boothPrint??=BayMapSheet(-7.5,-5.15,10.5,8.35,24,officeBuilding);
-      boothPrint(c);
+      const lit=night>.17?1:0;
+      const print=boothPrints[lit]??=BayMapSheet(-7.5,-5.15,10.5,8.35,24,ink=>{
+        officeBuilding(ink);officeTrim(ink,lit);
+      });
+      print(c);
     }else officeBuilding(c);
     const a=strokeAt(service?.mags,t),trayY=-(1.156+.448*a.slide);
     rect(c,-.311,trayY-.122,.244,.244,deep);rect(c,-.291,trayY-.103,.206,.206,"#ceaa7d");
@@ -586,12 +589,15 @@
       rect(c,u+.082,-1.447,.116,.111,stock[i]);
       for(let j=0;j<=i;j++)ellipse(c,u+.111+j*.029,-1.397,.008,.008,iron);
     }
+    if(!lowDetail)officeTrim(c,night>.17);
+  }
+  function officeTrim(c,lit){
     // Retained strip of the roof over the rear wall carries the painted name and a row of bulbs.
     rect(c,-1.82,1.297,3.64,.24,red);
     for(let i=0;i<12;i++)rect(c,-1.756+i*.306,1.303,.117,.215,"#dab78c");
     rect(c,-1.13,1.034,2.26,.323,deep);
     c.textAlign="center";c.font="bold .223px sans-serif";c.fillStyle=paper;c.fillText("COAST WHEEL",0,1.283);
-    if(night>.17)for(let i=0;i<10;i++)ellipse(c,-1.605+i*.356,-1.625,.034,.034,"#ffe0a5");
+    if(lit)for(let i=0;i<10;i++)ellipse(c,-1.605+i*.356,-1.625,.034,.034,"#ffe0a5");
   }
   function cap(c,id){
     if(id==="mags"){
@@ -670,9 +676,14 @@
     const service=opt.boardwalk;
     if(opt.mode!=="street")return;
     const t=opt.time??opt.elapsed??0,night=opt.weather?.night||0;
+    const small=opt.lowDetail&&s<=8;
     if(visible(px(booth.x),py(booth.z),9*s))planAt(c,booth,px,py,s,ctx=>officePlan(ctx,service,t,night,opt.lowDetail&&s<=16));
-    for(const [p,isPier] of [[places.marlin,false],[places.north,true]])
-      if(visible(px(p.x),py(p.z),3*s))planAt(c,p,px,py,s,ctx=>rackPlan(ctx,isPier));
+    for(const [p,isPier] of [[places.marlin,false],[places.north,true]]){
+      if(!visible(px(p.x),py(p.z),3*s))continue;
+      const paint=ctx=>rackPlan(ctx,isPier);
+      const draw=small?(rackPrints[+isPier]??=BayMapSheet(-.5,-.7,2.75,1.8,18,paint)):paint;
+      planAt(c,p,px,py,s,draw);
+    }
     function draw(p){
       if(!p||p.down||!colors[p.id])return;
       const projected=p.y>.1&&window.BayCoastWheelArt?.mapPoint?BayCoastWheelArt.mapPoint(p):p;

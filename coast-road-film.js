@@ -262,17 +262,47 @@
     for(let j=0;j<4;j++)path(c,[334,168+j*2.5,343,167+j*2.5],"#929781",1);
     c.beginPath();c.moveTo(337,181);c.bezierCurveTo(323,217,348,214,343,191);c.strokeStyle="#44494a";c.lineWidth=1.8;c.stroke();
   }
-  function paint(canvas,elapsedSeconds,width=w){
+  // Less than 50 screen pixels across from the road. Keep the three cuts,
+  // pan, car blocking and colour script without rendering hundreds of tiny
+  // leaves, spokes and film grain that disappear in the final projection.
+  function roadside(c,t){
+    const lot=t>=10.5,beach=!lot&&t>=5.15;
+    rect(c,0,0,w,h,lot?"#9c7c88":"#e7aa9b");
+    if(!lot)oval(c,beach?292-(t-5.15)*1.4:342-t*.91,74,26,26,"#ffda9d");
+    rect(c,0,104,w,62,lot?"#515d60":beach?"#748e91":"#d7be96");
+    rect(c,0,155,w,79,lot?"#796d6c":beach?"#8b827e":"#b28e77");
+    if(lot){
+      const k=smooth((t-10.5)/4.45),x=104+k*124,y=228-k*92,r=1.17-k*.61;
+      rect(c,240,37,152,82,ink);rect(c,247,41,138,72,"#ffdfab");
+      rect(c,x-47*r,y-50*r,94*r,36*r,"#526869");rect(c,x-56*r,y-28*r,112*r,26*r,"#539c95");
+      for(const i of [-1,1])rect(c,x+(i*37-9)*r,y-22*r,18*r,11*r,k>.86?"#ff5344":"#ac5049");
+    }else{
+      const x=beach?198+11*Math.sin((t-5.15)*.78):60+t*20+t*t*5;
+      const r=beach?1.02:.60+.018*t;
+      if(beach){
+        for(let j=0;j<5;j++)rect(c,wrap(j*106-(t-5.15)*71,530)-72,208,51,3,cream);
+      }else{
+        rect(c,168-3.5*t,69,248,65,"#af7668");
+        for(let j=0;j<5;j++)rect(c,181-3.5*t+j*49,85,29,25,"#5c7277");
+        rect(c,243-3.5*t,39,90,29,"#729989");
+      }
+      rect(c,x-49*r,188-48*r,93*r,25*r,ink);
+      rect(c,x-107*r,188-30*r,214*r,30*r,"#488f8a");
+      for(const i of [-1,1])oval(c,x+i*67*r,183,15*r,15*r,ink);
+    }
+  }
+  function paint(canvas,elapsedSeconds,width=w,distant=false){
     const height=width*h/w;
     if(!canvas)return false;if(canvas.width!==width)canvas.width=width;if(canvas.height!==height)canvas.height=height;
     const c=canvas.getContext("2d");if(!c)return false;
     const t=wrap(Number.isFinite(elapsedSeconds)?elapsedSeconds:0,16),frame=Math.floor(t*16);
     c.save();c.setTransform(width/w,0,0,height/h,0,0);c.globalAlpha=1;c.lineCap="round";c.lineJoin="round";
     const drawFronds=width<w&&window.BayMapSheet?printedFronds:fronds;
-    if(t<5.15)motelier(c,t,drawFronds);else if(t<10.5)ocean(c,t-5.15,drawFronds);else starlite(c,t-10.5,drawFronds);
+    if(distant)roadside(c,t);
+    else if(t<5.15)motelier(c,t,drawFronds);else if(t<10.5)ocean(c,t-5.15,drawFronds);else starlite(c,t-10.5,drawFronds);
     // Sparse emulsion specks stay under one film pixel; neither grain nor cuts flash the screen.
     let seed=frame+8127;
-    for(let i=0;i<36;i++){
+    for(let i=0;i<(distant?0:36);i++){
       seed=(Math.imul(seed,1664525)+1013904223)>>>0;const x=(seed>>>8)%w,y=(seed>>>19)%h;
       rect(c,x,y,i%5===0?1.3:.7,.8,i%3?"rgba(254,230,186,.21)":"rgba(65,52,54,.22)");
     }

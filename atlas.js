@@ -333,20 +333,24 @@
   const shadowBuildings=new WeakMap();
   const streetGround=new WeakMap();
   function groundPatch(opt,base,roofs,rx,rz){
-    if(!base||!roofs||!opt.weather||rx>95||rz>95)return null;
+    if(!base||!roofs||!opt.weather||rx>128||rz>128)return null;
     let light=opt.weather.sun,opacity=light.strength*(1-.88*opt.weather.rain)*(1-opt.dusk);
     const key=opacity<.012?"unlit":Math.round(light.dx*13)+"/"+Math.round(light.dz*13)+"/"+Math.round(opacity*30);
     // The painted streets have 3.5 texels per metre. Reserve extra density for
     // close shots where the sharp edges of the cast shadows are also visible.
-    const density=opt.scale>16?8:4;
-    const signals=opt.scale<=8?opt.signals:null;
+    // A wide, rotating drive used to fall off the edge of the cache at 95 m.
+    // Keep both sides of the turn on the same square sheet. At driving zoom
+    // three texels per metre resolve the lane markings without a giant copy.
+    const density=opt.scale>16?8:opt.scale<=4?3:4;
+    const signals=opt.scale<=12?opt.signals:null;
     let patch=streetGround.get(opt.solids);
     if(patch?.key===key){light=patch.light;opacity=patch.opacity;}
     if(patch?.key===key&&patch.signals===signals&&patch.density===density&&patch.base===base&&patch.roofs===roofs&&opt.cx-rx>=patch.left&&opt.cz+rz<=patch.top&&
       opt.cx+rx<=patch.right&&opt.cz-rz>=patch.bottom)return patch;
     // Centre the backing sheet on a city block. Turning a corner or moving
     // a few metres keeps sampling the same sheet at the actual camera pose.
-    const block=32,halfX=(Math.ceil(rx/block)+1)*block,halfZ=(Math.ceil(rz/block)+1)*block;
+    const block=32,side=density<=4?Math.min(144,Math.ceil(Math.max(rx,rz)/block)*block+block):0;
+    const halfX=side||(Math.ceil(rx/block)+1)*block,halfZ=side||(Math.ceil(rz/block)+1)*block;
     const centerX=Math.round(opt.cx/block)*block,centerZ=Math.round(opt.cz/block)*block;
     const left=centerX-halfX,right=centerX+halfX,top=centerZ+halfZ,bottom=centerZ-halfZ;
     const w=(right-left)*density,h=(top-bottom)*density;
@@ -573,7 +577,8 @@
     // The flash, damage, steer and door poses still come from this exact car.
     // At dashboard-map scale only an unchanged body can use the shared print.
     if(!lowDetail||s<2||s>16||!printKinds.has(v.kind)||v.damage||v.hydraulic||v.flatSide||
-      v.doorAngle||v.passengerDoor||v.revueDoor||v.rearDoors?.[-1]||v.rearDoors?.[1]||movingLamps&&!separateLamps||Math.abs(v.steer||0)>.0001||BayStreetReactions.hornPulse(v,t)){
+      v.doorAngle||v.passengerDoor||v.revueDoor||v.rearDoors?.[-1]||v.rearDoors?.[1]||movingLamps&&!separateLamps||
+      Math.abs(v.steer||0)*s*.36>.42||BayStreetReactions.hornPulse(v,t)){
       carSprite(c,v,x,y,s,t);BayStreetCars.map(c,v,x,y,s,t);return false;
     }
     // Registry lenses appear at 2.2 px/m, coachwork changes at 3.5, and mirrors and plates at 4.
@@ -603,6 +608,37 @@
     return true;
   }
   window.BayMapTraffic={draw:drawTraffic};
+  // The boardwalk characters have full articulated performances. At city
+  // zoom their entire pose covers a few pixels. Sample their local pose at
+  // 10 Hz, stagger the work and still project the live position every frame.
+  // Mounts, transfers and customer interactions always use the live artist.
+  const smallFigures=new WeakMap();
+  let posePhase=0;
+  function smallFigure(c,actor,x,y,s,t,paint,group){
+    let rec=smallFigures.get(actor);
+    if(!rec){
+      const image=mapSurface(64,64),pen=image?.getContext("2d");
+      if(!pen)return false;
+      pen.lineJoin="round";
+      rec={image,pen,phase:(posePhase++%11)/11};smallFigures.set(actor,rec);
+    }
+    const frame=t===null?null:Math.floor(t*10+rec.phase);
+    const heading=paint===skateFigure||paint===skateCamera?group.rotation||0:0;
+    if(rec.frame!==frame||rec.yaw!==actor.yaw||rec.paint!==paint||Math.abs(heading-rec.heading)>.09){
+      const pen=rec.pen;
+      pen.clearRect(0,0,64,64);
+      paint(pen,actor,32,32,16,t??0,group);
+      rec.frame=frame;rec.yaw=actor.yaw;rec.paint=paint;rec.heading=heading;
+    }
+    c.drawImage(rec.image,x-2*s,y-2*s,4*s,4*s);
+    return true;
+  }
+  function skateFigure(c,a,x,y,s,t,opt){
+    BaySkateArt.map(c,opt,()=>x,()=>y,s,a,t);
+  }
+  function skateCamera(c,a,x,y,s,t,opt){
+    BaySkateArt.filmerMap(c,opt,()=>x,()=>y,s,a,t,a.weight);
+  }
   function rearCabinMap(c,v,x,y,s,opt){
     if(v.kind!=="estate"||!opt.rearCabinPose||!v.rearImpact&&!v.rollover&&!v.wrecked?.inverted)return;
     const roll=v.rollover?.angle??(v.wrecked?.inverted?Math.PI:0),angle=Math.cos(roll);
@@ -654,7 +690,8 @@
     const stride=p.stride||0;
     // At this scale one step between neighbouring drawings moves the shoe less than half a pixel.
     // Keep the hands tucked for the brief neutral part of the gait.
-    const pose=Math.abs(stride)<=.03?0:Math.sign(stride)*Math.max(1,Math.round(Math.abs(stride)*12));
+    const divisions=s<8?4:12;
+    const pose=Math.abs(stride)<=.03?0:Math.sign(stride)*Math.max(1,Math.round(Math.abs(stride)*divisions))*12/divisions;
     const key=(p.skin||"#c58b68")+"/"+(p.shirt||"#cb8a78")+"/"+(p.cap||p.hair||"")+"/"+pose;
     let print=peoplePrints.get(key);
     if(!print){
@@ -1050,6 +1087,7 @@
     const w=ctx.canvas.width,h=ctx.canvas.height,s=opt.scale;
     if(!(w>0 && h>0 && s>0)) return;
     const street=opt.mode==="street",radar=opt.mode==="radar",atlas=opt.mode==="atlas";
+    const small=street&&opt.lowDetail&&s<=12;
     const p=street?palette.street:palette.chart,t=opt.elapsed||0;
     const streetTime=Number.isFinite(opt.time)?opt.time:t;
     const solids=opt.solids||empty, cars=opt.cars||empty;
@@ -1164,7 +1202,7 @@
       BayBridgePacketArt.map(ctx,opt,px,py,s,visible);
     }
     if(street&&visible(px(193),py(305),105*s))BayCutWildlife.map(ctx,px,py,s,opt.weather,streetTime,visible);
-    if(street&&opt.dusk>.01){
+    if(street&&opt.dusk>.01&&!opt.weather){
       ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=opt.dusk*.35;
       rect(ctx,0,0,w,h,"#23304f");ctx.restore();
     }
@@ -1326,7 +1364,7 @@
     if(street)for(const site of BayPictureJumps.sites){
       if(visible(px(site.x),py(site.z),s*(site.max+7)))BayPictureJumpArt.overhead(ctx,px,py,s,site,opt.lowDetail);
     }
-    if(street&&opt.gutters)BayGutterArt.overhead(ctx,px,py,s,opt.gutters,streetTime);
+    if(street&&opt.gutters)BayGutterArt.overhead(ctx,px,py,s,opt.gutters,streetTime,visible);
     let focusedFilm=null;
     if(opt.starlite&&visible(px(opt.starlite.x),py(opt.starlite.z),s*16)){
       const site=opt.starlite;
@@ -1545,7 +1583,10 @@
       if(unit&&unit.seat<.61&&!unit.actor.down){
         const a=unit.actor,ax=px(a.x),ay=py(a.z);
         if(visible(ax,ay,12)){
-          if(street)BayOceanBeatArt.mapPerson(ctx,a,px,py,s,streetTime);
+          if(street){
+            if(!small||!smallFigure(ctx,a,ax,ay,s,streetTime,BayOceanBeatArt.mapPerson))
+              BayOceanBeatArt.mapPerson(ctx,a,px,py,s,streetTime);
+          }
           else{disc(ctx,ax,ay,3.3*ui,ink);disc(ctx,ax,ay,2.1*ui,car.sees?"#ff9287":"#a4eaff");}
         }
       }
@@ -1598,7 +1639,11 @@
       }
     }
     if(street)BayPayroll.mapCounters(ctx,px,py,s,visible);
-    if(street&&opt.oceanBeat&&opt.oceanBeat.seat<.55&&opt.oceanBeat.phase!=="relief"&&!opt.oceanBeat.actor.down){const a=opt.oceanBeat.actor;if(visible(px(a.x),py(a.z),12))BayOceanBeatArt.mapPerson(ctx,a,px,py,s,streetTime);}
+    if(street&&opt.oceanBeat&&opt.oceanBeat.seat<.55&&opt.oceanBeat.phase!=="relief"&&!opt.oceanBeat.actor.down){
+      const a=opt.oceanBeat.actor;
+      if(visible(px(a.x),py(a.z),12)&&(!small||opt.oceanBeat.seat>0||!smallFigure(ctx,a,px(a.x),py(a.z),s,streetTime,BayOceanBeatArt.mapPerson)))
+        BayOceanBeatArt.mapPerson(ctx,a,px,py,s,streetTime);
+    }
     if(opt.coastCup)BayCoastCupArt.map(ctx,opt,px,py,s,visible);
     if(opt.redCork)BayRedCorkArt.map(ctx,opt,px,py,s,visible);
     if(opt.portSpur)BayPortSpurArt.map(ctx,opt,px,py,s,visible);
@@ -1621,7 +1666,11 @@
     if(opt.boardwalk)BayBoardwalkArt.map(ctx,opt,px,py,s,visible);
     if(opt.cycles)for(const b of [...opt.cycles.bikes,opt.cycles.javi]){
       const x=px(b.x),y=py(b.z);if(!visible(x,y,2*s+5*ui)||belowWardDeck?.(b))continue;
-      if(street){BayPedalArt.mapBike(ctx,b,x,y,s,streetTime);continue;}
+      if(street){
+        if(!small||b.rider||b.speed||b.air||b.down||b.steer||!smallFigure(ctx,b,x,y,s,null,BayPedalArt.mapBike))
+          BayPedalArt.mapBike(ctx,b,x,y,s,streetTime);
+        continue;
+      }
       if(opt.marina?.bayChart||b.rider)continue;
       ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.scale(ui,ui);
       ctx.fillStyle="#345452";ctx.fillRect(-5.5,-3.7,11,7.4);ctx.lineWidth=.9;ctx.strokeStyle="#f4d69f";
@@ -1661,8 +1710,11 @@
     if(street&&opt.skate){
       for(const c of opt.skate.crew){
         if(c.site.loan&&opt.skate.saved.deck!==c.site.id&&visible(px(c.site.loan.x),py(c.site.loan.z),s))BaySkateArt.map(ctx,opt,px,py,s,c.site.loan,streetTime);
-        if(!c.r.down&&visible(px(c.r.x),py(c.r.z),2*s))BaySkateArt.map(ctx,opt,px,py,s,c.r,streetTime);
-        const f=c.filmer;if(!f.down&&visible(px(f.x),py(f.z),2*s))BaySkateArt.filmerMap(ctx,opt,px,py,s,f,streetTime,f.weight);
+        const r=c.r,f=c.filmer,passer=small&&!opt.skate.rider&&!opt.skate.run;
+        if(!r.down&&visible(px(r.x),py(r.z),2*s)&&(!passer||r.air||!smallFigure(ctx,r,px(r.x),py(r.z),s,streetTime,skateFigure,opt)))
+          BaySkateArt.map(ctx,opt,px,py,s,r,streetTime);
+        if(!f.down&&visible(px(f.x),py(f.z),2*s)&&(!passer||!smallFigure(ctx,f,px(f.x),py(f.z),s,streetTime,skateCamera,opt)))
+          BaySkateArt.filmerMap(ctx,opt,px,py,s,f,streetTime,f.weight);
       }
       if(opt.deckSeat&&opt.transit?.inside)BaySkateArt.map(ctx,opt,px,py,s,opt.deckSeat,streetTime);
     }
@@ -1766,10 +1818,17 @@
         }
         if(player.driving&&opt.streetCar&&player.neighborPose)BayNeighborGestures.mapDriver(ctx,px,py,s,opt.streetCar,player.neighborPose,player.skin,player.shirt);
         for(const a of opt.motorists||empty)if(!a.down&&visible(px(a.x),py(a.z),4*s)){
-          if(a.patrolDriver)BayOceanBeatArt.mapPerson(ctx,a,px,py,s,streetTime);
-          else BayMotorists.mapActor(ctx,a,px(a.x),py(a.z),s,streetTime,a===opt.valet?.staff?opt.valet.staffJob:null);
+          if(a.patrolDriver){
+            if(!small||a.motion?.ride||!smallFigure(ctx,a,px(a.x),py(a.z),s,streetTime,BayOceanBeatArt.mapPerson))
+              BayOceanBeatArt.mapPerson(ctx,a,px,py,s,streetTime);
+          }
+          else if(!small||a.motion?.ride||a===opt.valet?.staff||!smallFigure(ctx,a,px(a.x),py(a.z),s,streetTime,BayMotorists.mapActor))
+            BayMotorists.mapActor(ctx,a,px(a.x),py(a.z),s,streetTime,a===opt.valet?.staff?opt.valet.staffJob:null);
         }
-        if(opt.band)for(const p of opt.band.performers)if(!p.down&&!(p===opt.band.june&&opt.band.local?.down)&&visible(px(p.x),py(p.z),3*s))BayBandPlayers.mapActor(ctx,p,px(p.x),py(p.z),s,streetTime,opt.band);
+        if(opt.band)for(const p of opt.band.performers)if(!p.down&&!(p===opt.band.june&&opt.band.local?.down)&&visible(px(p.x),py(p.z),3*s)){
+          if(!small||p.motion?.ride||opt.band.take||!smallFigure(ctx,p,px(p.x),py(p.z),s,streetTime,BayBandPlayers.mapActor,opt.band))
+            BayBandPlayers.mapActor(ctx,p,px(p.x),py(p.z),s,streetTime,opt.band);
+        }
         if(opt.cabService)for(const p of opt.cabService.people){
           if(!p.ride||p.seat<=.55||!visible(px(p.x),py(p.z)))continue;
           const rider=BayDriving.world(p.ride,bayCarLayout(p.ride.kind).seatX,.36);

@@ -3,6 +3,10 @@ const assert=require("node:assert/strict");
 module.exports=async function chromebook({js,send,tap,waitFor,mode,asset}){
   const view=mode==="street"?"Street":"Overhead";
   console.log("PERF constrained browser",asset,await js("[innerWidth,innerHeight,navigator.hardwareConcurrency,navigator.deviceMemory]"));
+  if(mode==="overhead"){
+    await waitFor("BayPlanArt.shell.size>=15&&BayPlanArt.wash.size>=7&&BayPlanArt.camera[1]?.naturalWidth>0");
+    assert.deepEqual(await js("[navigator.hardwareConcurrency,navigator.deviceMemory]"),[2,4]);
+  }
   await js(`window.walkTest={windows:{}};
     const frameWindows=(${require("./frame-windows.cjs").toString()});
     const recordFrame=BayFrameCheck.prototype.frame;

@@ -17,9 +17,13 @@ permissions:
   contents: read
 jobs:
   overhead:
-    name: Overhead walk, drive and pursuit on two CPUs and 4 GiB
+    name: Overhead walk, drive and pursuit on two CPUs and 4 GiB (${{ matrix.cpu }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        cpu: [native, 2x]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,8 +34,11 @@ jobs:
           path: timing-reference
           persist-credentials: false
       - name: Measure the release with the same route and frame windows as Street
+        env:
+          CPU: ${{ matrix.cpu }}
         run: |
           lscpu | grep 'Model name'
+          if [ "$CPU" = 2x ]; then touch .github/benchmarks/throttle-renderer; fi
           cp timing-reference/.github/benchmarks/frame-windows.cjs .github/benchmarks/
           set -o pipefail
           python3 timing-reference/.github/benchmarks/chromebook-runner.py overhead candidate | tee "$RUNNER_TEMP/overhead-budget.log"
