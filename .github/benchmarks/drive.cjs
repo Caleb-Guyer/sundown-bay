@@ -6,7 +6,7 @@ function stageDrive(map,v){
   Object.assign(v,{x:place.x,z:place.z,yaw:place.yaw});BayDriving.settle(v);
   return true;
 }
-module.exports=async({js,tap,waitFor,mode})=>{
+module.exports=async({js,tap,waitFor,mode,send})=>{
   await js(`const driveKeys=(${require("../playtests/coast-driver.cjs").toString()});window.pair={};
     const draw=drawBayMap;window.drawBayMap=function(c,s){if(s.mode==='radar')pair.map=s;return draw(c,s);};
     // The radar omits people. Observe the live street roster already used by
@@ -66,10 +66,35 @@ module.exports=async({js,tap,waitFor,mode})=>{
       for(const k of want)if(!held.has(k)){dispatchEvent(new KeyboardEvent('keydown',{code:k}));held.add(k);}
       pair.driverFrame=requestAnimationFrame(driver);
     }pair.driverFrame=requestAnimationFrame(driver);true`);
+  const sampleCPU=process.argv.includes("--sample-cpu");
+  if(sampleCPU){
+    await send("Profiler.enable");
+    await send("Profiler.setSamplingInterval",{interval:800});
+    await send("Profiler.start");
+  }
   await require("../playtests/frame-check.cjs")({js,waitFor});
   await waitFor("document.getElementById('panel').hidden");
   const row="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')["+JSON.stringify(mode==="street"?"Street drive":"Overhead drive")+"]";
   try{await waitFor("pair.lost||Boolean("+row+")",100000);}finally{await js("pair.stop=true;cancelAnimationFrame(pair.driverFrame);releaseDriveKeys();true");}
+  if(sampleCPU){
+    const {profile:p}=await send("Profiler.stop");
+    const byId=new Map(p.nodes.map(n=>[n.id,n])),own=new Map(),total=new Map(),stacks=new Map();
+    for(const n of p.nodes)for(const kid of n.children||[])byId.get(kid).parent=n;
+    for(let i=0;i<p.samples.length;i++){
+      let node=byId.get(p.samples[i]),names=[];
+      while(node){
+        const f=node.callFrame,name=(f.functionName||"_")+"@"+(f.lineNumber+1);
+        if(!names.length)own.set(name,(own.get(name)||0)+1);
+        total.set(name,(total.get(name)||0)+1);
+        names.push(name);node=node.parent;
+      }
+      const group=names.slice(0,5).join("/");
+      stacks.set(group,(stacks.get(group)||0)+1);
+    }
+    for(const [tag,values] of Object.entries({total,own,stacks})){
+      console.log("CPU sample",tag,p.samples.length,JSON.stringify([...values].sort((a,b)=>b[1]-a[1]).slice(0,48)));
+    }
+  }
   const lost=await js("pair.lost||null");
   assert(!lost,"Driver lost the benchmark car: "+JSON.stringify(lost));const sample=await js(row),blocks=await js("pair.blocks.size");
   assert(sample.seconds>=60&&sample.metres>120&&blocks>=4);return {...sample,blocks};

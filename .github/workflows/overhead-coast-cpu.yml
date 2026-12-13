@@ -1,0 +1,17 @@
+name: Overhead coast CPU sample
+on:
+  push:
+    branches: [perf/overhead-coast-cpu]
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          lscpu | grep 'Model name'
+          node .github/playtests/live.cjs overhead --compare-drive --sample-cpu
