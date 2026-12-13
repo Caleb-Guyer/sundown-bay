@@ -33,6 +33,7 @@ module.exports=async function streetRestarts({js,tap,waitFor},mode=require("node
       const value=submit.apply(this,args),a=rp.active;
       if(a&&resumePanel.hidden&&this.displaySurface){
         const t=performance.now()-a.start;
+        if(a.moved==null&&Math.hypot(v.x-a.h[0],v.z-a.h[1])>.01)a.moved=Math.round(t);
         a.ticks.push(document.timeline.currentTime-a.start);a.wall.push(t);
         if(a.wall.length===1)requestAnimationFrame(()=>a.next=performance.now()-a.start);
         if(t>=2100+(a.press||0)){
@@ -43,21 +44,17 @@ module.exports=async function streetRestarts({js,tap,waitFor},mode=require("node
       return value;
     };
     true`);
-  const modes=[mode==='settle'?'pause':mode==='hold'?'button':['pause','button'].includes(mode)?mode:'settings','pause','button','pause'];
+  const modes=[mode==='settle'?'pause':mode==='hold'?'button':['pause','button'].includes(mode)?mode:'settings'];
   for(const [i,m] of modes.entries()){
-    if(i){
-      await js("BayDriving.settle(v);true");
-      await waitFor("stageDrive(pair.map,v)",12000);
-    }
-    if(mode==="settle"||mode==="hold")await delay(i?1200:5000);
+    const wait=mode==="settle"||mode==="hold"||mode==="walk";
+    if(wait)await delay(1300);
     await tap("Escape");await waitFor("!resumePanel.hidden");
-    if(mode==="settle"||mode==="hold")await delay(2400);else if(i)await delay(i%2?290:950);
+    if(wait)await delay(2400);
     await js("rp.armed=true;true");
     if(m==="pause")await tap("Escape");
     else if(m==="button")await js("document.querySelector('.resume-game').click()");
     else await require("../playtests/frame-check.cjs")({js,waitFor});
     await waitFor("resumePanel.hidden&&!rp.armed",5000);
-    if(mode==="coast"&&!i)await delay(1250);
     await js("rp.active.press=Math.round(performance.now()-rp.active.start);dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));true");
     await waitFor("!rp.active",7000);
     const a=await js("rp.runs.at(-1)");
@@ -66,7 +63,7 @@ module.exports=async function streetRestarts({js,tap,waitFor},mode=require("node
     const around=peak.find(([len,start])=>start+len>=cross-60&&start<=cross+300);
     const late=peak.filter(([len])=>len>34).length;
     const second=peak.filter(([len,start])=>start<1000);
-    console.log("PERF resume",mode,i,m,JSON.stringify({build,first:Math.round(a.wall[0]),cpu:[a.step,a.world,a.opaque],idle:a.idle,press:a.press,next:Math.round(a.next),metres:+a.metres.toFixed(1),n:a.wall.length,cross,around,worst:peak.slice(0,3),wall:gaps(a.wall)[0],late,second:[second.length,second[0][0]]}));
+    console.log("PERF resume",mode,i,m,JSON.stringify({build,origin:a.h,moved:a.moved,first:Math.round(a.wall[0]),cpu:[a.step,a.world,a.opaque],idle:a.idle,press:a.press,next:Math.round(a.next),metres:+a.metres.toFixed(1),n:a.wall.length,cross,around,worst:peak.slice(0,3),wall:gaps(a.wall)[0],late,second:[second.length,second[0][0]]}));
     assert(a.wall.length>10&&a.metres>2);
   }
 };

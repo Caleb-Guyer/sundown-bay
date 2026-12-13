@@ -5,10 +5,13 @@ mode=sys.argv[1]
 (dest/'resume-mode').write_text(mode)
 drive=dest/'drive.cjs'
 source=drive.read_text()
+placement='  await waitFor("stageDrive(pair.map,v)",20000);'
+assert source.count(placement)==1
+source=source.replace(placement,'')
 pause='  await tap("Escape");'
 assert source.count(pause)==1
 drive.write_text(source.replace(pause,'  return require("./street-restarts.cjs")({js,tap,waitFor});'))
-if mode=='walk':
+if mode:
     code=Path('baseline-release/.github/benchmarks/chromebook.cjs').read_text()
     code=code[:code.index('  const drive=await require')]+ '  await require("./drive.cjs")(arguments[0]);\n};'
 else:
