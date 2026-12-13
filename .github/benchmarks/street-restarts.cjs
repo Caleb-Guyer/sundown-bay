@@ -39,8 +39,11 @@ module.exports=async function streetRestarts({js,tap,waitFor},mode=require("node
       await js("BayDriving.settle(v);true");
       await waitFor("stageDrive(pair.map,v)",12000);
     }
+    // Let the mission transition and placement finish before opening Pause.
+    // Keep the same car on the road while the player looks at the menu.
+    await delay(i?1500:5000);
     await tap("Escape");await waitFor("!resumePanel.hidden");
-    if(i)await delay(i%2?290:950);
+    await delay(i?1800:3500);
     await js("rp.armed=true;true");
     if(m==="pause")await tap("Escape");
     else if(m==="button")await js("document.querySelector('.resume-game').click()");
