@@ -599,9 +599,22 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
           left-=d;
         }
       }
+      // Keep a separate sample for the southbound stretch after the Marina
+      // bend. The time the driver reaches it varies with traffic.
+      const bend=timing.marina={frames:0,ms:0,peakMs:0,overBudget:0,markerFrames:0,bulletinFrames:0};
+      const destination=document.getElementById('targetTag'),bulletin=document.getElementById('receiverCard');
+      let lastDriveFrame;
       function driveLoop(t){
         countOldSteps();
         const map=recQA.map,v=map.streetCar;
+        if(lastDriveFrame!=null&&v&&v.x>=66&&v.x<=78&&v.z>=90&&v.z<=140){
+          const dt=t-lastDriveFrame;
+          bend.frames++;bend.ms+=dt;bend.peakMs=Math.max(bend.peakMs,dt);
+          if(dt>33.4)bend.overBudget++;
+          if(!destination.hidden)bend.markerFrames++;
+          if(!bulletin.hidden)bend.bulletinFrames++;
+        }
+        lastDriveFrame=t;
         if(v)recQA.blocks.add(Math.floor(v.x/36)+','+Math.floor(v.z/36));
         else{
           recQA.driving=false;

@@ -91,8 +91,13 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 .budget-street #sky,.budget-overhead #sky{visibility:hidden}
 /* On a software compositor, keep the changing readouts in small, separate
    layers. A speed change or radar refresh needn't repaint the whole HUD. */
-.budget-street:has(#world:not([hidden])) #hud > :is(.account,.location,.vehicle,.shortcuts,#context,#miniButton),
-.budget-street:has(#world:not([hidden])) #driveReadouts > #objective {will-change:transform}
+.budget-street:has(#world:not([hidden])) #hud > :is(.account,.location,.vehicle,.shortcuts,#context,#miniButton,#speech,#toast,#countyReceiver),
+.budget-street:has(#world:not([hidden])) #driveReadouts > :is(#objective,#receiverCard) {will-change:transform}
+/* A bulletin stays put over hundreds of moving frames. Give the software
+   compositor one opaque rectangle to reuse while the street scrolls. */
+.budget-street:has(#world:not([hidden])) #driveReadouts > #receiverCard {
+  background:#1d302e;box-shadow:none;border-radius:0;border-color:#836f55
+}
 #sceneFrame {position:absolute;inset:0}
 #heldWeapon {position:absolute;right:0;bottom:0;width:min(44%,59vh);height:auto;pointer-events:none}
 #heldWeapon[data-side="left"] {right:auto;left:clamp(103px,calc(16.3vmin + 26px),177px)}
@@ -336,7 +341,8 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
     top:max(8%,calc(anchor(--bay-location bottom,5.75rem) + .5rem));
   }
 }
-#targetTag {transform:translate(-50%,-100%);font:700 .75rem Consolas,monospace;white-space:nowrap;color:#173436;background:#abf3d7;padding:3px 7px;border-radius:3px}
+#targetTag {left:0;top:0;transform:translate(-50%,-100%);font:700 .75rem Consolas,monospace;white-space:nowrap;color:#173436;background:#abf3d7;padding:3px 7px;border-radius:3px}
+.budget-street #targetTag {will-change:transform}
 #neighborTag {position:absolute;transform:translate(-50%,-100%);pointer-events:none;color:#fff5dc;background:#253c3bdc;padding:2px 6px;border-radius:2px;white-space:nowrap;font:600 .78rem/1.3 "DM Sans","Segoe UI",sans-serif}
 #neighborTag::after {content:"";position:absolute;left:calc(50% - 3px);bottom:-4px;border:3px solid transparent;border-top:4px solid #253c3bdc;border-bottom:0}
 @media(min-width:800px){#hud.neighbor-speech #speech {max-width:min(460px,45vw)}}
@@ -1574,6 +1580,6 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   "passing.js",
   "game.js"
 ]</script>
-  <script src="sundown.js?v=03e96159789f6f45"></script>
+  <script src="sundown.js?v=51f1af654c5c1ff6"></script>
 </body>
 </html>

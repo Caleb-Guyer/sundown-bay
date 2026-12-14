@@ -25702,6 +25702,9 @@ window.buildBayCity = function buildBayCity(g,water) {
 (() => {
   "use strict";
   const fm=BayAirwaves,clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+  function setCaption(node,value){
+    if(node.textContent!==value)node.textContent=value;
+  }
   class Radio{
     constructor(book){
       this.book=book;this.device=null;this.station="sol";this.showUntil=0;this.nextNews=0;
@@ -25758,15 +25761,17 @@ window.buildBayCity = function buildBayCity(g,water) {
       $("hud").classList.toggle("fm-mixing",!!mix&&!this.approach);
       $("dialKey").hidden=!this.device||!!mix;
       const bulletin=relay?.show&&relay.station&&this.station==="sol";
-      strip.hidden=!this.device||!!mix||quiet||!this.signal||!bulletin&&now>=Math.max(this.showUntil,this.newsUntil);
-      if(!strip.hidden){
+      const hide=!this.device||!!mix||quiet||!this.signal||!bulletin&&now>=Math.max(this.showUntil,this.newsUntil);
+      if(strip.hidden!==hide)strip.hidden=hide;
+      if(!hide){
         const s=fm.stations[this.station],signal=this.signal;
-        $("receiverStation").textContent=s.frequency?s.frequency+" FM  /  "+s.name:s.name;
-        $("receiverTitle").textContent=bulletin?"Room Tone":signal.title;
+        setCaption($("receiverStation"),s.frequency?s.frequency+" FM  /  "+s.name:s.name);
+        setCaption($("receiverTitle"),bulletin?"Room Tone":signal.title);
         const bite=bulletin&&BayRoomTone.lines[relay.clip?.id];
-        $("receiverCredit").textContent=bulletin?(bite?bite[0]:"Mara Vega · Port Sol"):signal.credit;
-        const wire=$("receiverWire");wire.hidden=bulletin?!bite:now>=this.newsUntil||this.station==="off";
-        if(!wire.hidden)wire.textContent=bulletin?bite[1]:s.host+"  /  "+this.wire;
+        setCaption($("receiverCredit"),bulletin?(bite?bite[0]:"Mara Vega · Port Sol"):signal.credit);
+        const wire=$("receiverWire"),hideWire=bulletin?!bite:now>=this.newsUntil||this.station==="off";
+        if(wire.hidden!==hideWire)wire.hidden=hideWire;
+        if(!hideWire)setCaption(wire,bulletin?bite[1]:s.host+"  /  "+this.wire);
         if(this.dialPainted!==this.station){BayAirwavesDial.receiver($("radioScale"),this.station);this.dialPainted=this.station;}
       }
       desk.hidden=!mix||!!this.approach;
@@ -109107,6 +109112,18 @@ window.BayRevueInk=[
     const postName=active.job.id==="key-run"?"North Boardwalk":pin.name;
     return {x:pin.x,z:pin.z,kind:"handoff-away",name:absenceLabel(away)+" · "+postName};
   }
+  // Keep the destination anchored to the fitted 3D scene. Moving this
+  // small layer doesn't require a new layout of the scene on each turn.
+  let tagX,tagY;
+  function placeDestination(label,mark,caption){
+    const x=Math.round(mark.x),y=Math.round(mark.y);
+    if(x!==tagX||y!==tagY){
+      tagX=x;tagY=y;
+      label.style.translate=x+"px "+y+"px";
+    }
+    setText(label,caption);
+    setHidden(label,false);
+  }
   function streetTarget(){
     const gps=cabinNavigation();if(gps)return gps.pin;
     if(friendWorld?.duel.busy)return currentTarget();
@@ -115093,9 +115110,8 @@ window.BayRevueInk=[
       }
       const mark=view.project(tar.x,3.6+(active?.neon?tar.y:tar.z>181?footLevel(tar.x,tar.z):0),tar.z),label=$("targetTag");
       if(play&&!panel&&mark&&mark.x>48&&mark.x<innerWidth-48&&mark.y>55&&mark.y<innerHeight-75&&dist(pos(),tar)>9&&!(tar.kind==="engine-bay"&&company.bayLamp)){
-        setHidden(label,false);label.style.left=Math.round(mark.x)+"px";label.style.top=Math.round(mark.y)+"px";
         const caption=(tar.kind==="ferry-gate"?"PALOMA · ":"")+Math.round(dist(pos(),tar))+" m";
-        if(label.textContent!==caption)label.textContent=caption;
+        placeDestination(label,mark,caption);
       }else setHidden(label,true);
     }else setHidden($("targetTag"),true);
     if(localVoice){
@@ -120007,6 +120023,8 @@ window.BayRevueInk=[
     view.softwareDisplay=softwareDriver||!!view.maskedBudget;
     if(view.softwareDisplay){
       BayMapRaster.useCPU();$("mini").getContext("2d",{alpha:false,willReadFrequently:true});
+      // Paint the static dial with the receiver instead of keeping a GPU canvas over the road.
+      $("radioScale").getContext("2d",{alpha:false,willReadFrequently:true});
       recallStreetFit();
     }
   }
