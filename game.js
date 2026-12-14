@@ -18190,6 +18190,9 @@
       // Frame the neutral reticle as the view narrows. Keep the shoulder
       // offset and never steer the camera toward a passing actor.
       if(!room&&!shootingSeat()&&cameraSubject()===hero){
+        // Line up the first-person eye with the game's reference height.
+        // That keeps the center mark steady at both near and far depths.
+        if(weaponEye==="foot")cam.y+=(hero.y+1.2-cam.y)*focusView.amount;
         const dx=hero.x+Math.sin(cameraRig.yaw)*sightDepth-cam.x;
         const dz=hero.z+Math.cos(cameraRig.yaw)*sightDepth-cam.z;
         const dy=hero.y+1.2+streetAimRise()*sightDepth-cam.y;
