@@ -588,6 +588,9 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await js(`(()=>{
       const state=window.gaps={frames:[],events:[],driver:0,prev:"",time:0,loaf:[],marker:[],run:[],tagCount:0};
       const label=document.getElementById("targetTag");
+      const radio=document.getElementById('receiverCard');let shown=false,mutations=0;
+      const watch=new MutationObserver(list=>mutations+=list.length);
+      watch.observe(radio,{subtree:true,childList:true,characterData:true});
       let visible=false;
       const mark=BayFrameCheck.prototype.frame,write=Storage.prototype.setItem;
       const n=x=>Math.round(x*10)/10;
@@ -607,6 +610,10 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
         const r=this.run;if(!r)return mark.apply(this,arguments);
         if(!state.start)state.start=tick;
         const delta=now-r.last;
+        if(shown!==!radio.hidden){
+          shown=!radio.hidden;
+          state.events.push([n(r.ms),'radio',shown,n(r.x),n(r.z),mutations]);
+        }
         const key=[r.width,r.height,r.fit].join('/');
         if(visible!==!label.hidden){
           visible=!label.hidden;
@@ -660,21 +667,6 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
         if(recQA.driving)requestAnimationFrame(driveLoop);
       }requestAnimationFrame(driveLoop);`);
     const result="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')["+JSON.stringify(checkId)+"]";
-    await js(`(()=>{
-      const mode="BAY_PROBE",style=document.createElement('style'),glass='#speech,#toast,#countyReceiver,#neighborTag{will-change:transform!important}';
-      const solid=glass+'#speech,#toast,#context,#objective{box-shadow:none!important;background:#172e32!important}';
-      style.textContent={normal:'',glass,solid,
-        flat:glass+'#game #sceneFrame{will-change:auto!important;contain:none!important}#streetRaster{will-change:transform!important}',
-        small:glass+'#game .location,#game .account,#game .vehicle,#game .shortcuts,#game #context,#game #objective,#game #miniButton{will-change:auto!important}',
-        radar:glass+'#miniButton,#mini{border-radius:0!important;box-shadow:none!important}'}[mode];
-      document.head.appendChild(style);
-      let last="",count=0;
-      const sample=()=>{
-        const now=Array.from(document.querySelectorAll("#hud>:not([hidden]),#driveReadouts>:not([hidden]),#sceneFrame>:not([hidden])")).map(c=>c.id||c.className).join(' ');
-        if(last!==now&&gaps.events.length<65){gaps.events.push([Math.round(performance.now()-gaps.start),now]);last=now;}
-        if(++count<115)setTimeout(sample,250);
-      };sample();
-    })()`);
     try{await waitFor("recQA.interruption||"+result,100000);}finally{await js("recQA.driving=false;countOldSteps();BayPavement.Street.prototype.physics=physics;BayLocals.animatePeople=people;true");}
     assert.equal(await js("recQA.interruption||null"),null,"The full measurement must stay behind the wheel");
     const minute=await js(result),blocks=await js("recQA.blocks.size");
@@ -683,27 +675,6 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     await send("Performance.disable");
     console.log("Street gaps",JSON.stringify({...await js("window.gaps"),lastCounters}));
     console.log("PERF minute drive",mode,JSON.stringify({...minute,blocks}));assert(minute.seconds>=60&&minute.metres>120&&blocks>=4);
-    if(send.trace){
-      let data="",part;
-      do{part=await send("IO.read",{handle:send.trace,size:1024*1024},null);data+=part.data;}while(!part.eof);
-      await send("IO.close",{handle:send.trace},null);
-      const rows=JSON.parse(data).traceEvents;
-      const names=Object.fromEntries(rows.filter(e=>e.name==="thread_name").map(e=>[e.tid,e.args.name]));
-      const mark=rows.find(e=>e.name==="begin-drive-slice");
-      const anchor=(mark?.ts||rows.find(e=>e.dur)?.ts)-(await js("gaps.recordStart"))*1000;
-      const times={};const tasks=[];
-      for(const e of rows){
-        if(!e.dur||e.ph!=="X")continue;
-        const s=Math.floor((e.ts-anchor)/1e6);
-        if(s<12||s>25)continue;
-        const name=names[e.tid]+"/"+(e.args?.src_func||e.name);
-        const row=times[name]??=Array(14).fill(0);row[s-12]+=e.dur/1e3;
-        if(e.dur>20000&&s>=18&&s<=23)tasks.push([Math.round((e.ts-anchor)/1e3),name,Math.round(e.dur/1e3)]);
-      }
-      console.log("Street gaps trace",JSON.stringify([rows.length,!!mark,tasks.slice(0,32)]));
-      const rank=p=>p[1].slice(7,11).reduce((a,b)=>a+b,0);
-      console.log("Street gaps top",JSON.stringify(Object.entries(times).sort((a,b)=>rank(b)-rank(a)).slice(0,70).map(([k,v])=>[k,...v.map(Math.round)])));
-    }
     const timing=await js("recQA.timing");console.log("PERF city clock",mode,JSON.stringify(timing));
     assert(timing.seconds>45&&Math.abs(timing.trafficSeconds-timing.seconds)<.00001);
     assert(timing.physics<=timing.oldPhysics&&timing.traffic<=timing.oldTraffic);

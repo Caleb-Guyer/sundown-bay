@@ -91,8 +91,13 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 .budget-street #sky,.budget-overhead #sky{visibility:hidden}
 /* On a software compositor, keep the changing readouts in small, separate
    layers. A speed change or radar refresh needn't repaint the whole HUD. */
-.budget-street:has(#world:not([hidden])) #hud > :is(.account,.location,.vehicle,.shortcuts,#context,#miniButton),
-.budget-street:has(#world:not([hidden])) #driveReadouts > #objective {will-change:transform}
+.budget-street:has(#world:not([hidden])) #hud > :is(.account,.location,.vehicle,.shortcuts,#context,#miniButton,#speech,#toast,#countyReceiver),
+.budget-street:has(#world:not([hidden])) #driveReadouts > :is(#objective,#receiverCard) {will-change:transform}
+/* A bulletin stays put over hundreds of moving frames. Give the software
+   compositor one opaque rectangle to reuse while the street scrolls. */
+.budget-street:has(#world:not([hidden])) #driveReadouts > #receiverCard {
+  background:#1d302e;box-shadow:none;border-radius:0;border-color:#836f55
+}
 #sceneFrame {position:absolute;inset:0}
 #heldWeapon {position:absolute;right:0;bottom:0;width:min(44%,59vh);height:auto;pointer-events:none}
 #heldWeapon[data-side="left"] {right:auto;left:clamp(103px,calc(16.3vmin + 26px),177px)}
@@ -1575,6 +1580,6 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   "passing.js",
   "game.js"
 ]</script>
-  <script src="sundown.js?v=fff2b14f78810a9a"></script>
+  <script src="sundown.js?v=51f1af654c5c1ff6"></script>
 </body>
 </html>

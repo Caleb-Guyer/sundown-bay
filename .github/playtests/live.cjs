@@ -124,7 +124,6 @@ async function run() {
         const error = message.params.exceptionDetails;
         errors.push(error.exception?.description || error.text);
       }
-      if(message.method==="Tracing.tracingComplete")send.trace=message.params.stream;
       pending.get(message.id)?.(message);
     }
   });

@@ -2,6 +2,9 @@
 (() => {
   "use strict";
   const fm=BayAirwaves,clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+  function setCaption(node,value){
+    if(node.textContent!==value)node.textContent=value;
+  }
   class Radio{
     constructor(book){
       this.book=book;this.device=null;this.station="sol";this.showUntil=0;this.nextNews=0;
@@ -58,15 +61,17 @@
       $("hud").classList.toggle("fm-mixing",!!mix&&!this.approach);
       $("dialKey").hidden=!this.device||!!mix;
       const bulletin=relay?.show&&relay.station&&this.station==="sol";
-      strip.hidden=!this.device||!!mix||quiet||!this.signal||!bulletin&&now>=Math.max(this.showUntil,this.newsUntil);
-      if(!strip.hidden){
+      const hide=!this.device||!!mix||quiet||!this.signal||!bulletin&&now>=Math.max(this.showUntil,this.newsUntil);
+      if(strip.hidden!==hide)strip.hidden=hide;
+      if(!hide){
         const s=fm.stations[this.station],signal=this.signal;
-        $("receiverStation").textContent=s.frequency?s.frequency+" FM  /  "+s.name:s.name;
-        $("receiverTitle").textContent=bulletin?"Room Tone":signal.title;
+        setCaption($("receiverStation"),s.frequency?s.frequency+" FM  /  "+s.name:s.name);
+        setCaption($("receiverTitle"),bulletin?"Room Tone":signal.title);
         const bite=bulletin&&BayRoomTone.lines[relay.clip?.id];
-        $("receiverCredit").textContent=bulletin?(bite?bite[0]:"Mara Vega · Port Sol"):signal.credit;
-        const wire=$("receiverWire");wire.hidden=bulletin?!bite:now>=this.newsUntil||this.station==="off";
-        if(!wire.hidden)wire.textContent=bulletin?bite[1]:s.host+"  /  "+this.wire;
+        setCaption($("receiverCredit"),bulletin?(bite?bite[0]:"Mara Vega · Port Sol"):signal.credit);
+        const wire=$("receiverWire"),hideWire=bulletin?!bite:now>=this.newsUntil||this.station==="off";
+        if(wire.hidden!==hideWire)wire.hidden=hideWire;
+        if(!hideWire)setCaption(wire,bulletin?bite[1]:s.host+"  /  "+this.wire);
         if(this.dialPainted!==this.station){BayAirwavesDial.receiver($("radioScale"),this.station);this.dialPainted=this.station;}
       }
       desk.hidden=!mix||!!this.approach;

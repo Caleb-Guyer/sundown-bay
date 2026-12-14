@@ -24064,6 +24064,8 @@
     view.softwareDisplay=softwareDriver||!!view.maskedBudget;
     if(view.softwareDisplay){
       BayMapRaster.useCPU();$("mini").getContext("2d",{alpha:false,willReadFrequently:true});
+      // Paint the static dial with the receiver instead of keeping a GPU canvas over the road.
+      $("radioScale").getContext("2d",{alpha:false,willReadFrequently:true});
       recallStreetFit();
     }
   }

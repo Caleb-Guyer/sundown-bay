@@ -12,12 +12,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        order: ['normal','glass','solid','flat','small','radar']
+        order: ['old new', 'new old', 'new old repeat']
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 993d048fdb1454eac2ed6b1ece07e185c3f2d6a6
+          persist-credentials: false
+          path: baseline
       - run: |
           lscpu | grep 'Model name'
-          sed -i 's/BAY_PROBE/${{ matrix.order }}/g' .github/playtests/public-record.cjs
-          python3 .github/benchmarks/chromebook-runner.py private-campaign
+          cp .github/playtests/public-record.cjs baseline/.github/playtests/
+          for variant in ${{ matrix.order }}; do
+            if [ "$variant" = repeat ]; then break; fi
+            if [ "$variant" = old ]; then
+              (cd baseline && python3 .github/benchmarks/chromebook-runner.py private-campaign)
+            else
+              python3 .github/benchmarks/chromebook-runner.py private-campaign
+            fi
+          done
