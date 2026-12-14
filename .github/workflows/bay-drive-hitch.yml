@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        order: ['visible','hud','raster','world']
+        order: ['normal','glass','solid','flat','small','radar']
     steps:
       - uses: actions/checkout@v4
         with:

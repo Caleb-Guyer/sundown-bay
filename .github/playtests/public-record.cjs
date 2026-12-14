@@ -660,21 +660,21 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
         if(recQA.driving)requestAnimationFrame(driveLoop);
       }requestAnimationFrame(driveLoop);`);
     const result="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')["+JSON.stringify(checkId)+"]";
-    await waitFor("window.gaps.time>11300",30000);
     await js(`(()=>{
-      const mode="BAY_PROBE";const el=document.getElementById(mode==="raster"?"streetRaster":mode);
-      if(el)el.style.setProperty('visibility','hidden','important');
+      const mode="BAY_PROBE",style=document.createElement('style'),glass='#speech,#toast,#countyReceiver,#neighborTag{will-change:transform!important}';
+      const solid=glass+'#speech,#toast,#context,#objective{box-shadow:none!important;background:#172e32!important}';
+      style.textContent={normal:'',glass,solid,
+        flat:glass+'#game #sceneFrame{will-change:auto!important;contain:none!important}#streetRaster{will-change:transform!important}',
+        small:glass+'#game .location,#game .account,#game .vehicle,#game .shortcuts,#game #context,#game #objective,#game #miniButton{will-change:auto!important}',
+        radar:glass+'#miniButton,#mini{border-radius:0!important;box-shadow:none!important}'}[mode];
+      document.head.appendChild(style);
       let last="",count=0;
       const sample=()=>{
-        const now=Array.from(document.querySelectorAll("canvas:not([hidden])")).map(c=>c.id).join(' ');
-        if(last!==now){gaps.events.push([Math.round(performance.now()-gaps.start),now]);last=now;}
-        if(++count<650)requestAnimationFrame(sample);
+        const now=Array.from(document.querySelectorAll("#hud>:not([hidden]),#driveReadouts>:not([hidden]),#sceneFrame>:not([hidden])")).map(c=>c.id||c.className).join(' ');
+        if(last!==now&&gaps.events.length<65){gaps.events.push([Math.round(performance.now()-gaps.start),now]);last=now;}
+        if(++count<115)setTimeout(sample,250);
       };sample();
     })()`);
-    await send("Tracing.start",{categories:"toplevel,devtools.timeline,cc,viz,gpu,v8,blink.user_timing,blink.console",transferMode:"ReturnAsStream",bufferUsageReportingInterval:0},null);
-    await js("performance.mark('begin-drive-slice');gaps.recordStart=performance.now()-gaps.start;true");
-    await waitFor("window.gaps.time>25200",35000);
-    await send("Tracing.end",{},null);
     try{await waitFor("recQA.interruption||"+result,100000);}finally{await js("recQA.driving=false;countOldSteps();BayPavement.Street.prototype.physics=physics;BayLocals.animatePeople=people;true");}
     assert.equal(await js("recQA.interruption||null"),null,"The full measurement must stay behind the wheel");
     const minute=await js(result),blocks=await js("recQA.blocks.size");
