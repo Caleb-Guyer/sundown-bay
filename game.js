@@ -181,6 +181,7 @@
   ];
   const streetAction=new BayStreetAction.Action();
   const heldWeaponCanvas=$("heldWeapon");
+  const sightDepth=10;
   const sight=$("streetSight"),focusView={mouse:false,key:false,amount:0,scale:1,slot:0,range:0,gap:0,progress:-1};
   const heldAppearance={skin:"",shirt:"",side:1,flash:0,loading:0,amount:0,stride:0};
   let weaponEye="",paintedSlot=0,heldContext=null;
@@ -18108,7 +18109,7 @@
       setHidden(sight,false);sight.style.left="50%";sight.style.top="50%";return;
     }
     const origin=seat?seatAim(seat):hero;
-    const aim=streetAction.trace(origin,seat?origin.yaw:cameraRig.yaw,streetPeople(),seat?shotVehicles().filter(v=>v!==seat):shotVehicles(),solids,footLevel,seat?origin.rise:streetAimRise(),shotCabin,10);
+    const aim=streetAction.trace(origin,seat?origin.yaw:cameraRig.yaw,streetPeople(),seat?shotVehicles().filter(v=>v!==seat):shotVehicles(),solids,footLevel,seat?origin.rise:streetAimRise(),shotCabin,sightDepth);
     focusView.range=Math.hypot(aim.x-origin.x,aim.z-origin.z);
     positionSight(aim);
   }
@@ -18153,7 +18154,17 @@
     const curbEye=roadside.vehicle&&!held("KeyV")?roadside.frame(car,footLevel,dt):null;
     updateFocus(dt);
     moveCamera(dt,t);
-    if(focusView.scale!==1)cam.focal*=focusView.scale;
+    if(focusView.scale!==1){
+      cam.focal*=focusView.scale;
+      // Frame the neutral reticle as the view narrows. Keep the shoulder
+      // offset and never steer the camera toward a passing actor.
+      if(!room&&!shootingSeat()&&cameraSubject()===hero){
+        const dx=hero.x+Math.sin(cameraRig.yaw)*sightDepth-cam.x;
+        const dz=hero.z+Math.cos(cameraRig.yaw)*sightDepth-cam.z;
+        const dy=hero.y+1.2+streetAimRise()*sightDepth-cam.y;
+        cam.pitch+=(Math.atan2(dy,Math.hypot(dx,dz))-cam.pitch)*focusView.amount;
+      }
+    }
     motoOverlays(t);setHidden($("scoutFinder"),!unit.eye||!!panel);$("game").classList.toggle("scout-framing",!!unit.eye&&!panel);$("game").classList.toggle("at-palm-table",!!palm.match);
     const run=active?.take,replay=run?.phase==="landed"&&(run.endTime>=.32||!!run.afterPrint);
     const printing=replay&&!run.receipt,film=replay?(run.approach||run.peak):run;
