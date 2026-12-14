@@ -42,10 +42,35 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
     q.at=(p,x,z)=>Object.assign(p,{x,z,y:q.floor(x,z)});`);
   await waitFor("fightQA.h&&fightQA.rig&&fightQA.cars?.length");
   if(mode==="street"){
+    await js(`const beginFocus=BayView.prototype.begin;
+      BayView.prototype.begin=function(camera,...rest){
+        const value=beginFocus.call(this,camera,...rest);
+        if(!rest[4])fightQA.focal=this.basis.f;
+        return value;
+      };true`);
+    const focus=async name=>{
+      await waitFor("fightQA.focal>0&&!document.getElementById('streetSight').hidden");
+      const before=await js("({f:fightQA.focal,zoom:fightQA.rig.zoom,x:Math.round(innerWidth/2),y:Math.round(innerHeight/2)})");
+      const right=pressed=>send("Input.dispatchMouseEvent",{type:pressed?"mousePressed":"mouseReleased",x:before.x,y:before.y,button:"right",buttons:pressed?2:0,clickCount:1});
+      const mark="document.querySelector('#streetSight.focused:not([hidden])')";
+      await right(true);
+      try{
+        await waitFor(mark+"&&fightQA.focal>"+before.f*1.50);
+        const check=await js(`(()=>{const el=${mark},r=el.getBoundingClientRect();
+          return {visible:r.left>0&&r.right<innerWidth&&r.top>0&&r.bottom<innerHeight,
+            arms:el.childElementCount,zoom:fightQA.rig.zoom,f:fightQA.focal};})()`);
+        assert(check.visible&&check.arms===4&&check.zoom===before.zoom,JSON.stringify(check));
+        await snap("first-person-"+name);
+        console.log("PASS Street focus",name,JSON.stringify({before:before.f,during:check.f}));
+      }finally{await right(false);}
+      await waitFor("!("+mark+")&&Math.abs(fightQA.focal-"+before.f+")<.015");
+      assert.equal(await js("audioStarts+cursorRequests"),0);
+    };
     const hidden="document.querySelector('#heldWeapon').hidden";
     const equipped=slot=>"!document.querySelector('#heldWeapon').hidden&&document.querySelector('#heldWeapon').dataset.slot==="+JSON.stringify(String(slot));
     await tap("Digit1");await waitFor("!document.querySelector('#streetWeapon').hidden");
     assert(await js(hidden),"Holding a sidearm in third person keeps the first-person layer hidden");
+    await focus("focus-third");
     await tap("KeyZ");
     const silhouettes=new Set();
     for(const [slot,name] of ["sidearm","scattergun","rifle","launcher"].entries()){
@@ -55,6 +80,7 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
       }
       if(slot>0)await tap("Digit"+(slot+1));
       await waitFor(equipped(slot+1));
+      if(slot===0)await focus("focus");
       await waitFor(`(()=>{const badge=document.querySelector('#heldAmmo'),w=BayStreetAction.weapons[${slot+1}];
         return badge.getBoundingClientRect().width>0&&badge.textContent.trim().startsWith(w.name)&&badge.textContent.includes(w.size+' / '+w.size);})()`);
       const ink=await js(`(()=>{
