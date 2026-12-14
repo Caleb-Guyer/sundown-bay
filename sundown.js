@@ -82426,6 +82426,96 @@ window.buildBayCity = function buildBayCity(g,water) {
   facet(launcher,"#8b9273",93,62,92,52,94,49,104,56,103,58,96,54,97,64);
   facet(launcher,"#58634e",93,62,95,61,97,65,95,66);
   const heldArt=[null,sidearm,scatter,sniper,launcher],heldMuzzles=[null,[87,52],[38,28],[26,19],[40,29]];
+  // Reverse-angle cels, painted once per pose. The sleeves continue off
+  // the lower edge, with the same skin and outfit as the relaxed pose.
+  const raisedArt=[null,[],[],[],[]];
+  function pair(art,color,...points){
+    facet(art,color,...points);
+    facet(art,color,...points.map((v,i)=>i%2?v:240-v));
+  }
+  function raisedArms(art,reach){
+    pair(art,"skinShade",95,78,108,77,122,92,122,116,102,141,68,134);
+    pair(art,"skin",96,73,108,82,112,108,98,134,65,138,77,105);
+    pair(art,"skinLight",96,74,100,84,86,105,74,116,78,102);
+    pair(art,"clothShade",74,110,103,131,92,176,16,176);
+    pair(art,"cloth",73,110,93,124,68,174,15,174);
+    pair(art,"clothLight",72,109,99,127,96,133,67,114);
+    pair(art,"clothFold",61,127,78,129,84,141);
+    if(reach){
+      facet(art,"skinShade",53,131,85,63,95,53,107,55,110,78,81,133);
+      facet(art,"skin",54,128,78,74,92,55,100,54,86,98,73,133);
+      facet(art,"skinLight",83,67,90,56,99,53,99,58,89,62);
+      facet(art,"cloth",28,172,56,116,81,125,65,173);
+      facet(art,"clothLight",56,114,82,122,80,128,53,119);
+    }
+  }
+  {
+    const a=raisedArt[1];
+    raisedArms(a,false);
+    facet(a,"#493b31",104,58,136,58,134,110,126,120,108,115);
+    facet(a,"#26373b",104,54,136,54,137,79,132,89,107,89,102,76);
+    facet(a,"skinShade",95,62,106,59,113,69,124,80,136,85,143,105,129,116,108,110,89,92,89,77);
+    facet(a,"skin",90,74,93,63,103,58,108,60,108,69,102,74,110,81,126,88,141,84,149,100,135,114,111,107,92,94);
+    facet(a,"skinLight",91,71,95,62,104,58,109,61,100,66,98,72);
+    facet(a,"skinShade",139,55,147,61,151,81,144,99,123,101,105,90,100,73);
+    facet(a,"skin",137,55,145,61,150,75,147,83,145,91,131,98,119,92,109,84,106,72);
+    facet(a,"skinLight",137,55,145,60,150,75,141,68,135,67);
+    facet(a,"#1a272f",111,30,129,30,139,51,138,74,133,80,107,80,102,74,101,51);
+    facet(a,"#82949a",111,31,129,31,137,52,103,52);
+    facet(a,"#475961",114,32,126,32,131,53,109,53);
+    facet(a,"#3b5058",102,52,138,52,134,59,107,59);
+    facet(a,"#354650",107,59,133,59,133,73,129,76,111,76,107,72);
+    facet(a,"#192b33",111,62,129,62,130,70,127,73,113,73,110,70);
+    facet(a,"#647578",112,63,128,63,126,65,114,65);
+    pair(a,"#112127",102,47,103,35,106,32,114,32,115,41,120,41,120,50,106,50);
+    pair(a,"#62777d",102,36,106,32,114,32,114,35);
+    pair(a,"#fff0c0",106,37,110,37,110,40,106,40);
+    facet(a,"#142329",117,34,118,25,122,25,123,34);
+    facet(a,"#88ffe1",119,26,121,26,121,29,119,29);
+  }
+  {
+    const a=raisedArt[2];
+    raisedArms(a,true);
+    pair(a,"#4c342b",107,40,84,87,72,167,120,172,120,40);
+    pair(a,"#a36441",106,45,88,83,81,139,101,121,117,53);
+    pair(a,"#db9c63",105,46,89,83,93,84,108,51);
+    for(let i=0;i<5;i++)pair(a,"#6d402e",96-i,77+i*6,88-i,82+i*6,88-i,85+i*6,96-i,81+i*6);
+    pair(a,"#27373c",114,30,100,54,88,142,95,171,120,171,120,30);
+    pair(a,"#687c81",114,31,102,54,94,123,103,115,116,31);
+    pair(a,"#a8b3a6",114,31,103,54,102,63,114,36);
+    facet(a,"#46585c",116,30,124,30,135,116,127,126,110,126,105,116);
+    facet(a,"#1a292c",118,31,122,31,126,102,114,102);
+    for(let i=0;i<6;i++)facet(a,"#61757a",116,43+i*8,124,43+i*8,124,45+i*8,116,45+i*8);
+    facet(a,"#1b2d35",102,108,138,108,145,129,137,145,103,145,95,129);
+    facet(a,"#394950",104,111,136,111,140,128,132,137,108,137,100,128);
+    facet(a,"#855638",86,145,100,134,140,134,154,145,171,177,69,177);
+    facet(a,"#b0764e",85,146,99,137,126,137,93,148,77,172);
+    facet(a,"#1a282d",116,32,117,26,120,24,123,26,124,32);
+    facet(a,"#ffb353",118,27,120,25,122,27,120,29);
+  }
+  {
+    const a=raisedArt[3];raisedArms(a,true);
+    facet(a,"#75614b",94,62,146,62,155,170,85,170);
+    pair(a,"#39484c",103,47,91,89,97,124,120,131,120,44);
+    pair(a,"#1a292f",103,22,112,13,120,13,120,88,103,83,90,60,90,39);
+    pair(a,"#618589",109,29,120,23,120,76,101,65,98,46);
+  }
+  {
+    const a=raisedArt[4];raisedArms(a,true);
+    pair(a,"#334033",99,51,77,81,60,169,120,169,120,51);
+    pair(a,"#708061",101,54,92,81,78,165,120,169,120,54);
+    pair(a,"#abb28b",99,53,98,63,89,98,83,99);
+    pair(a,"#3b483e",92,66,80,80,75,100,96,86,120,82,120,70);
+    pair(a,"#c7b075",82,107,69,121,68,130,90,113,120,108,120,98);
+    pair(a,"#24332e",91,141,68,154,57,170,120,170,120,133);
+    pair(a,"#1b2c2e",104,33,94,36,94,46,103,59,120,59,120,49,107,49);
+    pair(a,"#88907a",97,37,100,36,105,50,120,50,120,54,102,53);
+    pair(a,"#1c2d32",97,10,106,2,120,2,120,6,108,6,101,12,101,34,109,43,120,43,120,47,105,47,97,37);
+    pair(a,"#9ca78a",98,10,106,2,120,2,120,4,107,4);
+    pair(a,"#ecbc68",103,26,112,26,112,28,103,28);
+    facet(a,"#263135",117,27,120,23,123,27,120,31);
+    facet(a,"#ffb653",118,27,120,25,122,27,120,29);
+  }
   const flashArt=[];
   facet(flashArt,"#ffc67b",-2,2,-14,-5,-8,-5,-18,-17,-5,-9,-5,-15,1,-4,5,-7,4,0);
   facet(flashArt,"#fff0be",-2,1,-8,-4,-5,-4,-11,-11,-2,-6,0,-9,2,-3,4,-3);
@@ -82454,6 +82544,17 @@ window.buildBayCity = function buildBayCity(g,water) {
     const amount=Math.min(1,Math.max(0,style.amount||0)),stride=style.stride||0;
     c.save();c.scale(width/240,height/160);
     if(style.side<0){c.translate(240,0);c.scale(-1,1);}
+    const lift=style.raise||0;
+    if(lift>=.36){
+      // The near end catches up with the far end as the hands swing in.
+      const turn=(1-lift)/.64;
+      c.translate(0,turn*56+lower*38-kick*4);
+      c.transform(1,0,turn*.32,1,-turn*23,0);
+      paintFacets(c,raisedArt[slot],heldPalette);
+      if(kick>.11){c.translate(120,27);paintFacets(c,flashArt,heldPalette);}
+      c.restore();return;
+    }
+    if(lift)c.translate(-lift*5,lift*46);
     c.translate(145+Math.sin(stride)*amount*2.5+kick*2,124+Math.cos(stride*2)*amount*1.6+lower*21-kick*2);
     c.rotate(kick*(slot===1?.085:.055)-lower*.13);c.translate(-145,-124);
     paintFacets(c,forearm,heldPalette);paintFacets(c,handBack,heldPalette);
@@ -96036,7 +96137,9 @@ window.BayRevueInk=[
   const heldWeaponCanvas=$("heldWeapon");
   const sightDepth=10;
   const sight=$("streetSight"),focusView={mouse:false,key:false,amount:0,scale:1,slot:0,range:0,gap:0,progress:-1};
-  const heldAppearance={skin:"",shirt:"",side:1,flash:0,loading:0,amount:0,stride:0};
+  const streetScope=$("streetScope");
+  const heldAppearance={skin:"",shirt:"",side:1,flash:0,loading:0,amount:0,stride:0,raise:0};
+  let raiseTime=0;
   let weaponEye="",paintedSlot=0,heldContext=null;
   const streetRisk=new BayStreetRisk();
   const models=new Set(), keys=new Set(), cars=[], walkers=BayLocals.makeWalkers(), patrol=[], skids=[];
@@ -107633,7 +107736,7 @@ window.BayRevueInk=[
     body.append(rack);
     if(!isTop()){
       const hint=document.createElement("p");
-      hint.textContent="Hold right-click or 6 to zoom. Release to pull back.";
+      hint.textContent="Hold right-click or 6 to zoom. In first person, raise the sights or look through the scope.";
       body.append(hint);
     }
     const crew=coverCrew();
@@ -113920,6 +114023,7 @@ window.BayRevueInk=[
     return actionFeet()?hand:null;
   }
   function clearSight(){
+    lowerView();
     if(focusView.mouse||focusView.key||focusView.amount)sight.classList.toggle("focused",false);
     focusView.mouse=focusView.key=false;
     focusView.amount=0;focusView.scale=1;focusView.slot=0;
@@ -113974,11 +114078,38 @@ window.BayRevueInk=[
     positionSight({x:origin.x+Math.sin(yaw)*range,y:origin.y+1.2+(seat?origin.rise:streetAimRise())*range,
       z:origin.z+Math.cos(yaw)*range});
   }
-  function showHeldWeapon(enabled){
+  function lowerView(){
+    if(!raiseTime)return;
+    raiseTime=0;
+    delete heldWeaponCanvas.dataset.raising;
+    delete heldWeaponCanvas.dataset.focused;
+    setHidden(streetScope,true);
+  }
+  function raiseView(dt,slot){
+    const held=focusView.mouse||focusView.key;
+    if(!held&&!raiseTime)return 0;
+    const previous=raiseTime;
+    const next=held?Math.min(1,previous+dt/.22):Math.max(0,previous-dt/.17);
+    if(!next){lowerView();return 0;}
+    raiseTime=next;
+    const pose=next*next*(3-2*next);
+    if(previous!==next||paintedSlot!==slot){
+      const data=heldWeaponCanvas.dataset;
+      if(!previous)data.raising="true";
+      if(next===1)data.focused="true";
+      else if(previous===1)delete data.focused;
+      heldWeaponCanvas.style.setProperty("--raise",String(pose));
+      const glass=slot===3?clamp((pose-.52)/.46,0,1):0;
+      setHidden(streetScope,!glass);
+      if(glass)streetScope.style.opacity=String(glass);
+    }
+    return pose;
+  }
+  function showHeldWeapon(enabled,dt){
     const hand=weaponEye==="room"?room?.weapon:streetAction;
     if(!enabled||!weaponEye||!hand?.slot||
       !(weaponEye==="room"?roomArmed():weaponEye==="seat"?shootingSeat():actionFeet())){
-      setHidden(heldWeaponCanvas,true);return;
+      lowerView();setHidden(heldWeaponCanvas,true);return;
     }
     heldContext??=heldWeaponCanvas.getContext?.("2d");
     if(!heldContext)return;
@@ -113987,15 +114118,16 @@ window.BayRevueInk=[
     const busSeat=weaponEye==="seat"&&transit.player?.seat;
     const leftWindow=weaponEye==="seat"&&(busSeat?busSeat.x<0:car===roomPassenger?riderSide(roomRiderSeat)<0:!passengerCar());
     const side=leftWindow?-1:1;
-    const movement=weaponEye==="foot"?motion.weight:weaponEye==="room"?Math.min(1,Math.abs(room.bob||0)*18):0;
+    const raise=raiseView(dt,hand.slot);
+    const movement=raise?0:weaponEye==="foot"?motion.weight:weaponEye==="room"?Math.min(1,Math.abs(room.bob||0)*18):0;
     const amount=movement>.02?movement:0,stride=amount?(weaponEye==="foot"?motion.phase*tau:room.stride):0;
     const s=heldAppearance;
     if(!heldWeaponCanvas.hidden&&paintedSlot===hand.slot&&s.skin===skin&&s.shirt===shirt&&s.side===side&&
-      s.flash===hand.flash&&s.loading===hand.loading&&s.amount===amount&&s.stride===stride)return;
+      s.raise===raise&&s.flash===hand.flash&&s.loading===hand.loading&&s.amount===amount&&s.stride===stride)return;
     if(heldWeaponCanvas.hidden||paintedSlot!==hand.slot)heldWeaponCanvas.dataset.slot=String(hand.slot);
     if(heldWeaponCanvas.hidden||s.side!==side)heldWeaponCanvas.dataset.side=leftWindow?"left":"right";
     paintedSlot=hand.slot;
-    Object.assign(s,{skin,shirt,side,amount,stride,flash:hand.flash,loading:hand.loading});
+    Object.assign(s,{skin,shirt,side,amount,stride,raise,flash:hand.flash,loading:hand.loading});
     const w=heldWeaponCanvas.width,h=heldWeaponCanvas.height;
     heldContext.clearRect(0,0,w,h);
     BayStreetAction.drawHeldWeapon(heldContext,w,h,hand.slot,s);
@@ -114024,7 +114156,7 @@ window.BayRevueInk=[
     const top=isTop(),map=$("overhead");let scene=$("world");setHidden(scene,top);setHidden(map,!top);
     if(top)window.BayPlanArt?.prepare();
     $("game").classList.toggle("budget-overhead",top&&overheadQuality.scale<=.8);
-    showHeldWeapon(play&&!top&&!panel&&!film&&!curbEye&&!campaign.scene&&!campaign.table&&!streetRisk.down);
+    showHeldWeapon(play&&!top&&!panel&&!film&&!curbEye&&!campaign.scene&&!campaign.table&&!streetRisk.down,dt);
     const haze=$("tireHaze");setHidden(haze,true);
     if(!insideSeat()||room)setHidden($("driverGlass"),true);
     const observer=pos(),inShop=play&&!room&&BaySolsChair.inside(observer);
@@ -117360,7 +117492,7 @@ window.BayRevueInk=[
     allControls.push(["Click / Esc","Capture mouse for continuous turning / release"],["Tab · 0–4","Weapon wheel · unarmed, sidearm, scattergun, sniper, RPG"],["Click / Space","Fire on foot"],["B / click","Vehicle window or tank cannon · Hold Shift for the tank driver's window"]);
     allControls.push(["Y / P","Switch characters / Frankie’s camera"],["U / G","Umbrella stand or fold / share and walk alongside"],["L","Hold beside a storm drain to clear it"],["Z / I","Driving view / wipers"],["[ / ]","Previous / next radio station"],["R","Toggle all sound"]);
     allControls.splice(6,0,["Shift + R","Play the glovebox recording or return to FM"],["A/D + Space","Steer and tap the handbrake to drift"],["B","Punch on foot with empty hands"],["→ / Enter","Next line / skip a cutscene"]);
-    allControls.push(["Hold right-click / 6","Zoom with an item equipped in Street view"],["5","Go limp on foot / get back up"],[", / .","Left / right turn signal"]);
+    allControls.push(["Hold right-click / 6","Zoom · First person uses sights or scope"],["5","Go limp on foot / get back up"],[", / .","Left / right turn signal"]);
     allControls.push(["Shift + , / .","Check the left or right lane from the driver's seat"]);
     allControls.push(["L","Flash headlights · let a waiting driver turn"]);
     allControls.push(["Shift + Z","Five-speed / automatic for this car"],["' / ;","Manual upshift / downshift"]);

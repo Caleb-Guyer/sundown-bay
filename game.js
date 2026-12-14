@@ -183,7 +183,9 @@
   const heldWeaponCanvas=$("heldWeapon");
   const sightDepth=10;
   const sight=$("streetSight"),focusView={mouse:false,key:false,amount:0,scale:1,slot:0,range:0,gap:0,progress:-1};
-  const heldAppearance={skin:"",shirt:"",side:1,flash:0,loading:0,amount:0,stride:0};
+  const streetScope=$("streetScope");
+  const heldAppearance={skin:"",shirt:"",side:1,flash:0,loading:0,amount:0,stride:0,raise:0};
+  let raiseTime=0;
   let weaponEye="",paintedSlot=0,heldContext=null;
   const streetRisk=new BayStreetRisk();
   const models=new Set(), keys=new Set(), cars=[], walkers=BayLocals.makeWalkers(), patrol=[], skids=[];
@@ -11780,7 +11782,7 @@
     body.append(rack);
     if(!isTop()){
       const hint=document.createElement("p");
-      hint.textContent="Hold right-click or 6 to zoom. Release to pull back.";
+      hint.textContent="Hold right-click or 6 to zoom. In first person, raise the sights or look through the scope.";
       body.append(hint);
     }
     const crew=coverCrew();
@@ -18067,6 +18069,7 @@
     return actionFeet()?hand:null;
   }
   function clearSight(){
+    lowerView();
     if(focusView.mouse||focusView.key||focusView.amount)sight.classList.toggle("focused",false);
     focusView.mouse=focusView.key=false;
     focusView.amount=0;focusView.scale=1;focusView.slot=0;
@@ -18121,11 +18124,38 @@
     positionSight({x:origin.x+Math.sin(yaw)*range,y:origin.y+1.2+(seat?origin.rise:streetAimRise())*range,
       z:origin.z+Math.cos(yaw)*range});
   }
-  function showHeldWeapon(enabled){
+  function lowerView(){
+    if(!raiseTime)return;
+    raiseTime=0;
+    delete heldWeaponCanvas.dataset.raising;
+    delete heldWeaponCanvas.dataset.focused;
+    setHidden(streetScope,true);
+  }
+  function raiseView(dt,slot){
+    const held=focusView.mouse||focusView.key;
+    if(!held&&!raiseTime)return 0;
+    const previous=raiseTime;
+    const next=held?Math.min(1,previous+dt/.22):Math.max(0,previous-dt/.17);
+    if(!next){lowerView();return 0;}
+    raiseTime=next;
+    const pose=next*next*(3-2*next);
+    if(previous!==next||paintedSlot!==slot){
+      const data=heldWeaponCanvas.dataset;
+      if(!previous)data.raising="true";
+      if(next===1)data.focused="true";
+      else if(previous===1)delete data.focused;
+      heldWeaponCanvas.style.setProperty("--raise",String(pose));
+      const glass=slot===3?clamp((pose-.52)/.46,0,1):0;
+      setHidden(streetScope,!glass);
+      if(glass)streetScope.style.opacity=String(glass);
+    }
+    return pose;
+  }
+  function showHeldWeapon(enabled,dt){
     const hand=weaponEye==="room"?room?.weapon:streetAction;
     if(!enabled||!weaponEye||!hand?.slot||
       !(weaponEye==="room"?roomArmed():weaponEye==="seat"?shootingSeat():actionFeet())){
-      setHidden(heldWeaponCanvas,true);return;
+      lowerView();setHidden(heldWeaponCanvas,true);return;
     }
     heldContext??=heldWeaponCanvas.getContext?.("2d");
     if(!heldContext)return;
@@ -18134,15 +18164,16 @@
     const busSeat=weaponEye==="seat"&&transit.player?.seat;
     const leftWindow=weaponEye==="seat"&&(busSeat?busSeat.x<0:car===roomPassenger?riderSide(roomRiderSeat)<0:!passengerCar());
     const side=leftWindow?-1:1;
-    const movement=weaponEye==="foot"?motion.weight:weaponEye==="room"?Math.min(1,Math.abs(room.bob||0)*18):0;
+    const raise=raiseView(dt,hand.slot);
+    const movement=raise?0:weaponEye==="foot"?motion.weight:weaponEye==="room"?Math.min(1,Math.abs(room.bob||0)*18):0;
     const amount=movement>.02?movement:0,stride=amount?(weaponEye==="foot"?motion.phase*tau:room.stride):0;
     const s=heldAppearance;
     if(!heldWeaponCanvas.hidden&&paintedSlot===hand.slot&&s.skin===skin&&s.shirt===shirt&&s.side===side&&
-      s.flash===hand.flash&&s.loading===hand.loading&&s.amount===amount&&s.stride===stride)return;
+      s.raise===raise&&s.flash===hand.flash&&s.loading===hand.loading&&s.amount===amount&&s.stride===stride)return;
     if(heldWeaponCanvas.hidden||paintedSlot!==hand.slot)heldWeaponCanvas.dataset.slot=String(hand.slot);
     if(heldWeaponCanvas.hidden||s.side!==side)heldWeaponCanvas.dataset.side=leftWindow?"left":"right";
     paintedSlot=hand.slot;
-    Object.assign(s,{skin,shirt,side,amount,stride,flash:hand.flash,loading:hand.loading});
+    Object.assign(s,{skin,shirt,side,amount,stride,raise,flash:hand.flash,loading:hand.loading});
     const w=heldWeaponCanvas.width,h=heldWeaponCanvas.height;
     heldContext.clearRect(0,0,w,h);
     BayStreetAction.drawHeldWeapon(heldContext,w,h,hand.slot,s);
@@ -18171,7 +18202,7 @@
     const top=isTop(),map=$("overhead");let scene=$("world");setHidden(scene,top);setHidden(map,!top);
     if(top)window.BayPlanArt?.prepare();
     $("game").classList.toggle("budget-overhead",top&&overheadQuality.scale<=.8);
-    showHeldWeapon(play&&!top&&!panel&&!film&&!curbEye&&!campaign.scene&&!campaign.table&&!streetRisk.down);
+    showHeldWeapon(play&&!top&&!panel&&!film&&!curbEye&&!campaign.scene&&!campaign.table&&!streetRisk.down,dt);
     const haze=$("tireHaze");setHidden(haze,true);
     if(!insideSeat()||room)setHidden($("driverGlass"),true);
     const observer=pos(),inShop=play&&!room&&BaySolsChair.inside(observer);
@@ -21507,7 +21538,7 @@
     allControls.push(["Click / Esc","Capture mouse for continuous turning / release"],["Tab · 0–4","Weapon wheel · unarmed, sidearm, scattergun, sniper, RPG"],["Click / Space","Fire on foot"],["B / click","Vehicle window or tank cannon · Hold Shift for the tank driver's window"]);
     allControls.push(["Y / P","Switch characters / Frankie’s camera"],["U / G","Umbrella stand or fold / share and walk alongside"],["L","Hold beside a storm drain to clear it"],["Z / I","Driving view / wipers"],["[ / ]","Previous / next radio station"],["R","Toggle all sound"]);
     allControls.splice(6,0,["Shift + R","Play the glovebox recording or return to FM"],["A/D + Space","Steer and tap the handbrake to drift"],["B","Punch on foot with empty hands"],["→ / Enter","Next line / skip a cutscene"]);
-    allControls.push(["Hold right-click / 6","Zoom with an item equipped in Street view"],["5","Go limp on foot / get back up"],[", / .","Left / right turn signal"]);
+    allControls.push(["Hold right-click / 6","Zoom · First person uses sights or scope"],["5","Go limp on foot / get back up"],[", / .","Left / right turn signal"]);
     allControls.push(["Shift + , / .","Check the left or right lane from the driver's seat"]);
     allControls.push(["L","Flash headlights · let a waiting driver turn"]);
     allControls.push(["Shift + Z","Five-speed / automatic for this car"],["' / ;","Manual upshift / downshift"]);

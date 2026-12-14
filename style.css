@@ -87,6 +87,26 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 #sceneFrame {position:absolute;inset:0}
 #heldWeapon {position:absolute;right:0;bottom:0;width:min(44%,59vh);height:auto;pointer-events:none}
 #heldWeapon[data-side="left"] {right:auto;left:clamp(103px,calc(16.3vmin + 26px),177px)}
+/* The raised artwork is 240 × 160. Its center mark at (120, 26 2/3)
+   lands at mid-screen with a 60vh high canvas, even in a fitted scene. */
+#heldWeapon[data-raising] {
+  --rest:min(44vw,59vh);--start:calc(100vw - var(--rest));
+  right:auto;left:calc(var(--start) + (50vw - 45vh - var(--start))*var(--raise));
+  width:calc(var(--rest) + (90vh - var(--rest))*var(--raise));
+}
+#heldWeapon[data-raising][data-side="left"] {--start:clamp(103px,calc(16.3vmin + 26px),177px)}
+#streetScope {
+  position:absolute;left:50%;top:50%;width:97vmin;height:97vmin;
+  transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;
+  box-shadow:0 0 0 120vmax #030609;
+}
+#streetScope svg {display:block;width:100%;height:100%}
+#heldWeapon[data-focused][data-slot="3"] {visibility:hidden}
+#heldWeapon[data-focused] ~ #sceneIndicators #streetSight.scoped:not(.loading)::before {display:none}
+#heldWeapon[data-focused] ~ #sceneIndicators #streetSight > i,
+#heldWeapon[data-focused] ~ #sceneIndicators #streetSight::after {display:none}
+#sceneFrame:has(> #heldWeapon[data-focused]) ~ #hud :is(#context,.shortcuts),
+#sceneFrame:has(#streetScope:not([hidden])) ~ #hud :is(.location,#toast) {visibility:hidden}
 /* Projected marks share the canvas transform. Captions and the dashboard stay in screen space. */
 #sceneIndicators {position:absolute;inset:0;pointer-events:none}
 #game:has(> #hud[hidden],> #hud.hospitalized) #sceneIndicators,#game.in-chapter #sceneIndicators,

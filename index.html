@@ -96,6 +96,26 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 #sceneFrame {position:absolute;inset:0}
 #heldWeapon {position:absolute;right:0;bottom:0;width:min(44%,59vh);height:auto;pointer-events:none}
 #heldWeapon[data-side="left"] {right:auto;left:clamp(103px,calc(16.3vmin + 26px),177px)}
+/* The raised artwork is 240 × 160. Its center mark at (120, 26 2/3)
+   lands at mid-screen with a 60vh high canvas, even in a fitted scene. */
+#heldWeapon[data-raising] {
+  --rest:min(44vw,59vh);--start:calc(100vw - var(--rest));
+  right:auto;left:calc(var(--start) + (50vw - 45vh - var(--start))*var(--raise));
+  width:calc(var(--rest) + (90vh - var(--rest))*var(--raise));
+}
+#heldWeapon[data-raising][data-side="left"] {--start:clamp(103px,calc(16.3vmin + 26px),177px)}
+#streetScope {
+  position:absolute;left:50%;top:50%;width:97vmin;height:97vmin;
+  transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;
+  box-shadow:0 0 0 120vmax #030609;
+}
+#streetScope svg {display:block;width:100%;height:100%}
+#heldWeapon[data-focused][data-slot="3"] {visibility:hidden}
+#heldWeapon[data-focused] ~ #sceneIndicators #streetSight.scoped:not(.loading)::before {display:none}
+#heldWeapon[data-focused] ~ #sceneIndicators #streetSight > i,
+#heldWeapon[data-focused] ~ #sceneIndicators #streetSight::after {display:none}
+#sceneFrame:has(> #heldWeapon[data-focused]) ~ #hud :is(#context,.shortcuts),
+#sceneFrame:has(#streetScope:not([hidden])) ~ #hud :is(.location,#toast) {visibility:hidden}
 /* Projected marks share the canvas transform. Captions and the dashboard stay in screen space. */
 #sceneIndicators {position:absolute;inset:0;pointer-events:none}
 #game:has(> #hud[hidden],> #hud.hospitalized) #sceneIndicators,#game.in-chapter #sceneIndicators,
@@ -1011,6 +1031,28 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
     </section>
     <div id="vignette" aria-hidden="true"></div>
     <div id="sceneIndicators">
+      <div id="streetScope" hidden aria-hidden="true">
+        <svg viewBox="-250 -250 500 500" fill="none">
+          <defs>
+            <radialGradient id="scopeGlass">
+              <stop offset=".62" stop-color="#1b3b41" stop-opacity="0"/>
+              <stop offset=".91" stop-color="#10363a" stop-opacity=".14"/>
+              <stop offset="1" stop-color="#02070b" stop-opacity=".86"/>
+            </radialGradient>
+            <path id="scopeMark" d="M-231 0H-8M8 0H231M0 -231V-8M0 8V231M-50 -4v8m100 -8v8M-4 -50h8M-4 50h8M-100 -6v12m200 -12v12M-6 -100h12M-6 100h12"/>
+          </defs>
+          <circle r="233" fill="url(#scopeGlass)"/>
+          <circle r="240" stroke="#10171b" stroke-width="18"/>
+          <circle r="243" stroke="#263236" stroke-width="3"/>
+          <circle r="235" stroke="#030609" stroke-width="6"/>
+          <circle r="230" stroke="#bacdc4" stroke-opacity=".52"/>
+          <path d="M-199 -102A224 224 0 0 1 -58 -216M157 160A224 224 0 0 1 62 215" stroke="#d4fbef" stroke-width="3" stroke-opacity=".24"/>
+          <path d="M-231 0H-146M146 0H231M0 146V231" stroke="#0c1417" stroke-width="4"/>
+          <use href="#scopeMark" stroke="#f6eec7" stroke-opacity=".42" stroke-width="2.5"/>
+          <use href="#scopeMark" stroke="#10181a" stroke-width="1.35"/>
+          <circle r="3" fill="#ff603f" stroke="#301c13" stroke-width="1.3"/>
+        </svg>
+      </div>
       <i id="streetSight" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></i>
       <div id="targetTag" hidden></div>
       <div id="neighborTag" aria-hidden="true" hidden></div>
@@ -1530,6 +1572,6 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   "passing.js",
   "game.js"
 ]</script>
-  <script src="sundown.js?v=05366fc11925f7b7"></script>
+  <script src="sundown.js?v=cd49d27ec5bb8e72"></script>
 </body>
 </html>
