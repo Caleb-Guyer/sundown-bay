@@ -19364,7 +19364,7 @@
   function firstControls(){
     const label=$("firstControls");
     let next="",bit=0;
-    if(play&&!panel&&!transfer&&!tailgateSet&&!campaign.scene&&!campaign.table&&!streetRisk.down&&heldWeaponCanvas.hidden){
+    if(play&&!panel&&!transfer&&!tailgateSet&&!campaign.scene&&!campaign.table&&!streetRisk.down&&heldWeaponCanvas.hidden&&!streetAction.slot){
       if(!car&&actionFeet()&&!(learned&1)&&!BayPalmClinic.receiving(hero)){next="WASD move · E take a car · B punch";bit=1;}
       if(car&&!roomPassenger&&playerSeatSide()===-1&&!serviceVehicle&&!active?.take){
         if(!(learned&2)&&Math.abs(car.speed)<6){next="W accelerate · A/D steer · S brake";bit=2;}
@@ -19441,7 +19441,9 @@
       const ammo=w.name+"   "+(hand.loading?"Reloading":hand.rounds[hand.slot]+" / "+w.size);
       const seatFire=drivingTank?"Shift + B for window":awaitingMouse()?"B to fire · Click to capture":"Click or B to fire";
       setText($("heldAmmo"),drivingTank?ammo+" · "+seatFire:ammo);
-      $("streetWeapon").textContent=ammo+"   ·   "+(seat?seatFire+" · 0 holster":(awaitingMouse()?"Click to capture · Space to fire":"Click or Space to fire")+(indoor?"   ·   0 holster":"   ·   F demand wallet · 0 holster"));
+      const fire=seat?seatFire:awaitingMouse()?"Space to fire":"Click or Space to fire";
+      const zoom=!isTop()&&!drivingTank?"\nHold right-click or 6 to zoom":"";
+      setText($("streetWeapon"),ammo+"\n"+fire+" · 0 holster"+zoom+(!seat&&!indoor?"\nF demand wallet":""));
     }
     sampleSight(armed?sightHand():null,indoor,seat);
     const phoneRun=rankPhones.run;

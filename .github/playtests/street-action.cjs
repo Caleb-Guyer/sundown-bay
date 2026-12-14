@@ -70,6 +70,9 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
     const equipped=slot=>"!document.querySelector('#heldWeapon').hidden&&document.querySelector('#heldWeapon').dataset.slot==="+JSON.stringify(String(slot));
     await tap("Digit1");await waitFor("!document.querySelector('#streetWeapon').hidden");
     assert(await js(hidden),"Holding a sidearm in third person keeps the first-person layer hidden");
+    await waitFor("document.querySelector('#streetWeapon').textContent.includes('right-click or 6')");
+    assert(await js("document.querySelector('#firstControls').hidden"),"Movement tips should give way to the equipped controls");
+    await snap("first-person-ready-third");
     await focus("focus-third");
     await tap("KeyZ");
     const silhouettes=new Set();

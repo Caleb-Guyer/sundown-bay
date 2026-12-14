@@ -153,10 +153,12 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
 .intro-inner {margin:0 4.7vw clamp(28px,7.4vh,69px);display:flex;flex-direction:column;align-items:flex-start}
 #title {width:clamp(258px,34vw,505px);line-height:0;margin:0 0 clamp(15px,2.5vh,26px);transform:rotate(-3deg);transform-origin:14% 80%;filter:drop-shadow(0 4px 2px #15283166)}
 .edition-name{display:block;margin:0 0 .7em .4em;color:#ffdaa5;font:800 clamp(15px,2vw,27px)/1 system-ui;letter-spacing:.16em;text-shadow:1px 2px #233d42}
-#streetWeapon{position:absolute;right:2.2vw;bottom:13vh;max-width:44vw;padding:7px 11px;border-left:3px solid #f5ae76;background:#11292de0;color:#fff2d3;font:600 clamp(10px,1.15vw,14px)/1.35 system-ui}
-#heldAmmo {display:none;margin-top:4px;padding:3px 6px;color:#fff2d3;background:#193033e8;text-shadow:none;font:700 .76rem/1.2 Consolas,monospace;font-variant-numeric:tabular-nums}
-#sceneFrame:has(> #heldWeapon:not([hidden])) ~ #hud #heldAmmo {display:block}
-#sceneFrame:has(> #heldWeapon:not([hidden])) ~ #hud #streetWeapon {display:none}
+#streetWeapon,#heldAmmo {margin-top:4px;padding:3px 6px;color:#fff2d3;background:#193033e8;text-shadow:none;font:700 .76rem/1.2 Consolas,monospace;font-variant-numeric:tabular-nums}
+#streetWeapon {white-space:pre-line;text-align:right;max-width:26vw;font:600 clamp(10px,1.05vw,13px)/1.4 system-ui}
+#streetWeapon::first-line {color:#b5f0d6;font:700 .76rem/1.45 Consolas,monospace}
+#heldAmmo {display:none}
+#sceneFrame:has(> #heldWeapon:not([hidden]),#streetSight.focused) ~ #hud #heldAmmo {display:block}
+#sceneFrame:has(> #heldWeapon:not([hidden]),#streetSight.focused) ~ #hud #streetWeapon {display:none}
 #sceneFrame:has(> #heldWeapon[data-side="right"]:not([hidden])) ~ #hud .shortcuts {left:50%;right:auto;transform:translateX(-50%)}
 #sceneFrame:has(> #heldWeapon[data-side="right"]:not([hidden])) ~ #hud #context {bottom:max(7%,54px)}
 #sceneFrame:has(> #heldWeapon[data-side="right"]:not([hidden])) ~ #hud .vehicle {left:clamp(119px,calc(16.3vmin + 40px),191px);right:auto;bottom:16px;text-align:left}
