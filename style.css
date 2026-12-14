@@ -99,7 +99,6 @@ button:focus-visible,select:focus-visible,canvas:focus-visible {outline:3px soli
 .weapon-dial button:is(:hover,:focus-visible,[aria-pressed="true"]){background:#becbc2;color:#192725;border-color:#d8e6dd}
 .weapon-dial button:nth-child(1){left:50%;top:50%}.weapon-dial button:nth-child(2){left:50%;top:12%}.weapon-dial button:nth-child(3){left:81%;top:49%}.weapon-dial button:nth-child(4){left:50%;top:86%}.weapon-dial button:nth-child(5){left:19%;top:49%}
 .weapon-dial kbd,.weapon-dial small{font:600 .68rem monospace}.weapon-dial strong{font:700 clamp(.7rem,2.7vw,.98rem) "DM Sans",sans-serif}
-#streetSight.scoped{width:29px;height:29px;border-color:#e2d7bb}#streetSight.scoped::after{content:"";position:absolute;inset:46% -18%;border-top:1px solid #fff6dc}#streetSight.scoped::before{content:"";position:absolute;inset:-18% 46%;border-left:1px solid #fff6dc}
 .lobby-tab :is(p,h3){margin:.2rem 0}
 .lobby-tab label{display:grid;gap:.25rem;font-weight:650}
 .lobby-tab textarea{resize:vertical;font:12px/1.4 monospace}
@@ -154,14 +153,45 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
 .intro-inner {margin:0 4.7vw clamp(28px,7.4vh,69px);display:flex;flex-direction:column;align-items:flex-start}
 #title {width:clamp(258px,34vw,505px);line-height:0;margin:0 0 clamp(15px,2.5vh,26px);transform:rotate(-3deg);transform-origin:14% 80%;filter:drop-shadow(0 4px 2px #15283166)}
 .edition-name{display:block;margin:0 0 .7em .4em;color:#ffdaa5;font:800 clamp(15px,2vw,27px)/1 system-ui;letter-spacing:.16em;text-shadow:1px 2px #233d42}
-#streetWeapon{position:absolute;right:2.2vw;bottom:13vh;max-width:44vw;padding:7px 11px;border-left:3px solid #f5ae76;background:#11292de0;color:#fff2d3;font:600 clamp(10px,1.15vw,14px)/1.35 system-ui}
-#heldAmmo {display:none;margin-top:4px;padding:3px 6px;color:#fff2d3;background:#193033e8;text-shadow:none;font:700 .76rem/1.2 Consolas,monospace;font-variant-numeric:tabular-nums}
-#sceneFrame:has(> #heldWeapon:not([hidden])) ~ #hud #heldAmmo {display:block}
-#sceneFrame:has(> #heldWeapon:not([hidden])) ~ #hud #streetWeapon {display:none}
+#streetWeapon,#heldAmmo {margin-top:4px;padding:3px 6px;color:#fff2d3;background:#193033e8;text-shadow:none;font:700 .76rem/1.2 Consolas,monospace;font-variant-numeric:tabular-nums}
+#streetWeapon {white-space:pre-line;text-align:right;max-width:26vw;font:600 clamp(10px,1.05vw,13px)/1.4 system-ui}
+#streetWeapon::first-line {color:#b5f0d6;font:700 .76rem/1.45 Consolas,monospace}
+#heldAmmo {display:none}
+#sceneFrame:has(> #heldWeapon:not([hidden]),#streetSight.focused) ~ #hud #heldAmmo {display:block}
+#sceneFrame:has(> #heldWeapon:not([hidden]),#streetSight.focused) ~ #hud #streetWeapon {display:none}
 #sceneFrame:has(> #heldWeapon[data-side="right"]:not([hidden])) ~ #hud .shortcuts {left:50%;right:auto;transform:translateX(-50%)}
 #sceneFrame:has(> #heldWeapon[data-side="right"]:not([hidden])) ~ #hud #context {bottom:max(7%,54px)}
 #sceneFrame:has(> #heldWeapon[data-side="right"]:not([hidden])) ~ #hud .vehicle {left:clamp(119px,calc(16.3vmin + 40px),191px);right:auto;bottom:16px;text-align:left}
-#streetSight{position:fixed;z-index:4;width:8px;height:8px;transform:translate(-50%,-50%);border:1.5px solid #fff6dc;border-radius:50%;box-shadow:0 0 2px 1px #2b3030;pointer-events:none}
+/* The sight follows the projected point inside the fitted scene. Keep the
+   stroke legible on the smallest display without scaling the whole HUD. */
+#streetSight {
+  --gap:7px;--ink:#122128eb;--spot:#fff9df;
+  position:absolute;z-index:4;width:44px;height:44px;pointer-events:none;
+  transform:translate(-50%,-50%) scale(calc(1 / var(--street-fit,1)));
+}
+#streetSight.focused {--spot:#92ffdc}
+#streetSight::after {
+  content:"";position:absolute;inset:20px;border-radius:50%;background:var(--spot);
+  box-shadow:0 0 0 1px var(--ink);
+}
+#streetSight>i {
+  position:absolute;top:14px;left:21px;width:2px;height:8px;transform-origin:1px 8px;
+  transform:rotate(var(--angle,0deg)) translateY(calc(-1 * var(--gap)));
+  border-radius:1px;background:#fff9e8;box-shadow:0 0 0 1px var(--ink);
+}
+#streetSight>i:nth-child(2){--angle:90deg}
+#streetSight>i:nth-child(3){--angle:180deg}
+#streetSight>i:nth-child(4){--angle:270deg}
+#streetSight.scoped::before {
+  content:"";position:absolute;inset:5px;border-radius:50%;border:1px solid #fff9df;
+  box-shadow:0 0 0 1px var(--ink),inset 0 0 0 1px var(--ink);
+}
+#streetSight.loading {--spot:#ffc16c}
+#streetSight.loading::before {
+  content:"";position:absolute;inset:1px;border:0;border-radius:50%;
+  background:conic-gradient(#ffc16c var(--progress),#10242ace 0);
+  mask:radial-gradient(closest-side,transparent 84%,black 86%);
+}
 #title img {width:100%;height:auto;display:block}
 .primary {background:var(--cream);color:var(--ink);border:2px solid var(--ink);border-radius:4px;box-shadow:3px 3px 0 #122927;min-width:8rem;min-height:44px;padding:10px 22px;font:800 1.04rem/1.1 "DM Sans","Segoe UI",sans-serif}
 .primary:hover {background:#ffe09c;transform:translateY(-1px)}
