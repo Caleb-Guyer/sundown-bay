@@ -336,7 +336,8 @@ kbd {display:inline-block;border:1px solid #e3e4cb70;border-radius:3px;padding:2
     top:max(8%,calc(anchor(--bay-location bottom,5.75rem) + .5rem));
   }
 }
-#targetTag {transform:translate(-50%,-100%);font:700 .75rem Consolas,monospace;white-space:nowrap;color:#173436;background:#abf3d7;padding:3px 7px;border-radius:3px}
+#targetTag {left:0;top:0;transform:translate(-50%,-100%);font:700 .75rem Consolas,monospace;white-space:nowrap;color:#173436;background:#abf3d7;padding:3px 7px;border-radius:3px}
+.budget-street #targetTag {will-change:transform}
 #neighborTag {position:absolute;transform:translate(-50%,-100%);pointer-events:none;color:#fff5dc;background:#253c3bdc;padding:2px 6px;border-radius:2px;white-space:nowrap;font:600 .78rem/1.3 "DM Sans","Segoe UI",sans-serif}
 #neighborTag::after {content:"";position:absolute;left:calc(50% - 3px);bottom:-4px;border:3px solid transparent;border-top:4px solid #253c3bdc;border-bottom:0}
 @media(min-width:800px){#hud.neighbor-speech #speech {max-width:min(460px,45vw)}}
@@ -1574,6 +1575,6 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   "passing.js",
   "game.js"
 ]</script>
-  <script src="sundown.js?v=03e96159789f6f45"></script>
+  <script src="sundown.js?v=fff2b14f78810a9a"></script>
 </body>
 </html>

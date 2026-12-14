@@ -109107,6 +109107,18 @@ window.BayRevueInk=[
     const postName=active.job.id==="key-run"?"North Boardwalk":pin.name;
     return {x:pin.x,z:pin.z,kind:"handoff-away",name:absenceLabel(away)+" · "+postName};
   }
+  // Keep the destination anchored to the fitted 3D scene. Moving this
+  // small layer doesn't require a new layout of the scene on each turn.
+  let tagX,tagY;
+  function placeDestination(label,mark,caption){
+    const x=Math.round(mark.x),y=Math.round(mark.y);
+    if(x!==tagX||y!==tagY){
+      tagX=x;tagY=y;
+      label.style.translate=x+"px "+y+"px";
+    }
+    setText(label,caption);
+    setHidden(label,false);
+  }
   function streetTarget(){
     const gps=cabinNavigation();if(gps)return gps.pin;
     if(friendWorld?.duel.busy)return currentTarget();
@@ -115093,9 +115105,8 @@ window.BayRevueInk=[
       }
       const mark=view.project(tar.x,3.6+(active?.neon?tar.y:tar.z>181?footLevel(tar.x,tar.z):0),tar.z),label=$("targetTag");
       if(play&&!panel&&mark&&mark.x>48&&mark.x<innerWidth-48&&mark.y>55&&mark.y<innerHeight-75&&dist(pos(),tar)>9&&!(tar.kind==="engine-bay"&&company.bayLamp)){
-        setHidden(label,false);label.style.left=Math.round(mark.x)+"px";label.style.top=Math.round(mark.y)+"px";
         const caption=(tar.kind==="ferry-gate"?"PALOMA · ":"")+Math.round(dist(pos(),tar))+" m";
-        if(label.textContent!==caption)label.textContent=caption;
+        placeDestination(label,mark,caption);
       }else setHidden(label,true);
     }else setHidden($("targetTag"),true);
     if(localVoice){

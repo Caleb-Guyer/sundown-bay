@@ -6,17 +6,29 @@ permissions:
   contents: read
 jobs:
   campaign:
-    name: Quiet campaign drive ${{ matrix.trial }}
+    name: Quiet campaign drive ${{ matrix.order }}
     runs-on: ubuntu-latest
-    timeout-minutes: 11
+    timeout-minutes: 16
     strategy:
       fail-fast: false
       matrix:
-        trial: [1, 2]
+        order: ['old new', 'new old']
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 993d048fdb1454eac2ed6b1ece07e185c3f2d6a6
+          persist-credentials: false
+          path: baseline
       - run: |
           lscpu | grep 'Model name'
-          python3 .github/benchmarks/chromebook-runner.py private-campaign
+          cp .github/playtests/public-record.cjs baseline/.github/playtests/
+          for variant in ${{ matrix.order }}; do
+            if [ "$variant" = old ]; then
+              (cd baseline && python3 .github/benchmarks/chromebook-runner.py private-campaign)
+            else
+              python3 .github/benchmarks/chromebook-runner.py private-campaign
+            fi
+          done

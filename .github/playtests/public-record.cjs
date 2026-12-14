@@ -582,13 +582,18 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
         return {x:p.x,z:p.z};
       }throw Error("Could not stage a clear northbound start");})()`);
     await parkAt(start);console.log("PERF drive start",mode,start);
+    await send("Performance.enable");
+    const counters=async()=>Object.fromEntries((await send("Performance.getMetrics")).metrics.filter(v=>/^(LayoutCount|RecalcStyleCount|LayoutDuration|RecalcStyleDuration|TaskDuration|ScriptDuration|JSHeapUsedSize)$/.test(v.name)).map(v=>[v.name,v.value]));
+    const firstCounters=await counters();
     await js(`(()=>{
-      const state=window.gaps={frames:[],events:[],driver:0,prev:"",time:0,loaf:[]};
+      const state=window.gaps={frames:[],events:[],driver:0,prev:"",time:0,loaf:[],marker:[],run:[],tagCount:0};
+      const label=document.getElementById("targetTag");
+      let visible=false;
       const mark=BayFrameCheck.prototype.frame,write=Storage.prototype.setItem;
       const n=x=>Math.round(x*10)/10;
       Storage.prototype.setItem=function(k,v){
         const t=performance.now();write.call(this,k,v);
-        if(state.events.length<75)state.events.push([state.time,k,n(performance.now()-t),String(v).length]);
+        if(state.events.length<75)state.events.push([n(t-state.start),k,n(performance.now()-t),String(v).length]);
       };
       const obs=new PerformanceObserver(list=>{
         for(const item of list.getEntries()){
@@ -603,6 +608,16 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
         if(!state.start)state.start=tick;
         const delta=now-r.last;
         const key=[r.width,r.height,r.fit].join('/');
+        if(visible!==!label.hidden){
+          visible=!label.hidden;
+          if(state.marker.length<40)state.marker.push([n(r.ms),visible,n(r.x),n(r.z),label.style.translate||label.style.left,label.textContent]);
+        }
+        if(visible)state.tagCount++;
+        if(r.last!==null){
+          const sec=Math.floor(r.ms/1000),e=state.run[sec]??=[0,0,0,0,0,0];
+          e[0]++;e[1]=Math.max(e[1],n(delta));e[2]=Math.max(e[2],n(tick-r.drawEnd));
+          e[3]=Math.max(e[3],n(tick-now));e[4]+=visible?1:0;e[5]+=!document.getElementById("tireHaze").hidden?1:0;
+        }
         if(r.last!=null && (delta>33.41 || key!==state.prev || r.ms>=state.time+1000)){
           if(state.frames.length<160)state.frames.push([n(r.ms),n(delta),n(r.x),n(r.z),key,n(r.drawEnd-r.tickStart),n(tick-r.drawEnd),n(state.driver),n(tick-now),n(performance.memory.usedJSHeapSize/1e6)]);
           state.prev=key;state.time=n(r.ms);
@@ -648,7 +663,10 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
     try{await waitFor("recQA.interruption||"+result,100000);}finally{await js("recQA.driving=false;countOldSteps();BayPavement.Street.prototype.physics=physics;BayLocals.animatePeople=people;true");}
     assert.equal(await js("recQA.interruption||null"),null,"The full measurement must stay behind the wheel");
     const minute=await js(result),blocks=await js("recQA.blocks.size");
-    console.log("Street gaps",JSON.stringify(await js("window.gaps")));
+    const lastCounters=await counters();
+    for(const k in lastCounters)lastCounters[k]=lastCounters[k]-firstCounters[k];
+    await send("Performance.disable");
+    console.log("Street gaps",JSON.stringify({...await js("window.gaps"),lastCounters}));
     console.log("PERF minute drive",mode,JSON.stringify({...minute,blocks}));assert(minute.seconds>=60&&minute.metres>120&&blocks>=4);
     const timing=await js("recQA.timing");console.log("PERF city clock",mode,JSON.stringify(timing));
     assert(timing.seconds>45&&Math.abs(timing.trafficSeconds-timing.seconds)<.00001);
