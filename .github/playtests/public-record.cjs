@@ -582,6 +582,34 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
         return {x:p.x,z:p.z};
       }throw Error("Could not stage a clear northbound start");})()`);
     await parkAt(start);console.log("PERF drive start",mode,start);
+    await js(`(()=>{
+      const state=window.gaps={frames:[],events:[],driver:0,prev:"",time:0,loaf:[]};
+      const mark=BayFrameCheck.prototype.frame,write=Storage.prototype.setItem;
+      const n=x=>Math.round(x*10)/10;
+      Storage.prototype.setItem=function(k,v){
+        const t=performance.now();write.call(this,k,v);
+        if(state.events.length<75)state.events.push([state.time,k,n(performance.now()-t),String(v).length]);
+      };
+      const obs=new PerformanceObserver(list=>{
+        for(const item of list.getEntries()){
+          if(state.loaf.length>=30)break;
+          state.loaf.push([n(item.startTime-state.start),n(item.duration),n(item.renderStart-item.startTime),n(item.styleAndLayoutStart-item.renderStart),
+            item.scripts.map(x=>[x.invoker,n(x.duration),n(x.forcedStyleAndLayoutDuration)])]);
+        }
+      });
+      obs.observe({type:"long-animation-frame"});
+      BayFrameCheck.prototype.frame=function(now,p,w,h,tick){
+        const r=this.run;if(!r)return mark.apply(this,arguments);
+        if(!state.start)state.start=tick;
+        const delta=now-r.last;
+        const key=[r.width,r.height,r.fit].join('/');
+        if(r.last!=null && (delta>33.41 || key!==state.prev || r.ms>=state.time+1000)){
+          if(state.frames.length<160)state.frames.push([n(r.ms),n(delta),n(r.x),n(r.z),key,n(r.drawEnd-r.tickStart),n(tick-r.drawEnd),n(state.driver),n(tick-now),n(performance.memory.usedJSHeapSize/1e6)]);
+          state.prev=key;state.time=n(r.ms);
+        }
+        return mark.apply(this,arguments);
+      };
+    })()`);
     await startFrameCheck();
     await waitFor("document.querySelector('#panel').hidden&&recQA.map?.streetCar");
     const checkId=mode==="street"?"Street drive":"Overhead drive";
@@ -600,6 +628,7 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
         }
       }
       function driveLoop(t){
+        const driverStart=performance.now();
         countOldSteps();
         const map=recQA.map,v=map.streetCar;
         if(v)recQA.blocks.add(Math.floor(v.x/36)+','+Math.floor(v.z/36));
@@ -612,12 +641,14 @@ module.exports=async({js,send,waitFor,key,tap,mode,errors})=>{
         const wanted=new Set(recQA.driving?driveKeys({...map,coastCup:{phase:'race',clock:t/1000}},mem):[]);
         for(const code of held)if(!wanted.has(code)){dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true}));held.delete(code);}
         for(const code of wanted)if(!held.has(code)){dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));held.add(code);}
+        gaps.driver=performance.now()-driverStart;
         if(recQA.driving)requestAnimationFrame(driveLoop);
       }requestAnimationFrame(driveLoop);`);
     const result="JSON.parse(localStorage.getItem('sundownBay.frameCheck.v1')||'{}')["+JSON.stringify(checkId)+"]";
     try{await waitFor("recQA.interruption||"+result,100000);}finally{await js("recQA.driving=false;countOldSteps();BayPavement.Street.prototype.physics=physics;BayLocals.animatePeople=people;true");}
     assert.equal(await js("recQA.interruption||null"),null,"The full measurement must stay behind the wheel");
     const minute=await js(result),blocks=await js("recQA.blocks.size");
+    console.log("Street gaps",JSON.stringify(await js("window.gaps")));
     console.log("PERF minute drive",mode,JSON.stringify({...minute,blocks}));assert(minute.seconds>=60&&minute.metres>120&&blocks>=4);
     const timing=await js("recQA.timing");console.log("PERF city clock",mode,JSON.stringify(timing));
     assert(timing.seconds>45&&Math.abs(timing.trafficSeconds-timing.seconds)<.00001);

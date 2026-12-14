@@ -1,0 +1,22 @@
+name: Street drive intervals
+on:
+  push:
+    branches: [perf/bay-drive-hitch]
+permissions:
+  contents: read
+jobs:
+  campaign:
+    name: Quiet campaign drive ${{ matrix.trial }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 11
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          lscpu | grep 'Model name'
+          python3 .github/benchmarks/chromebook-runner.py private-campaign
