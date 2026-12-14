@@ -47,23 +47,45 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
         const value=beginFocus.call(this,camera,...rest);
         if(!rest[4])fightQA.focal=this.basis.f;
         return value;
+      };
+      fightQA.scopeVisible=()=>{
+        const scope=document.getElementById("streetScope"),style=getComputedStyle(scope);
+        return scope.getBoundingClientRect().width>0&&style.visibility==="visible"&&+style.opacity>0;
       };true`);
-    const focus=async name=>{
+    const focus=async(name,{firstPerson=true,scope=false,ratio=1.62}={})=>{
       await waitFor("fightQA.focal>0&&!document.getElementById('streetSight').hidden");
       const before=await js("({f:fightQA.focal,zoom:fightQA.rig.zoom,x:Math.round(innerWidth/2),y:Math.round(innerHeight/2)})");
       const right=pressed=>send("Input.dispatchMouseEvent",{type:pressed?"mousePressed":"mouseReleased",x:before.x,y:before.y,button:"right",buttons:pressed?2:0,clickCount:1});
       const mark="document.querySelector('#streetSight.focused:not([hidden])')";
+      const centered=`document.querySelector('#heldWeapon[data-focused="true"]')`;
+      const released=`!(${centered})&&!fightQA.scopeVisible()`;
+      assert(await js(released),"The centered view should be inactive before right-click");
       await right(true);
       try{
-        await waitFor(mark+"&&fightQA.focal>"+before.f*1.50);
-        const check=await js(`(()=>{const el=${mark},r=el.getBoundingClientRect();
-          return {visible:r.left>0&&r.right<innerWidth&&r.top>0&&r.bottom<innerHeight,
-            arms:el.childElementCount,zoom:fightQA.rig.zoom,f:fightQA.focal};})()`);
-        assert(check.visible&&check.arms===4&&check.zoom===before.zoom,JSON.stringify(check));
+        await waitFor(`(${firstPerson?centered:mark})&&Math.abs(fightQA.focal/${before.f}-${ratio})<.03`);
+        if(scope)await waitFor("fightQA.scopeVisible()");
+        const check=await js(`({zoom:fightQA.rig.zoom,f:fightQA.focal,centered:!!(${centered}),scope:fightQA.scopeVisible()})`);
+        assert(check.centered===firstPerson&&check.scope===scope&&check.zoom===before.zoom,JSON.stringify(check));
+        if(!firstPerson){
+          assert(await js(`(()=>{const el=${mark},r=el.getBoundingClientRect();
+            return el.childElementCount===4&&r.left>0&&r.right<innerWidth&&r.top>0&&r.bottom<innerHeight;})()`),"Third-person crosshair should stay onscreen");
+        }else if(scope){
+          assert(await js(`(()=>{const el=document.getElementById("streetScope"),r=el.getBoundingClientRect();
+            return !!el.querySelector("circle")&&r.width>innerHeight*.45&&Math.abs(r.width-r.height)<2&&
+              Math.abs(r.left+r.right-innerWidth)<4&&Math.abs(r.top+r.bottom-innerHeight)<4;})()`),"The circular scope should be centered over the scene");
+        }else{
+          assert(await js(`(()=>{const c=${centered},r=c.getBoundingClientRect();
+            if(!r.width||!r.height)return false;
+            const x=Math.round((innerWidth/2-r.left)*c.width/r.width);
+            if(x<2||x>c.width-3)return false;
+            const pixels=c.getContext("2d").getImageData(x-2,0,5,c.height).data;
+            for(let i=3;i<pixels.length;i+=4)if(pixels[i]>128)return true;
+            return false;})()`),"First-person focus should paint the selected item across the center of the screen");
+        }
         await snap("first-person-"+name);
         console.log("PASS Street focus",name,JSON.stringify({before:before.f,during:check.f}));
       }finally{await right(false);}
-      await waitFor("!("+mark+")&&Math.abs(fightQA.focal-"+before.f+")<.015");
+      await waitFor(`${released}&&!(${mark})&&Math.abs(fightQA.focal-${before.f})<.005`);
       assert.equal(await js("audioStarts+cursorRequests"),0);
     };
     const hidden="document.querySelector('#heldWeapon').hidden";
@@ -73,7 +95,7 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
     await waitFor("document.querySelector('#streetWeapon').textContent.includes('right-click or 6')");
     assert(await js("document.querySelector('#firstControls').hidden"),"Movement tips should give way to the equipped controls");
     await snap("first-person-ready-third");
-    await focus("focus-third");
+    await focus("focus-third",{firstPerson:false});
     await tap("KeyZ");
     const silhouettes=new Set();
     for(const [slot,name] of ["sidearm","scattergun","rifle","launcher"].entries()){
@@ -83,7 +105,7 @@ module.exports=async function streetAction({js,send,waitFor,key,tap,mode,errors}
       }
       if(slot>0)await tap("Digit"+(slot+1));
       await waitFor(equipped(slot+1));
-      if(slot===0)await focus("focus");
+      await focus(["focus","focus-2","scope","focus-4"][slot],{scope:slot===2,ratio:[1.62,1.4,2.4,1.62][slot]});
       await waitFor(`(()=>{const badge=document.querySelector('#heldAmmo'),w=BayStreetAction.weapons[${slot+1}];
         return badge.getBoundingClientRect().width>0&&badge.textContent.trim().startsWith(w.name)&&badge.textContent.includes(w.size+' / '+w.size);})()`);
       const ink=await js(`(()=>{
