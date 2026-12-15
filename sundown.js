@@ -85151,13 +85151,17 @@ window.buildBayCity = function buildBayCity(g,water) {
     function changed(){
       if(!readers.size)return;
       const update={t:"rooms",rows:rows(),watch:true};
-      for(const reader of readers)if(reader.open)reader.send(update);
+      for(const reader of readers){
+        if(!reader.open){readers.delete(reader);continue;}
+        try{reader.send(update);}catch{readers.delete(reader);reader.close();}
+      }
     }
     peer.on("connection",ch=>{
       if(ch.label!==label){ch.close();return;}
       const code=ch.peer?.slice("sb-drive-".length);
       function record(m,offerOnly){
         if(!codeOk(code)||ch.peer!=="sb-drive-"+code)return null;
+        if(hosts.size>=128)rows();
         const r=room(m);if(!r||r.code!==code||(!hosts.has(code)&&hosts.size>=128))return null;
         const previous=hosts.get(code);
         // The first of two simultaneous Quickplay hosts keeps the room.
@@ -85169,6 +85173,16 @@ window.buildBayCity = function buildBayCity(g,water) {
       // PeerJS delivers connection metadata with the offer, before ICE. Friends
       // can discover a room even when neither can open a channel to the index.
       const hello=ch.metadata;
+      // A host can make a live room private even if only signaling works.
+      // Match the outgoing advert ID so a delayed withdrawal cannot remove
+      // a newer listing with the same code.
+      if(hello?.t==="withdraw"){
+        const old=hosts.get(code);
+        if(old&&ch.peer==="sb-drive-"+code&&hello.id&&old.ch.connectionId===hello.id){
+          hosts.delete(code);changed();
+        }
+        ch.close();return;
+      }
       let ack=hello?.t==="advert"?record(hello,true):null;
       if(ch.connectionId&&(hello?.t==="list"||ack)){
         const fallback=setTimeout(()=>{
@@ -85195,15 +85209,24 @@ window.buildBayCity = function buildBayCity(g,water) {
     });
   }
   function publish(Peer,broker,read,status,onMatch){
-    let retired=false,boss=null,link=null,retry=0,pulse=0,listed=false,lastAck=0;
+    let retired=false,boss=null,link=null,retry=0,pulse=0,listed=false,lastAck=0,started=0;
     const listing=value=>{if(value!==listed){listed=value;status?.();}};
-    function advertise(){if(link?.open)link.send({...read(),t:"advert",match:!!onMatch});}
+    function advertise(){
+      if(retired||!link)return;
+      if(link.open)link.send({...read(),t:"advert",match:!!onMatch});
+      else if(listed){
+        // A metadata-only listing has no open channel to carry the new
+        // room name or player count. Replace its offer immediately.
+        const old=link;link=null;old.close();connect();
+      }
+    }
     function again(){
       if(retired||retry)return;
       retry=setTimeout(()=>{retry=0;elect();},750+Math.floor(Math.random()*950));
     }
     function connect(){
-      if(retired)return;
+      if(retired||broker.destroyed||broker.disconnected)return;
+      started=Date.now();
       const ch=broker.connect(BayFriendDirectory.id,{label,serialization:"json",reliable:true,
         metadata:{...read(),t:"advert",match:!!onMatch}});link=ch;
       let opened=false;
@@ -85226,7 +85249,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       candidate.on("open",()=>{if(!retired&&boss===candidate)connect();});
       candidate.on("error",e=>{
         if(retired||boss!==candidate)return;
-        if(e.type==="peer-unavailable")return;
+        if(e.type==="peer-unavailable"||e.type==="webrtc")return;
         boss=null;candidate.destroy();
         if(e.type==="unavailable-id")connect();else again();
       });
@@ -85237,16 +85260,23 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     elect();
     pulse=setInterval(()=>{
+      const stale=Date.now()-Math.max(started,lastAck)>30000;
       if(listed&&Date.now()-lastAck>30000)listing(false);
-      if(link?.open)advertise();else if(!retry){const old=link;link=null;old?.close();again();}
+      if(link?.open&&!stale)advertise();
+      else if(!retry){const old=link;link=null;old?.close();again();}
     },8000);
     return {advertise,get listed(){return listed;},receiveNotice(ch){
       if(ch.label!==notice)return false;
       const m=ch.metadata;
       if(!retired&&ch.peer===BayFriendDirectory.id&&m?.t==="listed"&&m.request&&link?.connectionId===m.request)confirm(m);
       ch.close();return true;
-    },close(){
+    },close(withdraw=false){
       retired=true;clearInterval(pulse);clearTimeout(retry);
+      if(withdraw&&!boss&&!link?.open&&link?.connectionId&&!broker.destroyed&&!broker.disconnected){
+        const ch=broker.connect(BayFriendDirectory.id,{label,serialization:"json",reliable:true,
+          metadata:{t:"withdraw",id:link.connectionId}});
+        setTimeout(()=>ch.close(),6000);
+      }
       const old=link;link=null;old?.close();boss?.destroy();boss=null;
     }};
   }
@@ -85265,7 +85295,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       };
       peer.on("error",e=>{
         if(e.type==="webrtc"&&connection&&!watching)return;
-        if(e.type==="peer-unavailable")finish([]);else finish(null,Error("The public room directory is unavailable."));
+        if(e.type==="peer-unavailable"&&!watching)finish([]);else finish(null,Error("The public room directory is unavailable."));
       });
       peer.on("connection",ch=>{
         const m=ch.metadata;
@@ -86024,6 +86054,37 @@ window.buildBayCity = function buildBayCity(g,water) {
   }
   const position=(v)=>[round(v.x,100),round(v.z,100),round(v.yaw,1000),round(v.speed,100),round(v.steer,1000)];
   const validMotion=a=>Array.isArray(a)&&a.length===5&&within(a[0],2048)&&within(a[1],2048)&&within(a[2],1e5)&&within(a[3],150)&&within(a[4],6);
+  const roles=["","tail","cutoff","roadblock"];
+  const signal=v=>v.indicator===1?1:v.indicator===-1?-1:0;
+  const sameFive=(a,b)=>a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2]&&a[3]===b[3]&&a[4]===b[4];
+  // Every update refers to an acknowledged full fleet, never the previous
+  // update. Dropping a busy frame can't leave an old car at the wrong curb.
+  function changes(base,rows){
+    const out=[];
+    for(let i=0;i<rows.length;i++){
+      const a=base[i],b=rows[i];
+      if(a[0]!==b[0]||a[1]!==b[1]||a[2]!==b[2]||a[4]!==b[4]||a[5]!==b[5]||a[6]!==b[6]||
+        a[7]!==b[7]||a[9]!==b[9]||a[11]!==b[11]||!sameFive(a[10],b[10]))out.push([i,b]);
+      else if(a[8]!==b[8]||!sameFive(a[3],b[3]))out.push([i,b[3],b[8]]);
+    }
+    return out;
+  }
+  function expand(base,edits){
+    if(!Array.isArray(edits)||edits.length>base.length)return;
+    const rows=base.slice();
+    let last=-1;
+    for(const edit of edits){
+      if(!Array.isArray(edit))return;
+      const [i,data,brakes]=edit;
+      if(!Number.isInteger(i)||i<=last||i>=base.length)return;
+      if(edit.length===2)rows[i]=data;
+      else if(edit.length===3){
+        const r=rows[i]=base[i].slice();r[3]=data;r[8]=brakes;
+      }else return;
+      last=i;
+    }
+    return rows;
+  }
   const liveKinds=new Set(["coupe","hatch","cab","van","cruiser","cayo","marea","caleta","estate","solena","stepside","pumper","ambulance","wrecker"]);
   const condition=v=>(v.wrecked?1:0)|(v.windshieldBroken?2:0);
   const fittings=v=> (v.upgrades?.engine?1:0)|(v.upgrades?.tires?2:0)|(v.upgrades?.subwoofer?4:0)|
@@ -86073,6 +86134,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       this.racing=new Map();this.citySeq=0;this.citySeen=new Map();
       this.blockRequests=new Map();this.blockSeq=0;
       this.frontSeq=0;this.frontSeen=new Map();
+      this.fleetBase=null;this.fleetReady=new Map();
     }
     city(e){
       if(!this.live||!cityEvent(e))return;
@@ -86243,7 +86305,10 @@ window.buildBayCity = function buildBayCity(g,water) {
     row(key,v){
       const s=this.seats.get(key)||[];
       const streetDriver=v.mileCar?v.owner?.phase==="drive"&&!v.owner.down&&!v.downSeats?.[-1]:!!v.path;
-      return [key,v.kind,/^#[0-9a-f]{6}$/i.test(v.color)?v.color:"#293e52",position(v),
+      // The host draws a blended pose. Relay the latest accepted driver
+      // sample so the passenger doesn't sit through that same blend twice.
+      const sample=s[0]&&s[0]!==this.me&&!v.wrecked&&this.samples.get(key);
+      return [key,v.kind,/^#[0-9a-f]{6}$/i.test(v.color)?v.color:"#293e52",sample?sample.to:position(v),
         condition(v)|(this.env.police(v)?4:0)|(streetDriver&&!s[0]?8:0),
         v.countyArmor||"",s[0]||"",s[1]||"",round(v.brakes,100),fittings(v),BayFriendContacts.wear(v),this.contacts.revision(key)];
     }
@@ -86254,9 +86319,15 @@ window.buildBayCity = function buildBayCity(g,water) {
       const important=(k,v)=>Number(this.seats.has(k)||this.env.police(v)||!!v.ejectedPassenger||!!v.driverEjected);
       const items=[...this.vehicles].sort(([a,v],[b,w])=>important(b,w)-important(a,v));
       const rows=items.slice(0,192).map(([key,v])=>this.row(key,v));
-      const benches=[],rearHits=[],wrecks=[],ejections=[],passengerFalls=[];
-      for(const row of rows){
+      const benches=[],rearHits=[],wrecks=[],ejections=[],passengerFalls=[],road=[];
+      for(let i=0;i<rows.length;i++){
+        const row=rows[i];
         const v=this.vehicles.get(row[0]);
+        if(signal(v)||row[4]&4||v.responseLights){
+          const foot=v.footUnit;
+          road.push([i,signal(v),row[4]&4?Math.max(1,roles.indexOf(v.role)):0,
+            foot?round(v.doorAngle*v.doorSide,100):0,!!(foot&&foot.seat<=.85),!!v.responseLights]);
+        }
         if(row[4]&1)wrecks.push([row[0],wreckPose(v)]);
         if(v.driverEjected)ejections.push([row[0],this.env.ejectedPose?.(v)||[]]);
         if(v.ejectedPassenger){
@@ -86274,9 +86345,22 @@ window.buildBayCity = function buildBayCity(g,water) {
           if(age<1800&&(left||right))rearHits.push([key,age,hit.x,hit.z,left,right]);
         }
       }
-      this.session.sendWorld({op:"fleet",n:++this.epoch,palma:1,dance:1,duel:1,rows,benches,wrecks:wrecks.length?wrecks:undefined,response:this.env.response?.(),blocks:blocks??this.env.blocks?.(),
+      const n=++this.epoch,now=this.env.now(),base=this.fleetBase;
+      const packet={op:"fleet",n,palma:1,dance:1,duel:1,rows,road,benches,wrecks:wrecks.length?wrecks:undefined,response:this.env.response?.(),blocks:blocks??this.env.blocks?.(),
         city:this.env.cityState?.(),racing:[...this.racing],ejections:ejections.length?ejections:undefined,
-        passengerFalls:passengerFalls.length?passengerFalls:undefined,rearHits:rearHits.length?rearHits:undefined},target);
+        passengerFalls:passengerFalls.length?passengerFalls:undefined,rearHits:rearHits.length?rearHits:undefined};
+      // Keep compatibility with older browsers. A newly joined or replaced
+      // connection receives full snapshots until it confirms its baseline.
+      if(!target){
+        if(!base||base.rows.length!==rows.length||now-base.time>=2500){
+          this.fleetReady.clear();
+          this.fleetBase={rows,n,time:now};packet.baseline=true;
+        }else if([...this.session.sharedPeers].every(id=>this.fleetReady.has(id)&&
+          this.fleetReady.get(id)===this.session.links.get(id))){
+          packet.base=base.n;packet.rows=changes(base.rows,rows);
+        }
+      }
+      this.session.sendWorld(packet,target);
     }
     claim(who,key,preferred,bench){
       const v=this.vehicles.get(key),old=this.seat(who);
@@ -86332,6 +86416,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     sendWheel(s){
       this.session.sendWorld({op:"wheel",key:s.key,motion:position(s.v),at:this.duel.wheelStamp(),color:s.v.color||"#293e52",state:condition(s.v),
+        indicator:signal(s.v),brakes:round(s.v.brakes,100),
         fit:fittings(s.v),wear:BayFriendContacts.wear(s.v),rev:this.contacts.revision(s.key),wreckPose:wreckPose(s.v)});
     }
     receive(sender,p){
@@ -86345,6 +86430,11 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(p.op==="front-flight"){this.receiveFront(sender,p);return;}
       if(this.host){
         if(!participant(sender)||sender==="host")return;
+        if(p.op==="fleet-ready"){
+          if(this.fleetBase&&p.n===this.fleetBase.n&&this.session.sharedPeers.has(sender))
+            this.fleetReady.set(sender,this.session.links.get(sender));
+          return;
+        }
         if(p.op==="bench-impact"){
           const v=this.vehicles.get(p.key),seats=this.seats.get(p.key);
           if(v?.kind!=="estate"||seats?.[0]!==sender||!(seats[2]||seats[3])||
@@ -86392,6 +86482,8 @@ window.buildBayCity = function buildBayCity(g,water) {
               return;
             }
             this.env.appearance(v,p.color,v.countyArmor||"");
+            if(p.indicator===0||p.indicator===1||p.indicator===-1)v.indicator=p.indicator;
+            if(within(p.brakes,1))v.brakes=p.brakes;
             v.windshieldBroken=!!(p.state&2);fit(v,p.fit);BayFriendContacts.install(v,p.wear);
             this.sample(p.key,p.motion,this.env.now(),!!(p.state&1),p.wreckPose,p.at);
           }
@@ -86408,7 +86500,24 @@ window.buildBayCity = function buildBayCity(g,water) {
       if(p.op==="seat"&&this.pending?.key===p.key&&(p.side===""||seatsByName.includes(p.side))){
         const r=this.pending;this.pending=null;r.done(p.side);return;
       }
-      if(p.op!=="fleet"||!Number.isSafeInteger(p.n)||p.n<=this.lastFrame||!Array.isArray(p.rows)||p.rows.length>192||!p.rows.every(parseRow))return;
+      if(p.op!=="fleet"||!Number.isSafeInteger(p.n)||p.n<=this.lastFrame)return;
+      if(p.base!==undefined){
+        if(p.baseline||!this.fleetBase||p.base!==this.fleetBase.n)return;
+        p={...p,rows:expand(this.fleetBase.rows,p.rows)};
+      }
+      if(!Array.isArray(p.rows)||p.rows.length>192||!p.rows.every(parseRow))return;
+      const signals=new Map();
+      if(p.road!==undefined){
+        if(!Array.isArray(p.road)||p.road.length>p.rows.length)return;
+        for(const s of p.road){
+          if(!Array.isArray(s)||s.length!==6||!Number.isInteger(s[0])||s[0]<0||s[0]>=p.rows.length||
+            !Number.isInteger(s[1])||!within(s[1],1)||!Number.isInteger(s[2])||s[2]<0||s[2]>=roles.length||
+            !within(s[3],2)||typeof s[4]!=="boolean"||typeof s[5]!=="boolean")return;
+          const row=p.rows[s[0]];
+          if(signals.has(row[0])||!!s[2]!==!!(row[4]&4))return;
+          signals.set(row[0],s);
+        }
+      }
       const present=new Set(),nextSeats=new Map(),occupied=new Set();
       for(const [key,,,,,,driver,rider] of p.rows){
         if(present.has(key)||driver&&occupied.has(driver)||rider&&occupied.has(rider))return;
@@ -86477,10 +86586,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       this.lastDance.supported=p.dance===1;
       if(this.receivedRoute&&!this.passengerRoute(this.vehicles.get(this.receivedRoute.key)))this.receivedRoute=null;
       if(this.stopRequest&&!this.proposedStop(this.vehicles.get(this.stopRequest.key)))this.stopRequest=null;
-      this.env.readResponse?.(p.response);
+      const now=this.env.now();
+      this.env.readResponse?.(p.response,now);
       this.env.readCity?.(p.city);
       if(Array.isArray(p.racing)&&p.racing.length<=8&&p.racing.every(r=>Array.isArray(r)&&r.length===2&&participant(r[0])&&Array.isArray(r[1])&&cityEvent(["race",...r[1]])))this.racing=new Map(p.racing);
-      const now=this.env.now();
       for(const [key,kind,color,motion,flags,armor,driver,,brakes,equipment,wear,rev] of p.rows){
         let v=this.vehicles.get(key);
         if(v&&!this.env.exists(v)){this.ids.delete(v);this.vehicles.delete(key);v=null;}
@@ -86500,12 +86609,21 @@ window.buildBayCity = function buildBayCity(g,water) {
         }
         this.contacts.revisions.set(key,rev);
         if(!this.spawned.has(key)&&!this.original.has(key)){
-          const fields=["x","z","yaw","speed","vx","vz","steer","pitch","lean","yawRate","impactSlide","rollover","color","wrecked","windshieldBroken","countyArmor","brakes","model","upgrades","customs","flatSide","flatAxle","flatLoad","roomTrafficDriver"];
+          const fields=["x","z","yaw","speed","vx","vz","steer","pitch","lean","yawRate","impactSlide","rollover","color","wrecked","windshieldBroken","countyArmor","brakes","model","upgrades","customs","flatSide","flatAxle","flatLoad","roomTrafficDriver","wheelSpin","indicator","responseLights"];
           this.original.set(key,Object.fromEntries(fields.map(k=>[k,v[k]])));
           Object.assign(this.original.get(key),{integrity:v.integrity,damage:v.damage&&{...v.damage},wreckDetail:this.env.wreckDetail(v)});
         }
         this.env.appearance(v,color,armor);v.windshieldBroken=!!(flags&2);v.brakes=brakes;fit(v,equipment);BayFriendContacts.install(v,wear);
         v.roomTrafficDriver=!!(flags&8);
+        const cue=signals.get(key);
+        if(p.road!==undefined){v.indicator=cue?.[1]||0;v.responseLights=!!cue?.[5];}
+        if(flags&4){
+          v.role=roles[cue?.[2]]||"tail";v.roomOfficerOut=!!cue?.[4];
+          const angle=cue?.[3]||0;
+          v.doorAngle=Math.abs(angle);v.doorSide=angle>0?1:-1;
+        }else if(v.roomOfficerOut!==undefined){
+          delete v.roomOfficerOut;delete v.role;v.doorAngle=0;
+        }
         this.sample(key,motion,now,!!(flags&1),wrecks.get(key));
       }
       for(const key of this.spawned)if(!present.has(key)){
@@ -86515,6 +86633,10 @@ window.buildBayCity = function buildBayCity(g,water) {
         this.env.remove(v);this.spawned.delete(key);this.samples.delete(key);this.vehicles.delete(key);
       }
       this.env.readBlocks?.(p.blocks);
+      if(p.baseline===true){
+        this.fleetBase={n:p.n,rows:p.rows};
+        this.session.sendWorld({op:"fleet-ready",n:p.n},"host");
+      }
     }
     sample(key,motion,now,broken,pose,at){
       const v=this.vehicles.get(key);if(!v)return;
@@ -86532,10 +86654,15 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     place(v,s,now){
       const t=Math.max(0,Math.min(1,(now-s.t)/125)),a=s.from,b=s.to;
+      const x=v.x,z=v.z;
       const yaw=(b[2]-a[2])%(2*Math.PI);
       v.x=a[0]+(b[0]-a[0])*t;v.z=a[1]+(b[1]-a[1])*t;
       v.yaw=a[2]+(yaw>Math.PI?yaw-2*Math.PI:yaw< -Math.PI?yaw+2*Math.PI:yaw)*t;
       v.speed=a[3]+(b[3]-a[3])*t;v.steer=a[4]+(b[4]-a[4])*t;
+      if(!v.wrecked&&a!==b&&(x!==v.x||z!==v.z)){
+        const travel=(v.x-x)*Math.sin(v.yaw)+(v.z-z)*Math.cos(v.yaw);
+        v.wheelSpin=((v.wheelSpin||0)+travel/bayCarLayout(v.kind).wheel)%(2*Math.PI);
+      }
       if(v.rollover&&s.roll){
         const [angle,height,target,above]=s.roll;
         const turn=Math.atan2(Math.sin(target-angle),Math.cos(target-angle));
@@ -86569,12 +86696,14 @@ window.buildBayCity = function buildBayCity(g,water) {
       this.receivedRoute=this.sentRoute=this.stopRequest=null;
       this.racing.clear();this.citySeen.clear();this.citySeq=0;
       this.frontSeen.clear();this.frontSeq=0;
+      this.fleetBase=null;this.fleetReady.clear();
       this.contacts.reset();
       this.lastDance.stop();
     }
     tick(now){
       if(!this.session.isShared){this.stop();return;}
       this.start();
+      if(!this.host)this.env.stepResponse?.(now);
       for(const [seq,{block,until}] of this.blockRequests){
         if(now>=until)BayFriendResponse.cancelHit(block,seq,31);
         if(!block.pendingHits?.size||now>=until)this.blockRequests.delete(seq);
@@ -86612,6 +86741,22 @@ window.buildBayCity = function buildBayCity(g,water) {
    clock as road units. Entity references keep their IDs when they turn or stop. */
 (() => {
   const fields=["x","z","y","yaw","pitch","lean","rotor","spotX","spotZ","radius","light","beamFraction","speed","spotY","sees"];
+  // Match the room's 8 Hz road samples. Never predict past the last known
+  // position, including when a browser is suspended or changes rooms.
+  function place(unit,now){
+    const {p,from,to}=unit;
+    if(!from)return;
+    const t=Math.min(1,Math.max(0,(now-unit.time)/125));
+    for(let i=0;i<fields.length-1;i++){
+      const k=fields[i],end=to[i+2];
+      if(t===1||!Number.isFinite(end)||!Number.isFinite(from[i])){p[k]=end;continue;}
+      let d=end-from[i];
+      if(k==="yaw")d=Math.atan2(Math.sin(d),Math.cos(d));
+      else if(k==="rotor"&&d<0)d+=Math.PI*2;
+      p[k]=from[i]+t*d;
+    }
+    if(t===1)unit.from=unit.to=null;
+  }
   const bounded=(n,limit)=>Number.isFinite(n)&&Math.abs(n)<=limit;
   const ownerId=id=>typeof id==="string"&&(id==="host"||/^guest[1-7]$/.test(id));
   const positiveId=id=>Number.isSafeInteger(id)&&id>0;
@@ -86724,7 +86869,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
       return rows;
     }
-    read(rows,makeBoat){
+    step(now){
+      for(const unit of this.remote.values())place(unit,now);
+    }
+    read(rows,makeBoat,now){
       if(!Array.isArray(rows)||rows.length>96)return;
       const keep=new Set();
       for(const r of rows){
@@ -86734,10 +86882,20 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
       for(const r of rows){
         const [id,kind]=r;let entity=this.remote.get(id);
+        if(entity&&entity.type===kind&&Number.isFinite(now)){
+          place(entity,now);
+          const p=entity.p;
+          if(Math.hypot(p.x-r[2],p.z-r[3])<16){
+            entity.from=fields.map(k=>p[k]);entity.to=r;entity.time=now;
+            p.sees=r[16];
+            continue;
+          }
+        }
         if(!entity||entity.type!==kind){
           const p=kind==="boat"?makeBoat():{};
           entity={type:kind,p};this.remote.set(id,entity);
         }
+        entity.from=entity.to=null;
         for(let i=0;i<fields.length;i++)entity.p[fields[i]]=r[i+2];
       }
       for(const id of this.remote.keys())if(!keep.has(id))this.remote.delete(id);
@@ -86747,6 +86905,242 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
   }
   globalThis.BayFriendResponse=Response;
+})();
+
+;
+/* friend-crew.js */
+/* Newspaper drops and a rolling photo shoot. Only the host scores the
+   ordinary room poses. No client packet supplies a balance or a reward. */
+(() => {
+  "use strict";
+  const stop=(name,x,z)=>({kind:"crew-stop",name,x,z});
+  const jobs={
+    paper:{name:"Paper Route",pay:450,seconds:180,
+      brief:"Split eight newspaper drops. Cross your own markers by car or on foot, then help clear the rest.",
+      stops:[stop("Ocean Drive",144,42),stop("West Marquee",-43,72),stop("Market stalls",-23,-144),stop("East Gantry",103,-72),
+        stop("Pier Road",110,144),stop("Palms Avenue",-72,20),stop("Foundry Road",-144,-101),stop("Luna Boulevard",0,-39)]},
+    film:{name:"Rolling Shot",pay:650,seconds:150,
+      brief:"Bring a car each for a five-shot convoy. Gather at every marker together. Hold up for the last car.",
+      stops:[stop("Boardwalk",144,87),stop("Marina bend",99,144),stop("Biscayne Street",72,42),
+        stop("Tideway",109,0),stop("Ocean Drive",144,36)]}
+  };
+  const member=id=>typeof id==="string"&&/^(host|guest[1-7])$/.test(id);
+  function valid(s){
+    if(!s||!Number.isSafeInteger(s.id)||s.id<1||!["paper","film"].includes(s.kind)||
+        !["invite","run","won","lost","cancel"].includes(s.phase))return false;
+    const j=jobs[s.kind],m=s.members;
+    if(!Array.isArray(m)||m.length>8||m[0]!=="host"||!m.every(member)||new Set(m).size!==m.length||
+        !Number.isInteger(s.ms)||s.ms<0||s.ms>j.seconds*1000||!Number.isInteger(s.done)||s.done<0||s.done>j.stops.length||
+        !Number.isInteger(s.here)||s.here<0||s.here>m.length||!Array.isArray(s.tickets))return false;
+    if(s.phase==="won"&&(s.done!==j.stops.length||m.length<2))return false;
+    if(s.kind==="film")return s.tickets.length===0;
+    return s.tickets.length===j.stops.length&&s.tickets.every(id=>id===""||m.includes(id))&&
+      s.tickets.filter(id=>!id).length===s.done;
+  }
+  class Crew{
+    constructor(session,env){
+      this.f=session;this.env=env;this.reset();
+    }
+    reset(){this.state=null;this.serial=0;this.accepted=0;this.deadline=0;this.next=0;this.refresh=0;}
+    get host(){return this.f.localId==="host";}
+    get job(){return jobs[this.state?.kind];}
+    get joined(){return !!this.state&&this.accepted===this.state.id&&this.state.members.includes(this.f.localId);}
+    get running(){return this.joined&&this.state.phase==="run";}
+    seconds(){return Math.max(0,Math.ceil((this.deadline-this.f.clock())/1000));}
+    offer(kind){
+      if(!this.host||!this.f.sharedPeers.size||!this.env.free()||this.state||!Object.hasOwn(jobs,kind))return false;
+      const j=jobs[kind];
+      this.state={id:++this.serial,kind,phase:"invite",members:["host"],ms:j.seconds*1000,
+        done:0,here:0,tickets:kind==="paper"?j.stops.map(()=>"host"):[]};
+      this.accepted=this.serial;this.publish();return true;
+    }
+    join(){
+      const s=this.state;
+      if(!s||s.phase!=="invite"||this.host||!this.env.free())return false;
+      this.accepted=s.id;
+      if(this.f.sendWorld({op:"crew",action:"join",id:s.id},"host"))return true;
+      this.accepted=0;return false;
+    }
+    start(){
+      const s=this.state;
+      if(!this.host||!s||s.phase!=="invite"||s.members.length<2||!this.env.free())return false;
+      s.phase="run";this.deadline=this.f.clock()+s.ms;
+      s.tickets=s.tickets.map((_,i)=>s.members[i%s.members.length]);
+      this.publish();this.env.event(this.job.name,this.job.brief);return true;
+    }
+    leave(){
+      if(!this.joined)return;
+      if(this.host)return this.finish("cancel");
+      const id=this.state.id;this.accepted=0;
+      this.f.sendWorld({op:"crew",action:"leave",id},"host");
+      this.env.changed();
+    }
+    drop(id){
+      const s=this.state;
+      if(!this.host||!s||!s.members.includes(id)||id==="host")return;
+      s.members=s.members.filter(p=>p!==id);s.here=0;
+      let n=0;
+      s.tickets=s.tickets.map(p=>p===id?s.members[n++%s.members.length]:p);
+      if(s.phase==="run"&&s.members.length<2)return this.finish("cancel");
+      this.publish();
+    }
+    publish(changed=true){
+      const s=this.state;
+      if(s.phase==="run")s.ms=Math.max(0,Math.ceil(this.deadline-this.f.clock()));
+      this.refresh=this.f.clock()+1500;
+      this.f.sendWorld({op:"crew",state:s});
+      if(changed)this.env.changed();
+    }
+    finish(phase){
+      this.state.phase=phase;this.publish(false);this.settle();
+    }
+    settle(){
+      const s=this.state,played=this.joined,job=this.job;
+      this.state=null;this.accepted=0;
+      if(played){
+        if(s.phase==="won")this.env.win(s.kind,job,Math.max(1,job.seconds*1000-s.ms));
+        else this.env.event(job.name,s.phase==="lost"?"Time ran out. Try again from Multiplayer.":"Crew run called off.");
+      }
+      this.env.changed();
+    }
+    receive(who,p){
+      const old=this.state;
+      if(this.host){
+        if(!old||old.id!==p.id||!this.f.sharedPeers.has(who)||!member(who))return;
+        if(p.action==="leave")this.drop(who);
+        else if(p.action==="join"&&old.phase==="invite"&&!old.members.includes(who)){
+          old.members.push(who);this.publish();
+          this.env.event(this.job.name,(this.f.names.get(who)||"A driver")+" joined. Start in Multiplayer.");
+        }
+        return;
+      }
+      const s=p.state;
+      if(who!=="host"||!valid(s)||s.id<this.serial||(!old&&s.id===this.serial))return;
+      const same=old?.id===s.id,terminal=!["invite","run"].includes(s.phase);
+      if(same&&(s.kind!==old.kind||s.done<old.done||old.phase==="run"&&s.phase==="invite"))return;
+      if(terminal&&(!same||s.phase==="won"&&(old.phase!=="run"||!this.joined||!s.members.includes(this.f.localId)))){
+        if(same){this.state=null;this.accepted=0;this.env.changed();}
+        return;
+      }
+      this.serial=s.id;this.state=s;this.deadline=this.f.clock()+s.ms;
+      if(terminal){this.settle();return;}
+      if(!same&&s.phase==="invite")this.env.event(this.job.name,"Crew invite · Join from Multiplayer.");
+      if(s.phase==="run"&&this.joined&&old?.phase==="invite")this.env.event(this.job.name,this.job.brief);
+      if(!same||s.phase!==old.phase||s.done!==old.done||s.members.join()!==old.members.join())this.env.changed();
+    }
+    target(){
+      if(!this.running)return null;
+      const s=this.state;
+      if(s.kind==="film")return this.job.stops[s.done];
+      const i=s.tickets.indexOf(this.f.localId);
+      return this.job.stops[i>=0?i:s.tickets.findIndex(Boolean)];
+    }
+    tick(){
+      const s=this.state;
+      if(!s)return;
+      const now=this.f.clock();
+      if(now<this.next)return;
+      this.next=now+90;
+      if(this.joined&&!this.env.free()){this.leave();return;}
+      if(!this.host)return;
+      if(!this.f.sharedPeers.size){this.finish("cancel");return;}
+      if(s.phase!=="run"){if(now>=this.refresh)this.publish(false);return;}
+      if(now>=this.deadline)return this.finish("lost");
+      const before=s.done,here=s.here,cars=BayFriendDrive.cars;
+      s.here=0;
+      for(const id of s.members){
+        const p=id==="host"?this.f.local:this.f.peers.get(id);
+        if(!p||p.paused||id!=="host"&&now-p.at>1200||!Number.isFinite(p.y)||Math.abs(p.y)>4)continue;
+        const driving=cars.includes(p.kind)&&(!p.seat||p.seat==="driver");
+        if(s.kind==="film"){
+          const q=this.job.stops[s.done];
+          if(driving&&Math.hypot(p.x-q.x,p.z-q.z)<18)s.here++;
+        }else if(driving||p.kind==="foot"&&!p.tumble){
+          const own=s.tickets.includes(id);
+          const i=this.job.stops.findIndex((q,k)=>s.tickets[k]&&(!own||s.tickets[k]===id)&&Math.hypot(p.x-q.x,p.z-q.z)<10);
+          if(i>=0){s.tickets[i]="";s.done++;}
+        }
+      }
+      if(s.kind==="film"&&s.here===s.members.length){s.done++;s.here=0;}
+      if(s.done===this.job.stops.length){
+        s.ms=Math.max(0,Math.ceil(this.deadline-now));return this.finish("won");
+      }
+      if(before!==s.done||here!==s.here||now>=this.refresh)this.publish(before!==s.done);
+    }
+  }
+  window.BayFriendCrew={Crew,jobs};
+})();
+
+;
+/* friend-motion.js */
+/* Visual playback only. The host still receives exact positions for gates,
+   collisions and seat ownership. No remote clock is compared with ours. */
+(() => {
+  "use strict";
+  const tracks=new WeakMap();
+  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+  const played=(q,t)=>Math.min(q.end,q.start+Math.max(0,t-q.received)*q.rate);
+  const room=p=>p.club?"club":p.ward?"ward":"";
+  function continuous(a,b,place){
+    if(!a||a.kind!==b.kind||a.paused!==b.paused||a.vehicleId!==b.vehicleId||a.seat!==b.seat||
+       a.tumble?.direction!==b.tumble?.direction||room(a)!==place)return false;
+    if(place)return Math.hypot(a[place].x-b[place].x,a[place].z-b[place].z)<3;
+    if(b.kind==="away")return false;
+    const limit=b.kind==="foot"&&!b.tumble?4:20;
+    return Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<limit;
+  }
+  function push(a,b,sampleAt){
+    const sent=Number.isSafeInteger(sampleAt)&&sampleAt>=0?sampleAt:null;
+    const q=a&&tracks.get(a),place=room(b);
+    if(!place&&b.kind==="away")return;
+    const elapsed=b.at-a?.at;
+    const delta=q?.sent!=null&&sent!=null?sent-q.sent:0;
+    // A pause, teleport, change of seat or a reconnect begins a fresh track.
+    if(!q||elapsed<0||elapsed>450||delta>450||!continuous(a,b,place)){
+      tracks.set(b,{nodes:[{p:b,ms:0}],received:b.at,sent,start:0,end:0,rate:1,jitter:0,period:0});
+      return;
+    }
+    // Use send intervals even if several packets arrive on the same frame.
+    // Older clients omit the stamp, so estimate their 10 Hz cadence locally.
+    const step=delta>=60?delta:q.period||clamp(elapsed,100,180);
+    const period=q.period||step;
+    q.period=clamp(period+.18*((delta>=60?step:elapsed)-period),90,160);
+    q.jitter=Math.min(56,Math.max(.88*q.jitter,.8*Math.abs(elapsed-step)));
+    q.start=played(q,b.at);q.received=b.at;q.sent=sent;q.end+=step;
+    // Preserve the exact displayed point on arrival. Adjust playback speed
+    // rather than jumping ahead on early delivery or rewinding on late packets.
+    const extra=q.end-q.start-q.period-q.jitter;
+    q.rate=clamp(1+extra/240,.75,1.35);
+    const nodes=q.nodes;
+    while(nodes.length>1&&(nodes[1].ms<=q.start||nodes.length>=5))nodes.shift();
+    q.start=Math.max(q.start,nodes[0].ms);
+    nodes.push({p:b,ms:q.end});
+    tracks.set(b,q);
+  }
+  function sample(b,t,place,out,blend){
+    const q=tracks.get(b);
+    if(!q)return out||b;
+    const ms=played(q,t);
+    if(ms>=q.end)return out||b; // No prediction past a wall or a stopped vehicle.
+    const nodes=q.nodes;
+    let i=1;while(nodes[i].ms<ms)i++;
+    const left=nodes[i-1],right=nodes[i],f=(ms-left.ms)/(right.ms-left.ms);
+    const a=place?left.p[place]:left.p,c=place?right.p[place]:right.p;
+    const p=out||{...b};
+    p.x=a.x+(c.x-a.x)*f;p.z=a.z+(c.z-a.z)*f;
+    const angle=c.yaw-a.yaw;
+    p.yaw=a.yaw+Math.atan2(Math.sin(angle),Math.cos(angle))*f;
+    if(!place){
+      p.y=a.y+(c.y-a.y)*f;
+      if(a.tumble&&c.tumble)p.tumble=blend(a.tumble,c.tumble,f);
+    }
+    return p;
+  }
+  globalThis.BayFriendMotion={
+    push,
+    draw:(b,t,blend)=>sample(b,t,"",null,blend),
+    interior:(b,place,g,t)=>sample(b,t,place,g)
+  };
 })();
 
 ;
@@ -86866,7 +87260,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       this.pc=this.channel=this.remote=this.previous=this.local=null;this.role="";this.epoch=0;
       this.race=null;this.next=0;this.ready=this.theirReady=false;
       this.meetup=null;this.meetupSerial=0;
-      this.links=new Map();this.peers=new Map();this.priorPoses=new Map();this.names=new Map();this.localId="";
+      this.links=new Map();this.opening=new Set();this.peers=new Map();this.priorPoses=new Map();this.names=new Map();this.localId="";
       this.sharedPeers=new Set();this.confirmedRoom=false;
       this.roomName="Ocean Drive";this.name="";this.publicRoom=false;this.directory=null;this.listing=null;this.rows=null;
       this.searchId=0;this.wantsRows=false;
@@ -86880,9 +87274,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       this.signalingLost=false;this.quick=null;this.wantsRows=false;
       this.directory?.close();this.directory=null;this.listing?.close();this.listing=null;this.rows=null;this.publicRoom=false;
       const pc=this.pc,ch=this.channel;this.pc=this.channel=null;
-      const links=[...this.links.values()];this.links.clear();this.peers.clear();this.priorPoses.clear();this.names.clear();this.localId="";
+      const links=[...this.links.values(),...this.opening];this.links.clear();this.opening.clear();this.peers.clear();this.priorPoses.clear();this.names.clear();this.localId="";
       this.sharedPeers.clear();this.raceGuest=null;this.confirmedRoom=false;
-      for(const c of links)if(c.openTimer)clearTimeout(c.openTimer);
+      for(const c of links){if(c.openTimer)clearTimeout(c.openTimer);if(c.iceTimer)clearTimeout(c.iceTimer);}
       for(const c of links)if(c!==ch){c.onclose=c.onmessage=c.onopen=c.onerror=null;c.close();}
       this.onRoomEnd?.();
       if(ch){ch.onclose=ch.onmessage=ch.onopen=ch.onerror=null;ch.close();}
@@ -86916,13 +87310,14 @@ window.buildBayCity = function buildBayCity(g,water) {
         this.lastFailedLobby=host?"":requested;this.close(m);
       }};
       let hasSignaling=false;
-      this.timer=setTimeout(()=>fail(hasSignaling?"Couldn’t reach the host on this network. Try the same Wi-Fi or another network.":"Lobby service timed out. Try a fresh code or the manual invitation.",hasSignaling),25000);
+      this.timer=setTimeout(()=>fail(hasSignaling?"Couldn’t reach the host on this network. Try the same Wi-Fi or another network.":"Lobby service timed out. Try a fresh code or the manual invitation.",hasSignaling),quick&&!host?10000:25000);
       try{
         const Peer=await loadBroker();if(this.epoch!==epoch)return;
         const config=BayFriendDirectory.iceConfig();
         // A guest may send an offer as soon as the code appears. Give the answerer a ready DTLS identity.
         if(globalThis.RTCPeerConnection?.generateCertificate){
-          config.certificates=[await RTCPeerConnection.generateCertificate({name:"ECDSA",namedCurve:"P-256"})];
+          try{config.certificates=[await RTCPeerConnection.generateCertificate({name:"ECDSA",namedCurve:"P-256"})];}
+          catch{/* Let the browser generate its own certificate when the explicit algorithm is unsupported. */}
           if(this.epoch!==epoch)return;
         }
         const peer=new Peer(host?"sb-drive-"+id:undefined,{debug:0,config});
@@ -86930,16 +87325,15 @@ window.buildBayCity = function buildBayCity(g,water) {
         const attach=conn=>{
           if(this.epoch===epoch&&host&&this.directory?.receiveNotice?.(conn))return;
           if(this.epoch!==epoch||conn.label!=="sundown-drive-v1"){conn.close();return;}
-          if(host&&conn.peer&&[...this.links.values()].some(ch=>ch.peer===conn.peer)){conn.close();return;}
-          const id=host?slots.find(slot=>!this.links.has(slot)):"host";
-          if(!id||this.links.has(id)){
-            conn.on("open",()=>{conn.send(JSON.stringify({t:"full"}));setTimeout(()=>conn.close(),220);});return;
-          }
+          if(host&&(this.opening.size>=8||conn.peer&&[...this.links.values(),...this.opening].some(ch=>ch.peer===conn.peer))){conn.close();return;}
           const ch={peer:conn.peer,get readyState(){return conn.open?"open":"connecting";},get bufferedAmount(){return conn.dataChannel?.bufferedAmount||0;},
             send:raw=>conn.send(raw),close:()=>conn.close()};
-          this.bindRoom(ch,id);conn.on("open",()=>ch.onopen?.());conn.on("data",data=>ch.onmessage?.({data}));
-          conn.on("close",()=>ch.onclose?.());conn.on("error",()=>ch.onerror?.());
-          if(host)this.directory?.advertise();
+          this.bindRoom(ch,host?null:"host");conn.on("open",()=>ch.onopen?.());conn.on("data",data=>ch.onmessage?.({data}));
+          conn.on("close",()=>ch.onclose?.());conn.on("error",e=>ch.onerror?.(e));
+          conn.on("iceStateChanged",state=>{
+            clearTimeout(ch.iceTimer);
+            if(state==="disconnected"&&ch.readyState==="open")ch.iceTimer=setTimeout(()=>ch.onerror?.(),9000);
+          });
         };
         let backoff=750;
         if(host)peer.on("disconnected",()=>{
@@ -86951,7 +87345,8 @@ window.buildBayCity = function buildBayCity(g,water) {
           backoff=Math.min(8000,backoff*2);
         });
         peer.on("error",e=>{
-          if(host&&this.lobbyId&&["peer-unavailable","webrtc","network","socket-error","socket-closed","server-error"].includes(e.type))return;
+          // A live data channel does not depend on the signaling socket.
+          if((host&&this.lobbyId||this.confirmedRoom)&&["peer-unavailable","webrtc","network","socket-error","socket-closed","server-error"].includes(e.type))return;
           fail(e.type==="peer-unavailable"?"That lobby is closed. Check the code with your friend.":
             reopen&&e.type==="unavailable-id"?"That room code is in use. Create a lobby for a new code.":"Lobby service unavailable. A manual invitation is also available.",e.type==="peer-unavailable");
         });
@@ -86964,19 +87359,34 @@ window.buildBayCity = function buildBayCity(g,water) {
             this.names.set("host",this.name||"Host");
             this.message="Share the link or read your friend this code.";
             this.saveHostRoom();if(this.publicRoom)rememberRoom(id,"host");
-            if(this.publicRoom){
-              const match=this.quick?.match?code=>{
-                if(this.epoch===epoch&&this.phase==="lobby"&&!this.links.size)this.joinQuick({codes:[code],match:false});
-              }:null;
-              this.quick=null;
-              this.directory=BayFriendDirectory.publish(Peer,peer,()=>this.advert(),()=>this.change(),match);
-            }
+            if(this.publicRoom)this.publishRoom(Peer);
             this.change();}
-          else attach(peer.connect("sb-drive-"+id,{label:"sundown-drive-v1",serialization:"json",reliable:true}));
+          else if(!this.channel)attach(peer.connect("sb-drive-"+id,{label:"sundown-drive-v1",serialization:"json",reliable:true}));
         });
       }catch(e){fail(e.message||"Couldn’t open the lobby.");}
     }
     advert(){return {code:this.lobbyId,name:this.roomName,count:1+this.links.size};}
+    publishRoom(Peer){
+      const epoch=this.epoch;
+      const match=this.quick?.match?code=>{
+        if(this.epoch===epoch&&this.phase==="lobby"&&!this.opening.size&&!this.links.size)this.joinQuick({codes:[code],match:false});
+      }:null;
+      this.quick=null;
+      this.directory=BayFriendDirectory.publish(Peer,this.broker,()=>this.advert(),()=>this.change(),match);
+    }
+    setPublic(enabled){
+      if(this.role!=="host"||!this.lobbyId||!this.broker||typeof enabled!=="boolean")return false;
+      if(enabled===this.publicRoom)return true;
+      this.publicRoom=enabled;
+      if(enabled){
+        if(!this.signalingLost)this.publishRoom(window.Peer);
+        rememberRoom(this.lobbyId,"host");
+      }else{
+        this.directory?.close(true);this.directory=null;
+      }
+      this.message=enabled?"Friends can find this room in Browse.":"Invite only. Friends can still use the same code.";
+      this.saveHostRoom();this.roster();this.change();return true;
+    }
     saveHostRoom(){
       if(this.role!=="host"||!this.lobbyId)return;
       try{localStorage.setItem("sundownBay.hostRoom.v2",JSON.stringify({code:this.lobbyId,name:this.roomName,public:this.publicRoom}));}catch{}
@@ -86985,6 +87395,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       const code=plan.codes.shift();
       return this.lobby(code,false,!code,plan);
     }
+    matchRows(rows){
+      const codes=rows.filter(r=>r.count<8).slice(0,3).map(r=>r.code);
+      return this.joinQuick({codes,match:!codes.length});
+    }
     stopBrowsing(){
       if(!this.wantsRows&&!this.listing&&this.phase!=="browsing"&&!this.rows)return;
       this.searchId++;this.listing?.close();this.listing=null;this.rows=null;this.wantsRows=false;
@@ -86992,6 +87406,9 @@ window.buildBayCity = function buildBayCity(g,water) {
       this.phase="idle";this.message="";
     }
     async browse(quick=false,refresh=false){
+      // A live directory watch already has a current list. Keep the
+      // fallback choices and go straight to connecting with the host.
+      if(quick&&this.listing?.watching&&this.rows?.some(r=>r.count<8))return this.matchRows(this.rows);
       if(this.searchTimer)clearTimeout(this.searchTimer);this.searchTimer=0;
       this.listing?.close();this.listing=null;
       const epoch=this.epoch,search=++this.searchId,current=()=>epoch===this.epoch&&search===this.searchId;
@@ -87016,7 +87433,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         const rows=await listing.result;if(!current())return;
         if(!listing.watching)this.listing=null;
         this.rows=rows;this.phase="idle";this.message=rows.length?"Public rooms":"No public rooms are open.";
-        if(quick){const codes=rows.filter(r=>r.count<8).slice(0,3).map(r=>r.code);return this.joinQuick({codes,match:!codes.length});}
+        if(quick)return this.matchRows(rows);
         if(!listing.watching)refreshLater();
         this.change();
       }catch(e){
@@ -87049,33 +87466,57 @@ window.buildBayCity = function buildBayCity(g,water) {
       for(const [id,ch] of this.links)this.transmit(ch,{t:"room",you:id,room:this.roomName,public:this.publicRoom,members});
     }
     bindRoom(ch,id){
-      this.links.set(id,ch);this.channel=this.links.get(this.primary());const epoch=this.epoch;
-      let accepted=false;
+      const epoch=this.epoch,host=this.role==="host";
+      // An unanswered offer is not a driver. In particular it cannot become
+      // the host's primary partner, block a meetup or make the room look full.
+      if(host){
+        this.opening.add(ch);
+        ch.openTimer=setTimeout(()=>{if(this.opening.delete(ch))ch.close();},25000);
+      }else{this.links.set(id,ch);this.channel=ch;}
       const active=()=>this.epoch===epoch&&this.links.get(id)===ch;
-      if(this.role==="host")ch.openTimer=setTimeout(()=>{
-        if(active()&&!accepted){ch.onclose?.();ch.close();}
-      },30000);
       ch.onopen=()=>{
+        if(host){
+          if(!this.opening.delete(ch))return;
+          clearTimeout(ch.openTimer);
+          id=slots.find(slot=>!this.links.has(slot));
+          if(!id){
+            this.transmit(ch,{t:"full"});setTimeout(()=>ch.close(),220);return;
+          }
+          this.links.set(id,ch);this.channel=this.links.get(this.primary());
+        }
         if(!active())return;
-        accepted=true;if(ch.openTimer)clearTimeout(ch.openTimer);
+        if(!host){
+          // Opening WebRTC alone does not mean the room has a seat for us.
+          // Keep the join timeout running until the host answers.
+          this.send({t:"hello",v:2,name:this.name});return;
+        }
         clearTimeout(this.timer);this.phase="connected";this.message="Friend connected";this.code="";
-        if(this.role==="host"){rememberRoom(this.lobbyId,"host");this.names.set(id,"Driver "+id.slice(5));this.roster();this.directory?.advertise();}
-        else{this.names.set("host","Host");this.send({t:"hello",v:2,name:this.name});}
+        rememberRoom(this.lobbyId,"host");this.names.set(id,"Driver "+id.slice(5));this.roster();this.directory?.advertise();
         this.event(this.message);this.change();
       };
       ch.onmessage=e=>{if(active())this.receive(e.data,id);};
-      ch.onclose=ch.onerror=()=>{
+      const drop=retry=>{
+        if(this.epoch!==epoch)return;
+        clearTimeout(ch.iceTimer);
+        if(this.opening.delete(ch)){clearTimeout(ch.openTimer);ch.close();return;}
         if(!active())return;
-        if(ch.openTimer)clearTimeout(ch.openTimer);
         const first=id===this.primary();
         this.links.delete(id);this.names.delete(id);this.peers.delete(id);this.priorPoses.delete(id);this.onPeerLeave?.(id);
         this.sharedPeers.delete(id);
         if(this.role!=="host"){
           if(!this.confirmedRoom&&this.quick){this.joinQuick(this.quick);return;}
+          if(retry&&this.confirmedRoom&&this.lobbyId){
+            const code=this.lobbyId;
+            this.close();const ticket=this.epoch;
+            this.phase="working";this.message="Connection dropped. Rejoining "+code+"…";this.change();
+            this.reconnectTimer=setTimeout(()=>{if(this.epoch===ticket)this.lobby(code);},850);
+            return;
+          }
           if(!this.confirmedRoom)this.lastFailedLobby=this.lobbyId;
           this.close(this.confirmedRoom?"Your friend disconnected.":"Couldn’t connect to the host. Check that the room is open and try the same Wi-Fi.");
           return;
         }
+        ch.close();
         this.channel=this.links.get(this.primary())||null;this.syncPrimary();
         if(this.race&&this.raceGuest===id)this.endRace();
         if(first){this.ready=this.theirReady=false;}
@@ -87083,6 +87524,15 @@ window.buildBayCity = function buildBayCity(g,water) {
         this.message=this.links.size?"A driver left the room.":this.publicRoom?"Your public room is open.":"Your room is open. Friends can join with the same code.";
         this.roster();this.directory?.advertise();this.change();
       };
+      ch.onclose=()=>drop(false);
+      ch.onerror=e=>drop(e?.type!=="connection-closed");
+    }
+    confirmGuest(){
+      if(this.confirmedRoom)return;
+      if(this.timer)clearTimeout(this.timer);
+      this.timer=0;this.confirmedRoom=true;this.quick=null;this.phase="connected";
+      rememberRoom(this.lobbyId,"guest");
+      this.message="Friend connected";this.event(this.message);
     }
     start(role){
       if(!globalThis.RTCPeerConnection)throw Error("This browser cannot open a peer connection.");
@@ -87154,8 +87604,10 @@ window.buildBayCity = function buildBayCity(g,water) {
       return sent;
     }
     receive(raw,sender){
-      if(typeof raw!=="string"||raw.length>32768||this.phase!=="connected")return;
+      const joining=this.phase==="working"&&this.role==="guest"&&sender==="host"&&this.channel?.readyState==="open";
+      if(typeof raw!=="string"||raw.length>32768||!joining&&this.phase!=="connected")return;
       let m;try{m=JSON.parse(raw);}catch{return;}if(!m||typeof m!=="object")return;
+      if(joining&&m.t!=="room"&&m.t!=="full"&&!(m.t==="p"&&m.from==null))return;
       if(m.t==="world"){
         if(this.sharedPeers.has(sender)&&m.p&&typeof m.p==="object")this.onWorld?.(sender,m.p);
         return;
@@ -87169,7 +87621,7 @@ window.buildBayCity = function buildBayCity(g,water) {
         for(const row of m.members){if(!row||!memberId(row.id)||!playerName(row.name)||names.has(row.id))return;names.set(row.id,playerName(row.name));}
         if(!names.has("host")||!names.has(m.you))return;
         this.sharedPeers.add("host");this.localId=m.you;this.publicRoom=!!m.public;this.roomName=BayFriendDirectory.title(m.room)||"Ocean Drive";
-        if(!this.confirmedRoom){rememberRoom(this.lobbyId,"guest");this.confirmedRoom=true;}
+        this.confirmGuest();
         for(const who of this.names.keys())if(!names.has(who)){this.peers.delete(who);this.priorPoses.delete(who);this.onPeerLeave?.(who);}
         this.names=names;this.syncPrimary();this.change();return;
       }
@@ -87179,7 +87631,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       }
       if(m.t==="p"&&validPose(m)){
         let id=sender||this.primary();
-        if(sender==="host"&&!this.confirmedRoom){rememberRoom(this.lobbyId,"guest");this.confirmedRoom=true;}
+        if(sender==="host"&&!this.confirmedRoom){this.names.set("host","Host");this.confirmGuest();}
         if(sender==="host"&&this.role==="guest"&&m.from!=null){
           if(!this.names.has(m.from)||m.from===this.localId)return;id=m.from;
         }
@@ -87212,6 +87664,7 @@ window.buildBayCity = function buildBayCity(g,water) {
           }else pose.clubBuild=m.build?BayMotorBook.fleet.find(v=>v.id===m.build&&v.kind===m.kind):null;
           if(m.bass===true&&m.kind==="stepside")pose.upgrades={subwoofer:true};
         }
+        BayFriendMotion.push(prev,pose,m.sampleAt);
         this.priorPoses.set(id,prev);this.peers.set(id,pose);this.syncPrimary();
         if(this.role==="host"&&pose.seat==="driver"&&pose.vehicleId&&cars.includes(pose.kind))this.onDriverPose?.(id,pose.vehicleId);
         if(this.role==="host"&&sender&&this.links.size>1){
@@ -87238,12 +87691,9 @@ window.buildBayCity = function buildBayCity(g,water) {
     }
     drawable(t=this.clock(),id){
       const b=id?this.peers.get(id):this.remote;if(!b||b.kind==="away"||t-b.at>3500)return null;
-      const a=id?this.priorPoses.get(id):this.previous;if(!a||a.kind!==b.kind||gap(a,b)>20)return b;
-      const f=Math.max(0,Math.min(1,(t-b.at)/Math.max(40,Math.min(200,b.at-a.at))));
-      const out={...b,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f,
-        yaw:a.yaw+Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))*f};
-      if(f<1&&a.tumble&&b.tumble&&a.tumble.direction===b.tumble.direction)out.tumble=blendTumble(a.tumble,b.tumble,f);
-      return out;
+      const v=b.vehicleId&&this.displayVehicle?.(b);
+      if(v)return {...b,x:v.x,z:v.z,yaw:v.yaw};
+      return BayFriendMotion.draw(b,t,blendTumble);
     }
     drawables(t=this.clock()){
       if(!this.peers.size){const single=this.drawable(t);return single?[single]:[];}
@@ -87254,12 +87704,7 @@ window.buildBayCity = function buildBayCity(g,water) {
       for(const [id,p] of this.peers){
         if(!p[place]||t-p.at>3500)continue;
         const g={...p[place],id,name:this.names.get(id)||"Friend",lead:p.lead,outfit:p.outfit,haircut:p.haircut};
-        const prev=this.priorPoses.get(id),a=prev?.[place];
-        if(a&&gap(a,g)<3&&p.at-prev.at<=500){
-          const f=Math.max(0,Math.min(1,(t-p.at)/Math.max(40,p.at-prev.at)));
-          g.x=a.x+(g.x-a.x)*f;g.z=a.z+(g.z-a.z)*f;
-          g.yaw=a.yaw+Math.atan2(Math.sin(g.yaw-a.yaw),Math.cos(g.yaw-a.yaw))*f;
-        }
+        BayFriendMotion.interior(p,place,g,t);
         if(g.roll?.phase==="roll"&&!p.paused)g.roll={...g.roll,flight:Math.min(1.5,g.roll.flight+Math.min(.15,Math.max(0,t-p.at)/1000))};
         if(g.rings?.shot&&!p.paused)g.rings={...g.rings,flight:Math.min(1,g.rings.flight+Math.min(.15,Math.max(0,t-p.at)/1000))};
         guests.push(g);
@@ -87310,7 +87755,7 @@ window.buildBayCity = function buildBayCity(g,water) {
     withdraw(){if(this.role==="host")this.endRace();else this.send({t:"withdraw"});}
     tick(t,pose){
       if(this.phase!=="connected"||t<this.next)return;
-      this.next=t+100;this.local=pose();this.send({...this.local,t:"p",meetups:true});
+      this.next=t+100;this.local=pose();this.send({...this.local,t:"p",sampleAt:Math.round(t),meetups:true});
       if(this.phase!=="connected")return;
       let wardChanged=false;
       for(const peer of this.peers.values())if(peer.ward&&t-peer.at>3500){delete peer.ward;wardChanged=true;}
@@ -96246,6 +96691,10 @@ window.BayRevueInk=[
       if(Array.isArray(raw.curbDamage))result.curbDamage=raw.curbDamage.slice(0,32);
       if(raw.barberBook)result.barberBook=BaySolsChair.read(raw.barberBook);
       result.keyRunBest=Number.isFinite(raw.keyRunBest)&&raw.keyRunBest>0?raw.keyRunBest:0;
+      for(const job of ["paper","film"]){
+        const ms=raw.crewTimes?.[job];
+        if(Number.isSafeInteger(ms)&&ms>0&&ms<=180000)(result.crewTimes??={})[job]=ms;
+      }
       result.driftCards=BayDriftCard.read(raw.driftCards);
       result.quarrySlip=BayDriftCard.slip(raw.quarrySlip);
       result.palmQuarryCopy=BayDriftCard.slip(raw.palmQuarryCopy);
@@ -109103,7 +109552,7 @@ window.BayRevueInk=[
     if(soundings)return soundings.target();
     if(annexBoat)return BayAnnexLaunch.phase(save.civic.launch)==="bell"&&!save.civic.launch.rang?BayAnnexLaunch.bell:BayAnnexLaunch.berth;
     if(active?.rideCar&&car!==active.rideCar)return {x:active.rideCar.x,z:active.rideCar.z,kind:"waiting-ride",name:"Passenger’s car"};
-    const pin=!active&&friendDrive.target()||localTarget();
+    const pin=!active&&(crew.target()||friendDrive.target())||localTarget();
     if(pin?.kind==="job-post")return updateJobPost(pin);
     if(pin?.kind==="house"&&pin.status!==homeStatus(pin.id))Object.assign(pin,homePin(civicBranch(pin.id)));
     const away=handoffAway();
@@ -109128,6 +109577,7 @@ window.BayRevueInk=[
     const gps=cabinNavigation();if(gps)return gps.pin;
     if(friendWorld?.duel.busy)return currentTarget();
     if(annexBoat)return currentTarget();
+    if(!active&&crew.running)return crew.target();
     if(!active&&friendDrive.target())return friendDrive.target();
     if(active?.haul&&active.haul.handling.berth>=0)return null;
     if(active?.meter&&(campaign.scene||dist(pos(),active.stops[0])<12))return null;
@@ -109300,6 +109750,7 @@ window.BayRevueInk=[
   }
   function roadGuide(target){
     if(!target)return null;
+    if(target.kind==="crew-stop")return car||onStreetFeet()?streetDirections(car||hero,target,true):null;
     if(target.kind==="sunfish"&&(car||onStreetFeet())){
       const p=car||hero;
       if(!car&&dist(p,target)<30)return visitorLeg([p,target],"Walk to "+target.title+" · F to play");
@@ -111584,6 +112035,10 @@ window.BayRevueInk=[
             pedestrianSpeed=Math.sqrt(2*5.2*Math.max(0,front-halfLength-1.05));
         }
       }else if(!streetRisk.down&&(!roofs.raised||p!==hero||p.y<2.4))ahead(p,car?1.95:1.55,car?4.65:3.1);
+      if(friendWorld?.live&&friendWorld.host)for(const q of friendDrive.peers.values()){
+        if(q.kind==="foot"&&!q.paused&&Math.abs(q.x-v.x)<21&&Math.abs(q.z-v.z)<21&&
+          friendDrive.clock()-q.at<1200&&Math.abs(q.y-roadLevel(v.x,v.z))<1.6)ahead(q,1.55,halfLength+1.05);
+      }
       if(aprons.phase==="loose"&&Math.abs(v.z-aprons.ball.z)<17&&Math.abs(v.x-aprons.ball.x)<6)
         ahead(aprons.ball,1.65,halfLength+1.05);
       const zone=countyCrew.site;
@@ -113319,7 +113774,7 @@ window.BayRevueInk=[
     if(v===iceVan&&v.campanaDriver&&campana.open<.18)return campana.driver??={name:"Nina Rojas",colors:["#a66e4b","#72aa8e","#48494a"],cap:"#c96b5c",hair:"#46392f"};
     if(v===engine7)return !company.seatWaiting?(company.driver??={id:"seven-driver",name:"Engine 7 driver",colors:["#ad8266","#686952","#424e52"],cap:"#c6a566"}):null;
     if(v===beat.v)return beat.phase!=="relief"&&beat.seat>.85?beat.actor:null;
-    if(v.kind==="cruiser"&&patrol.includes(v))return v.footUnit?(v.footUnit.seat>.85?v.footUnit.actor:null):BayPursuit.crew(v);
+    if(v.kind==="cruiser"&&patrol.includes(v))return v.roomOfficerOut?null:v.footUnit?(v.footUnit.seat>.85?v.footUnit.actor:null):BayPursuit.crew(v);
     if(v===taxi)return cabs.driver??={id:"mina",motion:new BayPlayerMotion()};
     if(v===meet.jules&&meet.board===1&&(meet.role==="photo"||meet.role==="ambient"))return julesBody;
     if(v===otherCar&&(!windowRide||windowRide.driverSeat===1)&&!(afternoon.active&&afternoon.phase==="out"))return otherBody;
@@ -113849,7 +114304,7 @@ window.BayRevueInk=[
     for(const item of details)view.draw(...item);
     if(car!==spider&&!spider.wrecked&&see(spider,89)){const list=[];BayCaletaArt.roof(list,model,roadBody(spider),footLevel(spider.x,spider.z)+.008);for(const a of list)view.draw(...a);}
     for(const v of patrol)if(!v.wrecked&&v.visual&&see(v,100)){
-      const y=roadLevel(v.x,v.z),split=v.footUnit&&v.doorAngle>.002;
+      const y=roadLevel(v.x,v.z),split=(v.footUnit||v.roomOfficerOut)&&v.doorAngle>.002;
       if(split){v.model=v.visual;v.color="#293e52";}
       const body=roadBody(v);
       if(split){const parts=[];addRig(parts,body,y+.01);for(const part of parts)view.draw(...part);}
@@ -114508,7 +114963,7 @@ window.BayRevueInk=[
         }else if(p.kind==="foot"&&p.tumble){
           addRoomTumble(visible,p);
         }else if(p.kind==="foot"){
-          const prev=friendDrive.previous,moving=prev&&friendDrive.remote&&dist(prev,friendDrive.remote)>.08;
+          const prev=friendDrive.priorPoses.get(p.id),moving=prev?.kind==="foot"&&dist(prev,friendDrive.peers.get(p.id)??p)>.08;
           key=p.lead?roomFoot(p,dt):personSkin(p.paint===2?2:0,"local",moving?1+Math.floor(t*6)%4:0);
         }else if(p.kind==="coach"){
           key="bay-transit/distant";if(!models.has(key))BayCityBusArt.install(model);
@@ -114903,7 +115358,7 @@ window.BayRevueInk=[
     for(const v of patrol)if(!v.wrecked&&see(v,150)){
       const ground=roadLevel(v.x,v.z)+.01;
       v.visual??=carSkin("cruiser","#293e52");
-      const split=v.footUnit&&v.doorAngle>.002;
+      const split=(v.footUnit||v.roomOfficerOut)&&v.doorAngle>.002;
       if(split){v.model=v.visual;v.color="#293e52";}
       const body=roadBody(v);
       if(split)addRig(visible,body,ground);
@@ -115576,7 +116031,9 @@ window.BayRevueInk=[
     let raceDirections=null;
     if(tar&&!active?.dash&&!active?.regatta&&!stunt){
       const story=active?.story,deadline=story?.route==="live"&&story.phase==="delivery"&&!story.pressMPH;
-      setText($("objectiveTag"),active?active.job.name+(ferry?.phase==="water"?"  /  Last call "+watch(Math.ceil(ferry.remaining)).split(".")[0]:deadline?"  /  On air in "+Math.ceil(story.remaining)+" s":active.job.id==="race"&&active.running?"  /  "+watch(active.clock):""):"Map pin");
+      const shift=tar.kind==="crew-stop"&&crew.running?crew.state:null;
+      setText($("objectiveTag"),shift?crew.job.name+" · "+shift.done+"/"+crew.job.stops.length+" · "+crew.seconds()+" s":
+        active?active.job.name+(ferry?.phase==="water"?"  /  Last call "+watch(Math.ceil(ferry.remaining)).split(".")[0]:deadline?"  /  On air in "+Math.ceil(story.remaining)+" s":active.job.id==="race"&&active.running?"  /  "+watch(active.clock):""):"Map pin");
       let verb="Reach ";if(active&&active.job.id!=="race")verb=active.index===0?"Pick up at ":"Drop off at ";
       if(active?.job.id==="tape")verb=active.index===0?"Meet Nia at ":"Meet the DJ at ";
       const destination=ferry?ferry.objective(car,skiff):story?story.objective(car):active?.job.id==="dash"?"Meet the lifeguards at the chalk line":verb+tar.name;
@@ -115616,7 +116073,10 @@ window.BayRevueInk=[
         $("objectiveText").textContent=!receiver?"Tune to Sol FM 88.3 in any car or in Room 14  ·  "+meters+" m":
           BayAirwaves.stationFor(receiver)==="sol"?"Stay on 88.3 for Mara’s broadcast":"Tune to Sol FM 88.3 with [ or ]";
       }
-      setText($("roadTurn"),guide?.turn||(ferry?.phase==="water"?(meters>30?ferry.ship.route.name+"  ·  Port side":"Paloma "+Math.round(ferry.ship.speed*1.944)+" kn  ·  You "+Math.round(Math.abs(skiff?.speed||0)*1.944)+" kn"):""));
+      const crewHint=shift&&(roomPassenger?"Take a separate car to help the crew":shift.kind==="film"?
+        !car?"Get a car for the convoy":dist(p,tar)<18?"Hold here · "+shift.here+"/"+shift.members.length+" cars in frame":"":
+        !shift.tickets.includes(friendDrive.localId)?"Your bundle is clear · Help at the next stop":"");
+      setText($("roadTurn"),crewHint||guide?.turn||(ferry?.phase==="water"?(meters>30?ferry.ship.route.name+"  ·  Port side":"Paloma "+Math.round(ferry.ship.speed*1.944)+" kn  ·  You "+Math.round(Math.abs(skiff?.speed||0)*1.944)+" kn"):""));
       if(active?.inkWall){
         const wall=active.inkWall;
         $("objectiveText").textContent=(car?"Park on Ocean Drive for ":"Hang Nell’s print at ")+wall.name+" · "+meters+" m";
@@ -117658,6 +118118,28 @@ window.BayRevueInk=[
     refreshFriendMap?.();
     if(friendTabBody&&panel==="friend-drive")drawFriendPanel(friendTabBody);
   },message=>{note("Ocean Drive",message,3);lastMap=lastHud=-10;});
+  // GPS and map markers ride on the same car as the driver and passengers.
+  friendDrive.displayVehicle=p=>{
+    const v=friendWorld?.live&&friendWorld.vehicles.get(p.vehicleId);
+    return v&&friendWorld.occupant(v,p.seat)===p.id?v:null;
+  };
+  const crew=new BayFriendCrew.Crew(friendDrive,{
+    free:()=>play&&!active&&!heat&&!room&&!streetRisk.down&&!cabs.booking&&!watchCrew.towing&&!campaign.scene&&!campaign.table&&
+      !motorRun&&!green.run&&!friendWorld?.duel.busy&&!friendDrive.ready&&!["count","go"].includes(friendDrive.race?.state)&&
+      !skiff&&!airLine.player&&!transit.aboard,
+    changed(){
+      lastMap=lastHud=-10;lastGuide=null;
+      if(friendTabBody&&panel==="friend-drive")drawFriendPanel(friendTabBody);
+    },
+    event:(title,line)=>note(title,line,5),
+    win(kind,job,ms){
+      const records=save.crewTimes??={};
+      const best=!records[kind]||ms<records[kind];
+      if(best)records[kind]=ms;
+      save.wallet+=job.pay;save.paid++;persist();sound.cue("paid");
+      note(job.name,"+"+cash(job.pay)+" · "+(ms/1000).toFixed(1)+" s"+(best?" · Crew best":""),6);
+    }
+  });
   const roomActors=new Map(),roomCalls=new Map(),savedPatrol=[],roomResponse=new BayFriendResponse();
   const roomEjections=new Map();
   function ejectedPose(v,side=-1){
@@ -117983,7 +118465,8 @@ window.BayRevueInk=[
       }else v.rollover=null;
     },
     response:()=>roomResponse.write(roomAircraft(),roomBoats(),roomOfficers(true)),
-    readResponse:rows=>roomResponse.read(rows,()=>bay.vessel("patrol")),
+    readResponse:(rows,now)=>roomResponse.read(rows,()=>bay.vessel("patrol"),now),
+    stepResponse:now=>roomResponse.step(now),
     blocks(){
       const entries=[["host",backup.roadblock]];
       for(const [id,call] of roomCalls)if(call.backup.roadblock)entries.push([id,call.backup.roadblock]);
@@ -118046,7 +118529,7 @@ window.BayRevueInk=[
       roomActors.clear();
     }
   });
-  friendDrive.onWorld=(sender,packet)=>friendWorld.receive(sender,packet);
+  friendDrive.onWorld=(sender,packet)=>packet.op==="crew"?crew.receive(sender,packet):friendWorld.receive(sender,packet);
   friendDrive.onDriverPose=(who,key)=>{
     if(!friendWorld.live||!friendWorld.host)return;
     const v=friendWorld.vehicles.get(key);
@@ -118056,13 +118539,14 @@ window.BayRevueInk=[
   };
   curbStock.onBreak=(i,angle)=>friendWorld.city(["prop",i,angle]);
   friendDrive.onPeerLeave=id=>{
+    crew.drop(id);
     friendWorld.lastDance.drop(id);
     friendWorld.racing.delete(id);friendWorld.citySeen.delete(id);friendWorld.frontSeen.delete(id);
     if(friendWorld.host)friendWorld.leave(id);
     const actor=roomActors.get(id);if(actor)actor.down=null;
     roomActors.delete(id);
   };
-  friendDrive.onRoomEnd=()=>friendWorld.stop();
+  friendDrive.onRoomEnd=()=>{crew.reset();friendWorld.stop();};
   function roomPatrol(dt){
     if(!friendWorld.host)return;
     if(backup.roadblock)BayBackup.settleEquipment(backup.roadblock,dt);
@@ -118263,7 +118747,12 @@ window.BayRevueInk=[
     }
     b.replaceChildren();
     const f=friendDrive,el=(tag,words)=>{const x=document.createElement(tag);x.textContent=words;return x;};
-    const message=el("p",replacementLobby?"Join "+replacementLobby+" and leave this drive?":f.message||"Create a lobby, or paste a friend’s code or invite link.");message.setAttribute("role","status");b.append(message);
+    const message=el("p",replacementLobby?"Join "+replacementLobby+" and leave this drive?":f.message||"Create a room or join a friend by code.");message.setAttribute("role","status");b.append(message);
+    message.className="lobby-status";
+    function section(parent,style,title){
+      const area=el("section","");area.className=style;
+      if(title)area.append(el("h3",title));parent.append(area);return area;
+    }
     let group=b;
     const fold=title=>{
       const section=el("details","");section.open=openSections.has(title);
@@ -118287,23 +118776,61 @@ window.BayRevueInk=[
       const edit=field("Driver name",f.name);edit.rows=1;edit.maxLength=20;edit.placeholder="Your display name";
       action("Save driver name",()=>f.rename(edit.value));
     };
+    const primary=(label,fn)=>{const btn=action(label,fn);btn.className+=" lobby-primary";return btn;};
+    const crewBoard=parent=>{
+      const s=crew.state,member=crew.joined;
+      const board=section(parent,"lobby-sheet crew-board",s?crew.job.name:"Crew jobs");
+      const blocked=()=>{message.textContent="Return to free roam and lose any wanted stars before taking a crew job.";};
+      if(!s){
+        if(!crew.host)board.append(el("p","The host can open a job for the crew."));
+        for(const [kind,job] of Object.entries(BayFriendCrew.jobs)){
+          group=section(board,"crew-contract");
+          const title=el("strong",job.name);
+          title.append(el("span",cash(job.pay)+" each"));group.append(title,el("p",job.brief));
+          if(save.crewTimes?.[kind])group.append(el("small","Best · "+(save.crewTimes[kind]/1000).toFixed(1)+" s"));
+          if(crew.host)action("Offer "+job.name,()=>{if(!crew.offer(kind))blocked();});
+        }
+      }else{
+        group=board;const j=crew.job;
+        group.append(el("strong",cash(j.pay)+" each · "+j.seconds+" s"),el("p",j.brief));
+        group.append(el("p",s.members.map(id=>f.names.get(id)||"Driver").join("  /  ")));
+        if(s.phase==="invite"){
+          if(crew.host){
+            if(s.members.length<2)group.append(el("p","Waiting for a second player. Friends can join in Multiplayer."));
+            primary("Start "+j.name,()=>{if(crew.start())closePanel();else blocked();}).disabled=s.members.length<2;
+          }else if(!member)primary("Join "+j.name,()=>{if(!crew.join())blocked();});
+          else group.append(el("p","Ready · The host starts the clock."));
+        }else{
+          group.append(el("p",s.done+" / "+j.stops.length+(member?" · Next stop · "+crew.target()?.name:" · In progress")));
+          if(member)primary("Back to crew job",closePanel);
+        }
+        if(member)action(crew.host?"Cancel crew job":"Leave crew job",()=>crew.leave());
+      }
+      group=b;
+    };
     if(f.phase==="idle"){
       if(!globalThis.RTCPeerConnection){b.append(el("p","Peer connections are unavailable in this browser."));return;}
       const recent=BayFriendDrive.recentRoom();
       if(recent)action((recent.role==="host"?"Reopen room ":"Rejoin room ")+recent.code,()=>f.rejoin(recent));
       if(f.lastFailedLobby&&f.message&&!(recent?.role==="guest"&&recent.code===f.lastFailedLobby))action("Retry "+f.lastFailedLobby,()=>f.lobby(f.lastFailedLobby));
-      action("Quickplay",()=>f.browse(true));action("Browse public rooms",()=>f.browse());action("Create public room",()=>f.lobby(undefined,false,true));
+      const columns=section(b,"lobby-columns");
+      const directory=section(columns,"lobby-sheet lobby-directory","Public rooms");
+      group=section(directory,"lobby-bar");
+      primary("Quickplay",()=>f.browse(true));action("Browse public rooms",()=>f.browse());
+      group=directory;
       if(f.rows){
+        if(!f.rows.length)directory.append(el("p","No open rooms yet. Start one and friends can find it here."));
         for(const row of f.rows){
-          const open=action(row.name+" · "+row.count+"/8 · "+row.code,()=>f.lobby(row.code));open.disabled=row.count>=8;
+          const open=action(row.name+" · "+row.count+"/8 · "+row.code,()=>f.lobby(row.code));open.disabled=row.count>=8;open.className+=" lobby-row";
         }
       }
-
+      action("Create public room",()=>f.lobby(undefined,false,true));
+      group=section(columns,"lobby-sheet","Play with friends");
       const join=field("Lobby code",f.lastFailedLobby&&f.message?f.lastFailedLobby:"");
       join.rows=1;join.maxLength=2048;join.autocapitalize="characters";join.placeholder="Code or invite link";
-      const submit=action("Join lobby",()=>f.lobby(join.value));
+      const submit=primary("Join lobby",()=>f.lobby(join.value));
       join.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();if(!e.repeat)submit.click();}});
-      group=fold("Invite-only room");action("Create lobby",()=>f.lobby());
+      group.append(el("p","Start an invite-only room and share the code."));action("Create lobby",()=>f.lobby());
       group=fold("Driver profile");personalName();
       group=fold("Manual invitation");
       action("Host a drive",()=>f.invite());
@@ -118313,8 +118840,14 @@ window.BayRevueInk=[
     if(f.phase==="lobby"||f.phase==="connected"&&f.lobbyId){
       const legacy=f.role==="guest"&&f.remote&&!f.isShared;
       const visibility=f.signalingLost?"Reconnecting…":f.publicRoom?(f.role==="host"&&!f.directory?.listed?"Publishing…":"Public"):"Invite only";
-      b.append(el("h3",f.roomName),el("p",visibility+" · "+(legacy?"2/2":(f.names.size||1)+"/8")));
-      action(room?"Return to room":"Return to city",closePanel);
+      const header=section(b,"lobby-head");
+      const heading=section(header,"lobby-name",f.roomName);
+      heading.append(el("p",visibility+" · "+(legacy?"2/2":(f.names.size||1)+"/8")));
+      const code=el("strong",f.lobbyId);code.className="lobby-code";header.append(code);
+      group=header;
+      primary(room?"Return to room":"Return to city",closePanel);
+      const columns=section(b,"lobby-columns"),drivers=section(columns,"lobby-sheet","Drivers");
+      group=drivers;
       if(car!==motelCrewWagon&&!motelCrewWagon.wrecked)action("Mark the four-seat wagon",()=>{
         rememberCityPin({x:motelCrewWagon.x,z:motelCrewWagon.z,name:"Marisma Estate · CREW 4"});
         closePanel();note("CREW 4","Wagon marked. Press E beside a door to get in.",3);
@@ -118326,12 +118859,23 @@ window.BayRevueInk=[
         if(room?.place==="ward")atWard.add(f.localId);
         for(const [id,name] of f.names){
           const site=atWard.has(id)?" · Ward 2":atClub.has(id)?" · Hot Heels":"";
-          roster.append(el("li",name+(id==="host"?" · Host":"")+(id===f.localId?" · You":"")+site));
+          const row=el("li",name+(id==="host"?" · Host":"")+(id===f.localId?" · You":"")+site);
+          if(id!==f.localId&&liveFriendPin(id)&&!active&&!heat&&!crew.running){
+            group=row;
+            const gps=action("GPS",()=>{if(routeWithFriend(liveFriendPin(id)))closePanel();else message.textContent="That driver is off the street.";});
+            gps.setAttribute("aria-label","Route to "+name);group=drivers;
+          }
+          roster.append(row);
         }
-        b.append(roster);}
-      const code=el("strong",f.lobbyId);code.className="lobby-code";b.append(code);
+        drivers.append(roster);}
+      if(f.phase==="connected"&&f.isShared)crewBoard(columns);
+      else{
+        const waiting=section(columns,"lobby-sheet","Meet up");
+        waiting.append(el("p",legacy?"Use the map to meet your friend.":"Invite a friend to unlock Paper Route and Rolling Shot. You can drive while you wait."));
+      }
+      group=section(b,"lobby-invite");
       const link=new URL(location.href);link.hash="drive="+f.lobbyId;
-      const box=field("Invite link",link.href,true);
+      const box=field("Invite link",link.href,true);box.rows=1;
       action("Copy invite link",async()=>{try{await navigator.clipboard.writeText(box.value);message.textContent="Invite link copied.";}catch{box.focus();box.select();message.textContent="Press Ctrl+C to copy the invite link.";}});
       let selectedCode;
       action("Copy room code",async()=>{
@@ -118345,6 +118889,7 @@ window.BayRevueInk=[
       if(f.role==="host"){
         const edit=field("Room name",f.roomName);edit.rows=1;edit.maxLength=38;
         action("Rename room",()=>f.renameRoom(edit.value));
+        action(f.publicRoom?"Make invite-only":"Make public",()=>f.setPublic(!f.publicRoom));
       }
       personalName();group=b;
     }
@@ -118356,12 +118901,16 @@ window.BayRevueInk=[
       const box=field("Reply from your friend","");action("Connect",()=>f.accept(box.value));
     }
     if(f.phase==="connected"){
+      if(!f.lobbyId&&f.isShared)crewBoard(b);
       const pickup=lastDance.run;
       if(pickup?.phase==="pickup"&&!pickup.driver&&!active&&!heat&&!danceActiveForMe(pickup))
         action("Collect Nessa’s coupe",()=>{
           if(lastDance.run?.id!==pickup.id||lastDance.run.phase!=="pickup"||lastDance.run.driver)return;
           danceDriverPin=pickup.id;lastDanceChanged(false);closePanel();
         });
+      if(crew.running){
+        action("Leave drive",()=>f.close());return;
+      }
       const activities=fold("Meetups and racing");group=activities;
       if(f.isShared){
         group.append(el("p","Stop side by side before an On Green crosswalk. Honk with H to challenge your friend. They honk back to accept."));
@@ -118414,7 +118963,7 @@ window.BayRevueInk=[
       }else{
         group.append(el("p",f.theirReady?"Your friend is ready at the grid.":"Bring two cars to the northbound grid. Race through Boardwalk and Marina Bend to Neon Mile."));
         action("Mark starting grid",()=>clockPin(grid));
-        if(f.sprintDriver()&&!active&&!heat&&car&&!transfer&&Math.hypot(car.x-grid.x,car.z-grid.z)<=13)
+        if((!crew.state||f.ready)&&f.sprintDriver()&&!active&&!heat&&car&&!transfer&&Math.hypot(car.x-grid.x,car.z-grid.z)<=13)
           action(f.ready?"Stand down":"Ready to race",()=>{f.local=friendPose();if(f.markReady())closePanel();});
       }
     }
@@ -120226,6 +120775,7 @@ window.BayRevueInk=[
         if(first){room.game=null;room.x=19.65;room.result=first.name+" has the "+(table==="roll"?"lane":"line");lastHud=-10;}
       }
       friendDrive.tick(now,friendPose);
+      if(crew.state)crew.tick();
       if(sendPose){updateFriendRoute(now);refreshFriendMap?.(true);}
     }
     if(panel==="journal"&&menuTab==="motors"){

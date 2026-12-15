@@ -21,6 +21,37 @@
   }
   const position=(v)=>[round(v.x,100),round(v.z,100),round(v.yaw,1000),round(v.speed,100),round(v.steer,1000)];
   const validMotion=a=>Array.isArray(a)&&a.length===5&&within(a[0],2048)&&within(a[1],2048)&&within(a[2],1e5)&&within(a[3],150)&&within(a[4],6);
+  const roles=["","tail","cutoff","roadblock"];
+  const signal=v=>v.indicator===1?1:v.indicator===-1?-1:0;
+  const sameFive=(a,b)=>a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2]&&a[3]===b[3]&&a[4]===b[4];
+  // Every update refers to an acknowledged full fleet, never the previous
+  // update. Dropping a busy frame can't leave an old car at the wrong curb.
+  function changes(base,rows){
+    const out=[];
+    for(let i=0;i<rows.length;i++){
+      const a=base[i],b=rows[i];
+      if(a[0]!==b[0]||a[1]!==b[1]||a[2]!==b[2]||a[4]!==b[4]||a[5]!==b[5]||a[6]!==b[6]||
+        a[7]!==b[7]||a[9]!==b[9]||a[11]!==b[11]||!sameFive(a[10],b[10]))out.push([i,b]);
+      else if(a[8]!==b[8]||!sameFive(a[3],b[3]))out.push([i,b[3],b[8]]);
+    }
+    return out;
+  }
+  function expand(base,edits){
+    if(!Array.isArray(edits)||edits.length>base.length)return;
+    const rows=base.slice();
+    let last=-1;
+    for(const edit of edits){
+      if(!Array.isArray(edit))return;
+      const [i,data,brakes]=edit;
+      if(!Number.isInteger(i)||i<=last||i>=base.length)return;
+      if(edit.length===2)rows[i]=data;
+      else if(edit.length===3){
+        const r=rows[i]=base[i].slice();r[3]=data;r[8]=brakes;
+      }else return;
+      last=i;
+    }
+    return rows;
+  }
   const liveKinds=new Set(["coupe","hatch","cab","van","cruiser","cayo","marea","caleta","estate","solena","stepside","pumper","ambulance","wrecker"]);
   const condition=v=>(v.wrecked?1:0)|(v.windshieldBroken?2:0);
   const fittings=v=> (v.upgrades?.engine?1:0)|(v.upgrades?.tires?2:0)|(v.upgrades?.subwoofer?4:0)|
@@ -70,6 +101,7 @@
       this.racing=new Map();this.citySeq=0;this.citySeen=new Map();
       this.blockRequests=new Map();this.blockSeq=0;
       this.frontSeq=0;this.frontSeen=new Map();
+      this.fleetBase=null;this.fleetReady=new Map();
     }
     city(e){
       if(!this.live||!cityEvent(e))return;
@@ -240,7 +272,10 @@
     row(key,v){
       const s=this.seats.get(key)||[];
       const streetDriver=v.mileCar?v.owner?.phase==="drive"&&!v.owner.down&&!v.downSeats?.[-1]:!!v.path;
-      return [key,v.kind,/^#[0-9a-f]{6}$/i.test(v.color)?v.color:"#293e52",position(v),
+      // The host draws a blended pose. Relay the latest accepted driver
+      // sample so the passenger doesn't sit through that same blend twice.
+      const sample=s[0]&&s[0]!==this.me&&!v.wrecked&&this.samples.get(key);
+      return [key,v.kind,/^#[0-9a-f]{6}$/i.test(v.color)?v.color:"#293e52",sample?sample.to:position(v),
         condition(v)|(this.env.police(v)?4:0)|(streetDriver&&!s[0]?8:0),
         v.countyArmor||"",s[0]||"",s[1]||"",round(v.brakes,100),fittings(v),BayFriendContacts.wear(v),this.contacts.revision(key)];
     }
@@ -251,9 +286,15 @@
       const important=(k,v)=>Number(this.seats.has(k)||this.env.police(v)||!!v.ejectedPassenger||!!v.driverEjected);
       const items=[...this.vehicles].sort(([a,v],[b,w])=>important(b,w)-important(a,v));
       const rows=items.slice(0,192).map(([key,v])=>this.row(key,v));
-      const benches=[],rearHits=[],wrecks=[],ejections=[],passengerFalls=[];
-      for(const row of rows){
+      const benches=[],rearHits=[],wrecks=[],ejections=[],passengerFalls=[],road=[];
+      for(let i=0;i<rows.length;i++){
+        const row=rows[i];
         const v=this.vehicles.get(row[0]);
+        if(signal(v)||row[4]&4||v.responseLights){
+          const foot=v.footUnit;
+          road.push([i,signal(v),row[4]&4?Math.max(1,roles.indexOf(v.role)):0,
+            foot?round(v.doorAngle*v.doorSide,100):0,!!(foot&&foot.seat<=.85),!!v.responseLights]);
+        }
         if(row[4]&1)wrecks.push([row[0],wreckPose(v)]);
         if(v.driverEjected)ejections.push([row[0],this.env.ejectedPose?.(v)||[]]);
         if(v.ejectedPassenger){
@@ -271,9 +312,22 @@
           if(age<1800&&(left||right))rearHits.push([key,age,hit.x,hit.z,left,right]);
         }
       }
-      this.session.sendWorld({op:"fleet",n:++this.epoch,palma:1,dance:1,duel:1,rows,benches,wrecks:wrecks.length?wrecks:undefined,response:this.env.response?.(),blocks:blocks??this.env.blocks?.(),
+      const n=++this.epoch,now=this.env.now(),base=this.fleetBase;
+      const packet={op:"fleet",n,palma:1,dance:1,duel:1,rows,road,benches,wrecks:wrecks.length?wrecks:undefined,response:this.env.response?.(),blocks:blocks??this.env.blocks?.(),
         city:this.env.cityState?.(),racing:[...this.racing],ejections:ejections.length?ejections:undefined,
-        passengerFalls:passengerFalls.length?passengerFalls:undefined,rearHits:rearHits.length?rearHits:undefined},target);
+        passengerFalls:passengerFalls.length?passengerFalls:undefined,rearHits:rearHits.length?rearHits:undefined};
+      // Keep compatibility with older browsers. A newly joined or replaced
+      // connection receives full snapshots until it confirms its baseline.
+      if(!target){
+        if(!base||base.rows.length!==rows.length||now-base.time>=2500){
+          this.fleetReady.clear();
+          this.fleetBase={rows,n,time:now};packet.baseline=true;
+        }else if([...this.session.sharedPeers].every(id=>this.fleetReady.has(id)&&
+          this.fleetReady.get(id)===this.session.links.get(id))){
+          packet.base=base.n;packet.rows=changes(base.rows,rows);
+        }
+      }
+      this.session.sendWorld(packet,target);
     }
     claim(who,key,preferred,bench){
       const v=this.vehicles.get(key),old=this.seat(who);
@@ -329,6 +383,7 @@
     }
     sendWheel(s){
       this.session.sendWorld({op:"wheel",key:s.key,motion:position(s.v),at:this.duel.wheelStamp(),color:s.v.color||"#293e52",state:condition(s.v),
+        indicator:signal(s.v),brakes:round(s.v.brakes,100),
         fit:fittings(s.v),wear:BayFriendContacts.wear(s.v),rev:this.contacts.revision(s.key),wreckPose:wreckPose(s.v)});
     }
     receive(sender,p){
@@ -342,6 +397,11 @@
       if(p.op==="front-flight"){this.receiveFront(sender,p);return;}
       if(this.host){
         if(!participant(sender)||sender==="host")return;
+        if(p.op==="fleet-ready"){
+          if(this.fleetBase&&p.n===this.fleetBase.n&&this.session.sharedPeers.has(sender))
+            this.fleetReady.set(sender,this.session.links.get(sender));
+          return;
+        }
         if(p.op==="bench-impact"){
           const v=this.vehicles.get(p.key),seats=this.seats.get(p.key);
           if(v?.kind!=="estate"||seats?.[0]!==sender||!(seats[2]||seats[3])||
@@ -389,6 +449,8 @@
               return;
             }
             this.env.appearance(v,p.color,v.countyArmor||"");
+            if(p.indicator===0||p.indicator===1||p.indicator===-1)v.indicator=p.indicator;
+            if(within(p.brakes,1))v.brakes=p.brakes;
             v.windshieldBroken=!!(p.state&2);fit(v,p.fit);BayFriendContacts.install(v,p.wear);
             this.sample(p.key,p.motion,this.env.now(),!!(p.state&1),p.wreckPose,p.at);
           }
@@ -405,7 +467,24 @@
       if(p.op==="seat"&&this.pending?.key===p.key&&(p.side===""||seatsByName.includes(p.side))){
         const r=this.pending;this.pending=null;r.done(p.side);return;
       }
-      if(p.op!=="fleet"||!Number.isSafeInteger(p.n)||p.n<=this.lastFrame||!Array.isArray(p.rows)||p.rows.length>192||!p.rows.every(parseRow))return;
+      if(p.op!=="fleet"||!Number.isSafeInteger(p.n)||p.n<=this.lastFrame)return;
+      if(p.base!==undefined){
+        if(p.baseline||!this.fleetBase||p.base!==this.fleetBase.n)return;
+        p={...p,rows:expand(this.fleetBase.rows,p.rows)};
+      }
+      if(!Array.isArray(p.rows)||p.rows.length>192||!p.rows.every(parseRow))return;
+      const signals=new Map();
+      if(p.road!==undefined){
+        if(!Array.isArray(p.road)||p.road.length>p.rows.length)return;
+        for(const s of p.road){
+          if(!Array.isArray(s)||s.length!==6||!Number.isInteger(s[0])||s[0]<0||s[0]>=p.rows.length||
+            !Number.isInteger(s[1])||!within(s[1],1)||!Number.isInteger(s[2])||s[2]<0||s[2]>=roles.length||
+            !within(s[3],2)||typeof s[4]!=="boolean"||typeof s[5]!=="boolean")return;
+          const row=p.rows[s[0]];
+          if(signals.has(row[0])||!!s[2]!==!!(row[4]&4))return;
+          signals.set(row[0],s);
+        }
+      }
       const present=new Set(),nextSeats=new Map(),occupied=new Set();
       for(const [key,,,,,,driver,rider] of p.rows){
         if(present.has(key)||driver&&occupied.has(driver)||rider&&occupied.has(rider))return;
@@ -474,10 +553,10 @@
       this.lastDance.supported=p.dance===1;
       if(this.receivedRoute&&!this.passengerRoute(this.vehicles.get(this.receivedRoute.key)))this.receivedRoute=null;
       if(this.stopRequest&&!this.proposedStop(this.vehicles.get(this.stopRequest.key)))this.stopRequest=null;
-      this.env.readResponse?.(p.response);
+      const now=this.env.now();
+      this.env.readResponse?.(p.response,now);
       this.env.readCity?.(p.city);
       if(Array.isArray(p.racing)&&p.racing.length<=8&&p.racing.every(r=>Array.isArray(r)&&r.length===2&&participant(r[0])&&Array.isArray(r[1])&&cityEvent(["race",...r[1]])))this.racing=new Map(p.racing);
-      const now=this.env.now();
       for(const [key,kind,color,motion,flags,armor,driver,,brakes,equipment,wear,rev] of p.rows){
         let v=this.vehicles.get(key);
         if(v&&!this.env.exists(v)){this.ids.delete(v);this.vehicles.delete(key);v=null;}
@@ -497,12 +576,21 @@
         }
         this.contacts.revisions.set(key,rev);
         if(!this.spawned.has(key)&&!this.original.has(key)){
-          const fields=["x","z","yaw","speed","vx","vz","steer","pitch","lean","yawRate","impactSlide","rollover","color","wrecked","windshieldBroken","countyArmor","brakes","model","upgrades","customs","flatSide","flatAxle","flatLoad","roomTrafficDriver"];
+          const fields=["x","z","yaw","speed","vx","vz","steer","pitch","lean","yawRate","impactSlide","rollover","color","wrecked","windshieldBroken","countyArmor","brakes","model","upgrades","customs","flatSide","flatAxle","flatLoad","roomTrafficDriver","wheelSpin","indicator","responseLights"];
           this.original.set(key,Object.fromEntries(fields.map(k=>[k,v[k]])));
           Object.assign(this.original.get(key),{integrity:v.integrity,damage:v.damage&&{...v.damage},wreckDetail:this.env.wreckDetail(v)});
         }
         this.env.appearance(v,color,armor);v.windshieldBroken=!!(flags&2);v.brakes=brakes;fit(v,equipment);BayFriendContacts.install(v,wear);
         v.roomTrafficDriver=!!(flags&8);
+        const cue=signals.get(key);
+        if(p.road!==undefined){v.indicator=cue?.[1]||0;v.responseLights=!!cue?.[5];}
+        if(flags&4){
+          v.role=roles[cue?.[2]]||"tail";v.roomOfficerOut=!!cue?.[4];
+          const angle=cue?.[3]||0;
+          v.doorAngle=Math.abs(angle);v.doorSide=angle>0?1:-1;
+        }else if(v.roomOfficerOut!==undefined){
+          delete v.roomOfficerOut;delete v.role;v.doorAngle=0;
+        }
         this.sample(key,motion,now,!!(flags&1),wrecks.get(key));
       }
       for(const key of this.spawned)if(!present.has(key)){
@@ -512,6 +600,10 @@
         this.env.remove(v);this.spawned.delete(key);this.samples.delete(key);this.vehicles.delete(key);
       }
       this.env.readBlocks?.(p.blocks);
+      if(p.baseline===true){
+        this.fleetBase={n:p.n,rows:p.rows};
+        this.session.sendWorld({op:"fleet-ready",n:p.n},"host");
+      }
     }
     sample(key,motion,now,broken,pose,at){
       const v=this.vehicles.get(key);if(!v)return;
@@ -529,10 +621,15 @@
     }
     place(v,s,now){
       const t=Math.max(0,Math.min(1,(now-s.t)/125)),a=s.from,b=s.to;
+      const x=v.x,z=v.z;
       const yaw=(b[2]-a[2])%(2*Math.PI);
       v.x=a[0]+(b[0]-a[0])*t;v.z=a[1]+(b[1]-a[1])*t;
       v.yaw=a[2]+(yaw>Math.PI?yaw-2*Math.PI:yaw< -Math.PI?yaw+2*Math.PI:yaw)*t;
       v.speed=a[3]+(b[3]-a[3])*t;v.steer=a[4]+(b[4]-a[4])*t;
+      if(!v.wrecked&&a!==b&&(x!==v.x||z!==v.z)){
+        const travel=(v.x-x)*Math.sin(v.yaw)+(v.z-z)*Math.cos(v.yaw);
+        v.wheelSpin=((v.wheelSpin||0)+travel/bayCarLayout(v.kind).wheel)%(2*Math.PI);
+      }
       if(v.rollover&&s.roll){
         const [angle,height,target,above]=s.roll;
         const turn=Math.atan2(Math.sin(target-angle),Math.cos(target-angle));
@@ -566,12 +663,14 @@
       this.receivedRoute=this.sentRoute=this.stopRequest=null;
       this.racing.clear();this.citySeen.clear();this.citySeq=0;
       this.frontSeen.clear();this.frontSeq=0;
+      this.fleetBase=null;this.fleetReady.clear();
       this.contacts.reset();
       this.lastDance.stop();
     }
     tick(now){
       if(!this.session.isShared){this.stop();return;}
       this.start();
+      if(!this.host)this.env.stepResponse?.(now);
       for(const [seq,{block,until}] of this.blockRequests){
         if(now>=until)BayFriendResponse.cancelHit(block,seq,31);
         if(!block.pendingHits?.size||now>=until)this.blockRequests.delete(seq);

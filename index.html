@@ -942,12 +942,35 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
 #palma-timing-sheet td:first-child{width:3ch;font-variant-numeric:tabular-nums}
 #palma-timing-sheet th:last-child,#palma-timing-sheet td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 #palma-timing-sheet .palma-own-time{background:#d3dfcc;font-weight:bold}
-.lobby-tab{display:grid;gap:.65rem;max-width:44rem}
+.lobby-tab{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;max-width:68rem}
 .lobby-tab label,.lobby-tab textarea,.lobby-tab details>*:not(summary){display:block;width:100%;box-sizing:border-box}
 .lobby-tab details,.pause-shell details{padding:.6rem .8rem;background:#262f34;color:#e8edeb}
 .lobby-tab details>*:not(summary){margin-top:.55rem}.lobby-tab summary,.pause-shell summary{cursor:pointer}
 .lobby-tab textarea{color:#f0f3ef;background:#172026;border:1px solid #69777c;padding:.5rem}
 .lobby-tab .friend-button{padding:.6rem .8rem;text-align:left;background:#344146;color:#f3f4ef;border:1px solid #556467}
+.lobby-tab .friend-button:is(:focus-visible,:hover){background:#e8eddf;color:#132026}
+.lobby-tab .friend-button:disabled{opacity:.55;cursor:default}
+.lobby-tab .lobby-primary{color:#132420;background:var(--accent,#a9e8ca);border-color:transparent}
+.lobby-tab :is(.lobby-head,.lobby-invite,.lobby-bar){display:flex;gap:.55rem;align-items:center;flex-wrap:wrap}
+.lobby-tab .lobby-head{background:#213438;border-left:4px solid #aae2c4;padding:.6rem .9rem}
+.lobby-name,.lobby-invite label{flex:1 1 15rem;min-width:0;overflow-wrap:anywhere}
+.lobby-invite textarea{margin-top:.24rem;white-space:nowrap;overflow:auto;resize:none}
+.lobby-tab .lobby-code{color:#ffcf83;font:700 clamp(1.12rem,2vw,1.45rem)/1 Consolas,monospace;letter-spacing:.12em;margin-right:.45rem;user-select:all}
+.lobby-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
+.lobby-sheet{display:flex;flex-direction:column;align-items:flex-start;gap:.48rem;min-width:0;background:#243036;padding:.7rem .95rem .85rem}
+.lobby-tab .lobby-sheet h3{color:#ffcf83;font:700 .82rem/1.25 Consolas,monospace;letter-spacing:.09em;text-transform:uppercase}
+.lobby-tab :is(.lobby-sheet,.lobby-head) p,.lobby-tab .lobby-status{font-size:.91rem;line-height:1.32;color:#cedbd9}
+.lobby-sheet :is(label,ul),.lobby-tab .lobby-row{width:100%;margin:0;padding-inline-start:0;overflow-wrap:anywhere}
+.lobby-tab .lobby-row{background:#1b262a;border:0;border-inline-start:3px solid #92cab9;padding:.68rem}
+.lobby-sheet li,.crew-contract{display:flex;align-items:center;justify-content:space-between;gap:.38rem;border-top:1px solid #465359;padding:.38rem 0}
+.lobby-sheet li .friend-button{padding:.25rem .55rem;font:700 .78rem Consolas,monospace;color:#bcf0d9;background:#182a2f}
+.lobby-sheet li .friend-button:hover{color:#132026}
+.crew-contract{flex-wrap:wrap;width:100%;padding-top:.56rem}
+.crew-contract strong{display:flex;justify-content:space-between;gap:.6rem;width:100%;font-size:1.08rem}
+.crew-contract strong span{color:#b7ecca;font-size:.93rem}
+.crew-contract .friend-button{margin-left:auto;padding:.42rem .8rem}
+.crew-contract p{width:100%}
+@media(max-width:680px){.lobby-columns{grid-template-columns:minmax(0,1fr)}.lobby-name{flex-basis:100%}}
 
 .club-race-card canvas{order:-1}.pause-view .club-race-card small{line-height:1.35}
 
@@ -1540,6 +1563,8 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   "friend-last-dance.js",
   "friend-world.js",
   "friend-response.js",
+  "friend-crew.js",
+  "friend-motion.js",
   "friend-drive.js",
   "club-registry.js",
   "two-inks.js",
@@ -1580,6 +1605,6 @@ noscript {position:absolute;inset:30% 10%;padding:30px;background:var(--ink)}
   "passing.js",
   "game.js"
 ]</script>
-  <script src="sundown.js?v=51f1af654c5c1ff6"></script>
+  <script src="sundown.js?v=4be570880b568b1c"></script>
 </body>
 </html>
