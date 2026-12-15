@@ -1,0 +1,26 @@
+name: Crew drive preview
+on:
+  push:
+    branches: [qa/crew-drives]
+permissions:
+  contents: read
+jobs:
+  crew:
+    runs-on: ubuntu-latest
+    timeout-minutes: 13
+    strategy:
+      fail-fast: false
+      matrix:
+        test: ['overhead --friend-rooms','street --friend-drive','street --friend-rooms --last-dance-room']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/playtests/live.cjs ${{ matrix.test }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-${{ strategy.job-index }}
+          path: .github/playtests/curb-wire-proof/meetup-*.jpg
+          if-no-files-found: ignore
+          retention-days: 2

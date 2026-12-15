@@ -2,6 +2,22 @@
    clock as road units. Entity references keep their IDs when they turn or stop. */
 (() => {
   const fields=["x","z","y","yaw","pitch","lean","rotor","spotX","spotZ","radius","light","beamFraction","speed","spotY","sees"];
+  // Match the room's 8 Hz road samples. Never predict past the last known
+  // position, including when a browser is suspended or changes rooms.
+  function place(unit,now){
+    const {p,from,to}=unit;
+    if(!from)return;
+    const t=Math.min(1,Math.max(0,(now-unit.time)/125));
+    for(let i=0;i<fields.length-1;i++){
+      const k=fields[i],end=to[i+2];
+      if(t===1||!Number.isFinite(end)||!Number.isFinite(from[i])){p[k]=end;continue;}
+      let d=end-from[i];
+      if(k==="yaw")d=Math.atan2(Math.sin(d),Math.cos(d));
+      else if(k==="rotor"&&d<0)d+=Math.PI*2;
+      p[k]=from[i]+t*d;
+    }
+    if(t===1)unit.from=unit.to=null;
+  }
   const bounded=(n,limit)=>Number.isFinite(n)&&Math.abs(n)<=limit;
   const ownerId=id=>typeof id==="string"&&(id==="host"||/^guest[1-7]$/.test(id));
   const positiveId=id=>Number.isSafeInteger(id)&&id>0;
@@ -114,7 +130,10 @@
       }
       return rows;
     }
-    read(rows,makeBoat){
+    step(now){
+      for(const unit of this.remote.values())place(unit,now);
+    }
+    read(rows,makeBoat,now){
       if(!Array.isArray(rows)||rows.length>96)return;
       const keep=new Set();
       for(const r of rows){
@@ -124,10 +143,20 @@
       }
       for(const r of rows){
         const [id,kind]=r;let entity=this.remote.get(id);
+        if(entity&&entity.type===kind&&Number.isFinite(now)){
+          place(entity,now);
+          const p=entity.p;
+          if(Math.hypot(p.x-r[2],p.z-r[3])<16){
+            entity.from=fields.map(k=>p[k]);entity.to=r;entity.time=now;
+            p.sees=r[16];
+            continue;
+          }
+        }
         if(!entity||entity.type!==kind){
           const p=kind==="boat"?makeBoat():{};
           entity={type:kind,p};this.remote.set(id,entity);
         }
+        entity.from=entity.to=null;
         for(let i=0;i<fields.length;i++)entity.p[fields[i]]=r[i+2];
       }
       for(const id of this.remote.keys())if(!keep.has(id))this.remote.delete(id);

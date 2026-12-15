@@ -166,6 +166,34 @@ module.exports=async function friendRooms({js,send,tap,site}){
       await field(crew[i],"Lobby code",privateCode);await click(crew[i],"Join lobby");await settled(host,i+2);
     }
     for(const p of crew)await settled(p,4);
+    // Start in an invite-only room and keep the four real data channels
+    // alive through a visibility change, job invite and return to free roam.
+    await click(host,"Make public");
+    for(const p of [host,...crew])await wait(p,'s.publicRoom&&s.names.size===4');
+    await click(host,"Make invite-only");
+    for(const p of [host,...crew])await wait(p,'!s.publicRoom&&s.names.size===4');
+    assert.equal(await host.read("s.lobbyId"),privateCode);
+    await click(host,"Offer Paper Route");
+    for(const p of crew)await click(p,"Join Paper Route");
+    await wait(host,'document.querySelector(".crew-board")?.innerText.includes("Player 3")');
+    await wait(host,'document.querySelector(".crew-board")?.innerText.includes("Player 2")');
+    await wait(host,button("Start Paper Route"));
+    await host.read('document.querySelector(".pause-view").scrollTop=0');
+    const dir=path.join(__dirname,"curb-wire-proof");fs.mkdirSync(dir,{recursive:true});
+    const roomShot=await send("Page.captureScreenshot",{format:"jpeg",quality:90});
+    fs.writeFileSync(path.join(dir,"meetup-crew.jpg"),Buffer.from(roomShot.data,"base64"));
+    await click(host,"Start Paper Route");
+    for(const p of crew)await click(p,"Back to crew job");
+    const stops=new Set();
+    for(const p of [host,...crew]){
+      await wait(p,'document.getElementById("objectiveTag").textContent.includes("Paper Route")&&!s.local.paused');
+      stops.add(await p.read('document.getElementById("objectiveText").textContent.split(" · ")[0]'));
+    }
+    assert.equal(stops.size,4,"The four drivers must receive individual routes");
+    await menu(host);await click(host,"Cancel crew job");
+    for(const p of crew){await wait(p,'!document.querySelector("#objectiveTag").textContent.includes("Paper Route")||document.getElementById("objective").hidden');await menu(p);}
+    for(const p of [host,...crew])await settled(p,4);
+    console.log("PASS four drivers kept the code and connections through privacy changes, joined Paper Route, received distinct GPS stops and returned to free roam.");
     for(const p of crew)await click(p,"Leave drive");
     await wait(host,'s.phase==="lobby"&&s.names.size===1&&s.links.size===0');
     assert.equal(await host.read("s.lobbyId"),privateCode);

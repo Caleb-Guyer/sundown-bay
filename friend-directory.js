@@ -32,13 +32,17 @@
     function changed(){
       if(!readers.size)return;
       const update={t:"rooms",rows:rows(),watch:true};
-      for(const reader of readers)if(reader.open)reader.send(update);
+      for(const reader of readers){
+        if(!reader.open){readers.delete(reader);continue;}
+        try{reader.send(update);}catch{readers.delete(reader);reader.close();}
+      }
     }
     peer.on("connection",ch=>{
       if(ch.label!==label){ch.close();return;}
       const code=ch.peer?.slice("sb-drive-".length);
       function record(m,offerOnly){
         if(!codeOk(code)||ch.peer!=="sb-drive-"+code)return null;
+        if(hosts.size>=128)rows();
         const r=room(m);if(!r||r.code!==code||(!hosts.has(code)&&hosts.size>=128))return null;
         const previous=hosts.get(code);
         // The first of two simultaneous Quickplay hosts keeps the room.
@@ -50,6 +54,16 @@
       // PeerJS delivers connection metadata with the offer, before ICE. Friends
       // can discover a room even when neither can open a channel to the index.
       const hello=ch.metadata;
+      // A host can make a live room private even if only signaling works.
+      // Match the outgoing advert ID so a delayed withdrawal cannot remove
+      // a newer listing with the same code.
+      if(hello?.t==="withdraw"){
+        const old=hosts.get(code);
+        if(old&&ch.peer==="sb-drive-"+code&&hello.id&&old.ch.connectionId===hello.id){
+          hosts.delete(code);changed();
+        }
+        ch.close();return;
+      }
       let ack=hello?.t==="advert"?record(hello,true):null;
       if(ch.connectionId&&(hello?.t==="list"||ack)){
         const fallback=setTimeout(()=>{
@@ -76,15 +90,24 @@
     });
   }
   function publish(Peer,broker,read,status,onMatch){
-    let retired=false,boss=null,link=null,retry=0,pulse=0,listed=false,lastAck=0;
+    let retired=false,boss=null,link=null,retry=0,pulse=0,listed=false,lastAck=0,started=0;
     const listing=value=>{if(value!==listed){listed=value;status?.();}};
-    function advertise(){if(link?.open)link.send({...read(),t:"advert",match:!!onMatch});}
+    function advertise(){
+      if(retired||!link)return;
+      if(link.open)link.send({...read(),t:"advert",match:!!onMatch});
+      else if(listed){
+        // A metadata-only listing has no open channel to carry the new
+        // room name or player count. Replace its offer immediately.
+        const old=link;link=null;old.close();connect();
+      }
+    }
     function again(){
       if(retired||retry)return;
       retry=setTimeout(()=>{retry=0;elect();},750+Math.floor(Math.random()*950));
     }
     function connect(){
-      if(retired)return;
+      if(retired||broker.destroyed||broker.disconnected)return;
+      started=Date.now();
       const ch=broker.connect(BayFriendDirectory.id,{label,serialization:"json",reliable:true,
         metadata:{...read(),t:"advert",match:!!onMatch}});link=ch;
       let opened=false;
@@ -107,7 +130,7 @@
       candidate.on("open",()=>{if(!retired&&boss===candidate)connect();});
       candidate.on("error",e=>{
         if(retired||boss!==candidate)return;
-        if(e.type==="peer-unavailable")return;
+        if(e.type==="peer-unavailable"||e.type==="webrtc")return;
         boss=null;candidate.destroy();
         if(e.type==="unavailable-id")connect();else again();
       });
@@ -118,16 +141,23 @@
     }
     elect();
     pulse=setInterval(()=>{
+      const stale=Date.now()-Math.max(started,lastAck)>30000;
       if(listed&&Date.now()-lastAck>30000)listing(false);
-      if(link?.open)advertise();else if(!retry){const old=link;link=null;old?.close();again();}
+      if(link?.open&&!stale)advertise();
+      else if(!retry){const old=link;link=null;old?.close();again();}
     },8000);
     return {advertise,get listed(){return listed;},receiveNotice(ch){
       if(ch.label!==notice)return false;
       const m=ch.metadata;
       if(!retired&&ch.peer===BayFriendDirectory.id&&m?.t==="listed"&&m.request&&link?.connectionId===m.request)confirm(m);
       ch.close();return true;
-    },close(){
+    },close(withdraw=false){
       retired=true;clearInterval(pulse);clearTimeout(retry);
+      if(withdraw&&!boss&&!link?.open&&link?.connectionId&&!broker.destroyed&&!broker.disconnected){
+        const ch=broker.connect(BayFriendDirectory.id,{label,serialization:"json",reliable:true,
+          metadata:{t:"withdraw",id:link.connectionId}});
+        setTimeout(()=>ch.close(),6000);
+      }
       const old=link;link=null;old?.close();boss?.destroy();boss=null;
     }};
   }
@@ -146,7 +176,7 @@
       };
       peer.on("error",e=>{
         if(e.type==="webrtc"&&connection&&!watching)return;
-        if(e.type==="peer-unavailable")finish([]);else finish(null,Error("The public room directory is unavailable."));
+        if(e.type==="peer-unavailable"&&!watching)finish([]);else finish(null,Error("The public room directory is unavailable."));
       });
       peer.on("connection",ch=>{
         const m=ch.metadata;
